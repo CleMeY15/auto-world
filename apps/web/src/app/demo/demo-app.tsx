@@ -168,6 +168,7 @@ function comparisonSlots(count: number, status: ComparisonLinkSlotState["status"
 function errorCopy(code: SearchError | undefined) {
   if (code === "offline") return "La connexion est indisponible. Vos critères restent ici pour réessayer.";
   if (code === "cancelled") return "La demande a pris trop de temps. Vous pouvez la relancer.";
+  if (code === "invalid_cursor") return "Cette page suivante n’est plus disponible. Recommencez la recherche avec les mêmes critères.";
   if (code === "projection_overflow") return "La projection dépasse la limite de démonstration. Affinez les critères puis recommencez.";
   if (code === "changed_snapshot" || code === "changed_state" || code === "duplicate_result" || code === "inconsistent_page" || code === "late_page") return "Les pages ne décrivent plus le même instant de démonstration. Relancez la recherche pour repartir d’un ensemble cohérent.";
   if (code) return "La lecture synthétique est momentanément indisponible. Vos critères n’ont pas été perdus.";
@@ -716,12 +717,14 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
 
   const runSearch = useCallback(async (query: DemoSearchQueryV2 | DemoSearchQueryV3, append: boolean, focusAfter?: "refresh" | "results-sort") => {
     if ((query.makeId !== undefined || query.modelId !== undefined) && catalogStateRef.current.status !== "ready") { navigate("search"); return; }
-    const pageToken = append ? pagination.beginNext() : pagination.beginSearch();
-    if (pageToken === undefined) return;
+    // A refresh keeps the accepted pages until its replacement passes the request guards.
+    const refreshing = focusAfter === "refresh";
+    const pageToken = append ? pagination.beginNext() : refreshing ? undefined : pagination.beginSearch();
+    if (append && pageToken === undefined) return;
     if (!append) {
       comparisonReturnPending.current = false;
       setComparisonIds([]);
-      setAcceptedCriteria(undefined);
+      if (!refreshing) setAcceptedCriteria(undefined);
       setSaveSearchOpen(false);
       setSaveSearchName("");
       setSaveSearchError(undefined);
@@ -734,7 +737,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
       ...(query.makeId === undefined ? {} : { makeId: query.makeId }),
       ...(query.modelId === undefined ? {} : { modelId: query.modelId }),
       ...(query.firstRegistrationYear === undefined ? {} : { firstRegistrationYear: query.firstRegistrationYear }),
-      ...(pageToken.cursor === undefined ? {} : { cursor: pageToken.cursor }),
+      ...(pageToken?.cursor === undefined ? {} : { cursor: pageToken.cursor }),
     };
     const requestedQuery: DemoSearchQueryV2 | DemoSearchQueryV3 = query.schemaVersion === 3
       ? { ...commonQuery, schemaVersion: 3, ...(query.text === undefined ? {} : { text: query.text }) }
@@ -755,17 +758,20 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     searchAbort.current = undefined;
     setSlow(false); if (append) setLoadingMore(false); else setLoading(false);
     if (!outcome.ok) {
+      if (append && outcome.code === "invalid_cursor") pagination.beginSearch();
       setPageFailure(append);
       setSearchError(outcome.code);
-      if (append) focusAfterRender("demo-page-retry");
+      if (append || refreshing) focusAfterRender("demo-page-retry");
       else if (focusAfter === "results-sort") focusAfterRender("demo-results-sort-retry");
       return;
     }
-    const accepted = append ? pagination.acceptNext(pageToken, outcome.data) : pagination.acceptFirst(pageToken, outcome.data);
+    const accepted = append && pageToken
+      ? pagination.acceptNext(pageToken, outcome.data)
+      : pagination.acceptFirst(pageToken ?? pagination.beginSearch(), outcome.data);
     if (!accepted.ok) {
       setPageFailure(append);
       setSearchError(accepted.code);
-      if (append) focusAfterRender("demo-page-retry");
+      if (append || refreshing) focusAfterRender("demo-page-retry");
       else if (focusAfter === "results-sort") focusAfterRender("demo-results-sort-retry");
       return;
     }
@@ -868,7 +874,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   }
 
   function loadMore() {
-    if (!response?.nextCursor || !lastQuery.current || loadingMore) return;
+    if (!response?.nextCursor || !lastQuery.current || loading || loadingMore) return;
     appendStartIndex.current = response.results.length;
     recordAnalyticsEvent({ eventName: "retry_clicked", screen: "results", outcome: outcomeForResponse(response) });
     void runSearch(lastQuery.current, true);
@@ -877,7 +883,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   function retrySearch() {
     if (!lastQuery.current) { navigate("search"); return; }
     recordAnalyticsEvent({ eventName: "retry_clicked", screen: "results", outcome: searchError === "offline" ? "offline" : "error" });
-    void runSearch(lastQuery.current, false);
+    void runSearch(lastQuery.current, false, screen === "results" ? "refresh" : undefined);
   }
 
   function applyResultsSort(nextSort: DemoSearchSort) {
@@ -915,7 +921,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   }
 
   function refreshProjection() {
-    if (!lastQuery.current || loading) return;
+    if (!lastQuery.current || loading || loadingMore) return;
     recordAnalyticsEvent({ eventName: "retry_clicked", screen: "results", outcome: response ? outcomeForResponse(response) : "error" });
     void runSearch(lastQuery.current, false, "refresh");
   }
@@ -1690,11 +1696,11 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
             {savedSearchStorageMessage ? <Banner role="note" tone="warning">{savedSearchStorageMessage}</Banner> : null}
             <SearchLinkCreator key={acceptedSearchKey} criteria={acceptedCriteria} />
           </div> : null}
-          {response.state === "partial" ? <div className="demo-projection-state"><Banner tone="warning">La projection est partielle. Les éléments affichés restent consultables, mais la liste n’est pas complète.</Banner><Button variant="secondary" loading={loading} onClick={refreshProjection}>{loading ? "Actualisation…" : "Actualiser"}</Button></div> : null}
-          {response.state === "stale" ? <div className="demo-projection-state"><Banner tone="warning">Cet instant de démonstration est ancien. Les éléments restent synthétiques et peuvent ne plus refléter la projection la plus récente.</Banner><Button variant="secondary" loading={loading} onClick={refreshProjection}>{loading ? "Actualisation…" : "Actualiser"}</Button></div> : null}
-          {searchError ? <StatePanel tone="danger" title="Impossible de poursuivre la lecture" action={pageFailure && (searchError === "offline" || searchError === "cancelled" || searchError === "read_unavailable") ? <Button id="demo-page-retry" onClick={loadMore}>Réessayer la page</Button> : <Button onClick={retrySearch}>Recommencer la recherche</Button>}><p>{errorCopy(searchError)}</p></StatePanel> : null}
+          {response.state === "partial" ? <div className="demo-projection-state"><Banner tone="warning">La projection est partielle. Les éléments affichés restent consultables, mais la liste n’est pas complète.</Banner><Button variant="secondary" loading={loading} disabled={loadingMore} onClick={refreshProjection}>{loading ? "Actualisation…" : "Actualiser"}</Button></div> : null}
+          {response.state === "stale" ? <div className="demo-projection-state"><Banner tone="warning">Cet instant de démonstration est ancien. Les éléments restent synthétiques et peuvent ne plus refléter la projection la plus récente.</Banner><Button variant="secondary" loading={loading} disabled={loadingMore} onClick={refreshProjection}>{loading ? "Actualisation…" : "Actualiser"}</Button></div> : null}
+          {searchError ? <StatePanel tone="danger" title="Impossible de poursuivre la lecture" action={pageFailure && (searchError === "offline" || searchError === "cancelled" || searchError === "read_unavailable") ? <Button id="demo-page-retry" onClick={loadMore}>Réessayer la page</Button> : <Button id="demo-page-retry" onClick={retrySearch}>Recommencer la recherche</Button>}><p>{errorCopy(searchError)}</p></StatePanel> : null}
           {response.results.length === 0 ? <StatePanel title="Aucun résultat synthétique" action={<Button onClick={() => navigate("search")}>Ajuster les critères</Button>}><p>Aucune publication active ne correspond à ces critères.</p></StatePanel> : (
-            <div className="demo-results" aria-busy={loadingMore || undefined}>
+            <div className="demo-results" aria-busy={loading || loadingMore || undefined}>
               {response.results.map((result, index) => {
                 const selectedForComparison = comparisonIds.includes(result.listingId);
                 return <ResultCard key={result.listingId} index={index} result={result} catalog={responseCatalog} saved={favoriteSnapshot.listingIds.includes(result.listingId)} selectedForComparison={selectedForComparison} detailDisabled={loading} comparisonDisabled={loading || (!selectedForComparison && comparisonEntries.length >= COMPARISON_LIMIT)} onToggleComparison={() => toggleComparison(result.listingId)} onToggleSaved={() => toggleSaved(result.listingId, "results")} onOpen={() => openLoadedDetail(index)} />;
@@ -1702,7 +1708,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
             </div>
           )}
           {loadingMore ? <LoadingResults label={slow ? "La page suivante prend plus de temps que prévu…" : "Chargement de la page suivante…"} /> : null}
-          {response.nextCursor || loadingMore ? <div className="demo-load-more"><Button id="demo-load-more" aria-busy={loadingMore || undefined} aria-disabled={loadingMore || undefined} onClick={loadMore}>{loadingMore ? "Chargement…" : "Charger plus"}</Button></div> : null}
+          {pagination.getSnapshot().data?.nextCursor || loadingMore ? <div className="demo-load-more"><Button id="demo-load-more" disabled={loading} aria-busy={loadingMore || undefined} aria-disabled={loadingMore || undefined} onClick={loadMore}>{loadingMore ? "Chargement…" : "Charger plus"}</Button></div> : null}
         </section>
       ) : null}
 

@@ -239,6 +239,88 @@ test("partial and stale results can refresh without losing visible context", asy
   }
 });
 
+for (const initialState of ["partial", "stale"] as const) {
+  test(`filtered ${initialState} projection paginates from the accepted refresh outcome`, async ({ page }, testInfo) => {
+    const budget = { schemaVersion: 2, sort: "listing_asc", priceMaxMinor: 3750050 };
+    const at = new Date(Date.now() - (initialState === "stale" ? 75_000 : 5_000)).toISOString();
+    const fresh = new Date(Date.now() - 1_000).toISOString();
+    const posts: unknown[] = [];
+    let releaseRefresh!: () => void;
+    const held = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+    const capture = async (state: string) => {
+      const directory = process.env.AW_SCREENSHOT_DIR;
+      if (!directory) return;
+      await mkdir(directory, { recursive: true });
+      await page.screenshot({ path: path.join(directory, `${testInfo.project.name}-${initialState}-${state}.png`), fullPage: true, scale: "css" });
+    };
+    await page.route("**/api/demo/v2/search", async (route) => {
+      expect(route.request().method()).toBe("POST");
+      posts.push(route.request().postDataJSON());
+      switch (posts.length) {
+        case 1: return fulfill(route, response([listing(1, at)], { state: initialState, dataAsOf: at, cursor: nextCursor("a") }));
+        case 2:
+          await held;
+          if (initialState === "partial") return fulfill(route, v2Error("read_unavailable"), 503);
+          return fulfill(route, response([listing(3, fresh)], { dataAsOf: fresh, total: 2, cursor: nextCursor("b") }));
+        case 3:
+          if (initialState === "partial") return fulfill(route, response([listing(2, at)], { state: initialState, dataAsOf: at }));
+          return fulfill(route, v2Error("invalid_cursor"), 400);
+        case 4: return fulfill(route, response([listing(4, fresh)], { dataAsOf: fresh }));
+        default: throw new Error("Unexpected extra search");
+      }
+    });
+
+    await ready(page);
+    await page.getByLabel("Budget maximum (€)").fill("37500.50");
+    await search(page);
+    const cards = page.locator(".demo-result-card");
+    const more = page.getByRole("button", { name: "Charger plus" });
+    await page.getByRole("button", { name: "Actualiser" }).press("Enter");
+    await expect(page.getByRole("button", { name: "Actualisation…" })).toBeDisabled();
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText(/26.000,00/);
+    await expect.poll(() => posts).toEqual([budget, budget]);
+    await expect(more).toBeDisabled();
+    await expect(page.locator(".demo-results")).toHaveAttribute("aria-busy", "true");
+    await capture("pending");
+    releaseRefresh();
+
+    if (initialState === "partial") {
+      await expect(page.getByText("Impossible de poursuivre la lecture")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Recommencer la recherche" })).toBeFocused();
+      await expect(more).toBeEnabled();
+      await capture("503");
+      for (let tab = 0; tab < 6 && !(await more.evaluate((button) => button === document.activeElement)); tab++) {
+        await page.keyboard.press("Tab");
+      }
+      await expect(more).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect.poll(() => posts).toEqual([budget, budget, { ...budget, cursor: nextCursor("a") }]);
+      await expect(cards).toHaveCount(2);
+      await expect(cards.nth(0)).toContainText(/26.000,00/);
+      await expect(cards.nth(1)).toContainText(/27.000,00/);
+      await expect(page.locator("#demo-result-open-1")).toBeFocused();
+    } else {
+      await expect(cards).toHaveCount(1);
+      await expect(cards.first()).toContainText(/28.000,00/);
+      await expect(page.getByRole("heading", { name: "Résultats de la démo" })).toBeFocused();
+      await more.press("Space");
+      await expect.poll(() => posts).toEqual([budget, budget, { ...budget, cursor: nextCursor("b") }]);
+      const restart = page.getByRole("button", { name: "Recommencer la recherche" });
+      await expect(restart).toBeFocused();
+      await expect(more).toHaveCount(0);
+      await expect(cards.first()).toContainText(/28.000,00/);
+      await capture("invalid-cursor");
+      await restart.press("Enter");
+      await expect(cards.first()).toContainText(/29.000,00/);
+      expect(posts[3]).toEqual(budget);
+    }
+    await expect(more).toHaveCount(0);
+    await expect(page).toHaveURL(/\/demo#results$/);
+    await capture("success");
+  });
+}
+
 test("favorites explain corrupt, future and denied storage without overwriting it", async ({ page }) => {
   await page.addInitScript(({ key }) => {
     if (sessionStorage.getItem("aw-corrupt-seeded") === null) {
