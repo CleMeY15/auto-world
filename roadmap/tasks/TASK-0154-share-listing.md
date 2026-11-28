@@ -12,3 +12,5 @@ L’action explicite annonce l’attente, la réussite confirmée ou la copie ma
 ## Qualification prévue
 
 Valider sur fixtures le parcours résultats → fiche → copie → nouvelle lecture, le retour exact, les cas de retrait, lecteur indisponible, presse-papiers refusé ou absent et JavaScript désactivé. Vérifier clavier, axe, reflow, pixels téléphone/bureau et budgets LCP/CLS. Exécuter les contrôles web dans le checkout dédié. La décision de livraison appartient au coordinateur. [Recette](../../docs/validation/TASK-0154.md).
+
+État : validation locale réussie. Revue fonctionnelle et visuelle indépendante, contrôles de PR et décision de livraison en attente.
