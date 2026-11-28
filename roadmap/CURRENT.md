@@ -37,6 +37,9 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0178 | Repérer plusieurs prix ou kilométrages de même unité dans une version d’annonce | [PR 324](https://github.com/CleMeY15/auto-world/pull/324) |
 | TASK-0179 | Ouvrir la fiche exacte depuis une colonne de comparaison | [PR 325](https://github.com/CleMeY15/auto-world/pull/325) |
 | TASK-0180 | Arrêter le projet du prototype si son serveur web quitte après le démarrage | [PR 326](https://github.com/CleMeY15/auto-world/pull/326) |
+| TASK-0181 | Conserver Mes listes lorsqu’une recherche se termine en arrière-plan | [PR 327](https://github.com/CleMeY15/auto-world/pull/327) |
+| TASK-0182 | Vérifier la marque et le modèle dans la recherche persistante | [PR 328](https://github.com/CleMeY15/auto-world/pull/328) |
+| TASK-0183 | Distinguer une fiche absente d’une lecture incomplète | [PR 329](https://github.com/CleMeY15/auto-world/pull/329) |
 
 Le 28 novembre, TASK-0155 a été acceptée sur `main@54a88547` après les [40 inspections du catalogue privé](https://github.com/CleMeY15/auto-world/actions/runs/46171076058) et le [parcours persistant](https://github.com/CleMeY15/auto-world/actions/runs/46171076065). TASK-0153 a ensuite été acceptée sur `main@dc7eb79e` avec 706 tests navigateur réussis, dix exclusions existantes et les dix phases du prototype persistant réussies. [Bilan du partage de recherche](https://github.com/CleMeY15/auto-world/pull/300).
 
@@ -62,7 +65,9 @@ Le diagnostic de publication de TASK-0163 est accepté sur le prototype synthét
 
 Le diagnostic S3 de TASK-0164 est accepté sur le prototype synthétique à `main@2477b776`. Les sept workflows du push ont réussi dès la première tentative. La CI a exécuté les deux tests du classement S3. Les 17 phases données ont réussi, dont la relecture de l’objet restauré et la vérification de son SHA-256. Le reçu applicatif confirme zéro ligne perdue. [Tests du classement](https://github.com/CleMeY15/auto-world/actions/runs/46199030188/job/141146811140) · [Reçu des données](https://github.com/CleMeY15/auto-world/actions/runs/46199030112/artifacts/15285695023) · [PR 310](https://github.com/CleMeY15/auto-world/pull/310).
 
-Le filtre de période UTC de TASK-0165 est intégré à `main@179c386a`, avec le même arbre `5fb55d97` que la source `303be537`. Les huit jobs de la source ont réussi. La qualification des quatre workflows du push est en cours. [CI du push](https://github.com/CleMeY15/auto-world/actions/runs/46200747931) · [PR 311](https://github.com/CleMeY15/auto-world/pull/311).
+Le filtre de dates UTC de TASK-0165 est accepté sur le prototype synthétique à `main@179c386a`. Les quatre workflows du push ont réussi au premier essai. Les deux moteurs ont exercé le filtre sur mobile (390 px) et sur bureau (1 440 px). La CI compte 714 tests navigateur réussis et dix exclusions. Le catalogue privé compte 45 inspections et le prototype persistant dix phases réussies. [Chromium](https://github.com/CleMeY15/auto-world/actions/runs/46200747931/job/141153782519) · [WebKit](https://github.com/CleMeY15/auto-world/actions/runs/46200747931/job/141153782541) · [PR 311](https://github.com/CleMeY15/auto-world/pull/311).
+
+La navigation entre rapports de TASK-0166 est intégrée à `main@a2f73b3e`. La fusion et sa source `953303ee` ont le même arbre `5969b1eb`. Les huit jobs de la source ont réussi. Les scénarios HistoVec et carVertical ont validé le rattachement du rapport au véhicule et le retour sur B2 dans Chromium et WebKit. Les quatre workflows du push sur main sont en cours de qualification. [CI du push](https://github.com/CleMeY15/auto-world/actions/runs/46202964936) · [PR 312](https://github.com/CleMeY15/auto-world/pull/312).
 
 ## Historique du 17 au 19 novembre
 
