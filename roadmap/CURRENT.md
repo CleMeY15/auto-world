@@ -21,10 +21,15 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0162 | Consulter l’activité d’ingestion synthétique | [PR 308](https://github.com/CleMeY15/auto-world/pull/308) |
 | TASK-0163 | Lire la révision publiée par la recherche | [PR 309](https://github.com/CleMeY15/auto-world/pull/309) |
 | TASK-0164 | Préciser le diagnostic S3 de la restauration | [PR 310](https://github.com/CleMeY15/auto-world/pull/310) |
+| TASK-0165 | Filtrer par dates UTC les observations d’un véhicule de démonstration | [PR 311](https://github.com/CleMeY15/auto-world/pull/311) |
+| TASK-0166 | Parcourir les rapports d’exemple d’une même annonce | [PR 312](https://github.com/CleMeY15/auto-world/pull/312) |
+| TASK-0167 | Lire l’écart entre les prix observés de la comparaison de démonstration | Développement en cours |
 
 Le 28 novembre, TASK-0155 a été acceptée sur `main@54a88547` après les [40 inspections du catalogue privé](https://github.com/CleMeY15/auto-world/actions/runs/46171076058) et le [parcours persistant](https://github.com/CleMeY15/auto-world/actions/runs/46171076065). TASK-0153 a ensuite été acceptée sur `main@dc7eb79e` avec 706 tests navigateur réussis, dix exclusions existantes et les dix phases du prototype persistant réussies. [Bilan du partage de recherche](https://github.com/CleMeY15/auto-world/pull/300).
 
-TASK-0154 a intégré `main@cc08d834` après cinq contrôles de branche réussis. Sa [qualification après fusion](https://github.com/CleMeY15/auto-world/actions/runs/46175603689) est en cours. La prochaine fusion prévue concerne les gestes de galerie (PR 302). Les autres lots du tableau restent en préparation ou en validation sur leurs branches.
+TASK-0154 est acceptée sur fixtures sur `main@cc08d834`. Les quatre workflows du push ont réussi à la première tentative. Le partage de fiche conserve le retour vers la recherche ou les favoris. [Qualification après fusion](https://github.com/CleMeY15/auto-world/pull/301).
+
+Les gestes de galerie de TASK-0157 sont intégrés sur `main@e39b45db`. Le commit de fusion reprend exactement l’arbre de la source `2bfffed0`, validée par les cinq jobs de branche. Les [contrôles après fusion](https://github.com/CleMeY15/auto-world/actions/runs/46178625076) ont démarré.
 
 ## Historique du 17 au 19 novembre
 
