@@ -1,8 +1,35 @@
 # Passation courante
 
-TASK-0151 est acceptée sur fixtures sur main `59755cd2967801ac8e86600044d8252b48a99a52`, arbre identique à la source relue `b5c45ba7`. Les quatre workflows du push (cinq jobs) passent au premier essai, dont 706 parcours navigateur réussis, dix exclusions existantes et dix phases persistantes sur dix. La recette hébergée reste en attente. [Acceptation finale de PR297](https://github.com/CleMeY15/auto-world/pull/297)
+Pour les branches coordonnées en parallèle, le responsable a demandé le 28 novembre une validation locale plus légère. Pour un changement courant, vérifier le parcours modifié et la régression identifiée. Confier les suites générales aux contrôles GitHub existants. Approfondir localement lorsqu’un échec reste inexpliqué ou qu’une modification touche les sessions, les droits d’accès, l’intégrité des données ou une migration.
 
-[TASK-0152](tasks/TASK-0152-catalogue-pagination.md) est candidate sur fixtures. [Parcours privé vérifié et captures](../docs/validation/TASK-0152.md). Revue indépendante et livraison à suivre.
+
+TASK-0152 est acceptée sur fixtures sur main `7c7874e9a595665a7455f02837841ff89c022c61` selon le [checkpoint final de PR298](https://github.com/CleMeY15/auto-world/pull/298). Les quatre jobs du push ont réussi au premier essai, avec 706 parcours navigateur réussis et dix exclusions existantes. La recette hébergée reste en attente.
+
+Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la file des fusions et vérifie les résultats de chaque push sur main.
+
+| Lot | Parcours ou responsabilité | Branche de livraison |
+| --- | --- | --- |
+| [TASK-0153](tasks/TASK-0153-member-search-link.md) | Partager une recherche appliquée | [PR 300](https://github.com/CleMeY15/auto-world/pull/300) |
+| TASK-0154 | Partager une fiche membre | [PR 301](https://github.com/CleMeY15/auto-world/pull/301) |
+| [TASK-0155](tasks/TASK-0155-private-catalog-ci.md) | Tester le catalogue privé dans la CI | [PR 299](https://github.com/CleMeY15/auto-world/pull/299) |
+| TASK-0156 | Lire le tri avec le texte agrandi à 200 % | [PR 303](https://github.com/CleMeY15/auto-world/pull/303) |
+| TASK-0157 | Parcourir les photos au toucher ou au clavier | [PR 302](https://github.com/CleMeY15/auto-world/pull/302) |
+| TASK-0158 | Imprimer le dossier Allemagne → France | [PR 304](https://github.com/CleMeY15/auto-world/pull/304) |
+| TASK-0159 | Retrouver les recherches enregistrées dans la session membre | [PR 305](https://github.com/CleMeY15/auto-world/pull/305) |
+| TASK-0160 | Comparer deux ou trois annonces depuis les favoris | [PR 306](https://github.com/CleMeY15/auto-world/pull/306) |
+| TASK-0161 | Parcourir les fiches de la page de résultats | [PR 307](https://github.com/CleMeY15/auto-world/pull/307) |
+| TASK-0162 | Consulter l’activité d’ingestion synthétique | [PR 308](https://github.com/CleMeY15/auto-world/pull/308) |
+| TASK-0163 | Lire la révision publiée par la recherche | [PR 309](https://github.com/CleMeY15/auto-world/pull/309) |
+| TASK-0164 | Préciser le diagnostic S3 de la restauration | [PR 310](https://github.com/CleMeY15/auto-world/pull/310) |
+| TASK-0165 | Filtrer par dates UTC les observations d’un véhicule de démonstration | [PR 311](https://github.com/CleMeY15/auto-world/pull/311) |
+| TASK-0166 | Parcourir les rapports d’exemple d’une même annonce | [PR 312](https://github.com/CleMeY15/auto-world/pull/312) |
+| TASK-0167 | Lire l’écart entre les prix observés de la comparaison de démonstration | Développement en cours |
+
+Le 28 novembre, TASK-0155 a été acceptée sur `main@54a88547` après les [40 inspections du catalogue privé](https://github.com/CleMeY15/auto-world/actions/runs/46171076058) et le [parcours persistant](https://github.com/CleMeY15/auto-world/actions/runs/46171076065). TASK-0153 a ensuite été acceptée sur `main@dc7eb79e` avec 706 tests navigateur réussis, dix exclusions existantes et les dix phases du prototype persistant réussies. [Bilan du partage de recherche](https://github.com/CleMeY15/auto-world/pull/300).
+
+TASK-0154 est acceptée sur fixtures sur `main@cc08d834`. Les quatre workflows du push ont réussi à la première tentative. Le partage de fiche conserve le retour vers la recherche ou les favoris. [Qualification après fusion](https://github.com/CleMeY15/auto-world/pull/301).
+
+Les gestes de galerie de TASK-0157 sont intégrés sur `main@e39b45db`. Le commit de fusion reprend exactement l’arbre de la source `2bfffed0`, validée par les cinq jobs de branche. Les [contrôles après fusion](https://github.com/CleMeY15/auto-world/actions/runs/46178625076) ont démarré.
 
 ## Historique du 17 au 19 novembre
 
