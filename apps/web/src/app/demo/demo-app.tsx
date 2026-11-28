@@ -6,7 +6,7 @@ import { Banner, Button, Card, Field, FilterIcon, SearchIcon, Skeleton } from "@
 import type { DemoCatalogResponseV2, DemoResultV2, DemoSearchQueryV2, DemoSearchQueryV3, DemoSearchResponseV2, DemoSearchSort } from "@auto-world/demo-search-contract";
 
 import { recordAnalyticsEvent, type DemoAnalyticsOutcome, type DemoAnalyticsScreen } from "../../demo/analytics";
-import { createDemoClientV2, createSearchPaginationV2, loadSavedDetailsV2, type DemoClientErrorCode, type DemoClientOutcomeV2, type SavedDetailResultV2 } from "../../demo/client";
+import { createDemoClientV2, createSavedDetailReader, createSearchPaginationV2, loadSavedDetailsV2, type DemoClientErrorCode, type DemoClientOutcomeV2, type SavedDetailResultV2 } from "../../demo/client";
 import { matchingCatalog, modelsForMake } from "../../demo/catalog";
 import { decodeComparisonLinkFragment, encodeComparisonLinkFragment, isComparisonLinkFragment, resolveComparisonBundle } from "../../demo/comparison-link";
 import { COMPARISON_LIMIT, selectComparisonEntries, toggleComparisonSelection, type ComparisonEntry } from "../../demo/comparison";
@@ -222,6 +222,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   const receivedComparisonHash = screen === "received-comparison" ? hash : undefined;
   const decodedComparisonLink = decodeComparisonLinkFragment(hash);
   const [favorites] = useState(() => createFavoritesStore({ namespace: storageNamespace }));
+  const [savedReader] = useState(() => createSavedDetailReader(client));
   const [savedSearches] = useState(() => createSavedSearchStore({ namespace: storageNamespace }));
   const [savedComparisons] = useState(() => createSavedComparisonStore({ namespace: storageNamespace }));
   const [pagination] = useState(() => createSearchPaginationV2());
@@ -711,14 +712,14 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     if (pruned) queueMicrotask(() => {
       if (!controller.signal.aborted) setSavedDetails(new Map(reads));
     });
-    void loadSavedDetailsV2(client, ids.filter((id) => !reads.has(id)), {
+    void loadSavedDetailsV2(savedReader, ids.filter((id) => !reads.has(id)), {
       signal: controller.signal,
       onItem({ listingId, outcome }) {
         if (canReadFavorite(listingId)) acceptSavedRead(listingId, outcome);
       },
     });
     return () => controller.abort();
-  }, [acceptSavedRead, canReadFavorite, enabled, favoriteSnapshot.listingIds, online, screen]);
+  }, [acceptSavedRead, canReadFavorite, enabled, favoriteSnapshot.listingIds, online, savedReader, screen]);
 
   async function retrySavedRead(listingId: ListingId, trigger: HTMLButtonElement) {
     const reads = savedReads.current;
@@ -726,7 +727,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     const controller = new AbortController();
     reads.set(listingId, controller);
     setSavedDetails(new Map(reads));
-    const outcome = await client.listing(listingId, { signal: controller.signal });
+    const outcome = await savedReader.listing(listingId, { signal: controller.signal });
     if (reads.get(listingId) !== controller || !canReadFavorite(listingId)) return;
     const index = favorites.getSnapshot().listingIds.indexOf(listingId);
     if (!outcome.ok && !canRetrySavedRead(outcome) && document.activeElement === trigger) {
