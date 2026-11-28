@@ -29,6 +29,8 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0171 | Retrouver une annonce par mots dans un ordre naturel | [PR 317](https://github.com/CleMeY15/auto-world/pull/317) |
 | TASK-0172 | Accéder au guide d’historique depuis une fiche membre | [PR 318](https://github.com/CleMeY15/auto-world/pull/318) |
 | TASK-0173 | Mesurer le délai et le coût de Chromium et WebKit exécutés en parallèle dans la CI | [PR 319](https://github.com/CleMeY15/auto-world/pull/319) |
+| TASK-0174 | Repérer un passage sous le budget choisi pour un favori de démonstration | [PR 320](https://github.com/CleMeY15/auto-world/pull/320) |
+| TASK-0175 | Calculer la mise plafond d’un lot d’enchères fictif, frais compris | [PR 321](https://github.com/CleMeY15/auto-world/pull/321) |
 
 Le 28 novembre, TASK-0155 a été acceptée sur `main@54a88547` après les [40 inspections du catalogue privé](https://github.com/CleMeY15/auto-world/actions/runs/46171076058) et le [parcours persistant](https://github.com/CleMeY15/auto-world/actions/runs/46171076065). TASK-0153 a ensuite été acceptée sur `main@dc7eb79e` avec 706 tests navigateur réussis, dix exclusions existantes et les dix phases du prototype persistant réussies. [Bilan du partage de recherche](https://github.com/CleMeY15/auto-world/pull/300).
 
@@ -42,7 +44,9 @@ TASK-0158 est acceptée sur le prototype synthétique à `main@b476e783`. Les qu
 
 Les recherches enregistrées de TASK-0159 sont acceptées sur fixtures sur `main@0b5c81ca`. Les quatre workflows ont réussi à la première tentative sur l’arbre revu `4d845ef6`, avec 710 parcours UI réussis, dix exclusions existantes, 40 inspections du catalogue privé et les dix phases du prototype persistant. [CI du push](https://github.com/CleMeY15/auto-world/actions/runs/46186617393) · [PR 305](https://github.com/CleMeY15/auto-world/pull/305).
 
-La comparaison de deux ou trois favoris de TASK-0160 est fusionnée sur `main@048e9109`. La source relue `3d1af593` et la fusion partagent l’arbre `9d9e2b32`. Les cinq jobs de la source ont réussi. La qualification du push sur le prototype synthétique est en cours. [CI du push](https://github.com/CleMeY15/auto-world/actions/runs/46189076441) · [PR 306](https://github.com/CleMeY15/auto-world/pull/306).
+La comparaison des favoris de TASK-0160 est acceptée sur fixtures sur `main@048e9109`, arbre `9d9e2b32`. Les quatre workflows ont réussi à la première tentative. La CI compte 710 parcours UI réussis et dix exclusions. Le catalogue privé compte 41 contrôles, dont la comparaison sur Chromium mobile (LCP 72 ms, CLS nul). Le prototype persistant a réussi ses dix phases. [CI du push](https://github.com/CleMeY15/auto-world/actions/runs/46189076441) · [Catalogue privé](https://github.com/CleMeY15/auto-world/actions/runs/46189076482/artifacts/15281176878) · [PR 306](https://github.com/CleMeY15/auto-world/pull/306).
+
+La navigation entre les fiches de la page de résultats (TASK-0161) a intégré `main@fabe6c24`. Les six jobs de la source `82b1a43f` ont réussi. Les arbres de la source et de la fusion sont identiques (`7b59cb92`). La qualification des cinq workflows du push est en cours. [CI du push](https://github.com/CleMeY15/auto-world/actions/runs/46191732576) · [PR 307](https://github.com/CleMeY15/auto-world/pull/307).
 
 ## Catalogue membre : tri et galerie de résultats
 
