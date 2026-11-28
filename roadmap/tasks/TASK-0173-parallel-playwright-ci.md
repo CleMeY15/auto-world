@@ -1,6 +1,6 @@
 # TASK-0173 — Réduire l’attente du check quality
 
-P1, voie outillage demandée par le responsable. Branche `t3/parallel-playwright-ci`, base `0b5c81ca` (PR305 intégrée). Exécutant Codex, GPT-6.2-astra, effort ultra. Statut : premier pilote hébergé mesuré et inventaires comparés. Le correctif de revue sur la nouvelle base attend la qualification distante puis la livraison.
+P1, voie outillage demandée par le responsable. Branche `t3/parallel-playwright-ci`, base `0b5c81ca` (PR305 intégrée). Exécutant Codex, GPT-6.2-astra, effort ultra. La CI navigateur parallèle de TASK-0173 est intégrée à `main@cbef4a4e`, arbre `edde7ef5`. Les sept jobs de la PR ont réussi. L’inventaire du rapport fusionné contient les mêmes 720 cas, résultats et exclusions que la référence série. Les trois workflows du push ont démarré. [Rapport des deux navigateurs](https://github.com/CleMeY15/auto-world/actions/runs/46191863089/artifacts/15282671856) · [CI du push](https://github.com/CleMeY15/auto-world/actions/runs/46193829135).
 
 ## Résultat attendu
 
