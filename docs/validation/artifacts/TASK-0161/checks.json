@@ -1,0 +1,1 @@
+{"checks":["chromium-mobile-result-navigation","chromium-desktop-result-navigation"],"performanceSamples":[{"name":"chromium-mobile-result-navigation","lcp":88,"cls":0},{"name":"chromium-desktop-result-navigation","lcp":64,"cls":0}]}

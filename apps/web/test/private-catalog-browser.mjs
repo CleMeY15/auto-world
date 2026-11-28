@@ -12,8 +12,13 @@ import { chromium, expect, webkit } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 import { checkComparison } from "./private-favorite-comparison.mjs";
+import { checkResultNavigation } from "./private-result-navigation.mjs";
 
 const comparisonOnly = process.argv.includes("--favorite-comparison");
+const navigationOnly = process.argv.includes("--result-navigation");
+assert.ok(!(comparisonOnly && navigationOnly), "Select only one targeted scenario");
+const targeted = comparisonOnly || navigationOnly;
+const readerCalls = [];
 const socketDir = await mkdtemp(join(tmpdir(), "catalogue-browser-"));
 const socket = join(socketDir, "reader.sock");
 process.env.NODE_ENV = "production";
@@ -55,6 +60,7 @@ let holdLookup;
 let holdDetail;
 const reader = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
+  readerCalls.push(url.pathname.replace("/internal/catalog/", ""));
   let body;
   if (state === "unavailable") { res.writeHead(503).end(); return; }
   if (url.pathname === "/internal/catalog") {
@@ -65,7 +71,8 @@ const reader = http.createServer(async (req, res) => {
         && (!url.searchParams.has(max) || value !== null && value <= Number(url.searchParams.get(max)));
     }
     let rows = state === "empty" ? [] : items.filter(item =>
-      ["brand","model",...Object.keys(filterOptions)].every(key =>
+      (state !== "revoked" || item.source_listing_id !== "100")
+      && ["brand","model",...Object.keys(filterOptions)].every(key =>
         !values.get(key) || item[key]?.toLowerCase() === values.get(key).toLowerCase())
       && ["firstOwner", "inspectionValid", "serviceBook"].every(key => values.get(key) !== "1" || item[key] === true)
       && (!values.get("doors") || item.doors === Number(values.get("doors")))
@@ -161,7 +168,7 @@ async function inspect(page, name) {
 }
 try {
   for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
-    if (comparisonOnly && engine !== "chromium") continue;
+    if (targeted && engine !== "chromium") continue;
     const browser = await type.launch();
     try {
       for (const [size, viewport] of [["mobile", {width:390, height:844}], ["desktop", {width:1280, height:900}]]) {
@@ -190,6 +197,15 @@ try {
           brush.fillText("Photo de test", 240, 187);
           return canvas.toDataURL("image/png").split(",")[1];
         });
+        if (!comparisonOnly) {
+          const navigationPage = await context.newPage();
+          await navigationPage.route("https://**/*", route => [photo, secondPhoto, peugeotPhoto].includes(route.request().url())
+            ? route.fulfill({ contentType: "image/png", body: Buffer.from(fixtureImage, "base64") }) : route.abort());
+          await checkResultNavigation({ page: navigationPage, base, checkHtml: engine === "chromium" && size === "mobile", reads: readerCalls, mode: value => { state = value; },
+            inspect: () => inspect(navigationPage, engine + "-" + size + "-result-navigation") });
+          await navigationPage.close();
+          if (navigationOnly) { await context.close(); continue; }
+        }
         const detailImage = Promise.withResolvers();
         let outcome = "success";
         let scriptGate;
@@ -612,7 +628,9 @@ try {
         assert.equal(new URL(thirdPage).searchParams.get("after"), "price-asc~1950000~100");
         await renault.click();
         await back.click();
-        assert.equal(page.url(), thirdPage);
+        // Returning to the list consumes the temporary focus fragment on hydration.
+        await expect(page).toHaveURL(thirdPage);
+        await expect(renault).toBeVisible();
         state = "empty";
         await page.reload();
         await page.getByRole("heading", {name:"Fin des résultats"}).waitFor();
@@ -759,7 +777,7 @@ try {
         assert.equal(await page.getByRole("button", {name:"Favori · Peugeot 208", pressed:true}).count(), 0);
         await context.close();
       }
-      if (comparisonOnly) continue;
+      if (targeted) continue;
       const plain = await browser.newPage({ javaScriptEnabled: false });
       await plain.route("https://**/*", route => route.abort());
       await plain.goto(base + "/catalogue?limit=1");

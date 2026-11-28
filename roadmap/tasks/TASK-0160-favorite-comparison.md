@@ -1,6 +1,6 @@
 # TASK-0160 — Comparer les annonces favorites du catalogue membre
 
-P1 · Prototype synthétique · Responsable : développement web. Revue indépendante et acceptation par le coordinateur en attente.
+P1 · Prototype synthétique · Responsable : développement web. Acceptée sur le prototype synthétique après qualification du push.
 
 ## Objectif et parcours
 
@@ -17,3 +17,5 @@ Les objectifs Compare et Garage de ROADMAP prévoient de rapprocher plusieurs v�
 ## Validation et livraison
 
 Lint, types et build du web privé, parcours navigateur combiné sur fixtures, refus et révocation ciblés, inspection mobile et bureau. [Résultats, captures et rollback](../../docs/validation/TASK-0160.md). Périmètre local uniquement.
+
+La comparaison des favoris de TASK-0160 est acceptée sur fixtures sur `main@048e9109`, arbre `9d9e2b32`. Les quatre workflows ont réussi à la première tentative. La CI compte 710 parcours UI réussis et dix exclusions. Le catalogue privé compte 41 contrôles, dont la comparaison sur Chromium mobile (LCP 72 ms, CLS nul). Le prototype persistant a réussi ses dix phases. [CI du push](https://github.com/CleMeY15/auto-world/actions/runs/46189076441) · [Catalogue privé](https://github.com/CleMeY15/auto-world/actions/runs/46189076482/artifacts/15281176878) · [PR 306](https://github.com/CleMeY15/auto-world/pull/306).
