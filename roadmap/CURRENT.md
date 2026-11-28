@@ -39,6 +39,8 @@ TASK-0156 est acceptée sur fixtures sur `main@72717172`. Sur Chromium et WebKit
 
 TASK-0158 est acceptée sur le prototype synthétique à `main@b476e783`. Les quatre workflows de ce push ont réussi dès la première tentative. L’impression du dossier préparé et de la liste vierge passe sur Chromium et WebKit, et les deux PDF A4 produits par Chromium figurent dans l’[artefact de la CI](https://github.com/CleMeY15/auto-world/actions/runs/46183561798/artifacts/15279456999). [Bilan de la PR 304](https://github.com/CleMeY15/auto-world/pull/304).
 
+Les recherches enregistrées de TASK-0159 ont intégré `main@0b5c81ca`. Les cinq jobs de la source `d2d5eca4` ont réussi, avec 710 tests UI réussis et dix exclusions existantes. La [qualification du push](https://github.com/CleMeY15/auto-world/actions/runs/46186617393) est en cours sur l’arbre revu `4d845ef6`. [PR 305](https://github.com/CleMeY15/auto-world/pull/305).
+
 ## Historique du 17 au 19 novembre
 
 18 November 2026. [AWS CLI 2.41.0 diagnostic qualification](../docs/validation/TASK-0005-aws-cli-2.41.md) is in progress on the accepted PR252 documentation base. PR251 measured 159 upstream blocking occurrences, including 49 in AWS CLI 2.38.5. TASK-0005/0005A remain IN_PROGRESS.
