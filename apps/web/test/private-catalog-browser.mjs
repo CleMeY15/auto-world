@@ -11,6 +11,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { chromium, expect, webkit } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+import { checkResultNavigation } from "./private-result-navigation.mjs";
+
+const navigationOnly = process.argv.includes("--result-navigation");
+const readerCalls = [];
 const socketDir = await mkdtemp(join(tmpdir(), "catalogue-browser-"));
 const socket = join(socketDir, "reader.sock");
 process.env.NODE_ENV = "production";
@@ -51,6 +55,7 @@ let sessionScope = firstScope;
 let holdLookup;
 const reader = http.createServer((req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
+  readerCalls.push(url.pathname.replace("/internal/catalog/", ""));
   let body;
   if (state === "unavailable") { res.writeHead(503).end(); return; }
   if (url.pathname === "/internal/catalog") {
@@ -61,7 +66,8 @@ const reader = http.createServer((req, res) => {
         && (!url.searchParams.has(max) || value !== null && value <= Number(url.searchParams.get(max)));
     }
     let rows = state === "empty" ? [] : items.filter(item =>
-      ["brand","model",...Object.keys(filterOptions)].every(key =>
+      (state !== "revoked" || item.source_listing_id !== "100")
+      && ["brand","model",...Object.keys(filterOptions)].every(key =>
         !values.get(key) || item[key]?.toLowerCase() === values.get(key).toLowerCase())
       && ["firstOwner", "inspectionValid", "serviceBook"].every(key => values.get(key) !== "1" || item[key] === true)
       && (!values.get("doors") || item.doors === Number(values.get("doors")))
@@ -153,6 +159,7 @@ async function inspect(page, name) {
 }
 try {
   for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
+    if (navigationOnly && engine !== "chromium") continue;
     const browser = await type.launch();
     try {
       for (const [size, viewport] of [["mobile", {width:390, height:844}], ["desktop", {width:1280, height:900}]]) {
@@ -181,6 +188,13 @@ try {
           brush.fillText("Photo de test", 240, 187);
           return canvas.toDataURL("image/png").split(",")[1];
         });
+        const navigationPage = await context.newPage();
+        await navigationPage.route("https://**/*", route => [photo, secondPhoto, peugeotPhoto].includes(route.request().url())
+          ? route.fulfill({ contentType: "image/png", body: Buffer.from(fixtureImage, "base64") }) : route.abort());
+        await checkResultNavigation({ page: navigationPage, base, reads: readerCalls, mode: value => { state = value; },
+          inspect: () => inspect(navigationPage, engine + "-" + size + "-result-navigation") });
+        await navigationPage.close();
+        if (navigationOnly) { await context.close(); continue; }
         const detailImage = Promise.withResolvers();
         let outcome = "success";
         let scriptGate;
@@ -738,6 +752,7 @@ try {
         assert.equal(await page.getByRole("button", {name:"Favori · Peugeot 208", pressed:true}).count(), 0);
         await context.close();
       }
+      if (navigationOnly) continue;
       const plain = await browser.newPage({ javaScriptEnabled: false });
       await plain.route("https://**/*", route => route.abort());
       await plain.goto(base + "/catalogue?limit=1");

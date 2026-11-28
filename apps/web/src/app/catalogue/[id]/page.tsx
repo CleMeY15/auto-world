@@ -5,6 +5,9 @@ import { fetchDetail, isListingId, pageWindow, windowPath } from "../../../catal
 import { formatDate, formatKm, formatPrice } from "../format";
 import { FavoriteButton, FavoriteNotice } from "../favorites";
 import { PhotoGallery } from "./photo-gallery";
+import { resultPageIds, resultSearch } from "../../../catalogue/result-page";
+import { ResultNavigation } from "../result-navigation";
+import { ResultLink } from "../result-link";
 
 export default async function PublicationPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
@@ -12,17 +15,22 @@ export default async function PublicationPage({ params, searchParams }: {
 }) {
   if (!privateCatalogEnabled()) notFound();
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const { depuis, ...criteria } = query;
+  const { depuis, parcours, ...criteria } = query;
   if (depuis !== undefined && depuis !== "favoris") notFound();
   const window = pageWindow(criteria);
   if (!isListingId(id) || !window) notFound();
   const detailPath = windowPath(window, id);
   const retry = depuis ? detailPath + (detailPath.includes("?") ? "&" : "?") + "depuis=favoris" : detailPath;
-  const back = <a className="site-nav catalogue-back" href={windowPath(window, depuis)}><ChevronLeftIcon />{depuis ? "Retour aux favoris" : "Retour aux annonces"}</a>;
+  const ids = depuis ? null : resultPageIds(parcours, id, window.limit);
+  const search = resultSearch(criteria);
+  const back = ids ? <ResultNavigation ids={ids} id={id} search={search} />
+    : <a className="site-nav catalogue-back" href={windowPath(window, depuis)}><ChevronLeftIcon />{depuis ? "Retour aux favoris" : "Retour aux annonces"}</a>;
   let item: Awaited<ReturnType<typeof fetchDetail>>;
   try { item = await fetchDetail(id); } catch {
     return <>{back}<h1>Annonce indisponible</h1><Banner tone="warning">
-      <p>La fiche ne peut pas être chargée pour le moment.</p><a className="site-nav" href={retry}>Réessayer</a>
+      <p>La fiche ne peut pas être chargée pour le moment.</p>
+      {ids ? <ResultLink retry className="site-nav" ids={ids.join(",")} path={"/catalogue/" + id} search={search}>Réessayer</ResultLink>
+        : <a className="site-nav" href={retry}>Réessayer</a>}
     </Banner></>;
   }
   if (!item) notFound();
