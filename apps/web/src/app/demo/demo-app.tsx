@@ -174,6 +174,13 @@ function errorCopy(code: SearchError | undefined) {
   return "";
 }
 
+type SavedRead = DemoClientOutcomeV2 | AbortController;
+
+function canRetrySavedRead(read: SavedRead | undefined) {
+  return read !== undefined && !(read instanceof AbortController) && !read.ok
+    && (read.code === "read_unavailable" || read.code === "cancelled" || read.code === "offline");
+}
+
 function outcomeForResponse(response: DemoSearchResponseV2): DemoAnalyticsOutcome {
   if (response.results.length === 0) return "empty";
   return response.state === "complete" ? "success" : response.state;
@@ -258,7 +265,8 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   const [detail, setDetail] = useState<DetailState>({ status: "idle" });
   const acceptedDetail = detail.status === "ready" && detail.result.listingId === location.listingId ? detail : undefined;
   const [detailRetry, setDetailRetry] = useState(0);
-  const [savedDetails, setSavedDetails] = useState<ReadonlyMap<ListingId, DemoClientOutcomeV2>>(() => new Map());
+  const savedReads = useRef(new Map<ListingId, SavedRead>());
+  const [savedDetails, setSavedDetails] = useState<ReadonlyMap<ListingId, SavedRead>>(() => new Map());
   const [comparisonLinkState, setComparisonLinkState] = useState<{ readonly rawHash: string; readonly load: ComparisonLinkLoadState }>(() => ({ rawHash: "", load: { status: "idle", slots: Object.freeze([]) } }));
   const [comparisonLinkSlow, setComparisonLinkSlow] = useState(false);
   const [announcement, setAnnouncement] = useState("");
@@ -275,12 +283,10 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   const searchAbort = useRef<AbortController | undefined>(undefined);
   const resultsSortQueryRef = useRef<DemoSearchQueryV2 | DemoSearchQueryV3 | undefined>(undefined);
   const detailAbort = useRef<AbortController | undefined>(undefined);
-  const savedAbort = useRef<AbortController | undefined>(undefined);
   const catalogAbort = useRef<AbortController | undefined>(undefined);
   const comparisonLinkAbort = useRef<AbortController | undefined>(undefined);
   const searchEpoch = useRef(0);
   const detailEpoch = useRef(0);
-  const savedEpoch = useRef(0);
   const catalogEpoch = useRef(0);
   const comparisonLinkEpoch = useRef(0);
   const comparisonLinkLoading = useRef(false);
@@ -673,37 +679,73 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     return () => controller.abort();
   }, [detailRetry, enabled, ensureCatalogForResponse, location.listingId, screen]);
 
-  const savedIdsKey = favoriteSnapshot.listingIds.join("|");
+  const canReadFavorite = useCallback((listingId: ListingId) => (
+    enabled && getHashSnapshot() === "#saved" && getOnlineSnapshot() && favorites.getSnapshot().listingIds.includes(listingId)
+  ), [enabled, favorites]);
+
+  const acceptSavedRead = useCallback((listingId: ListingId, outcome: DemoClientOutcomeV2) => {
+    savedReads.current.set(listingId, outcome);
+    setSavedDetails(new Map(savedReads.current));
+    if (outcome.ok) ensureCatalogForResponse(outcome.data);
+  }, [ensureCatalogForResponse]);
+
   useEffect(() => {
-    if (screen !== "saved" || !enabled || !online || favoriteSnapshot.listingIds.length === 0) {
-      savedAbort.current?.abort();
-      queueMicrotask(() => setSavedDetails((current) => current.size === 0 ? current : new Map()));
-      return;
+    const reads = savedReads.current;
+    return () => {
+      for (const read of reads.values()) if (read instanceof AbortController) read.abort();
+      reads.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    const ids = screen === "saved" && enabled && online ? favoriteSnapshot.listingIds : [];
+    const reads = savedReads.current;
+    let pruned = false;
+    for (const [id, read] of reads) {
+      if (ids.includes(id)) continue;
+      if (read instanceof AbortController) read.abort();
+      reads.delete(id);
+      pruned = true;
     }
     const controller = new AbortController();
-    savedAbort.current?.abort(); savedAbort.current = controller;
-    const epoch = ++savedEpoch.current;
-    queueMicrotask(() => { if (!controller.signal.aborted && epoch === savedEpoch.current) setSavedDetails((current) => current.size === 0 ? current : new Map()); });
-    void loadSavedDetailsV2(client, favoriteSnapshot.listingIds, {
+    if (pruned) queueMicrotask(() => {
+      if (!controller.signal.aborted) setSavedDetails(new Map(reads));
+    });
+    void loadSavedDetailsV2(client, ids.filter((id) => !reads.has(id)), {
       signal: controller.signal,
-      onItem(item) {
-        if (controller.signal.aborted || epoch !== savedEpoch.current) return;
-        if (item.outcome.ok) ensureCatalogForResponse(item.outcome.data);
-        setSavedDetails((current) => { const next = new Map(current); next.set(item.listingId, item.outcome); return next; });
+      onItem({ listingId, outcome }) {
+        if (canReadFavorite(listingId)) acceptSavedRead(listingId, outcome);
       },
     });
     return () => controller.abort();
-  }, [enabled, ensureCatalogForResponse, favoriteSnapshot.listingIds, online, savedIdsKey, screen]);
+  }, [acceptSavedRead, canReadFavorite, enabled, favoriteSnapshot.listingIds, online, screen]);
+
+  async function retrySavedRead(listingId: ListingId, trigger: HTMLButtonElement) {
+    const reads = savedReads.current;
+    if (!canReadFavorite(listingId) || !canRetrySavedRead(reads.get(listingId))) return;
+    const controller = new AbortController();
+    reads.set(listingId, controller);
+    setSavedDetails(new Map(reads));
+    const outcome = await client.listing(listingId, { signal: controller.signal });
+    if (reads.get(listingId) !== controller || !canReadFavorite(listingId)) return;
+    const index = favorites.getSnapshot().listingIds.indexOf(listingId);
+    if (!outcome.ok && !canRetrySavedRead(outcome) && document.activeElement === trigger) {
+      document.getElementById(`demo-saved-remove-${index}`)?.focus({ preventScroll: true });
+    }
+    acceptSavedRead(listingId, outcome);
+    const position = index + 1;
+    setAnnouncement(outcome.ok ? `Détail du favori ${position} chargé.` : `Détail du favori ${position} indisponible.`);
+  }
 
   useEffect(() => {
     if (catalog.status !== "ready") return;
     if (response !== undefined) ensureCatalogForResponse(response);
     if (detail.status === "ready") ensureCatalogForResponse(detail.response);
-    for (const outcome of savedDetails.values()) if (outcome.ok) ensureCatalogForResponse(outcome.data);
+    for (const outcome of savedDetails.values()) if (!(outcome instanceof AbortController) && outcome.ok) ensureCatalogForResponse(outcome.data);
   }, [catalog, detail, ensureCatalogForResponse, response, savedDetails]);
 
   useEffect(() => () => {
-    searchAbort.current?.abort(); detailAbort.current?.abort(); savedAbort.current?.abort(); catalogAbort.current?.abort(); comparisonLinkAbort.current?.abort();
+    searchAbort.current?.abort(); detailAbort.current?.abort(); catalogAbort.current?.abort(); comparisonLinkAbort.current?.abort();
     if (comparisonLinkSlowTimer.current !== undefined) window.clearTimeout(comparisonLinkSlowTimer.current);
     if (comparisonLinkDeadlineTimer.current !== undefined) window.clearTimeout(comparisonLinkDeadlineTimer.current);
     comparisonLinkEpoch.current += 1;
@@ -1788,9 +1830,30 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
           {favoriteSnapshot.listingIds.length === 0 ? (showAuthoritativeSavedEmpty ? null : favoriteEmptyCopy ? <p className="demo-section-empty">{favoriteEmptyCopy}</p> : null) : (
             <ol className="demo-saved-list">
               {favoriteSnapshot.listingIds.map((listingId, index) => {
-                const outcome = savedDetails.get(listingId);
-                const result = enabled && online && outcome?.ok ? outcome.data.results[0] : undefined;
-                return <li key={listingId}><Card className="demo-saved-card"><div><p className="demo-status">Favori synthétique {index + 1}</p>{enabled && online && outcome === undefined ? <span>Chargement du détail…</span> : null}{result && outcome?.ok ? <ResultSummary result={result} catalog={matchingCatalog(catalogData, outcome.data)} /> : null}{enabled && online && outcome && !outcome.ok ? <p>Détail indisponible. Le favori est conservé.</p> : null}{(!enabled || !online) ? <p>Détail non chargé dans cet état.</p> : null}</div><div className="demo-card-actions">{enabled && online && result ? <Button onClick={() => navigate("detail", listingId)}>Voir le détail</Button> : null}<Button id={`demo-saved-remove-${index}`} variant="secondary" onClick={() => toggleSaved(listingId, "saved")}>Retirer</Button></div></Card></li>;
+                const read = savedDetails.get(listingId);
+                const readable = enabled && online;
+                const retrying = read instanceof AbortController;
+                const outcome = retrying ? undefined : read;
+                const result = readable && outcome?.ok ? outcome.data.results[0] : undefined;
+                return <li key={listingId}><Card className="demo-saved-card">
+                  <div>
+                    <p className="demo-status">Favori synthétique {index + 1}</p>
+                    {readable && outcome === undefined ? <span>Chargement du détail…</span> : null}
+                    {result && outcome?.ok ? <ResultSummary result={result} catalog={matchingCatalog(catalogData, outcome.data)} /> : null}
+                    {readable && outcome && !outcome.ok ? <p>Détail indisponible. Le favori est conservé.</p> : null}
+                    {!readable ? <p>Détail non chargé dans cet état.</p> : null}
+                  </div>
+                  <div className="demo-card-actions">
+                    {readable && (result || retrying || canRetrySavedRead(read)) ? (
+                      <Button aria-disabled={retrying || undefined} aria-busy={retrying || undefined}
+                        aria-label={result ? undefined : `${retrying ? "Lecture en cours" : "Réessayer la lecture"} du favori ${index + 1}`}
+                        onClick={(event) => result ? navigate("detail", listingId) : void retrySavedRead(listingId, event.currentTarget)}>
+                        {result ? "Voir le détail" : retrying ? "Lecture en cours…" : "Réessayer la lecture"}
+                      </Button>
+                    ) : null}
+                    <Button id={`demo-saved-remove-${index}`} variant="secondary" onClick={() => toggleSaved(listingId, "saved")}>Retirer</Button>
+                  </div>
+                </Card></li>;
               })}
             </ol>
           )}

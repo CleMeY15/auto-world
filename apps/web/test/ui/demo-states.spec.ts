@@ -315,6 +315,105 @@ test("direct Saved navigation bootstraps the catalog before exposing synthetic l
   expect(catalogCalls()).toBe(1);
 });
 
+for (const width of [390, 1440]) {
+  test(`Saved retries only the failed favorite at ${width}px`, async ({ page, context }, testInfo) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    const at = new Date().toISOString();
+    const items = [listing(1, at), listing(2, at)];
+    const listingIds = items.map((item) => item.listingId);
+    await page.addInitScript(({ key, listingIds }) => {
+      localStorage.setItem(key, JSON.stringify({ schemaVersion: 1, listingIds }));
+    }, { key: favoriteKey, listingIds });
+    await mockDemoCatalog(page);
+    const calls: [number, number] = [0, 0];
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/demo/v2/listings/*", async (route) => {
+      const index = listingIds.indexOf(route.request().url().split("/").pop()!);
+      if (index !== 0 && index !== 1) throw new Error("Unexpected favorite read");
+      calls[index] += 1;
+      if (index === 0 && calls[index] === 1) return fulfill(route, v2Error("read_unavailable"), 503);
+      if (index === 0) await held;
+      await fulfill(route, response([items[index]]));
+    });
+    await page.goto("/demo#saved");
+    const cards = page.getByRole("region", { name: "Favoris synthétiques" }).getByRole("listitem");
+    const first = cards.first();
+    const neighbor = cards.nth(1).getByRole("button", { name: "Voir le détail" });
+    await expect(first.getByText("Détail indisponible. Le favori est conservé.")).toBeVisible();
+    await expect(neighbor).toBeEnabled();
+    const retry = first.getByRole("button", { name: "Réessayer la lecture du favori 1" });
+    await first.getByRole("button", { name: "Retirer" }).focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(retry).toBeFocused();
+    const bounds = await retry.boundingBox();
+    expect(bounds!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await testInfo.attach(`favori-503-${width}`, { body: await first.screenshot(), contentType: "image/png" });
+    await page.keyboard.press("Enter");
+    const busy = first.getByRole("button", { name: "Lecture en cours du favori 1" });
+    await expect(busy).toBeFocused();
+    await expect(busy).toBeDisabled();
+    await page.keyboard.press("Enter");
+    await expect(neighbor).toBeEnabled();
+    release();
+    await expect(first.getByRole("button", { name: "Voir le détail" })).toBeFocused();
+    await expect(first.getByText("Marque Alpha fictive · Modèle Alpha 1 fictif")).toBeVisible();
+    await context.setOffline(true);
+    await expect(cards.getByText("Détail non chargé dans cet état.")).toHaveCount(2);
+    await expect(cards.getByRole("button", { name: "Retirer" })).toHaveCount(2);
+    await expect(cards.getByRole("button", { name: /Réessayer la lecture/ })).toHaveCount(0);
+    expect(calls).toEqual([2, 1]);
+    expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), favoriteKey)).toEqual({ schemaVersion: 1, listingIds });
+  });
+}
+
+for (const change of ["removal", "offline", "navigation"]) {
+  test(`a late favorite retry is discarded after ${change}`, async ({ page, context }) => {
+    const item = listing(1, new Date().toISOString());
+    await page.addInitScript(({ key, id }) => localStorage.setItem(key, JSON.stringify({ schemaVersion: 1, listingIds: [id] })), { key: favoriteKey, id: item.listingId });
+    await mockDemoCatalog(page);
+    let calls = 0;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let delivered!: () => void;
+    const lateReply = new Promise<void>((resolve) => { delivered = resolve; });
+    await page.route("**/api/demo/v2/listings/*", async (route) => {
+      calls += 1;
+      if (calls === 1) return fulfill(route, v2Error("read_unavailable"), 503);
+      if (calls === 2) {
+        await held;
+        await fulfill(route, response([item]));
+        delivered();
+        return;
+      }
+      await fulfill(route, v2Error("not_found"), 404);
+    });
+    await page.goto("/demo#saved");
+    const card = page.locator(".demo-saved-card");
+    await card.getByRole("button", { name: /Réessayer la lecture/ }).click();
+    await expect.poll(() => calls).toBe(2);
+    if (change === "removal") {
+      await card.getByRole("button", { name: "Retirer" }).click();
+      await page.getByRole("button", { name: "Annuler", exact: true }).click();
+    } else if (change === "offline") {
+      await context.setOffline(true);
+      await expect(card.getByText("Détail non chargé dans cet état.")).toBeVisible();
+      await context.setOffline(false);
+    } else {
+      await page.evaluate(() => { location.hash = "#search"; });
+      await expect(card).toHaveCount(0);
+      await page.evaluate(() => { location.hash = "#saved"; });
+    }
+    await expect(card.getByText("Détail indisponible. Le favori est conservé.")).toBeVisible();
+    release();
+    await lateReply;
+    await expect(card.getByRole("button")).toHaveCount(1);
+    await expect(card.getByRole("button", { name: "Retirer" })).toBeEnabled();
+    expect(calls).toBe(3);
+  });
+}
+
 test("first, middle and last pages append exactly once", async ({ page }) => {
   const at = new Date().toISOString();
   let pageNumber = 0;
