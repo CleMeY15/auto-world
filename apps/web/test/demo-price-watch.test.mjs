@@ -32,6 +32,16 @@ test("equality qualifies only at the earlier endpoint and a replay presents one 
   assert.equal(read([start, below, price(4, 1_700_000), price(5, 1_640_000)]).crossing.current.evidenceId, "5");
 });
 
+test("a corroborating observation preserves the original activation in either order", () => {
+  const corroboration = price(2, start.value.amountMinor, "EUR", "corroborating");
+  for (const group of [[start, corroboration], [corroboration, start]]) {
+    assert.deepEqual(read([...group, below]).crossing, { previous: start, current: below });
+    assert.equal(read([...group, price(2, 1_680_000, "EUR", "disputed"), below]).crossing, undefined);
+  }
+  assert.equal(read([corroboration, below]).crossing, undefined);
+  assert.equal(read([price(2, 1_680_000, "EUR", start.evidenceId), below]).crossing, undefined);
+});
+
 test("unknown, ended, different currencies and contradictory instants never bridge endpoints", () => {
   for (const availability of ["withdrawn", "deleted", "missing"]) assert.equal(read([start, below], availability).crossing, undefined);
   assert.equal(read([]).latest, undefined);

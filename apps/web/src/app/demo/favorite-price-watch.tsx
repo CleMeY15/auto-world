@@ -28,7 +28,8 @@ export function useFavoritePriceWatches(favorites: FavoritesStore) {
   return { watches, update };
 }
 
-export function FavoritePriceWatch({ result, readState, watch, onChange }: {
+export function FavoritePriceWatch({ result, readState, watch, onChange, removeButtonId }: {
+  readonly removeButtonId: string;
   readonly result: DemoResultV2 | undefined;
   readonly readState: "partial" | "stale" | "complete" | undefined;
   readonly watch: PriceWatch | undefined;
@@ -51,6 +52,11 @@ export function FavoritePriceWatch({ result, readState, watch, onChange }: {
       details.current.open = false;
       details.current.querySelector("summary")?.focus();
     }
+  }
+  function stopWatch() {
+    if (latest) closeEditor();
+    else document.getElementById(removeButtonId)?.focus();
+    onChange();
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -81,7 +87,7 @@ export function FavoritePriceWatch({ result, readState, watch, onChange }: {
             onChange={() => setError(false)} error={error ? "Saisissez un montant positif dans la précision de cette devise." : undefined} />
           <Button type="submit" variant="secondary">{watch ? "Modifier le seuil" : "Activer la veille"}</Button>
         </>}
-        {watch && <Button type="button" variant="secondary" onClick={() => { onChange(); closeEditor(); }}>Arrêter la veille</Button>}
+        {watch && <Button type="button" variant="secondary" onClick={stopWatch}>Arrêter la veille</Button>}
       </form>
     </details>
   </div>;

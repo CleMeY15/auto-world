@@ -98,4 +98,15 @@ test("une favorite franchit le seuil après activation, une seule preuve au repl
   await expect(card.getByText("Suivre le prix")).toBeVisible();
   await expect(notice).toHaveCount(0);
   expect(await storage()).toEqual(stored);
+
+  await card.getByText("Suivre le prix").press("Enter");
+  await input.fill("16500");
+  await input.press("Enter");
+  delivery = "error";
+  await reread();
+  await expect(card.getByText(/Détail indisponible/)).toBeVisible();
+  await card.getByText("Gérer la veille").press("Enter");
+  await card.getByRole("button", { name: "Arrêter la veille" }).press("Enter");
+  await expect(card.getByRole("button", { name: "Retirer", exact: true })).toBeFocused();
+  await expect(card.getByText("Gérer la veille")).toHaveCount(0);
 });

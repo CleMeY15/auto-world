@@ -27,7 +27,7 @@ export function parseWatchThreshold(input: string, currency: DemoPriceValue["cur
 
 // The public parser orders evidence by UTC instant. Equal-time contradictory values
 // cannot establish either endpoint, even if the projection selected one of them.
-function comparableInstants(result: DemoResultV2) {
+function comparableInstants(result: DemoResultV2, activationId?: string) {
   const instants: (PriceObservation | undefined)[] = [];
   let time: string | undefined;
   for (const item of result.evidence) {
@@ -38,7 +38,8 @@ function comparableInstants(result: DemoResultV2) {
     } else {
       const previous = instants.at(-1);
       if (previous?.value.currency === item.value.currency && previous.value.amountMinor === item.value.amountMinor) {
-        instants[instants.length - 1] = item;
+        // Keep the activation observation if this read still contains it.
+        if (previous.evidenceId !== activationId) instants[instants.length - 1] = item;
       } else {
         instants[instants.length - 1] = undefined;
       }
@@ -48,7 +49,7 @@ function comparableInstants(result: DemoResultV2) {
 }
 
 export function readWatchPrices(result: DemoResultV2 | undefined, watch?: PriceWatch) {
-  const instants = result?.availability === "active" ? comparableInstants(result) : [];
+  const instants = result?.availability === "active" ? comparableInstants(result, watch?.start.evidenceId) : [];
   const latest = instants.at(-1);
   let crossing: { previous: PriceObservation; current: PriceObservation } | undefined;
   if (latest && watch && latest.value.currency === watch.threshold.currency) {
@@ -57,7 +58,8 @@ export function readWatchPrices(result: DemoResultV2 | undefined, watch?: PriceW
     let previous: PriceObservation | undefined;
     for (const current of instants) {
       if (previous && current && previous.observedAt >= watch.start.observedAt &&
-        (previous.observedAt !== watch.start.observedAt || previous.evidenceId === watch.start.evidenceId) &&
+        (previous.observedAt !== watch.start.observedAt ||
+          (previous.evidenceId === watch.start.evidenceId && previous.value.amountMinor === watch.start.value.amountMinor)) &&
         current.value.currency === watch.threshold.currency && previous.value.currency === watch.threshold.currency &&
         previous.value.amountMinor >= watch.threshold.amountMinor && current.value.amountMinor < watch.threshold.amountMinor) {
         crossing = { previous, current };
