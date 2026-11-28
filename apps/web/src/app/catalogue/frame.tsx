@@ -8,7 +8,7 @@ export function CatalogueFrame({ scope, children }: { scope: string | null; chil
     <a href="#catalogue" className="site-skip">Aller au contenu</a>
     <header className="site-container site-header catalogue-width" data-aw-default-theme="dark">
       <ProductWordmark />
-      <CatalogueNav />
+      <CatalogueNav key={scope} scope={scope} />
     </header>
     <main id="catalogue" tabIndex={-1} className="site-container catalogue-width catalogue-main"><FavoriteProvider key={scope} scope={scope}>{children}</FavoriteProvider></main>
     <footer className="site-container catalogue-width">

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Banner, Button, CloseIcon, SearchIcon, Skeleton } from "@auto-world/design-system";
 import { privateCatalogEnabled } from "../../catalogue/mode";
 import { fetchList, maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, type PageWindow } from "../../catalogue/reader";
+import { activeCriteria } from "./criteria";
 import { formatKm, formatPrice } from "./format";
 import { FavoriteButton, FavoriteNotice } from "./favorites";
 import { resultSearch } from "../../catalogue/result-page";
@@ -12,34 +13,6 @@ import { FilterPanel, SortResults } from "./filters";
 
 import { memberSearchPath } from "../../catalogue/search-share";
 import { SearchShare } from "./search-share";
-
-const integer = new Intl.NumberFormat("fr-FR");
-
-function activeCriteria(window: PageWindow) {
-  return ([
-    ["brand", window.brand],
-    ["model", window.model],
-    ["fuel", window.fuel],
-    ["gearbox", window.gearbox && "Boîte " + window.gearbox.toLocaleLowerCase("fr")],
-    ["body", window.body],
-    ["color", window.color && "Couleur · " + window.color],
-    ["upholstery", window.upholstery && "Sellerie · " + window.upholstery],
-    ["doors", window.doors && window.doors + (window.doors === 1 ? " porte" : " portes")],
-    ["seatsMin", window.seatsMin && "Places min. · " + window.seatsMin],
-    ["seatsMax", window.seatsMax && "Places max. · " + window.seatsMax],
-    ["firstOwner", window.firstOwner && "Première main"],
-    ["inspectionValid", window.inspectionValid && "Contrôle technique valide"],
-    ["serviceBook", window.serviceBook && "Carnet d’entretien"],
-    ["hasPhotos", window.hasPhotos && "Avec photos"],
-    ["hasPrice", window.hasPrice && "Prix de vente renseigné"],
-    ["priceMin", window.priceMin !== undefined && "Dès " + integer.format(window.priceMin) + " €"],
-    ["priceMax", window.priceMax !== undefined && "Jusqu’à " + integer.format(window.priceMax) + " €"],
-    ["yearMin", window.yearMin !== undefined && "À partir de " + window.yearMin],
-    ["yearMax", window.yearMax !== undefined && "Jusqu’en " + window.yearMax],
-    ["kmMin", window.kmMin !== undefined && formatKm(window.kmMin) + " min."],
-    ["kmMax", window.kmMax !== undefined && formatKm(window.kmMax) + " max."],
-  ] as const).flatMap(([key, label]) => label ? [{ key, label }] : []);
-}
 
 function Pagination({ window, next, empty }: { window: PageWindow; next: string | null; empty: boolean }) {
   const previous = previousWindow(window);
