@@ -5,15 +5,20 @@ Pour les branches coordonnées en parallèle, le responsable a demandé le 28 no
 
 TASK-0152 est acceptée sur fixtures sur main `7c7874e9a595665a7455f02837841ff89c022c61` selon le [checkpoint final de PR298](https://github.com/CleMeY15/auto-world/pull/298). Les quatre jobs du push ont réussi au premier essai, avec 706 parcours navigateur réussis et dix exclusions existantes. La recette hébergée reste en attente.
 
-Trois lots indépendants partent de ce checkpoint, chacun dans son checkout et sa PR.
+Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la file des fusions et vérifie les résultats de chaque push sur main.
 
-| Lot | Responsable et périmètre |
-| --- | --- |
-| [TASK-0153](tasks/TASK-0153-member-search-link.md) | Web résultats · copie du lien de recherche membre et passation globale. |
-| TASK-0154 | Web fiche · lien propre vers une annonce membre. |
-| TASK-0155 | Plateforme CI · validation du catalogue privé sur fixtures. |
+| Lot | Parcours ou responsabilité | Branche de livraison |
+| --- | --- | --- |
+| [TASK-0153](tasks/TASK-0153-member-search-link.md) | Partager une recherche appliquée | [PR 300](https://github.com/CleMeY15/auto-world/pull/300) |
+| TASK-0154 | Partager une fiche membre | [PR 301](https://github.com/CleMeY15/auto-world/pull/301) |
+| [TASK-0155](tasks/TASK-0155-private-catalog-ci.md) | Tester le catalogue privé dans la CI | [PR 299](https://github.com/CleMeY15/auto-world/pull/299) |
+| TASK-0156 | Lire le tri avec le texte agrandi à 200 % | [PR 303](https://github.com/CleMeY15/auto-world/pull/303) |
+| TASK-0157 | Parcourir les photos au toucher ou au clavier | [PR 302](https://github.com/CleMeY15/auto-world/pull/302) |
+| TASK-0158 | Imprimer le dossier Allemagne → France | [PR 304](https://github.com/CleMeY15/auto-world/pull/304) |
+| TASK-0159 | Retrouver les recherches enregistrées dans la session membre | [PR 305](https://github.com/CleMeY15/auto-world/pull/305) |
+| TASK-0160 | Comparer deux ou trois annonces depuis les favoris | [PR 306](https://github.com/CleMeY15/auto-world/pull/306) |
 
-Chaque exécutant valide son lot et transmet les preuves au coordinateur. Celui-ci pilote les revues indépendantes, l’ordre des fusions et les contrôles sur main. Les trois lots peuvent être revus séparément.
+Le 28 novembre, la PR 299 a intégré main à `54a88547`. Son arbre correspond exactement à la source vérifiée `c979b8e3`. Les cinq jobs de branche ont réussi. L’[archive du catalogue](https://github.com/CleMeY15/auto-world/actions/runs/46168539583/artifacts/15272806019) contient 40 inspections, 40 captures et 18 mesures de performance. Les [contrôles après fusion](https://github.com/CleMeY15/auto-world/actions/runs/46171076058) ont démarré sur cet arbre.
 
 ## Historique du 17 au 19 novembre
 
