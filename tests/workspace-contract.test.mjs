@@ -103,7 +103,7 @@ test("declares every architecture boundary as a private workspace package", () =
       assert.equal(manifest.scripts.build, prefix + "tsc -p tsconfig.json && tsc -p tsconfig.prototype.json");
       assert.equal(manifest.scripts.typecheck, prefix + "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.prototype.json --noEmit");
       assert.equal(manifest.scripts.lint, "eslint src prototype test --max-warnings=0");
-      assert.equal(manifest.scripts.test, "pnpm run build && node --conditions=auto-world-prototype --conditions=auto-world-demo --test test/*.test.mjs");
+      assert.equal(manifest.scripts.test, "pnpm --filter @auto-world/api build && pnpm run build && node --conditions=auto-world-prototype --conditions=auto-world-demo --test test/*.test.mjs");
       assert.deepEqual(manifest.files, ["dist"]);
       assert.deepEqual(Object.keys(manifest.exports), ["./prototype"]);
       assert.deepEqual(Object.keys(manifest.exports["./prototype"]), ["auto-world-prototype"]);
