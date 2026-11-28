@@ -112,6 +112,7 @@ async function journey(browser, engine, width, height) {
     await expect(page.getByRole("status").filter({ hasText: "Lien copié." })).toBeVisible();
     await page.getByRole("link", { name: "Retour aux annonces" }).click();
     await expect(page).toHaveURL(list);
+    await expect(page.getByRole("link", { name: /Renault Clio/ })).toBeFocused();
 
     item.year = 2023;
     await page.goto(captured);

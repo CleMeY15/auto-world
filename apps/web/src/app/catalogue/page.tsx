@@ -6,6 +6,8 @@ import { fetchList, maxQueryLength, nextWindow, pageWindow, previousWindow, wind
 import { activeCriteria } from "./criteria";
 import { formatKm, formatPrice } from "./format";
 import { FavoriteButton, FavoriteNotice } from "./favorites";
+import { resultSearch } from "../../catalogue/result-page";
+import { RestoreResultFocus } from "./result-link";
 import { ListingCard } from "./list-photos";
 import { FilterPanel, SortResults } from "./filters";
 
@@ -24,16 +26,18 @@ function Pagination({ window, next, empty }: { window: PageWindow; next: string 
   </nav>;
 }
 
-async function Publications({ window }: { window: PageWindow }) {
+async function Publications({ window, search }: { window: PageWindow; search: string }) {
   let page: Awaited<ReturnType<typeof fetchList>>;
   try { page = await fetchList(window); } catch {
-    return <Banner tone="warning"><p>Le catalogue est momentanément indisponible.</p><a className="site-nav" href={windowPath(window)}>Réessayer</a></Banner>;
+    return <Banner tone="warning"><RestoreResultFocus /><p>Le catalogue est momentanément indisponible.</p><a className="site-nav" href={windowPath(window)}>Réessayer</a></Banner>;
   }
+  const sequence = page.items.map(item => item.id).join(",");
   const active = activeCriteria(window);
   const noFilters = windowPath({ html: window.html, q: window.q, limit: window.limit, sort: window.sort });
   const sharePath = memberSearchPath(window);
   const filtered = Boolean(window.q || active.length);
   return <>
+    <RestoreResultFocus />
     <div className="catalogue-tools">
       <form action="/catalogue" method="get" role="search" aria-label="Rechercher une annonce" className="catalogue-search">
         <div className="catalogue-query">
@@ -67,7 +71,7 @@ async function Publications({ window }: { window: PageWindow }) {
         <SortResults criteria={window} />
       </div>
       <ul id="catalogue-results" data-catalog-dataset={page.dataset} aria-label="Annonces Leboncoin" className="catalogue-list">{page.items.map(item => <li key={item.id}>
-        <ListingCard href={windowPath(window, item.id)} photos={item.photos} label={item.label}>
+        <ListingCard id={item.id} search={search} sequence={sequence} photos={item.photos} label={item.label}>
           <span className="catalogue-card-copy">
             <strong>{item.label}</strong>
             <span className="catalogue-meta">{[item.year, item.km !== null ? formatKm(item.km) : null, item.features.fuel, item.features.gearbox].filter(v => v != null).join(" · ")}</span>
@@ -91,7 +95,8 @@ async function Publications({ window }: { window: PageWindow }) {
 
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (!privateCatalogEnabled()) notFound();
-  const window = pageWindow(await searchParams);
+  const criteria = await searchParams;
+  const window = pageWindow(criteria);
   if (!window) notFound();
   return <>
     <header className="catalogue-intro">
@@ -99,7 +104,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
       <p>Source des annonces · Leboncoin</p>
     </header>
     <FavoriteNotice />
-    {window.html ? <Publications window={window} /> : <Suspense fallback={<div role="status" className="catalogue-loading">
+    {window.html ? <Publications window={window} search={resultSearch(criteria)} /> : <Suspense fallback={<div role="status" className="catalogue-loading">
       <noscript><a className="site-nav" href={windowPath({ ...window, html: 1 })}>Afficher les annonces sans JavaScript</a></noscript>
       <span className="catalogue-sr-only">Chargement des annonces…</span>
       <Skeleton className="catalogue-loading-tools" />
@@ -107,7 +112,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
         <Skeleton className="catalogue-skeleton" /><Skeleton className="catalogue-skeleton" /><Skeleton className="catalogue-skeleton" />
       </div>
     </div>}>
-      <Publications window={window} />
+      <Publications window={window} search={resultSearch(criteria)} />
     </Suspense>}
   </>;
 }

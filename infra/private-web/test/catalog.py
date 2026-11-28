@@ -80,7 +80,7 @@ class Gateway(unittest.TestCase):
         for path in ("/", "/demo", "/catalogue", target, "/icon.svg", "/_next/static/chunks/main.js"):
             with self.subTest(path=path):
                 self.assertEqual(self.check(client, path), 204)
-        for path in ("/api/demo/v2/catalog", "/demo/mise-plafond", "/demo/rapports/123/a", "/internal/catalog", "/catalogue/01",
+        for path in ("/api/demo/v2/catalog", "/demo/mise-plafond", "/demo/rapports/123/a", "/internal/catalog", "/_next/data/build/catalogue/42.json", "/catalogue/01",
                      "/catalogue/%2f", "/catalogue/123/extra", "//example.org", "/catalogue/"):
             with self.subTest(path=path):
                 self.assertEqual(self.check(client, path), 403)
