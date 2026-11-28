@@ -1,6 +1,6 @@
 # TASK-0160 — Comparer les annonces favorites du catalogue membre
 
-P1 · Prototype synthétique · Responsable : développement web. Revue indépendante et acceptation par le coordinateur en attente.
+P1 · Prototype synthétique · Responsable : développement web. Source relue et fusionnée. Qualification du push en cours.
 
 ## Objectif et parcours
 
@@ -17,3 +17,5 @@ Les objectifs Compare et Garage de ROADMAP prévoient de rapprocher plusieurs v�
 ## Validation et livraison
 
 Lint, types et build du web privé, parcours navigateur combiné sur fixtures, refus et révocation ciblés, inspection mobile et bureau. [Résultats, captures et rollback](../../docs/validation/TASK-0160.md). Périmètre local uniquement.
+
+La comparaison de deux ou trois favoris de TASK-0160 est fusionnée sur `main@048e9109`. La source relue `3d1af593` et la fusion partagent l’arbre `9d9e2b32`. Les cinq jobs de la source ont réussi. La qualification du push sur le prototype synthétique est en cours. [CI du push](https://github.com/CleMeY15/auto-world/actions/runs/46189076441) · [PR 306](https://github.com/CleMeY15/auto-world/pull/306).

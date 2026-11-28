@@ -6,8 +6,9 @@ import { SavedSearches } from "./saved-searches/collection";
 
 export function CatalogueNav({ scope }: { scope: string | null }) {
   const path = usePathname();
-  const criteria = new URLSearchParams(useSearchParams().toString());
+  const criteria = new URLSearchParams(useSearchParams()?.toString());
   criteria.delete("depuis");
+  criteria.delete("parcours");
   const suffix = criteria.size ? "?" + criteria : "";
   return <nav className="catalogue-nav" aria-label="Catalogue">
     <a className="catalogue-nav-link" href={"/catalogue" + suffix}

@@ -15,7 +15,7 @@ if [ "$mode" = build ]; then
 fi
 test -s apps/web/.next/BUILD_ID
 test -s apps/web/.next/server/app/catalogue/page.js
-test -s 'apps/web/.next/server/app/catalogue/[id]/page.js'
+test -s 'apps/web/.next/server/pages/catalogue/[id].js'
 test -s connectors/leboncoin-spike/rust-export/catalog_page.sql
 test -s connectors/leboncoin-spike/rust-export/migrations/0004-catalog-provenance.up.sql
 test -s packages/source-registry/dist/index.js
