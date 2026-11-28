@@ -21,8 +21,10 @@ async function cleanupS3Helper(state, name) {
   await removeOwnedHelper(name, state.ownerToken);
 }
 
+export const s3Operations = Object.freeze(["create-bucket", "head-bucket", "put-object", "get-object", "head-object"]);
+
 export async function s3(state, operation, { key, bytes, timeoutMs = 15000, wrongKey = false } = {}) {
-  if (!["create-bucket", "head-bucket", "put-object", "get-object", "head-object"].includes(operation)) throw new InfraError("infra_s3_operation_invalid");
+  if (!s3Operations.includes(operation)) throw new InfraError("infra_s3_operation_invalid");
   if (key !== undefined && !/^v1\/raw\/src_[A-Za-z0-9][A-Za-z0-9_-]{0,63}\/run_[A-Za-z0-9][A-Za-z0-9_-]{0,63}\/raw_[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u.test(key)) throw new InfraError("infra_s3_key_invalid");
   await ownedVolumes(state); // Verifies the exact network and container ownership too.
   return withRawScratch(state, (directory, id) => executeS3(state, operation, { key, bytes, timeoutMs, wrongKey }, directory, id));
@@ -58,7 +60,11 @@ async function executeS3(state, operation, { key, bytes, timeoutMs, wrongKey }, 
     if (/\(PreconditionFailed\)|\(412\)/u.test(result.stderr)) return "precondition412";
     if (/\(ConditionalRequestConflict\)|\(409\)/u.test(result.stderr)) return "conflict409";
   }
-  if (result.code !== 0) throw new InfraError("infra_s3_request_failed", { stderr: result.stderr });
+  if (result.code !== 0) {
+    const error = new InfraError("infra_s3_request_failed", { stderr: result.stderr });
+    error.s3Operation = operation;
+    throw error;
+  }
   if (operation === "get-object") {
     const retrieved = await readFile(join(directory, "output.bin"));
     if (retrieved.length > 1048576) throw new InfraError("infra_s3_object_oversized");
