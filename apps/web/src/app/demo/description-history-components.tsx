@@ -6,7 +6,7 @@ type Declaration = ReturnType<typeof descriptionHistory>["retained"][number];
 
 function Capture({ declaration }: { readonly declaration: Declaration }) {
   const { capturedAt } = declaration.evidence;
-  return <span>Capture du <time dateTime={capturedAt}>{formatObservationTimestamp(capturedAt)}</time> · {declaration.labels ? "Source fictive du catalogue" : "Provenance non résolue"}</span>;
+  return <span>Capture du <time dateTime={capturedAt}>{formatObservationTimestamp(capturedAt)}</time> · {declaration.sourceLabel ?? "Provenance non résolue"}</span>;
 }
 
 function DeclarationValue({ declaration }: { readonly declaration: Declaration }) {

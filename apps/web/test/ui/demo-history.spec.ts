@@ -479,15 +479,29 @@ test("a reader can choose a repeated declaration or a year-only difference captu
   const base = historicalPublication("lst_history-tied-declarations");
   const capturedAt = "2026-11-08T12:00:00.000Z";
   const current = { evidenceId: `de_${"4".repeat(64)}`, capturedAt, value: descriptionValue(1, { firstRegistrationYear: 2024 }) };
-  const original = { ...current, evidenceId: `de_${"5".repeat(64)}`, value: { ...current.value, firstRegistrationYear: 2016 } };
+  const otherSource = { kind: "synthetic_fixture", fixtureRef: "ui/second" };
+  const original = {
+    ...current, evidenceId: `de_${"5".repeat(64)}`,
+    value: { ...current.value, firstRegistrationYear: 2016, attribution: otherSource },
+  };
   const repeat = { ...current, evidenceId: `de_${"6".repeat(64)}` };
-  await interceptDetail(page, [{
+  const data = validResponse([{
     ...base, description: { status: "authored_synthetic", evidenceId: current.evidenceId, value: current.value },
     descriptionEvidence: [current, original, repeat],
   }]);
+  const taxonomyRelease = {
+    ...demoCatalog.taxonomyRelease,
+    attributions: [...demoCatalog.taxonomyRelease.attributions, { ...otherSource, attributionId: "taxattr_ui_second" }],
+  };
+  await page.route("**/api/demo/v2/catalog", (route) => fulfillJson(route, v2Envelope({ ...demoCatalog, taxonomyRelease })));
+  await page.route("**/api/demo/v2/listings/*", (route) => fulfillJson(route, v2Envelope(data)));
   await openDirectDetail(page, base.listingId);
   const section = page.getByRole("region", { name: "Déclarations synthétiques" });
   const retained = section.getByRole("listitem");
+  await expect(retained).toContainText([
+    "Source fictive du catalogue n° 1", "Source fictive du catalogue n° 1", "Source fictive du catalogue n° 2",
+  ]);
+  await expect(section).not.toContainText(/ui\/(descriptions|second)|taxattr_ui/);
   await retained.nth(1).locator("summary").click();
   await expect(retained.nth(1)).toContainText("la même marque, le même modèle et la même année");
   await expect(retained.nth(1).getByRole("table")).toHaveCount(0);
