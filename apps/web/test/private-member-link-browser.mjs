@@ -157,6 +157,23 @@ try {
     const browser = await type.launch();
     try {
       for (const [width, height] of [[390, 844], [1280, 900]]) await journey(browser, name, width, height);
+      const slow = await browser.newPage();
+      const scripts = Promise.withResolvers();
+      await slow.route("**/_next/static/**/*.js", async route => {
+        await scripts.promise;
+        await route.continue();
+      });
+      try {
+        await slow.goto(clean + "?depuis=favoris", {waitUntil:"commit"});
+        const native = slow.getByRole("link", {name:"Lien membre de cette annonce"});
+        await expect(native).toBeVisible();
+        await expect(native).toHaveAttribute("href", "/catalogue/200");
+        await expect(slow.getByRole("button", {name:copyName})).toHaveCount(0);
+        await native.focus();
+        await Promise.all([slow.waitForURL(clean, {waitUntil:"commit"}), slow.keyboard.press("Enter")]);
+      } finally { scripts.resolve(); }
+      await expect(slow.getByRole("button", {name:copyName})).toBeVisible();
+      await slow.close();
       const plain = await browser.newPage({ javaScriptEnabled: false });
       await plain.goto(clean + "?depuis=favoris&html=1");
       await expect(plain.getByRole("link", { name: "Lien membre de cette annonce" })).toHaveAttribute("href", "/catalogue/200");

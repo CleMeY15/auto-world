@@ -2,37 +2,37 @@
   {
     "name": "chromium-390",
     "axeViolations": 0,
-    "lcp": 76,
-    "cls": 0
+    "lcp": 88,
+    "cls": 0.03950987692929698
   },
   {
     "name": "chromium-320-manual",
     "axeViolations": 0,
-    "lcp": 52,
-    "cls": 0
+    "lcp": 56,
+    "cls": 0.03950987692929698
   },
   {
     "name": "chromium-1280",
     "axeViolations": 0,
-    "lcp": 72,
+    "lcp": 68,
     "cls": 0
   },
   {
     "name": "webkit-390",
     "axeViolations": 0,
-    "lcp": 76,
+    "lcp": 77,
     "cls": null
   },
   {
     "name": "webkit-320-manual",
     "axeViolations": 0,
-    "lcp": 26,
+    "lcp": 25,
     "cls": null
   },
   {
     "name": "webkit-1280",
     "axeViolations": 0,
-    "lcp": 61,
+    "lcp": 75,
     "cls": null
   }
 ]

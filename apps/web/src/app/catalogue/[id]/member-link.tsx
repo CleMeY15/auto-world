@@ -1,26 +1,34 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { Button } from "@auto-world/design-system";
 import styles from "./member-link.module.css";
+
+const subscribe = () => () => {};
+const onClient = () => true;
+const onServer = () => false;
 
 type CopyState = { status: "idle" | "copying" | "copied" } | { status: "manual"; address: string };
 
 export function MemberLink({ id }: { readonly id: string }) {
+  const ready = useSyncExternalStore(subscribe, onClient, onServer);
+  const trigger = useRef<HTMLButtonElement | null>(null);
   const path = `/catalogue/${id}`;
   const [state, setState] = useState<CopyState>({ status: "idle" });
   const field = useRef<HTMLInputElement>(null);
   const { status } = state;
 
   useEffect(() => {
-    if (state.status === "manual") {
+    if (state.status === "manual" && document.activeElement === trigger.current) {
       field.current?.focus();
       field.current?.select();
     }
   }, [state]);
 
-  async function copy() {
+  async function copy(event: MouseEvent<HTMLButtonElement>) {
     if (status === "copying") return;
+    trigger.current = event.currentTarget;
+    trigger.current.focus({ preventScroll: true });
     const url = new URL(path, window.location.origin).href;
     setState({ status: "copying" });
     try {
@@ -32,12 +40,12 @@ export function MemberLink({ id }: { readonly id: string }) {
   }
 
   return <>
-    <Button variant="secondary" className={styles.copy} aria-describedby="member-link-note"
+    {ready ? <Button variant="secondary" aria-describedby="member-link-note"
       aria-disabled={status === "copying"} onClick={copy}>Copier le lien membre</Button>
-    <noscript><a className="site-nav" href={path}>Lien membre de cette annonce</a> — copiez l’adresse du lien.</noscript>
+      : <a className="aw-button aw-button--secondary" href={path} aria-describedby="member-link-note">Lien membre de cette annonce</a>}
     <div className={styles.feedback}>
       <p role="status" id="member-link-note">{status === "copied" ? "Lien copié. " : status === "copying" ? "Copie en cours… " : ""}
-        {status === "manual" ? "Copiez manuellement l’adresse sélectionnée." : "Connexion membre requise pour ouvrir la fiche."}</p>
+        {status === "manual" ? "Copiez le lien dans le champ ci-dessous." : "Connexion membre requise pour ouvrir la fiche."}</p>
       {status === "manual" && <label className={styles.manual}>Lien membre
         <input className="aw-field__control" ref={field} value={state.address} readOnly dir="ltr" onFocus={event => event.currentTarget.select()} />
       </label>}
