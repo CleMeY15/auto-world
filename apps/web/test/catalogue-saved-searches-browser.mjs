@@ -48,9 +48,28 @@ async function exercise(page, variant) {
   const saved = () => page.evaluate(key => globalThis.sessionStorage.getItem(key), prefix + first);
   const receipt = "**/catalogue/favoris/lecture";
   scope = first;
-  await page.goto(base + "/catalogue?" + criteria + "&limit=1&after=price-asc~0~1&trail=first");
-  await page.getByRole("searchbox").fill("brouillon");
+  const url = base + "/catalogue?" + criteria + "&limit=1&after=price-asc~0~1&trail=first";
   const trigger = button("Mes recherches");
+  if (variant.endsWith("-mobile")) {
+    const scripts = Promise.withResolvers();
+    const pattern = "**/_next/static/**/*.js";
+    await page.route(pattern, async route => {
+      await scripts.promise;
+      await route.continue();
+    });
+    try {
+      await page.goto(url, {waitUntil:"commit"});
+      await expect(trigger).toBeVisible();
+      assert.ok(await trigger.isDisabled(), "The session dialog must wait for hydration");
+    } finally {
+      scripts.resolve();
+      await page.unrouteAll({behavior:"wait"});
+    }
+  } else {
+    await page.goto(url);
+  }
+  await expect(trigger).toBeEnabled();
+  await page.getByRole("searchbox").fill("brouillon");
   await trigger.evaluate(element => element.addEventListener("click", () => {
     const start = globalThis.performance.now();
     globalThis.document.addEventListener("click", () => {

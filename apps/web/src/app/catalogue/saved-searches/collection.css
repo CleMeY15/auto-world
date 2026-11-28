@@ -1,4 +1,6 @@
 .saved-search-trigger { font: inherit; font-weight: 600; border: 0; background: transparent; padding: 0; cursor: pointer; }
+.saved-search-trigger:disabled { color: var(--aw-color-text-muted); cursor: default; }
+@media (scripting: none) { .saved-search-trigger { display: none; } }
 .saved-search-dialog { width: min(32rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; box-sizing: border-box; overflow: auto; overflow-wrap: anywhere; color: var(--aw-color-text); background: var(--aw-color-surface); border: 1px solid var(--aw-color-border); border-radius: var(--aw-radius-card); padding: clamp(1rem, 3vw, 2rem); }
 .saved-search-dialog::backdrop { background: rgb(0 0 0 / 60%); }
 .saved-search-dialog header, .saved-search-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }

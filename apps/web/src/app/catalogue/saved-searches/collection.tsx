@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@auto-world/design-system";
 import { sessionMatches } from "../../../catalogue/session-receipt";
 import {
@@ -10,7 +10,12 @@ import "./collection.css";
 
 type Action = { kind: "read" } | { kind: "save" | "remove" | "open"; row: SavedSearch };
 
+const subscribeHydration = () => () => {};
+const clientReady = () => true;
+const serverReady = () => false;
+
 export function SavedSearches({ scope }: { scope: string | null }) {
+  const ready = useSyncExternalStore(subscribeHydration, clientReady, serverReady);
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const epoch = useRef(0);
@@ -127,7 +132,7 @@ export function SavedSearches({ scope }: { scope: string | null }) {
 
   const saved = rows?.some(row => row.criteria === candidate?.criteria);
   return <>
-    <button type="button" className="catalogue-nav-link saved-search-trigger" aria-haspopup="dialog" onClick={open}>Mes recherches</button>
+    <button type="button" className="catalogue-nav-link saved-search-trigger" aria-haspopup="dialog" disabled={!ready} onClick={open}>Mes recherches</button>
     <dialog className="saved-search-dialog" ref={dialog} onClose={clearClosedDialog} aria-labelledby="saved-search-title">
       <header>
         <h2 id="saved-search-title" tabIndex={-1} ref={heading}>Mes recherches</h2>
