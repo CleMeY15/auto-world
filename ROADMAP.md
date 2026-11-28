@@ -31,7 +31,9 @@ TASK-0154 est acceptée sur fixtures sur `main@cc08d834`. Les quatre workflows d
 
 TASK-0157 est acceptée sur fixtures sur `main@e39b45db`. Les quatre workflows du push ont réussi dès la première tentative. Le [catalogue privé](https://github.com/CleMeY15/auto-world/actions/runs/46178625004/artifacts/15276563552) compte 40 inspections et le [prototype persistant](https://github.com/CleMeY15/auto-world/actions/runs/46178624949/artifacts/15276009544) dix phases. Les deux parcours locaux du test Chromium dédié couvrent les gestes sur la fiche. [Bilan de la galerie](https://github.com/CleMeY15/auto-world/pull/302).
 
-Le tri de TASK-0156 est intégré sur `main@72717172`. Le [contrôle de branche](https://github.com/CleMeY15/auto-world/actions/runs/46178721267/job/141083228843) a validé la lecture et la soumission à 320 px et 200 % sur Chromium et WebKit. Les [contrôles du push](https://github.com/CleMeY15/auto-world/actions/runs/46181377530) ont démarré sur le même arbre.
+TASK-0156 est acceptée sur fixtures sur `main@72717172`. Sur Chromium et WebKit, le tri à 320 px et 200 % est lisible et se soumet au clavier sans JavaScript. Les quatre workflows ont réussi dès la première tentative, avec 708 scénarios UI réussis et dix exclusions existantes. [Journal du tri](https://github.com/CleMeY15/auto-world/actions/runs/46181377530/job/141091474612) · [Captures de la CI](https://github.com/CleMeY15/auto-world/actions/runs/46181377530/artifacts/15278870680).
+
+Le dossier imprimable de TASK-0158 a intégré `main@b476e783` après cinq contrôles de branche réussis. La [qualification après fusion](https://github.com/CleMeY15/auto-world/actions/runs/46183561798) a démarré sur l’arbre de la source `439e8afd`.
 
 ## Catalogue membre : tri et galerie de résultats
 
