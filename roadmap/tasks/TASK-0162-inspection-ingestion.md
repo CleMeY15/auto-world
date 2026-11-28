@@ -1,6 +1,6 @@
 # TASK-0162 — Inspection locale de l’ingestion synthétique
 
-Voie données du prototype persistant. Responsable fonctionnel : opérateur du prototype. Statut : candidate à la revue indépendante.
+Voie données du prototype persistant. Responsable fonctionnel : opérateur du prototype. Le diagnostic d’ingestion de TASK-0162 est intégré à `main@d26cb7f3`. Les douze jobs de la source `72170196` ont réussi et son arbre `fac10656` est identique à celui de la fusion. La qualification des workflows du push est en cours. [CI du push](https://github.com/CleMeY15/auto-world/actions/runs/46195523383) · [Intégration des données](https://github.com/CleMeY15/auto-world/actions/runs/46195523394) · [PR 308](https://github.com/CleMeY15/auto-world/pull/308).
 
 ## Objectif et dépendances
 
