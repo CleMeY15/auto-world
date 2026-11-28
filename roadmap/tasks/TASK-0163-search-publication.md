@@ -9,3 +9,5 @@ Responsable implémentation Codex gpt-6.2-astra / ultra, branche `t3/search-publ
 3. Exercer la commande sur PostgreSQL et OpenSearch éphémères, avec ingestion et consommation pilotées séparément par le test. Vérifier deux lectures identiques pendant l’attente puis la révision et le volume après publication. Vérifier la perte de connexion, les refus d’exécution et la validité des fichiers touchés.
 
 Le lot porte sur une commande locale sans effet sur le schéma, les rôles ou l’interface. Statut et reproduction dans la [preuve de validation](../../docs/validation/TASK-0163.md).
+
+Le diagnostic de publication de TASK-0163 est intégré à `main@13f84bb7`, arbre `416fa6bd` identique à la source `8358b1c2`. Les neuf jobs de la source ont réussi. Le job de projection a exécuté les trois tests ciblés de la commande. La qualification des cinq workflows du push est en cours. [Projection source](https://github.com/CleMeY15/auto-world/actions/runs/46195656201) · [Projection du push](https://github.com/CleMeY15/auto-world/actions/runs/46197218768) · [PR 309](https://github.com/CleMeY15/auto-world/pull/309).
