@@ -12,6 +12,15 @@ import { chromium, expect, webkit } from "@playwright/test";
 import { checkBrandForm } from "./catalogue-brand-browser.mjs";
 import AxeBuilder from "@axe-core/playwright";
 
+import { checkComparison } from "./private-favorite-comparison.mjs";
+import { checkResultNavigation } from "./private-result-navigation.mjs";
+
+const comparisonOnly = process.argv.includes("--favorite-comparison");
+const navigationOnly = process.argv.includes("--result-navigation");
+const brandOnly = process.argv.includes("--brand-only");
+assert.ok([comparisonOnly, navigationOnly, brandOnly].filter(Boolean).length <= 1, "Select only one targeted scenario");
+const chromiumOnly = comparisonOnly || navigationOnly;
+const readerCalls = [];
 const socketDir = await mkdtemp(join(tmpdir(), "catalogue-browser-"));
 const socket = join(socketDir, "reader.sock");
 process.env.NODE_ENV = "production";
@@ -50,8 +59,10 @@ let state = "healthy";
 const firstScope = "a".repeat(64);
 let sessionScope = firstScope;
 let holdLookup;
-const reader = http.createServer((req, res) => {
+let holdDetail;
+const reader = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
+  readerCalls.push(url.pathname.replace("/internal/catalog/", ""));
   let body;
   if (state === "unavailable") { res.writeHead(503).end(); return; }
   if (url.pathname === "/internal/catalog") {
@@ -62,7 +73,8 @@ const reader = http.createServer((req, res) => {
         && (!url.searchParams.has(max) || value !== null && value <= Number(url.searchParams.get(max)));
     }
     let rows = state === "empty" ? [] : items.filter(item =>
-      ["brand","model",...Object.keys(filterOptions)].every(key =>
+      (state !== "revoked" || item.source_listing_id !== "100")
+      && ["brand","model",...Object.keys(filterOptions)].every(key =>
         !values.get(key) || item[key]?.toLowerCase() === values.get(key).toLowerCase())
       && ["firstOwner", "inspectionValid", "serviceBook"].every(key => values.get(key) !== "1" || item[key] === true)
       && (!values.get("doors") || item.doors === Number(values.get("doors")))
@@ -105,6 +117,10 @@ const reader = http.createServer((req, res) => {
   } else {
     if (state === "revoked" && url.pathname === "/internal/catalog/100") { res.writeHead(404).end(); return; }
     if (state === "partial" && url.pathname.endsWith("/100")) { res.writeHead(503).end(); return; }
+    if (holdDetail && url.pathname === "/internal/catalog/100") {
+      holdDetail.started = true;
+      await holdDetail.release.promise;
+    }
     body = items.find(item => "/internal/catalog/" + item.source_listing_id === url.pathname);
     if (!body) { res.writeHead(404).end(); return; }
   }
@@ -154,11 +170,14 @@ async function inspect(page, name) {
 }
 try {
   for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
+    if (chromiumOnly && engine !== "chromium") continue;
     const browser = await type.launch();
     try {
-      await checkBrandForm(browser, base, directory, engine);
-      checks.push(engine + "-brand-form");
-      if (process.argv.includes("--brand-only")) continue;
+      if (!chromiumOnly) {
+        await checkBrandForm(browser, base, directory, engine);
+        checks.push(engine + "-brand-form");
+        if (brandOnly) continue;
+      }
       for (const [size, viewport] of [["mobile", {width:390, height:844}], ["desktop", {width:1280, height:900}]]) {
         const context = await browser.newContext({ viewport, hasTouch: size === "mobile", locale: "fr-FR" });
         if (engine === "chromium") await context.addInitScript(() => {
@@ -185,6 +204,15 @@ try {
           brush.fillText("Photo de test", 240, 187);
           return canvas.toDataURL("image/png").split(",")[1];
         });
+        if (!comparisonOnly) {
+          const navigationPage = await context.newPage();
+          await navigationPage.route("https://**/*", route => [photo, secondPhoto, peugeotPhoto].includes(route.request().url())
+            ? route.fulfill({ contentType: "image/png", body: Buffer.from(fixtureImage, "base64") }) : route.abort());
+          await checkResultNavigation({ page: navigationPage, base, checkHtml: engine === "chromium" && size === "mobile", reads: readerCalls, mode: value => { state = value; },
+            inspect: () => inspect(navigationPage, engine + "-" + size + "-result-navigation") });
+          await navigationPage.close();
+          if (navigationOnly) { await context.close(); continue; }
+        }
         const detailImage = Promise.withResolvers();
         let outcome = "success";
         let scriptGate;
@@ -203,6 +231,18 @@ try {
           if (outcome === "offline") return route.abort("internetdisconnected");
           return route.fulfill({ contentType: "image/png", headers: { "Cache-Control": "no-store" }, body: Buffer.from(fixtureImage, "base64") });
         });
+        if (comparisonOnly || (engine === "chromium" && size === "mobile")) {
+          await checkComparison({ page, base, inspect, name: engine + "-" + size + "-comparison",
+            firstScope, setScope: value => { sessionScope = value; }, setState: value => { state = value; },
+            pauseDetail: () => {
+              const release = Promise.withResolvers();
+              holdDetail = { started: false, release };
+              return { started: () => holdDetail.started, resume: () => { holdDetail = undefined; release.resolve(); } };
+            }, items, checkRecovery: size === "mobile" });
+          if (comparisonOnly) { await context.close(); continue; }
+          await page.unroute("**/catalogue/favoris/lecture");
+          await page.evaluate(() => globalThis.sessionStorage.clear());
+        }
         for (const legacy of ["/", "/demo"]) {
           await page.goto(base + legacy);
           await page.waitForURL(base + "/catalogue");
@@ -595,7 +635,9 @@ try {
         assert.equal(new URL(thirdPage).searchParams.get("after"), "price-asc~1950000~100");
         await renault.click();
         await back.click();
-        assert.equal(page.url(), thirdPage);
+        // Returning to the list consumes the temporary focus fragment on hydration.
+        await expect(page).toHaveURL(thirdPage);
+        await expect(renault).toBeVisible();
         state = "empty";
         await page.reload();
         await page.getByRole("heading", {name:"Fin des résultats"}).waitFor();
@@ -742,6 +784,7 @@ try {
         assert.equal(await page.getByRole("button", {name:"Favori · Peugeot 208", pressed:true}).count(), 0);
         await context.close();
       }
+      if (chromiumOnly) continue;
       const plain = await browser.newPage({ javaScriptEnabled: false });
       await plain.route("https://**/*", route => route.abort());
       await plain.goto(base + "/catalogue?limit=1");

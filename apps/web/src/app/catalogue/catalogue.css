@@ -166,5 +166,9 @@
 .catalogue-saved-list li { border-block-start: 1px solid var(--aw-color-border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding-block: .75rem; }
 .catalogue-saved-list p { margin: 0; color: var(--aw-color-text-muted); font-variant-numeric: tabular-nums; }
 
+.catalogue-detail-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; margin-block-end: 1rem; }
+.catalogue-detail-navigation span { color: var(--aw-color-text-muted); font-size: var(--aw-font-size-small); }
+.catalogue-detail-navigation a { min-height: var(--aw-size-touch); }
+
 .catalogue-brand-choice { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
 .catalogue-brand-choice .site-select { flex: 1 1 7rem; }
