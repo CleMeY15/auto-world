@@ -6,6 +6,7 @@ import launchScene from "../../../../../infra/private-web/launch/launch.webp";
 import { resolveDescription } from "../../demo/catalog";
 import { formatExactNumber, formatObservedPrice } from "../../demo/observation-history";
 import type { SearchCriterion } from "../../demo/search-refinement";
+import { DescriptionEvidenceDetails } from "./description-history-components";
 import { ObservationHistory } from "./history-components";
 
 export function SyntheticDisclosure({ persistent = false }: { readonly persistent?: boolean }) {
@@ -164,31 +165,7 @@ export function EvidenceDetails({ result, catalog }: { readonly result: DemoResu
   return (
     <section aria-labelledby="evidence-title" className="demo-evidence">
       <ObservationHistory result={result} />
-      <DescriptionEvidenceDetails result={result} catalog={catalog} />
-    </section>
-  );
-}
-
-function DescriptionEvidenceDetails({ result, catalog }: { readonly result: DemoResultV2; readonly catalog?: DemoCatalogResponseV2 }) {
-  if (result.descriptionEvidence.length === 0) return <div className="demo-description-history"><h2>Déclarations synthétiques</h2><p>Aucune déclaration de description n’est disponible.</p></div>;
-  const resolved = result.descriptionEvidence.map((item) => ({ item, value: resolveDescription(catalog, item.value) }));
-  const comparable = result.descriptionEvidence.map(({ value }) => JSON.stringify([value.makeId, value.modelId, value.firstRegistrationYear]));
-  const contradictory = new Set(comparable).size > 1;
-  return (
-    <section aria-labelledby="description-evidence-title" className="demo-description-history">
-      <div className="demo-section-heading"><div><h2 id="description-evidence-title">Déclarations synthétiques</h2><p>Historique séparé des observations de prix et de kilométrage.</p></div></div>
-      {contradictory ? <p>Plusieurs déclarations synthétiques existent dans cet historique. Elles restent affichées séparément.</p> : null}
-      {resolved.some((entry) => entry.value === undefined) ? <p>Certains libellés ne peuvent pas être reliés au catalogue validé.</p> : null}
-      <ol className="demo-evidence-list">
-        {[...resolved].reverse().map(({ item, value }, index) => (
-          <li key={item.evidenceId}>
-            <strong>Déclaration synthétique {index + 1}</strong>
-            <span>{value ? `${value.makeLabel} · ${value.modelLabel}` : "Libellés indisponibles"}</span>
-            {value ? <span>Première immatriculation fictive : {value.firstRegistrationYear}</span> : null}
-            <span>Déclaré le {new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.capturedAt))}</span>
-          </li>
-        ))}
-      </ol>
+      <DescriptionEvidenceDetails key={result.listingId} result={result} catalog={catalog} />
     </section>
   );
 }
