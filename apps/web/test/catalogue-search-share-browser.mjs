@@ -77,6 +77,38 @@ try {
         await page.getByRole("status").filter({hasText:"Lien copié."}).waitFor();
         const copied = await page.evaluate(async chromium => chromium ? globalThis.navigator.clipboard.readText() : globalThis.copied, engine === "chromium");
         assert.equal(copied, expected);
+        await page.evaluate(() => {
+          globalThis.shareWrites = 0;
+          Object.defineProperty(globalThis.navigator, "clipboard", { configurable:true, value:{
+            writeText: () => new Promise((resolve, reject) => {
+              globalThis.shareWrites++;
+              globalThis.finishCopy = ok => ok ? resolve() : reject(new Error("denied"));
+            }),
+          } });
+        });
+        await button.focus();
+        await page.keyboard.press("Enter");
+        await page.keyboard.press("Enter");
+        assert.equal(await page.evaluate(() => globalThis.shareWrites), 1);
+        await page.evaluate(() => globalThis.finishCopy(true));
+        await page.getByRole("status").filter({hasText:"Lien copié."}).waitFor();
+        assert.equal(await button.evaluate(el => el === globalThis.document.activeElement), true);
+        await page.keyboard.press("Enter");
+        assert.equal(await page.evaluate(() => globalThis.shareWrites), 2);
+        const search = page.getByRole("searchbox");
+        await search.fill("essai");
+        await search.press("End");
+        await page.evaluate(() => globalThis.finishCopy(false));
+        await page.getByRole("textbox", {name:"Lien de recherche"}).waitFor();
+        await page.keyboard.type(" suite");
+        assert.equal(await search.inputValue(), "essai suite");
+        assert.equal(await search.evaluate(el => el.selectionStart), 11);
+        await button.focus();
+        await page.keyboard.press("Enter");
+        assert.equal(await page.evaluate(() => globalThis.shareWrites), 3);
+        await page.evaluate(() => globalThis.finishCopy(false));
+        await page.waitForFunction(() => globalThis.document.activeElement?.id === "search-share-url");
+        assert.equal(await page.locator("#search-share-url").evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), expected);
         await page.evaluate(denied => Object.defineProperty(globalThis.navigator, "clipboard", { configurable:true,
           value: denied ? { writeText: async () => { throw new Error("denied"); } } : undefined }), size === "desktop");
         await context.setOffline(true);
