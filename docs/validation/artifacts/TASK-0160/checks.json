@@ -1,0 +1,1 @@
+{"checks":["chromium-mobile-comparison","chromium-desktop-comparison"],"performanceSamples":[{"name":"chromium-mobile-comparison","lcp":88,"cls":0},{"name":"chromium-desktop-comparison","lcp":48,"cls":0}]}

@@ -37,3 +37,48 @@
   .import-resources { border: 0; border-inline-start: 1px solid var(--aw-color-border); padding: 0 0 0 clamp(1.5rem, 3vw, 2.5rem); }
   .import-intro > .site-nav { display: none; }
 }
+
+.import-print-only { display: none; }
+
+@page import-dossier { margin: 12mm 15mm; }
+
+@media print {
+  body:has(> .import-page) { background: white; color-scheme: light; }
+  body:has(> .import-page) > :is(.site-skip, .site-header, .site-footer, .private-session-footer),
+  .import-page :is(.import-controls, noscript, button, input, .site-nav, #destinations) { display: none; }
+
+  .import-page {
+    page: import-dossier;
+    --aw-color-text-muted: #333;
+    --aw-color-action: #111;
+    --aw-color-border: #aaa;
+    color: #111;
+    font-size: 10pt;
+    line-height: 1.3;
+    border: 0;
+    max-width: none;
+    padding: 0;
+  }
+  .import-page .import-print-only { display: block; }
+  .import-intro, .import-layout { padding: 0; }
+  .import-route { margin-bottom: 2mm; }
+  .import-intro h1 { font-size: 19pt; max-inline-size: none; margin-bottom: 2mm; }
+  .import-intro > p:not(.import-route) { max-inline-size: none; margin-bottom: 3mm; }
+  .import-layout { display: block; }
+  .import-layout h2 { font-size: 14pt; margin: 3mm 0 1mm; }
+  .import-print-summary { margin: 0; }
+  .import-group { margin-top: 3mm; }
+  .import-group h3 { font-size: 11pt; margin-bottom: 1mm; }
+  .import-layout :is(h2, h3) { break-after: avoid; }
+  .import-layout li { break-inside: avoid; }
+  .import-item { min-height: 0; gap: 3mm; padding-block: 1.5mm; }
+  .import-item-state { flex: 0 0 19mm; }
+  .import-item small { margin-top: .5mm; font-size: inherit; line-height: inherit; }
+  .import-resources { border: 0; padding: 0; }
+  .import-resources li { padding: 1mm 0; }
+  .import-resources .guide-help { display: block; min-block-size: 0; text-decoration: none; font-weight: 600; }
+  .import-resources .guide-help::after { content: attr(href); display: block; font-weight: 400; overflow-wrap: anywhere; }
+  .import-resources ul + p { padding-top: 2mm; }
+  .import-resources > p { margin-bottom: 1mm; }
+  .import-source-date { font-size: 9pt; }
+}
