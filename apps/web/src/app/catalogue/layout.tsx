@@ -21,7 +21,7 @@ export default async function CatalogLayout({ children }: { children: ReactNode 
     <a href="#catalogue" className="site-skip">Aller au contenu</a>
     <header className="site-container site-header catalogue-width" data-aw-default-theme="dark">
       <ProductWordmark />
-      <CatalogueNav />
+      <CatalogueNav key={scope} scope={validScope(scope) ? scope : null} />
     </header>
     <main id="catalogue" tabIndex={-1} className="site-container catalogue-width catalogue-main"><FavoriteProvider key={scope} scope={validScope(scope) ? scope : null}>{children}</FavoriteProvider></main>
     <footer className="site-container catalogue-width">

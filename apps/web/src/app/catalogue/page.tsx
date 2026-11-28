@@ -3,38 +3,14 @@ import { notFound } from "next/navigation";
 import { Banner, Button, CloseIcon, SearchIcon, Skeleton } from "@auto-world/design-system";
 import { privateCatalogEnabled } from "../../catalogue/mode";
 import { fetchList, maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, type PageWindow } from "../../catalogue/reader";
+import { activeCriteria } from "./criteria";
 import { formatKm, formatPrice } from "./format";
 import { FavoriteButton, FavoriteNotice } from "./favorites";
 import { ListingCard } from "./list-photos";
 import { FilterPanel, SortResults } from "./filters";
 
-const integer = new Intl.NumberFormat("fr-FR");
-
-function activeCriteria(window: PageWindow) {
-  return ([
-    ["brand", window.brand],
-    ["model", window.model],
-    ["fuel", window.fuel],
-    ["gearbox", window.gearbox && "Boîte " + window.gearbox.toLocaleLowerCase("fr")],
-    ["body", window.body],
-    ["color", window.color && "Couleur · " + window.color],
-    ["upholstery", window.upholstery && "Sellerie · " + window.upholstery],
-    ["doors", window.doors && window.doors + (window.doors === 1 ? " porte" : " portes")],
-    ["seatsMin", window.seatsMin && "Places min. · " + window.seatsMin],
-    ["seatsMax", window.seatsMax && "Places max. · " + window.seatsMax],
-    ["firstOwner", window.firstOwner && "Première main"],
-    ["inspectionValid", window.inspectionValid && "Contrôle technique valide"],
-    ["serviceBook", window.serviceBook && "Carnet d’entretien"],
-    ["hasPhotos", window.hasPhotos && "Avec photos"],
-    ["hasPrice", window.hasPrice && "Prix de vente renseigné"],
-    ["priceMin", window.priceMin !== undefined && "Dès " + integer.format(window.priceMin) + " €"],
-    ["priceMax", window.priceMax !== undefined && "Jusqu’à " + integer.format(window.priceMax) + " €"],
-    ["yearMin", window.yearMin !== undefined && "À partir de " + window.yearMin],
-    ["yearMax", window.yearMax !== undefined && "Jusqu’en " + window.yearMax],
-    ["kmMin", window.kmMin !== undefined && formatKm(window.kmMin) + " min."],
-    ["kmMax", window.kmMax !== undefined && formatKm(window.kmMax) + " max."],
-  ] as const).flatMap(([key, label]) => label ? [{ key, label }] : []);
-}
+import { memberSearchPath } from "../../catalogue/search-share";
+import { SearchShare } from "./search-share";
 
 function Pagination({ window, next, empty }: { window: PageWindow; next: string | null; empty: boolean }) {
   const previous = previousWindow(window);
@@ -55,6 +31,7 @@ async function Publications({ window }: { window: PageWindow }) {
   }
   const active = activeCriteria(window);
   const noFilters = windowPath({ html: window.html, q: window.q, limit: window.limit, sort: window.sort });
+  const sharePath = memberSearchPath(window);
   const filtered = Boolean(window.q || active.length);
   return <>
     <div className="catalogue-tools">
@@ -82,6 +59,7 @@ async function Publications({ window }: { window: PageWindow }) {
         href={windowPath({ ...window, [key]: undefined, ...(key === "brand" ? { model: undefined } : {}), after: undefined })}>{label}<CloseIcon /></a>)}
       {active.length > 0 && <a className="catalogue-clear" href={noFilters}>Effacer les filtres</a>}
     </nav>}
+    <SearchShare key={sharePath} path={sharePath} />
     {page.items.length > 0 ? <>
       <div className="catalogue-list-heading">
         <h2>{filtered ? "Résultats de recherche" : "Toutes les annonces"}</h2>
