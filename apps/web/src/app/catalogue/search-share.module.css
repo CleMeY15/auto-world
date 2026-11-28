@@ -1,0 +1,10 @@
+.share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+  font-size: var(--aw-font-size-small);
+  color: var(--aw-color-text-muted);
+}
+.share > :global(.aw-field) { flex-basis: 100%; min-width: 0; }
+.share input { width: 100%; }
