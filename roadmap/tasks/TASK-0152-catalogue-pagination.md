@@ -2,7 +2,7 @@
 
 ## Brief avant réalisation
 
-P1, en réalisation. Base intégrée 59755cd2, branche t3/member-search-previous-page. Dépendance acceptée sur fixtures dans le [checkpoint final de PR297](https://github.com/CleMeY15/auto-world/pull/297). La recette hébergée suit une voie distincte. Exécutant web Codex gpt-6.2-astra / ultra dans son checkout isolé. Le coordinateur porte la revue indépendante et la livraison. Budget inconnu, réévaluation après deux échecs identiques.
+P1, cadrage initial. Base intégrée 59755cd2, branche t3/member-search-previous-page. Dépendance acceptée sur fixtures dans le [checkpoint final de PR297](https://github.com/CleMeY15/auto-world/pull/297). La recette hébergée suit une voie distincte. Exécutant web Codex gpt-6.2-astra / ultra dans son checkout isolé. Le coordinateur porte la revue indépendante et la livraison. Budget inconnu, réévaluation après deux échecs identiques.
 
 Depuis les résultats, avancer deux fois, ouvrir une fiche, revenir aux résultats puis reculer jusqu’au départ avec les mêmes critères, ordre et taille de page. Les contrôles HTML restent utilisables au clavier. Une page vide après déplacement conserve les issues connues. Un lien direct ancien offre le retour au début. La recherche, le tri et les filtres repartent au début. Conserver les états de chargement, d’indisponibilité et de reprise du catalogue.
 
@@ -16,4 +16,4 @@ Un essai sans JavaScript a montré que le squelette React reste affiché. Un lie
 
 ## Passation
 
-[Preuves applicatives, captures et mesures](../../docs/validation/TASK-0152.md). Candidat sur fixtures. Le coordinateur prend en charge la revue indépendante et l’acceptation de livraison.
+[Preuves applicatives, captures et mesures](../../docs/validation/TASK-0152.md). TASK-0152 est acceptée sur fixtures sur main `7c7874e9a595665a7455f02837841ff89c022c61` selon le [checkpoint final de PR298](https://github.com/CleMeY15/auto-world/pull/298). Les quatre jobs du push ont réussi au premier essai, avec 706 parcours navigateur réussis et dix exclusions existantes. La recette hébergée reste en attente.
