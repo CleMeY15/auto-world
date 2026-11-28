@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Field } from "@auto-world/design-system/primitives";
 import { calculateBudget, example, fields, formatMoney, lot, type AmountField } from "../../../demo/bid-budget";
 
@@ -9,7 +9,12 @@ const labels: Record<AmountField, string> = {
   importation: "Importation", registration: "Immatriculation",
 };
 
+const subscribe = () => () => {};
+const onClient = () => true;
+const onServer = () => false;
+
 export function BidCalculator() {
+  const ready = useSyncExternalStore(subscribe, onClient, onServer);
   const [amounts, setAmounts] = useState(example);
   const result = calculateBudget(amounts);
   const missing = result.kind === "invalid" ? fields.filter(field => result.errors[field]) : [];
@@ -19,10 +24,12 @@ export function BidCalculator() {
   return <div className="guide-layout bid-layout">
     <section aria-labelledby="amounts">
       <h2 id="amounts">Budget et frais en euros</h2>
-      <p className="guide-muted">Les quatre devis fictifs sont préremplis. Remplacez-les par vos montants. Saisissez 0 pour un poste gratuit et laissez vide un coût inconnu.</p>
+      <p className="guide-muted">{ready
+        ? "Les quatre devis fictifs sont préremplis. Remplacez-les par vos montants. Saisissez 0 pour un poste gratuit et laissez vide un coût inconnu."
+        : "Exemple en lecture seule. Vous pourrez modifier les montants dès que le calculateur sera prêt."}</p>
       <div className="bid-fields">
         {fields.map(field => <Field key={field} id={field} label={labels[field] + " (EUR)"}
-          inputMode="decimal" autoComplete="off" spellCheck={false}
+          inputMode="decimal" autoComplete="off" spellCheck={false} readOnly={!ready}
           value={amounts[field]} error={result.kind === "invalid" ? result.errors[field] : undefined}
           onChange={event => setAmounts({ ...amounts, [field]: event.target.value })} />)}
       </div>

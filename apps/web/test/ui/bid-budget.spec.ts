@@ -67,6 +67,34 @@ for (const [width, height] of [[390, 844], [1280, 800]] as const) {
   });
 }
 
+test("le budget reste en lecture seule jusqu’au premier calcul interactif", async ({ page }) => {
+  const scripts = Promise.withResolvers<void>();
+  await page.route("**/*", async request => {
+    if (request.request().resourceType() === "script") await scripts.promise;
+    await request.continue();
+  });
+  const budget = page.getByLabel("Budget tout compris (EUR)");
+  const result = page.getByRole("status");
+  try {
+    await page.goto(route, { waitUntil: "commit" });
+    await expect(budget).toBeVisible();
+    await expect(budget).toHaveJSProperty("readOnly", true);
+    await expect(page.getByText(/Exemple en lecture seule/u)).toBeVisible();
+    await budget.focus();
+    await budget.press("ControlOrMeta+a");
+    await budget.press("0");
+    await expect(budget).toHaveValue("10000");
+    await expect(result).toContainText("10 000 USD");
+  } finally {
+    scripts.resolve();
+  }
+  await expect(budget).toBeEditable();
+  await expect(budget).toBeFocused();
+  await budget.fill("0");
+  await expect(result).toContainText("Budget insuffisant");
+  await expect(page.getByText(/Au palier suivant/u)).toHaveCount(0);
+});
+
 test("outil fermé lorsque la démo est désactivée", async ({ page }, info) => {
   const origin = String(info.config.metadata.demoDisabledBaseURL);
   await page.goto(origin + "/demo");
