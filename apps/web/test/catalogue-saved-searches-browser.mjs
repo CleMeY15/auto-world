@@ -82,7 +82,17 @@ async function exercise(page, variant) {
   console.log(variant, "dialog open ms", openMs);
   await expect(page.getByText("Aucune recherche enregistrée.")).toBeVisible();
   assert.equal(await saved(), null);
-  await page.getByLabel("Nom de la recherche appliquée").fill("Trajets du week-end");
+  const nameField = page.getByLabel("Nom de la recherche appliquée");
+  await nameField.fill("Trajets du week-end");
+  await page.route(receipt, route => route.abort());
+  await button("Enregistrer la recherche").press("Enter");
+  await expect(button("Réessayer")).toBeFocused();
+  await expect(nameField).toHaveCount(0);
+  assert.equal(await saved(), null);
+  await page.unroute(receipt);
+  await button("Réessayer").press("Enter");
+  await expect(nameField).toBeFocused();
+  await expect(nameField).toHaveValue("Trajets du week-end");
   await button("Enregistrer la recherche").press("Enter");
   await expect(entry).toBeVisible();
   assert.deepEqual(JSON.parse(await saved()), [{name:"Trajets du week-end", criteria}]);
@@ -195,6 +205,27 @@ async function exercise(page, variant) {
   await expect(page.getByText("Impossible de lire les recherches de cet onglet.")).toBeVisible();
   assert.equal(await page.evaluate(key => globalThis.sessionStorage.getItem(key), prefix + scope), "{");
   await close();
+  if (variant === "chromium-mobile") {
+    // The same name can describe two different budgets, even with no active search.
+    scope = "d".repeat(64);
+    for (const budget of [15000, 25000]) {
+      await page.goto(base + "/catalogue?priceMax=" + budget);
+      await open();
+      await nameField.fill("Budget famille");
+      await button("Enregistrer la recherche").press("Enter");
+      await expect(page.getByText("Recherche enregistrée.", {exact:true})).toBeVisible();
+      await close();
+    }
+    await page.goto(base + "/catalogue/favoris");
+    await open();
+    const lower = page.getByRole("button", {name:/^Retirer · Budget famille · Jusqu’à 15\s000 €/u});
+    const upper = page.getByRole("button", {name:/^Rouvrir · Budget famille · Jusqu’à 25\s000 €/u});
+    await expect(upper).toBeVisible();
+    await lower.click();
+    await expect(page.getByText("Recherche retirée.", {exact:true})).toBeVisible();
+    await button("Rouvrir · Budget famille").click();
+    await expect(page).toHaveURL(base + "/catalogue?priceMax=25000");
+  }
   scope = null;
   await page.reload();
   await open();

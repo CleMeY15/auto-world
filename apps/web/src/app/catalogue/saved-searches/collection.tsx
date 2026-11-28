@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@auto-world/design-system";
+import { savedCriteriaLabel } from "../criteria";
 import { sessionMatches } from "../../../catalogue/session-receipt";
 import {
   appliedSearch, maxNameLength, maxSearches, readSearches, searchPrefix, validName, type SavedSearch,
 } from "../../../catalogue/saved-searches";
 import "./collection.css";
 
-type Action = { kind: "read" } | { kind: "save" | "remove" | "open"; row: SavedSearch };
+type Action = { kind: "read"; retry?: boolean } | { kind: "save" | "remove" | "open"; row: SavedSearch };
 
 const subscribeHydration = () => () => {};
 const clientReady = () => true;
@@ -18,6 +19,8 @@ export function SavedSearches({ scope }: { scope: string | null }) {
   const ready = useSyncExternalStore(subscribeHydration, clientReady, serverReady);
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
+  const recoveryFocus = useRef<"retry" | "editor" | null>(null);
   const epoch = useRef(0);
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
@@ -43,8 +46,19 @@ export function SavedSearches({ scope }: { scope: string | null }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (pending || !dialog.current?.open || !recoveryFocus.current) return;
+    const target = recoveryFocus.current === "retry"
+      ? dialog.current.querySelector<HTMLButtonElement>("[data-retry]")
+      : nameField.current ?? heading.current;
+    recoveryFocus.current = null;
+    target?.focus();
+  }, [pending, rows]);
+
   async function act(action: Action) {
     if (!scope || document.hidden || !dialog.current?.open || busy.current) return;
+    const initiator = document.activeElement;
+    const stillAtAction = () => document.activeElement === initiator || document.activeElement === document.body;
     const request = ++epoch.current;
     busy.current = true;
     setPending(true);
@@ -59,6 +73,7 @@ export function SavedSearches({ scope }: { scope: string | null }) {
       }
     } catch {
       if (request === epoch.current) {
+        if (stillAtAction()) recoveryFocus.current = "retry";
         setRows(null);
         setMessage("Session impossible à vérifier. Vérifiez votre connexion puis réessayez.");
       }
@@ -75,6 +90,7 @@ export function SavedSearches({ scope }: { scope: string | null }) {
       }
       current = readSearches(sessionStorage, scope);
     } catch {
+      if (stillAtAction()) recoveryFocus.current = "retry";
       setRows(null);
       setMessage("Impossible de lire les recherches de cet onglet.");
       return;
@@ -84,7 +100,8 @@ export function SavedSearches({ scope }: { scope: string | null }) {
     if (action.kind === "read") {
       const search = location.pathname === "/catalogue" ? appliedSearch(new URLSearchParams(location.search)) : null;
       setCandidate(search);
-      setName(search?.name ?? "");
+      if (!action.retry || search?.criteria !== candidate?.criteria) setName(search?.name ?? "");
+      if (action.retry && stillAtAction()) recoveryFocus.current = "editor";
       return;
     }
     const found = current.some(row => row.criteria === action.row.criteria);
@@ -109,6 +126,7 @@ export function SavedSearches({ scope }: { scope: string | null }) {
 
   function open() {
     ++epoch.current;
+    recoveryFocus.current = null;
     busy.current = false;
     setRows(null);
     setCandidate(null);
@@ -122,6 +140,7 @@ export function SavedSearches({ scope }: { scope: string | null }) {
   function clearClosedDialog() {
     if (dialog.current?.open) return;
     ++epoch.current;
+    recoveryFocus.current = null;
     busy.current = false;
     setRows(null);
     setCandidate(null);
@@ -144,25 +163,32 @@ export function SavedSearches({ scope }: { scope: string | null }) {
         void act({ kind: "save", row: { ...candidate, name: name.trim() } });
       }}>
         <label htmlFor="saved-search-name">Nom de la recherche appliquée</label>
-        <input id="saved-search-name" type="text" maxLength={maxNameLength} required disabled={pending} value={name}
+        <input ref={nameField} id="saved-search-name" type="text" maxLength={maxNameLength} required disabled={pending} value={name}
           onChange={event => setName(event.target.value)} />
         <Button type="submit" disabled={pending || !name.trim()}>Enregistrer la recherche</Button>
       </form>}
       {rows && <section aria-label="Recherches enregistrées">
-        {rows.length ? <ul>{rows.map(row => <li key={row.criteria}>
-          <strong>{row.name}</strong>
-          {row.criteria === candidate?.criteria && <span className="saved-search-current">Recherche appliquée</span>}
-          <div className="saved-search-actions">
-            <Button variant="secondary" disabled={pending} aria-label={"Rouvrir · " + row.name}
-              onClick={() => void act({ kind: "open", row })}>Rouvrir</Button>
-            <Button variant="secondary" disabled={pending} aria-label={"Retirer · " + row.name}
-              onClick={() => void act({ kind: "remove", row })}>Retirer</Button>
-          </div>
-        </li>)}</ul> : <p>Aucune recherche enregistrée.</p>}
+        {rows.length ? <ul>{rows.map((row, index) => {
+          const summary = savedCriteriaLabel(row.criteria);
+          const descriptionId = "saved-search-criteria-" + index;
+          const duplicateName = rows.some(other => other !== row && other.name === row.name);
+          const actionName = duplicateName ? row.name + " · " + summary : row.name;
+          return <li key={row.criteria}>
+            <strong>{row.name}</strong>
+            <span id={descriptionId}>{summary}</span>
+            {row.criteria === candidate?.criteria && <span className="saved-search-current">Recherche appliquée</span>}
+            <div className="saved-search-actions">
+              <Button variant="secondary" disabled={pending} aria-label={"Rouvrir · " + actionName} aria-describedby={duplicateName ? undefined : descriptionId}
+                onClick={() => void act({ kind: "open", row })}>Rouvrir</Button>
+              <Button variant="secondary" disabled={pending} aria-label={"Retirer · " + actionName} aria-describedby={duplicateName ? undefined : descriptionId}
+                onClick={() => void act({ kind: "remove", row })}>Retirer</Button>
+            </div>
+          </li>;
+        })}</ul> : <p>Aucune recherche enregistrée.</p>}
         {!candidate && <p>Appliquez un filtre, un mot-clé ou un tri dans les annonces pour enregistrer une recherche.</p>}
       </section>}
       <p role="status">{message}</p>
-      {!rows && scope && !pending && <Button variant="secondary" onClick={() => void act({ kind: "read" })}>Réessayer</Button>}
+      {!rows && scope && !pending && <Button variant="secondary" data-retry onClick={() => void act({ kind: "read", retry: true })}>Réessayer</Button>}
     </dialog>
   </>;
 }
