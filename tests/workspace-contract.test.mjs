@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import path from "node:path";
+import { tmpdir } from "node:os";
 
 const root = process.cwd();
 const read = (relativePath) =>
@@ -323,13 +324,70 @@ test("uses a frozen, separately observable CI gate sequence", () => {
   assert.match(ci, /^\s+contents: read$/mu);
   assert.match(ci, /run: pnpm install --frozen-lockfile$/mu);
   assert.doesNotMatch(ci, /frozen-lockfile=false/u);
-  for (const gate of ["lint", "typecheck", "test", "build"]) {
-    assert.match(ci, new RegExp(`run: pnpm ${gate}$`, "mu"));
+  const sections = ci.replaceAll("\r\n", "\n").split("\njobs:\n")[1].trimEnd();
+  const jobs = new Map();
+  for (const section of sections.split(/\n(?= {2}\S)/u)) {
+    const [id, ...lines] = section.split("\n");
+    jobs.set(id.trim().replace(/:$/u, ""), lines.join("\n"));
   }
-  assert.match(ci, /run: pnpm secrets:check$/mu);
-  assert.match(ci, /run: pnpm run audit:dependencies$/mu);
-  assert.match(ci, /playwright install --with-deps chromium webkit/u);
-  assert.match(ci, /run: pnpm test:ui$/mu);
+  assert.deepEqual([...jobs.keys()].sort(), ["browser", "checks", "quality"]);
+  for (const job of jobs.values()) {
+    assert.match(job, /^ {4}runs-on: ubuntu-24\.04$/mu);
+    assert.match(job, /^ {4}timeout-minutes: 360$/mu);
+  }
+  const checks = jobs.get("checks");
+  const browser = jobs.get("browser");
+  const quality = jobs.get("quality");
+  const gates = ["lint", "typecheck", "test", "build", "secrets:check", "run audit:dependencies"];
+  for (const gate of gates) {
+    const command = new RegExp(`run: pnpm ${gate}$`, "gmu");
+    assert.equal([...ci.matchAll(command)].length, 1, gate);
+    assert.match(checks, command);
+  }
+  assert.doesNotMatch(checks, /matrix:|test:ui/u);
+  assert.doesNotMatch(ci, /continue-on-error:|max-parallel: 1/u);
+  assert.match(browser, /needs: checks/u);
+  assert.match(browser, /fail-fast: false\s+matrix:\s+project: \[chromium, webkit\]/u);
+  assert.match(browser, /PROJECT: \$\{\{ matrix.project \}\}/u);
+  assert.match(browser, /PLAYWRIGHT_BLOB_OUTPUT_NAME: \$\{\{ matrix.project \}\}\.zip/u);
+  assert.match(browser, /if: always\(\)\s+uses: actions\/upload-artifact@v4\s+with:\s+name: web-project-\$\{\{ matrix.project \}\}\s+path: \|\s+apps\/web\/blob-report\/\s+apps\/web\/test-results\//u);
+  assert.deepEqual(ci.split("\n").filter(line => line.includes("test:ui")), [
+    '        run: pnpm --filter @auto-world/web test:ui --project="$PROJECT" --workers=1 --reporter=list,blob',
+  ]);
+  assert.match(quality, /needs: \[checks, browser\]\s+if: always\(\)/u);
+  assert.match(quality, /CHECKS: \$\{\{ needs.checks.result \}\}/u);
+  assert.match(quality, /BROWSER: \$\{\{ needs.browser.result \}\}/u);
+  assert.match(quality, /pattern: web-project-\*\s+merge-multiple: true\s+path: apps\/web/u);
+  assert.match(quality, /merge-reports --reporter=html blob-report/u);
+  assert.match(quality, /if: always\(\)\s+uses: actions\/upload-artifact@v4\s+with:\s+name: web-foundation-evidence\s+path: \|\s+apps\/web\/test-results\/\s+apps\/web\/playwright-report\//u);
+});
+
+test("the hosted quality verdict rejects incomplete evidence and every non-success result", {
+  skip: process.platform !== "linux",
+}, (t) => {
+  const ci = read(".github/workflows/ci.yml").replaceAll("\r\n", "\n");
+  const verdict = ci.split("\n  quality:\n")[1].trimEnd().split("        run: |\n").at(-1);
+  const cwd = mkdtempSync(path.join(tmpdir(), "ci-verdict-"));
+  t.after(() => rmSync(cwd, { force: true, recursive: true }));
+  const files = ["blob-report/chromium.zip", "blob-report/webkit.zip", "playwright-report/index.html"]
+    .map(file => path.join(cwd, "apps/web", file));
+  for (const file of files) {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, "evidence");
+  }
+  const run = (checks, browser) => spawnSync("bash", ["-e", "-c", verdict], {
+    cwd, env: { CHECKS: checks, BROWSER: browser },
+  }).status;
+  assert.equal(run("success", "success"), 0);
+  for (const result of ["failure", "skipped", "cancelled", ""]) {
+    assert.equal(run("success", result), 1);
+    assert.equal(run(result, "success"), 1);
+  }
+  for (const file of files) {
+    rmSync(file);
+    assert.equal(run("success", "success"), 1, file);
+    writeFileSync(file, "evidence");
+  }
 });
 
 test("documents the exact clean-checkout bootstrap commands", () => {

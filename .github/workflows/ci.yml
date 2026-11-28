@@ -12,22 +12,26 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
 jobs:
-  quality:
+  checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-    env:
-      NEXT_TELEMETRY_DISABLED: '1'
     steps:
-      - name: Check out repository
+      - &checkout
+        name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up pnpm
+      - &pnpm
+        name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
           version: 10.15.0
 
-      - name: Set up Node.js
+      - &node
+        name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -40,7 +44,8 @@ jobs:
           test -x /usr/bin/python3.12
           /usr/bin/python3.12 -I -S -c 'import bz2, lzma, resource, sys; assert sys.executable == "/usr/bin/python3.12" and sys.version_info[:2] == (3, 12)'
 
-      - name: Install dependencies
+      - &install
+        name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Lint
@@ -55,13 +60,99 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Package the built browser test runtime
+        run: |
+          tar --exclude=apps/web/.next/cache -czf "$RUNNER_TEMP/web-runtime.tgz" \
+            apps/web/.next services/api/dist connectors/_sdk/dist packages/*/dist
+
+      - name: Share the runtime with both browser jobs
+        id: runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-runtime
+          path: ${{ runner.temp }}/web-runtime.tgz
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+      - name: Scan tracked files for secrets
+        run: pnpm secrets:check
+
+      - name: Audit dependencies
+        run: pnpm run audit:dependencies
+
+    outputs:
+      runtime: ${{ steps.runtime.outputs.artifact-id }}
+
+  browser:
+    needs: checks
+    if: ${{ !cancelled() && needs.checks.outputs.runtime != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, webkit]
+    env:
+      PROJECT: ${{ matrix.project }}
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: web-runtime
+          path: ${{ runner.temp }}
+
+      - name: Restore the built runtime
+        run: tar -xzf "$RUNNER_TEMP/web-runtime.tgz"
+
       - name: Install browser test runtimes
         run: |
           sudo /usr/bin/python3.12 -I -S scripts/ci/playwright-apt-mirror.py /etc/apt/apt-mirrors.txt
-          pnpm --filter @auto-world/web exec playwright install --with-deps chromium webkit
+          pnpm --filter @auto-world/web exec playwright install --with-deps "$PROJECT"
 
       - name: Web interactions, accessibility and visual evidence
-        run: pnpm test:ui
+        env:
+          PLAYWRIGHT_BLOB_OUTPUT_NAME: ${{ matrix.project }}.zip
+        run: pnpm --filter @auto-world/web test:ui --project="$PROJECT" --workers=1 --reporter=list,blob
+
+      - name: Preserve this project's report and raw evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-project-${{ matrix.project }}
+          path: |
+            apps/web/blob-report/
+            apps/web/test-results/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  quality:
+    needs: [checks, browser]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - *checkout
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          pattern: web-project-*
+          merge-multiple: true
+          path: apps/web
+
+      - *pnpm
+      - *node
+      - *install
+
+      - name: Generate HTML from all available reports
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+        run: pnpm --filter @auto-world/web exec playwright merge-reports --reporter=html blob-report
 
       - name: Preserve browser evidence
         if: always()
@@ -71,11 +162,18 @@ jobs:
           path: |
             apps/web/test-results/
             apps/web/playwright-report/
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 14
+          overwrite: true
 
-      - name: Scan tracked files for secrets
-        run: pnpm secrets:check
-
-      - name: Audit dependencies
-        run: pnpm run audit:dependencies
+      - name: Require successful checks, both projects and merged HTML
+        if: always()
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: |
+          test "$CHECKS" = success
+          test "$BROWSER" = success
+          test -s apps/web/blob-report/chromium.zip
+          test -s apps/web/blob-report/webkit.zip
+          test -s apps/web/playwright-report/index.html
