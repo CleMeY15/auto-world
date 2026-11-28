@@ -18,3 +18,7 @@ Depuis les annonces, le membre ouvre **Mes recherches**, donne un nom à sa rech
 3. Tester le contrat de stockage, la réouverture via le lecteur, les bornes de session et le rendu du build privé. [Commandes, preuves et limites](../../docs/validation/TASK-0159.md).
 
 Le périmètre couvre le produit web sur fixtures. Les comptes, les routes du frontal, les données des annonces, la démo, le partage et la CI relèvent de leurs contrats actuels. Revue confidentialité/UX et suites générales à la charge de la livraison. Coût et temps humain inconnus.
+
+## Livraison sur main
+
+Les recherches enregistrées de TASK-0159 sont acceptées sur fixtures sur `main@0b5c81ca`. Les quatre workflows ont réussi à la première tentative sur l’arbre revu `4d845ef6`, avec 710 parcours UI réussis, dix exclusions existantes, 40 inspections du catalogue privé et les dix phases du prototype persistant. [CI du push](https://github.com/CleMeY15/auto-world/actions/runs/46186617393) · [PR 305](https://github.com/CleMeY15/auto-world/pull/305).
