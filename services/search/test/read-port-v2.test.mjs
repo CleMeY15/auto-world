@@ -59,7 +59,8 @@ for (const schemaVersion of [2, 3]) {
     const reference = { catalogId: release.catalogId, releaseId: release.releaseId, revision: release.revision };
     const current = publication({ snapshot: { ...publication().snapshot, taxonomyRelease: reference } });
     const searchIndex = t.mock.fn(async () => ({ results: [], total: 0 }));
-    const options = { catalog: { ...catalog, taxonomyRelease: release }, loadPublication: async () => current,
+    const loadPublication = t.mock.fn(async () => current);
+    const options = { catalog: { ...catalog, taxonomyRelease: release }, loadPublication,
       search: { searchV2: searchIndex, searchKeyword: searchIndex, detailV2: assert.fail }, nowMs: () => NOW };
     const app = createDemoApi({ readPort: { search: assert.fail, getListing: assert.fail }, readPortV2: createSearchReadPortV2(options),
       keywordReadPort: createSearchKeywordReadPort(options), clock: () => new Date(NOW) });
@@ -79,6 +80,7 @@ for (const schemaVersion of [2, 3]) {
         assert.equal(reply.statusCode, 400, reply.body);
         assert.equal(reply.json().schemaVersion, schemaVersion);
         assert.deepEqual(reply.json().error, { code: "invalid_query" });
+        assert.equal(loadPublication.mock.callCount(), 0);
         assert.equal(searchIndex.mock.callCount(), 0);
       });
     }
