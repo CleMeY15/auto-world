@@ -36,14 +36,14 @@ export async function startWebProcess({ signal, launch = spawn, fetcher = global
       env: { ...process.env, NODE_ENV: "production", AUTO_WORLD_DEMO: "1", AUTO_WORLD_WEB_BACKEND: "prototype" } });
   let ended = false;
   let closing;
-  // Record termination at the child event, even if the controller is still announcing readiness.
+  // A child can emit error when a signal fails while the process is still running.
+  let childError = false;
+  child.on("error", () => { childError = true; });
   const termination = new Promise((resolve) => {
-    const finish = () => {
+    child.once("close", () => {
       ended = true;
       resolve(closing ? undefined : new Error(WEB_PROCESS_LOST));
-    };
-    child.once("error", finish);
-    child.once("close", finish);
+    });
   });
   function close() {
     closing ??= Promise.resolve().then(async () => {
@@ -62,12 +62,12 @@ export async function startWebProcess({ signal, launch = spawn, fetcher = global
     const deadline = Date.now() + 60_000;
     while (Date.now() < deadline) {
       if (signal?.aborted) throw new Error("prototype_web_cancelled");
-      if (ended) throw new Error("prototype_web_early_exit");
+      if (ended || childError) throw new Error("prototype_web_early_exit");
       try {
         const response = await fetcher(`http://127.0.0.1:${WEB_PORT}/demo`,
           { redirect: "error", signal: globalThis.AbortSignal.timeout(2_000) });
         await response.body?.cancel();
-        if (response.ok && !ended) return Object.freeze({ url: `http://127.0.0.1:${WEB_PORT}/demo`, termination, close });
+        if (response.ok && !ended && !childError) return Object.freeze({ url: `http://127.0.0.1:${WEB_PORT}/demo`, termination, close });
       } catch { /* Wait only for this child to become ready; no alternate backend. */ }
       await delay(100, undefined, signal ? { signal } : {});
     }

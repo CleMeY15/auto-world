@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { getEventListeners } from "node:events";
+import { EventEmitter, getEventListeners } from "node:events";
 import test from "node:test";
 import { runServer } from "../prototype-application/server.mjs";
 import { openWebApplication, startWebProcess } from "./runtime.mjs";
@@ -56,6 +56,31 @@ test("explicit web close shares one shutdown and reports voluntary termination",
   assert.equal(web.close(), closing);
   await closing;
   assert.equal(await web.termination, undefined);
+});
+
+test("a failed signal does not confirm the web child has closed", async () => {
+  const child = new EventEmitter();
+  const { promise: attempted, resolve: signalAttempted } = Promise.withResolvers();
+  child.kill = (signal) => {
+    assert.equal(signal, "SIGTERM");
+    child.emit("error", Object.assign(new Error("signal refused"), { code: "EPERM" }));
+    signalAttempted();
+    return false;
+  };
+  const web = await startWebProcess({
+    checkPort: async () => {}, launch: () => child, fetcher: async () => ({ ok: true }),
+  });
+  let terminated = false;
+  const termination = web.termination.then((reason) => { terminated = true; return reason; });
+  const closing = web.close();
+  try {
+    await attempted;
+    assert.equal(terminated, false);
+  } finally {
+    child.emit("close", 0, null);
+    await closing;
+  }
+  assert.equal(await termination, undefined);
 });
 
 for (const concurrentSignal of [false, true]) {
