@@ -364,6 +364,9 @@ test("uses a frozen, separately observable CI gate sequence", () => {
     '        run: pnpm --filter @auto-world/web test:ui --project="$PROJECT" --workers=1 --reporter=list,blob',
   ]);
   assert.ok(quality.includes("needs: [checks, chromium, webkit]\n    if: ${{ !cancelled() || needs.checks.result != 'success' || needs.chromium.result != 'success' || needs.webkit.result != 'success' }}"));
+  for (const line of ci.split("\n").filter(line => line.includes("cancelled()"))) {
+    assert.match(line.trim(), /^if: /u, "GitHub permits cancelled() only in job or step conditions");
+  }
   assert.doesNotMatch(quality, /pattern: web-project/u);
   assert.match(quality, /merge-reports --reporter=html blob-report/u);
   assert.match(quality, /name: web-foundation-evidence\s+path: \|\s+apps\/web\/test-results\/\s+apps\/web\/playwright-report\/\s+apps\/web\/workflow-attempt.txt/u);
@@ -373,7 +376,11 @@ test("the hosted quality verdict rejects incomplete evidence and every non-succe
   skip: process.platform !== "linux",
 }, (t) => {
   const ci = read(".github/workflows/ci.yml").replaceAll("\r\n", "\n");
-  const verdict = ci.split("\n  quality:\n")[1].trimEnd().split("        run: |\n").at(-1);
+  const quality = ci.split("\n  quality:\n")[1].trimEnd();
+  const verdict = quality.split("        run: |\n").at(-1);
+  const cancelledStep = quality.match(/if: \$\{\{ cancelled\(\) \}\}\n {8}run: ([^\n]+)/u);
+  assert.ok(cancelledStep);
+  assert.equal(spawnSync("bash", ["-e", "-c", cancelledStep[1]]).status, 1);
   const cwd = mkdtempSync(path.join(tmpdir(), "ci-verdict-"));
   t.after(() => rmSync(cwd, { force: true, recursive: true }));
   const files = [
@@ -385,10 +392,9 @@ test("the hosted quality verdict rejects incomplete evidence and every non-succe
     writeFileSync(file, "evidence");
   }
   const run = (overrides = {}) => spawnSync("bash", ["-e", "-c", verdict], {
-    cwd, env: { CHECKS: "success", CHROMIUM: "success", WEBKIT: "success", CANCELLED: "false", ...overrides },
+    cwd, env: { CHECKS: "success", CHROMIUM: "success", WEBKIT: "success", ...overrides },
   }).status;
   assert.equal(run(), 0);
-  assert.equal(run({ CANCELLED: "true" }), 1);
   for (const job of ["CHECKS", "CHROMIUM", "WEBKIT"]) {
     for (const result of ["failure", "skipped", "cancelled", ""]) {
       assert.equal(run({ [job]: result }), 1);
