@@ -1,17 +1,20 @@
 "use client";
 
-import type { MouseEvent } from "react";
+import { useEffect, type MouseEvent } from "react";
+
+const listingMarker = "#depuis-annonce";
 
 function isListingTabClick(event: MouseEvent<HTMLAnchorElement>) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
-    && window.location.hash === "#depuis-annonce" && window.history.length === 1;
+    && window.history.length === 1
+    && (window.history.state?.awReportFromListing === true || window.location.hash === listingMarker);
 }
 
 export function SkipToReport() {
   return (
     <a className="site-skip" href="#rapport" onClick={(event) => {
       if (!isListingTabClick(event)) return;
-      // Move keyboard focus without replacing the fragment that identifies the listing tab.
+      // A native fragment jump would add a history entry to the dedicated reader tab.
       event.preventDefault();
       document.getElementById("rapport")?.focus();
     }}>
@@ -26,7 +29,7 @@ export function OtherReportLink({ href, provider }: { readonly href: string; rea
       if (!isListingTabClick(event)) return;
       event.preventDefault();
       // Keep the dedicated reader tab closable after opening another document.
-      window.location.replace(`${href}#depuis-annonce`);
+      window.location.replace(href + listingMarker);
     }}>
       Consulter l’exemple {provider}
     </a>
@@ -34,6 +37,13 @@ export function OtherReportLink({ href, provider }: { readonly href: string; rea
 }
 
 export function ReturnToListing({ listingId }: { readonly listingId: string }) {
+  useEffect(() => {
+    if (window.location.hash !== listingMarker) return;
+    // Keep the return behavior with this history entry when someone copies the address.
+    const state = { ...window.history.state, awReportFromListing: window.history.length === 1 };
+    window.history.replaceState(state, "", window.location.pathname + window.location.search);
+  }, []);
+
   return (
     <a className="site-nav" href={`/demo#detail/${listingId}`} onClick={(event) => {
       if (isListingTabClick(event)) window.close();
