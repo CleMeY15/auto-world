@@ -13,3 +13,9 @@ Après le lint, les types et le build privé du paquet web, lancer `node apps/we
 [Capture mobile](../../docs/validation/artifacts/TASK-0161/chromium-mobile-result-navigation.png) · [Capture bureau](../../docs/validation/artifacts/TASK-0161/chromium-desktop-result-navigation.png) · [Mesures locales](../../docs/validation/artifacts/TASK-0161/checks.json)
 
 Les statuts et durées du frontal restent les indicateurs opérationnels. Aucune migration. Pour revenir en arrière, restaurer le build web antérieur. Une ancienne version ouvre une URL de fiche produite par ce changement après suppression de `parcours`.
+
+## Correction de la récupération en HTML
+
+La revue de `b7185180` a reproduit un retrait avec HTTP 404 et un corps vide sans JavaScript. La fiche conserve son adresse canonique et utilise désormais le Pages Router de Next pour produire dans la même réponse le statut du lecteur et le document HTML. Le reste du catalogue utilise l’App Router. Les deux rendus partagent le cadre du catalogue et la même portée des favoris. Sur adresse invalide, la réponse propose le catalogue et ne lit aucune annonce. Une fiche retirée conserve le retour et ses voisins si le contexte est valide. La réponse porte `private, no-store`. La passerelle continue de refuser la route de données interne du framework.
+
+Le test ouvre la fiche précédente après retrait depuis un vrai navigateur sans JavaScript, vérifie le 404, l’adresse inchangée, le corps lisible et utilise les deux issues. Il vérifie aussi la récupération de `limit=02`, le fragment reçu après l’hydratation par « Aller au contenu » et le retour du focus. [Capture du retrait sans scripts](../../docs/validation/artifacts/TASK-0161/withdrawn-html.png). Les deux configurations Chromium, le build avec types, le lint, le contrôle des traces serveur, la vérification du paquet et deux tests ciblés de passerelle passent sur fixtures.

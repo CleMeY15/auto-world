@@ -191,7 +191,7 @@ try {
         const navigationPage = await context.newPage();
         await navigationPage.route("https://**/*", route => [photo, secondPhoto, peugeotPhoto].includes(route.request().url())
           ? route.fulfill({ contentType: "image/png", body: Buffer.from(fixtureImage, "base64") }) : route.abort());
-        await checkResultNavigation({ page: navigationPage, base, reads: readerCalls, mode: value => { state = value; },
+        await checkResultNavigation({ page: navigationPage, base, checkHtml: engine === "chromium" && size === "mobile", reads: readerCalls, mode: value => { state = value; },
           inspect: () => inspect(navigationPage, engine + "-" + size + "-result-navigation") });
         await navigationPage.close();
         if (navigationOnly) { await context.close(); continue; }

@@ -4,7 +4,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 
 export function CatalogueNav() {
   const path = usePathname();
-  const criteria = new URLSearchParams(useSearchParams().toString());
+  const criteria = new URLSearchParams(useSearchParams()?.toString());
   criteria.delete("depuis");
   criteria.delete("parcours");
   const suffix = criteria.size ? "?" + criteria : "";

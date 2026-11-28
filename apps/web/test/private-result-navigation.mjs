@@ -1,18 +1,23 @@
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
 
-export async function checkResultNavigation({ page, base, mode, reads, inspect }) {
+export async function checkResultNavigation({ page, base, mode, reads, inspect, checkHtml }) {
   const link = name => page.getByRole("link", { name, exact: true });
-  const firstPage = base + "/catalogue?yearMin=2022&limit=2&q=%32%30%32%32&sort=price-asc#catalogue-results";
+  const initial = base + "/catalogue?yearMin=2022&limit=2&q=%32%30%32%32&sort=price-asc";
+  const firstPage = initial + "#catalogue";
   const back = link("Retour aux annonces");
   const nav = page.getByRole("navigation", { name: "Annonces de cette page" });
   const next = link("Annonce suivante");
   const previous = link("Annonce précédente");
 
-  await page.goto(firstPage);
+  await page.goto(initial);
   // Wait for the browser to preserve the exact encoding of this pasted search.
   const first = page.getByRole("link", { name: /Citroën C3/ });
   await expect(first).toHaveAttribute("href", /q=%32%30%32%32/);
+  // Add the fragment after hydration, using the actual skip link.
+  await link("Aller au contenu").press("Enter");
+  await expect(page).toHaveURL(firstPage);
   const before = reads.length;
   await first.press("Enter");
   await expect(nav).toContainText("Annonce 1 sur 2");
@@ -66,6 +71,40 @@ export async function checkResultNavigation({ page, base, mode, reads, inspect }
   await link("Peugeot 208").click();
   await expect(link("Retour aux favoris")).toHaveAttribute("href", "/catalogue/favoris");
   await expect(nav).toHaveCount(0);
+  const invalid = base + "/catalogue/100?limit=02&parcours=100,300";
+  const beforeInvalid = reads.length;
+  assert.equal((await page.goto(invalid)).status(), 404);
+  assert.equal(reads.length, beforeInvalid);
+  await expect(nav).toHaveCount(0);
+  await expect(link("Revenir au catalogue")).toHaveAttribute("href", "/catalogue");
+  if (checkHtml) {
+    const plain = await page.context().browser().newPage({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+    try {
+      await plain.route("https://**/*", route => route.abort());
+      await plain.goto(base + "/catalogue?html=1&limit=2");
+      await plain.getByRole("link", { name: /Peugeot 208/ }).click();
+      await plain.getByRole("link", { name: "Annonce suivante" }).click();
+      mode("revoked");
+      const [removed] = await Promise.all([plain.waitForNavigation(), plain.getByRole("link", { name: "Annonce précédente" }).click()]);
+      assert.equal(removed.status(), 404);
+      assert.match(removed.headers()["cache-control"], /no-store/);
+      assert.equal(new URL(plain.url()).pathname, "/catalogue/100");
+      await expect(plain.getByRole("heading", { name: "Annonce introuvable" })).toBeVisible();
+      await expect(plain.getByRole("main")).not.toContainText("Peugeot");
+      await plain.screenshot({ path: fileURLToPath(new URL("../test-results/catalogue-prive/withdrawn-html.png", import.meta.url)) });
+      await expect(plain.getByRole("link", { name: "Retour aux annonces" })).toHaveAttribute("href", "/catalogue?html=1&limit=2");
+      await plain.getByRole("link", { name: "Annonce suivante" }).click();
+      await expect(plain.getByRole("heading", { name: "Renault Clio" })).toBeVisible();
+      await plain.getByRole("link", { name: "Retour aux annonces" }).click();
+      await expect(plain).toHaveURL(base + "/catalogue?html=1&limit=2");
+      assert.equal((await plain.goto(invalid)).status(), 404);
+      await plain.getByRole("link", { name: "Revenir au catalogue" }).click();
+      await expect(plain).toHaveURL(base + "/catalogue");
+    } finally {
+      mode("healthy");
+      await plain.close();
+    }
+  }
   for (const url of ["/catalogue/100?limit=1", "/catalogue/100?limit=1&parcours=100,300"]) {
     await page.goto(base + url);
     await expect(nav).toHaveCount(0);
