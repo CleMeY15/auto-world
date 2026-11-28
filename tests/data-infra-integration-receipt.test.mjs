@@ -24,6 +24,7 @@ test("signed S3 failures classify the CLI error code, including numeric fallback
   }
   assert.deepEqual(receipt("An error occurred (503) when calling the HeadBucket operation (reached max retries: 2): Service Unavailable", "head-bucket").s3Failure, ["service_unavailable"]);
   assert.deepEqual(receipt('Could not connect to the endpoint URL: "http://private/"').s3Failure, ["endpoint_unavailable"]);
+  assert.deepEqual(receipt("aws: [ERROR]: Found invalid choice 'option'").s3Failure, ["invalid_cli_option"]);
   assert.deepEqual(receipt("Permission denied\nUnknown options").s3Failure, ["permission_denied", "invalid_cli_option"]);
 });
 

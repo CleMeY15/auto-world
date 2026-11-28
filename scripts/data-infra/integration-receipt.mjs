@@ -19,7 +19,7 @@ function classifyS3Failure(stderr = "") {
     ["access_denied", /\(AccessDenied\)|\(403\)/u], ["invalid_key", /\(InvalidAccessKeyId\)/u],
     ["signature_mismatch", /\(SignatureDoesNotMatch\)/u], ["permission_denied", /Permission denied/iu],
     ["endpoint_unavailable", /Could not connect to the endpoint|Connect timeout|Read timeout/iu],
-    ["invalid_cli_option", /Unknown options|Invalid choice/u],
+    ["invalid_cli_option", /Unknown options|Invalid choice/iu],
   ].filter(([, pattern]) => pattern.test(stderr)).map(([code]) => code);
   return categories.length ? categories : ["unclassified"];
 }
