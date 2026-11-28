@@ -92,6 +92,8 @@
 .catalogue-list-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; margin: 1.5rem 0 .9rem; }
 .catalogue-list-heading h2 { margin: 0; font-size: clamp(1.2rem, 2vw, 1.5rem); }
 .catalogue-sort { max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: var(--aw-font-size-small); }
+.catalogue-sort-choice { display: contents; }
+.catalogue-sort-choice > svg { display: none; }
 .catalogue-sort .site-select { width: auto; max-width: 100%; min-height: 44px; }
 .catalogue-list-heading > span { margin-inline-end: auto; color: var(--aw-color-text-muted); font-size: var(--aw-font-size-small); }
 .catalogue-main :is(a,summary,button):focus-visible, .catalogue-nav-link:focus-visible { outline: 3px solid var(--aw-color-focus); outline-offset: 3px; }
@@ -138,9 +140,17 @@
 }
 
 @media (max-width: 36rem) {
-  .catalogue-sort { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-  .catalogue-sort > label { grid-column: 1 / -1; }
-  .catalogue-sort .site-select { width: 100%; min-width: 0; }
+  .catalogue-sort { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); }
+  .catalogue-sort-choice { position: relative; display: grid; }
+  .catalogue-sort .site-select {
+    width: 100%; min-width: 0; appearance: none; white-space: normal;
+    padding-inline: .65em 1.9em;
+  }
+  .catalogue-sort-choice > svg {
+    position: absolute; inset-inline-end: .5em; align-self: center; display: block;
+    width: 1em; height: 1em; transform: rotate(-90deg); pointer-events: none;
+  }
+  .catalogue-sort .aw-button { justify-self: start; }
 }
 
 .catalogue-list > li { display: flex; flex-direction: column; }
@@ -155,3 +165,7 @@
 .catalogue-saved-list { list-style: none; padding: 0; margin: 1rem 0; }
 .catalogue-saved-list li { border-block-start: 1px solid var(--aw-color-border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding-block: .75rem; }
 .catalogue-saved-list p { margin: 0; color: var(--aw-color-text-muted); font-variant-numeric: tabular-nums; }
+
+.catalogue-detail-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; margin-block-end: 1rem; }
+.catalogue-detail-navigation span { color: var(--aw-color-text-muted); font-size: var(--aw-font-size-small); }
+.catalogue-detail-navigation a { min-height: var(--aw-size-touch); }

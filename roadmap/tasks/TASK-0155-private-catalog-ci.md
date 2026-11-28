@@ -1,5 +1,7 @@
 # TASK-0155 — CI du catalogue privé sur fixtures
 
+Acceptée pour le prototype synthétique sur `main@54a88547`. La matrice en CI a produit les 40 inspections et leurs 40 captures. [Résultat final de PR 299](https://github.com/CleMeY15/auto-world/pull/299).
+
 ## Definition of Ready
 
 Priorité qualité, voie CI. Responsable implémentation Codex gpt-6.2-astra / ultra, revue indépendante et livraison par le coordinateur. Branche `task-0155-private-catalog-ci`, base main `7c7874e9` après PR297 et PR298. Ce lot utilise leur matrice existante et peut avancer indépendamment de TASK-0153 et TASK-0154.
