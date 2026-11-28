@@ -8,7 +8,7 @@ import { join } from "node:path";
 import next from "next";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { chromium, webkit } from "@playwright/test";
+import { chromium, expect, webkit } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 import { checkComparison } from "./private-favorite-comparison.mjs";
@@ -137,6 +137,14 @@ const base = "http://127.0.0.1:" + web.address().port;
 
 const checks = [];
 const performanceSamples = [];
+async function verifyLoadedPhoto(locator, expectedUrl) {
+  // The counter can update before WebKit selects the newly mounted lazy image.
+  await expect.poll(() => locator.evaluate(image => [image.currentSrc, image.complete, image.naturalWidth]))
+    .toEqual([expectedUrl, true, 480]);
+  await locator.evaluate(image => image.decode());
+  assert.equal(await locator.getAttribute("src"), expectedUrl);
+}
+
 async function inspect(page, name) {
   assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth), true);
   const axe = await new AxeBuilder({ page }).exclude("nextjs-portal").withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
@@ -278,8 +286,7 @@ try {
         await nextOnCard.click();
         await cardGallery.getByText("Photo 2 sur 2").waitFor();
         assert(await nextOnCard.isDisabled());
-        await leadImage.evaluate(image => image.decode());
-        assert.equal(await leadImage.getAttribute("src"), secondPhoto);
+        await verifyLoadedPhoto(leadImage, secondPhoto);
         assert.equal(await leadImage.count(), 1);
         assert.deepEqual(await leadImage.boundingBox(), cardBox);
         assert.deepEqual(external.at(-1), {url:secondPhoto, referrer:"", type:"image"});
@@ -306,8 +313,7 @@ try {
           await previousOnCard.press("Enter");
         }
         assert.equal(page.url(), cardUrl);
-        await leadImage.evaluate(image => image.decode());
-        assert.equal(await leadImage.getAttribute("src"), photo);
+        await verifyLoadedPhoto(leadImage, photo);
         const beforeDetail = external.length;
         await citroen.click({noWaitAfter:true});
         await page.getByRole("heading", {name:"Citroën C3"}).waitFor();
