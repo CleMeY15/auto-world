@@ -605,7 +605,9 @@ try {
         assert.equal(new URL(thirdPage).searchParams.get("after"), "price-asc~1950000~100");
         await renault.click();
         await back.click();
-        assert.equal(page.url(), thirdPage);
+        // Returning to the list consumes the temporary focus fragment on hydration.
+        await expect(page).toHaveURL(thirdPage);
+        await expect(renault).toBeVisible();
         state = "empty";
         await page.reload();
         await page.getByRole("heading", {name:"Fin des résultats"}).waitFor();
