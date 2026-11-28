@@ -758,7 +758,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     searchAbort.current = undefined;
     setSlow(false); if (append) setLoadingMore(false); else setLoading(false);
     if (!outcome.ok) {
-      if (append && outcome.code === "invalid_cursor") pagination.beginSearch();
+      if (append && pageToken && outcome.code === "invalid_cursor") pagination.rejectNext(pageToken);
       setPageFailure(append);
       setSearchError(outcome.code);
       if (append || refreshing) focusAfterRender("demo-page-retry");
@@ -1584,6 +1584,9 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     />
   );
   const savedComparisonOriginActive = savedComparisonOrigin?.fragment === receivedComparisonHash;
+  const pageSnapshot = pagination.getSnapshot();
+  const canLoadMore = pageSnapshot.data?.nextCursor !== undefined && !pageSnapshot.cursorRejected;
+  const resultsError = searchError ?? (!loading && pageSnapshot.cursorRejected ? "invalid_cursor" : undefined);
 
   useLayoutEffect(() => {
     if (!enabled) {
@@ -1698,7 +1701,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
           </div> : null}
           {response.state === "partial" ? <div className="demo-projection-state"><Banner tone="warning">La projection est partielle. Les éléments affichés restent consultables, mais la liste n’est pas complète.</Banner><Button variant="secondary" loading={loading} disabled={loadingMore} onClick={refreshProjection}>{loading ? "Actualisation…" : "Actualiser"}</Button></div> : null}
           {response.state === "stale" ? <div className="demo-projection-state"><Banner tone="warning">Cet instant de démonstration est ancien. Les éléments restent synthétiques et peuvent ne plus refléter la projection la plus récente.</Banner><Button variant="secondary" loading={loading} disabled={loadingMore} onClick={refreshProjection}>{loading ? "Actualisation…" : "Actualiser"}</Button></div> : null}
-          {searchError ? <StatePanel tone="danger" title="Impossible de poursuivre la lecture" action={pageFailure && (searchError === "offline" || searchError === "cancelled" || searchError === "read_unavailable") ? <Button id="demo-page-retry" onClick={loadMore}>Réessayer la page</Button> : <Button id="demo-page-retry" onClick={retrySearch}>Recommencer la recherche</Button>}><p>{errorCopy(searchError)}</p></StatePanel> : null}
+          {resultsError ? <StatePanel tone="danger" title="Impossible de poursuivre la lecture" action={pageFailure && (searchError === "offline" || searchError === "cancelled" || searchError === "read_unavailable") ? <Button id="demo-page-retry" onClick={loadMore}>Réessayer la page</Button> : <Button id="demo-page-retry" onClick={retrySearch}>Recommencer la recherche</Button>}><p>{errorCopy(resultsError)}</p></StatePanel> : null}
           {response.results.length === 0 ? <StatePanel title="Aucun résultat synthétique" action={<Button onClick={() => navigate("search")}>Ajuster les critères</Button>}><p>Aucune publication active ne correspond à ces critères.</p></StatePanel> : (
             <div className="demo-results" aria-busy={loading || loadingMore || undefined}>
               {response.results.map((result, index) => {
@@ -1708,7 +1711,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
             </div>
           )}
           {loadingMore ? <LoadingResults label={slow ? "La page suivante prend plus de temps que prévu…" : "Chargement de la page suivante…"} /> : null}
-          {pagination.getSnapshot().data?.nextCursor || loadingMore ? <div className="demo-load-more"><Button id="demo-load-more" disabled={loading} aria-busy={loadingMore || undefined} aria-disabled={loadingMore || undefined} onClick={loadMore}>{loadingMore ? "Chargement…" : "Charger plus"}</Button></div> : null}
+          {canLoadMore || loadingMore ? <div className="demo-load-more"><Button id="demo-load-more" disabled={loading} aria-busy={loadingMore || undefined} aria-disabled={loadingMore || undefined} onClick={loadMore}>{loadingMore ? "Chargement…" : "Charger plus"}</Button></div> : null}
         </section>
       ) : null}
 
