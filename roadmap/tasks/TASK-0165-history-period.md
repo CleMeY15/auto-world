@@ -9,3 +9,5 @@ Depuis la fiche de publication, l’acheteur ouvre l’historique du prix ou du 
 3. Vérifier un parcours synthétique de bout en bout sur mobile et bureau, les bornes UTC, le focus, l’indépendance des champs et le plafond existant.
 
 Portée locale selon [ADR-0028](../../docs/decisions/ADR-0028-v1-prototype-functional-gate.md). La revue de livraison appartient au coordinateur. [Preuves et limites](../../docs/validation/TASK-0165.md).
+
+Le filtre de période UTC de TASK-0165 est intégré à `main@179c386a`, avec le même arbre `5fb55d97` que la source `303be537`. Les huit jobs de la source ont réussi. La qualification des quatre workflows du push est en cours. [CI du push](https://github.com/CleMeY15/auto-world/actions/runs/46200747931) · [PR 311](https://github.com/CleMeY15/auto-world/pull/311).
