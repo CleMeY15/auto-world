@@ -42,6 +42,14 @@ function ChoiceField({ name, label, emptyLabel, options, selected }: {
   </div>;
 }
 
+function BrandOptions({ brand, brands }: { brand: string; brands: readonly string[] }) {
+  return <>
+    <option value="">Toutes les marques</option>
+    {brand && !brands.includes(brand) && <option>{brand}</option>}
+    {brands.map(option => <option key={option}>{option}</option>)}
+  </>;
+}
+
 function CheckFilter({ name, label, selected }: {
   name: FlagKey; label: string; selected?: 1;
 }) {
@@ -49,6 +57,25 @@ function CheckFilter({ name, label, selected }: {
     <input type="checkbox" name={name} value="1" defaultChecked={selected === 1} />
     {label}
   </label>;
+}
+
+function NativeBrandForm({ criteria, brand, brands }: {
+  criteria: PageWindow; brand: string; brands: readonly string[];
+}) {
+  return <noscript className="catalogue-native-brand">
+    <form action="/catalogue" method="get" aria-label="Choisir la marque">
+      {Object.entries(criteria).map(([key, value]) => value !== undefined &&
+        !["brand", "model", "after", "trail"].includes(key) && !(key === "limit" && value === 20) &&
+        <input key={key} type="hidden" name={key} value={value} />)}
+      <div className="catalogue-select-label">
+        <label htmlFor="catalogue-native-brand">Marque</label>
+        <select id="catalogue-native-brand" className="site-select" name="brand" defaultValue={brand}>
+          <BrandOptions brand={brand} brands={brands} />
+        </select>
+      </div>
+      <Button type="submit" variant="secondary">Appliquer la marque</Button>
+    </form>
+  </noscript>;
 }
 
 export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, active }: {
@@ -59,7 +86,7 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
   const models = Object.hasOwn(modelsByBrand, brand) ? modelsByBrand[brand] ?? [] : [];
   const [model, setModel] = useState(() => matchingLabel(models, criteria.model));
 
-  return <form action="/catalogue" method="get" aria-label="Filtrer les annonces" className="catalogue-filter-form"
+  const filters = <form action="/catalogue" method="get" aria-label="Filtrer les annonces" className="catalogue-filter-form"
     onInvalidCapture={event => {
       if (!(event.target instanceof Element)) return;
       let group = event.target.closest("details");
@@ -78,13 +105,11 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
     {criteria.q && <input type="hidden" name="q" value={criteria.q} />}
     {criteria.limit !== 20 && <input type="hidden" name="limit" value={criteria.limit} />}
     <div className="catalogue-primary-filters">
-      <div className="catalogue-select-label">
+      <div className="catalogue-select-label catalogue-enhanced-brand">
         <label htmlFor="catalogue-brand">Marque</label>
         <select id="catalogue-brand" className="site-select" name="brand" value={brand}
           onChange={event => { setBrand(event.currentTarget.value); setModel(""); }}>
-          <option value="">Toutes les marques</option>
-          {brand && !brands.includes(brand) && <option>{brand}</option>}
-          {brands.map(option => <option key={option}>{option}</option>)}
+          <BrandOptions brand={brand} brands={brands} />
         </select>
       </div>
       <div className="catalogue-select-label">
@@ -153,6 +178,11 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
     </details>
     <Button className="catalogue-filter-submit" type="submit">Appliquer les filtres</Button>
   </form>;
+
+  return <>
+    <NativeBrandForm criteria={criteria} brand={brand} brands={brands} />
+    {filters}
+  </>;
 }
 
 export function SortResults({ criteria }: { criteria: PageWindow }) {

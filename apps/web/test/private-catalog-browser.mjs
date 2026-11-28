@@ -9,6 +9,7 @@ import next from "next";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { chromium, expect, webkit } from "@playwright/test";
+import { checkBrandForm } from "./catalogue-brand-browser.mjs";
 import AxeBuilder from "@axe-core/playwright";
 
 const socketDir = await mkdtemp(join(tmpdir(), "catalogue-browser-"));
@@ -155,6 +156,9 @@ try {
   for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
     const browser = await type.launch();
     try {
+      await checkBrandForm(browser, base, directory, engine);
+      checks.push(engine + "-brand-form");
+      if (process.argv.includes("--brand-only")) continue;
       for (const [size, viewport] of [["mobile", {width:390, height:844}], ["desktop", {width:1280, height:900}]]) {
         const context = await browser.newContext({ viewport, hasTouch: size === "mobile", locale: "fr-FR" });
         if (engine === "chromium") await context.addInitScript(() => {
