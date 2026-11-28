@@ -311,6 +311,10 @@ test("explicit load reads every requested publication concurrently and renders o
   await expect(page.locator(".demo-comparison-table")).toBeVisible();
   expect(calls).toEqual(comparisonIds);
   expect(maximumActive).toBe(3);
+  for (const [index, id] of comparisonIds.entries()) {
+    await expect(page.locator(`[data-comparison-slot="${index}"]`).getByRole("link"))
+      .toHaveAttribute("href", new URL(`/demo#detail/${id}`, page.url()).href);
+  }
 });
 
 test("received comparison preserves distinct same-minute response instants and projection states per column", async ({ page }) => {

@@ -68,6 +68,8 @@
 .demo-comparison-count, .demo-comparison-filter-help { color: var(--aw-color-text-muted); font-size: var(--aw-font-size-small); margin: 0; }
 .demo-comparison-filter-help { flex-basis: 100%; }
 .demo-comparison-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+.demo-comparison-table .site-nav { padding-inline: var(--aw-space-2); }
+.demo-comparison-table .site-nav:focus-visible { outline-offset: -3px; }
 .demo-comparison-scroll:focus-visible { outline: 3px solid var(--aw-color-focus); outline-offset: 2px; }
 .demo-comparison-table { border-collapse: collapse; min-width: max(52rem, 100%); table-layout: fixed; width: 100%; }
 .demo-comparison-table[data-comparison-count="2"] { min-width: max(39rem, 100%); }
