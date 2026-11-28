@@ -76,6 +76,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build prototype search dependencies
         run: pnpm --filter @auto-world/ingestion build && pnpm --filter @auto-world/api build && pnpm --filter @auto-world/search build
+      - name: Verify publication diagnostic and error handling
+        run: node --conditions=auto-world-demo --conditions=auto-world-prototype --test scripts/prototype-search/publication.test.mjs
       - name: Validate real PostgreSQL and OpenSearch projection
         run: pnpm prototype:search:test
       - name: Retain sanitized search evidence
