@@ -10,6 +10,9 @@ import { RestoreResultFocus } from "./result-link";
 import { ListingCard } from "./list-photos";
 import { FilterPanel, SortResults } from "./filters";
 
+import { memberSearchPath } from "../../catalogue/search-share";
+import { SearchShare } from "./search-share";
+
 const integer = new Intl.NumberFormat("fr-FR");
 
 function activeCriteria(window: PageWindow) {
@@ -58,6 +61,7 @@ async function Publications({ window, search }: { window: PageWindow; search: st
   const sequence = page.items.map(item => item.id).join(",");
   const active = activeCriteria(window);
   const noFilters = windowPath({ html: window.html, q: window.q, limit: window.limit, sort: window.sort });
+  const sharePath = memberSearchPath(window);
   const filtered = Boolean(window.q || active.length);
   return <>
     <RestoreResultFocus />
@@ -86,6 +90,7 @@ async function Publications({ window, search }: { window: PageWindow; search: st
         href={windowPath({ ...window, [key]: undefined, ...(key === "brand" ? { model: undefined } : {}), after: undefined })}>{label}<CloseIcon /></a>)}
       {active.length > 0 && <a className="catalogue-clear" href={noFilters}>Effacer les filtres</a>}
     </nav>}
+    <SearchShare key={sharePath} path={sharePath} />
     {page.items.length > 0 ? <>
       <div className="catalogue-list-heading">
         <h2>{filtered ? "Résultats de recherche" : "Toutes les annonces"}</h2>
