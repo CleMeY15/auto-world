@@ -1,0 +1,6 @@
+.feedback { flex-basis: 100%; min-width: 0; }
+.manual { display: grid; gap: .25rem; margin-top: .5rem; max-width: 32rem; }
+.manual input { width: 100%; min-width: 0; }
+@media (scripting: none) {
+  .copy { display: none; }
+}
