@@ -22,14 +22,16 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0164 | Préciser le diagnostic S3 de la restauration | [PR 310](https://github.com/CleMeY15/auto-world/pull/310) |
 | TASK-0165 | Filtrer par dates UTC les observations d’un véhicule de démonstration | [PR 311](https://github.com/CleMeY15/auto-world/pull/311) |
 | TASK-0166 | Parcourir les rapports d’exemple d’une même annonce | [PR 312](https://github.com/CleMeY15/auto-world/pull/312) |
-| TASK-0167 | Lire l’écart entre les prix observés de la comparaison de démonstration | Développement en cours |
-| TASK-0168 | Réessayer la lecture d’un favori de démonstration en erreur | Développement en cours |
+| TASK-0167 | Lire l’écart entre les prix observés de la comparaison de démonstration | [PR 313](https://github.com/CleMeY15/auto-world/pull/313) |
+| TASK-0168 | Réessayer la lecture d’un favori de démonstration en erreur | [PR 314](https://github.com/CleMeY15/auto-world/pull/314) |
 
 Le 28 novembre, TASK-0155 a été acceptée sur `main@54a88547` après les [40 inspections du catalogue privé](https://github.com/CleMeY15/auto-world/actions/runs/46171076058) et le [parcours persistant](https://github.com/CleMeY15/auto-world/actions/runs/46171076065). TASK-0153 a ensuite été acceptée sur `main@dc7eb79e` avec 706 tests navigateur réussis, dix exclusions existantes et les dix phases du prototype persistant réussies. [Bilan du partage de recherche](https://github.com/CleMeY15/auto-world/pull/300).
 
 TASK-0154 est acceptée sur fixtures sur `main@cc08d834`. Les quatre workflows du push ont réussi à la première tentative. Le partage de fiche conserve le retour vers la recherche ou les favoris. [Qualification après fusion](https://github.com/CleMeY15/auto-world/pull/301).
 
 TASK-0157 est acceptée sur fixtures sur `main@e39b45db`. Les quatre workflows du push ont réussi dès la première tentative. Le [catalogue privé](https://github.com/CleMeY15/auto-world/actions/runs/46178625004/artifacts/15276563552) compte 40 inspections et le [prototype persistant](https://github.com/CleMeY15/auto-world/actions/runs/46178624949/artifacts/15276009544) dix phases. Les deux parcours locaux du test Chromium dédié couvrent les gestes sur la fiche. [Bilan de la galerie](https://github.com/CleMeY15/auto-world/pull/302).
+
+Le tri de TASK-0156 est intégré sur `main@72717172`. Le [contrôle de branche](https://github.com/CleMeY15/auto-world/actions/runs/46178721267/job/141083228843) a validé la lecture et la soumission à 320 px et 200 % sur Chromium et WebKit. Les [contrôles du push](https://github.com/CleMeY15/auto-world/actions/runs/46181377530) ont démarré sur le même arbre.
 
 ## Catalogue membre : tri et galerie de résultats
 
