@@ -25,7 +25,7 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0167 | Lire l’écart entre les prix observés de la comparaison de démonstration | [PR 313](https://github.com/CleMeY15/auto-world/pull/313) |
 | TASK-0168 | Réessayer la lecture d’un favori de démonstration en erreur | [PR 314](https://github.com/CleMeY15/auto-world/pull/314) |
 | TASK-0169 | Revenir à la carte du favori depuis sa fiche de démonstration | [PR 315](https://github.com/CleMeY15/auto-world/pull/315) |
-| TASK-0170 | Changer de marque ou la retirer dans les filtres du catalogue sans JavaScript | Développement en cours |
+| TASK-0170 | Changer de marque ou la retirer dans les filtres du catalogue sans JavaScript | [PR 316](https://github.com/CleMeY15/auto-world/pull/316) |
 
 Le 28 novembre, TASK-0155 a été acceptée sur `main@54a88547` après les [40 inspections du catalogue privé](https://github.com/CleMeY15/auto-world/actions/runs/46171076058) et le [parcours persistant](https://github.com/CleMeY15/auto-world/actions/runs/46171076065). TASK-0153 a ensuite été acceptée sur `main@dc7eb79e` avec 706 tests navigateur réussis, dix exclusions existantes et les dix phases du prototype persistant réussies. [Bilan du partage de recherche](https://github.com/CleMeY15/auto-world/pull/300).
 
@@ -35,7 +35,7 @@ TASK-0157 est acceptée sur fixtures sur `main@e39b45db`. Les quatre workflows d
 
 TASK-0156 est acceptée sur fixtures sur `main@72717172`. Sur Chromium et WebKit, le tri à 320 px et 200 % est lisible et se soumet au clavier sans JavaScript. Les quatre workflows ont réussi dès la première tentative, avec 708 scénarios UI réussis et dix exclusions existantes. [Journal du tri](https://github.com/CleMeY15/auto-world/actions/runs/46181377530/job/141091474612) · [Captures de la CI](https://github.com/CleMeY15/auto-world/actions/runs/46181377530/artifacts/15278870680).
 
-Le dossier imprimable de TASK-0158 a intégré `main@b476e783` après cinq contrôles de branche réussis. La [qualification après fusion](https://github.com/CleMeY15/auto-world/actions/runs/46183561798) a démarré sur l’arbre de la source `439e8afd`.
+TASK-0158 est acceptée sur le prototype synthétique à `main@b476e783`. Les quatre workflows de ce push ont réussi dès la première tentative. L’impression du dossier préparé et de la liste vierge passe sur Chromium et WebKit, et les deux PDF A4 produits par Chromium figurent dans l’[artefact de la CI](https://github.com/CleMeY15/auto-world/actions/runs/46183561798/artifacts/15279456999). [Bilan de la PR 304](https://github.com/CleMeY15/auto-world/pull/304).
 
 ## Catalogue membre : tri et galerie de résultats
 
