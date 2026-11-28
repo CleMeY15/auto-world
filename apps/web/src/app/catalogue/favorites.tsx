@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BookmarkIcon, Button } from "@auto-world/design-system";
+import { sessionMatches } from "../../catalogue/session-receipt";
 import { favoriteIds, favoritesPrefix, maxFavorites } from "../../catalogue/favorites";
 
 type Collection = { ids: string[]; error?: string };
@@ -48,17 +49,6 @@ function createStore(scope: string | null) {
     suspended = true;
     document.documentElement.style.visibility = "hidden";
   }
-  async function sessionMatches() {
-    const response = await fetch("/catalogue/favoris/lecture", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      cache: "no-store", signal: AbortSignal.timeout(8_000), body: JSON.stringify({ scope, ids: [] }),
-    });
-    if (response.status === 401 || response.status === 403 || response.redirected) return false;
-    if (!response.ok) throw new Error("session_check_failed");
-    const receipt: unknown = await response.json();
-    if (!Array.isArray(receipt) || receipt.length !== 0) throw new Error("invalid_session_receipt");
-    return true;
-  }
   async function onVisibilityChange() {
     const epoch = ++visibilityEpoch;
     if (document.hidden) { suspend(); return; }
@@ -66,7 +56,7 @@ function createStore(scope: string | null) {
     // Reopen the saved collection through the reader so admission is current.
     if (window.location.pathname === "/catalogue/favoris") { window.location.reload(); return; }
     try {
-      if (scope && await sessionMatches()) {
+      if (scope && await sessionMatches(scope)) {
         if (epoch === visibilityEpoch) {
           suspended = false;
           document.documentElement.style.visibility = "";
@@ -84,7 +74,7 @@ function createStore(scope: string | null) {
     writing = true;
     publish(snapshot.collection);
     try {
-      if (!(await sessionMatches())) {
+      if (!(await sessionMatches(scope))) {
         suspend();
         window.location.reload();
         return unavailable;

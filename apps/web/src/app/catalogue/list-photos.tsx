@@ -2,9 +2,12 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { ChevronLeftIcon } from "@auto-world/design-system";
+import { ResultLink } from "./result-link";
 
-export function ListingCard({ href, label, photos, children }: {
-  href: string;
+export function ListingCard({ id, search, sequence, label, photos, children }: {
+  id: string;
+  search: string;
+  sequence: string;
   label: string;
   photos: readonly string[];
   children: ReactNode;
@@ -21,7 +24,7 @@ export function ListingCard({ href, label, photos, children }: {
   }
 
   return <>
-    <a className="catalogue-row" href={href}>
+    <ResultLink fromResults className="catalogue-row" path={"/catalogue/" + id} search={search} ids={sequence} id={"annonce-" + id}>
       <span className={multiple ? "catalogue-card-media catalogue-card-swipe" : "catalogue-card-media"}
         onPointerDown={event => {
           swiped.current = false;
@@ -48,7 +51,7 @@ export function ListingCard({ href, label, photos, children }: {
         </span>
       </span>
       {children}
-    </a>
+    </ResultLink>
     {multiple && <div role="group" aria-label={`Photos de ${label}`} className="catalogue-card-controls"
       onKeyDown={event => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
