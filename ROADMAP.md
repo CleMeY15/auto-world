@@ -2,9 +2,17 @@
 
 ## Pagination du catalogue membre
 
-TASK-0151 est acceptée sur fixtures sur main `59755cd2967801ac8e86600044d8252b48a99a52`, arbre identique à la source relue `b5c45ba7`. Les quatre workflows du push (cinq jobs) passent au premier essai, dont 706 parcours navigateur réussis, dix exclusions existantes et dix phases persistantes sur dix. La recette hébergée reste en attente. [Acceptation finale de PR297](https://github.com/CleMeY15/auto-world/pull/297)
+TASK-0152 est acceptée sur fixtures sur main `7c7874e9a595665a7455f02837841ff89c022c61` selon le [checkpoint final de PR298](https://github.com/CleMeY15/auto-world/pull/298). Les quatre jobs du push ont réussi au premier essai, avec 706 parcours navigateur réussis et dix exclusions existantes. La recette hébergée reste en attente.
 
-[TASK-0152](roadmap/tasks/TASK-0152-catalogue-pagination.md) est candidate sur fixtures. [Parcours privé vérifié et captures](docs/validation/TASK-0152.md). Revue indépendante et livraison à suivre.
+Trois lots indépendants partent de ce checkpoint, chacun dans son checkout et sa PR.
+
+| Lot | Responsable et périmètre |
+| --- | --- |
+| [TASK-0153](roadmap/tasks/TASK-0153-member-search-link.md) | Web résultats · copie du lien de recherche membre et passation globale. |
+| TASK-0154 | Web fiche · lien propre vers une annonce membre. |
+| TASK-0155 | Plateforme CI · validation du catalogue privé sur fixtures. |
+
+Chaque exécutant valide son lot et transmet les preuves au coordinateur. Celui-ci pilote les revues indépendantes, l’ordre des fusions et les contrôles sur main. Les trois lots peuvent être revus séparément.
 
 ## Catalogue membre : tri et galerie de résultats
 
