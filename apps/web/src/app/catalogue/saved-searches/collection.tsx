@@ -1,0 +1,163 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@auto-world/design-system";
+import { sessionMatches } from "../../../catalogue/session-receipt";
+import {
+  appliedSearch, maxNameLength, maxSearches, readSearches, searchPrefix, validName, type SavedSearch,
+} from "../../../catalogue/saved-searches";
+import "./collection.css";
+
+type Action = { kind: "read" } | { kind: "save" | "remove" | "open"; row: SavedSearch };
+
+export function SavedSearches({ scope }: { scope: string | null }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const epoch = useRef(0);
+  const busy = useRef(false);
+  const [pending, setPending] = useState(false);
+  const [rows, setRows] = useState<SavedSearch[] | null>(null);
+  const [candidate, setCandidate] = useState<SavedSearch | null>(null);
+  const [name, setName] = useState("");
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    const element = dialog.current;
+    function invalidate() {
+      ++epoch.current;
+      busy.current = false;
+      element?.close();
+    }
+    function visibility() { if (document.hidden) invalidate(); }
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", invalidate);
+    return () => {
+      invalidate();
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", invalidate);
+    };
+  }, []);
+
+  async function act(action: Action) {
+    if (!scope || document.hidden || !dialog.current?.open || busy.current) return;
+    const request = ++epoch.current;
+    busy.current = true;
+    setPending(true);
+    setMessage("Vérification de la session…");
+    try {
+      const matches = await sessionMatches(scope);
+      if (request !== epoch.current || document.hidden || !dialog.current?.open) return;
+      if (!matches) {
+        dialog.current.close();
+        window.location.replace("/catalogue");
+        return;
+      }
+    } catch {
+      if (request === epoch.current) {
+        setRows(null);
+        setMessage("Session impossible à vérifier. Vérifiez votre connexion puis réessayez.");
+      }
+      return;
+    } finally {
+      if (request === epoch.current) { busy.current = false; setPending(false); }
+    }
+
+    let current: SavedSearch[];
+    const key = searchPrefix + scope;
+    try {
+      for (const old of Object.keys(sessionStorage)) {
+        if (old.startsWith(searchPrefix) && old !== key) sessionStorage.removeItem(old);
+      }
+      current = readSearches(sessionStorage, scope);
+    } catch {
+      setRows(null);
+      setMessage("Impossible de lire les recherches de cet onglet.");
+      return;
+    }
+    setRows(current);
+    setMessage("");
+    if (action.kind === "read") {
+      const search = location.pathname === "/catalogue" ? appliedSearch(new URLSearchParams(location.search)) : null;
+      setCandidate(search);
+      setName(search?.name ?? "");
+      return;
+    }
+    const found = current.some(row => row.criteria === action.row.criteria);
+    if (action.kind === "save") {
+      if (!validName(action.row.name)) { setMessage("Saisissez un nom de 1 à 40 caractères."); return; }
+      if (found) { setMessage("Cette recherche est déjà enregistrée."); return; }
+      if (current.length >= maxSearches) { setMessage("Huit recherches enregistrées. Retirez-en une pour continuer."); return; }
+    } else if (!found) { setMessage("Cette recherche a déjà été retirée."); return; }
+    if (action.kind === "open") {
+      window.location.assign("/catalogue?" + action.row.criteria);
+      return;
+    }
+    const next = action.kind === "save" ? [...current, action.row] : current.filter(row => row.criteria !== action.row.criteria);
+    try { sessionStorage.setItem(key, JSON.stringify(next)); } catch {
+      setMessage("Modification impossible. Vérifiez le stockage de cet onglet puis réessayez.");
+      return;
+    }
+    setRows(next);
+    setMessage(action.kind === "save" ? "Recherche enregistrée." : "Recherche retirée.");
+    heading.current?.focus();
+  }
+
+  function open() {
+    ++epoch.current;
+    busy.current = false;
+    setRows(null);
+    setCandidate(null);
+    setName("");
+    setPending(false);
+    setMessage(scope ? "" : "Recherches indisponibles pour cette session.");
+    dialog.current?.showModal();
+    void act({ kind: "read" });
+  }
+
+  function clearClosedDialog() {
+    if (dialog.current?.open) return;
+    ++epoch.current;
+    busy.current = false;
+    setRows(null);
+    setCandidate(null);
+    setName("");
+    setMessage("");
+    setPending(false);
+  }
+
+  const saved = rows?.some(row => row.criteria === candidate?.criteria);
+  return <>
+    <button type="button" className="catalogue-nav-link saved-search-trigger" aria-haspopup="dialog" onClick={open}>Mes recherches</button>
+    <dialog className="saved-search-dialog" ref={dialog} onClose={clearClosedDialog} aria-labelledby="saved-search-title">
+      <header>
+        <h2 id="saved-search-title" tabIndex={-1} ref={heading}>Mes recherches</h2>
+        <form method="dialog"><Button variant="secondary" type="submit">Fermer</Button></form>
+      </header>
+      <p>Vos critères et votre tri restent dans cet onglet pendant la session.</p>
+      {rows && candidate && !saved && <form className="saved-search-form" onSubmit={event => {
+        event.preventDefault();
+        void act({ kind: "save", row: { ...candidate, name: name.trim() } });
+      }}>
+        <label htmlFor="saved-search-name">Nom de la recherche appliquée</label>
+        <input id="saved-search-name" type="text" maxLength={maxNameLength} required disabled={pending} value={name}
+          onChange={event => setName(event.target.value)} />
+        <Button type="submit" disabled={pending || !name.trim()}>Enregistrer la recherche</Button>
+      </form>}
+      {rows && <section aria-label="Recherches enregistrées">
+        {rows.length ? <ul>{rows.map(row => <li key={row.criteria}>
+          <strong>{row.name}</strong>
+          {row.criteria === candidate?.criteria && <span className="saved-search-current">Recherche appliquée</span>}
+          <div className="saved-search-actions">
+            <Button variant="secondary" disabled={pending} aria-label={"Rouvrir · " + row.name}
+              onClick={() => void act({ kind: "open", row })}>Rouvrir</Button>
+            <Button variant="secondary" disabled={pending} aria-label={"Retirer · " + row.name}
+              onClick={() => void act({ kind: "remove", row })}>Retirer</Button>
+          </div>
+        </li>)}</ul> : <p>Aucune recherche enregistrée.</p>}
+        {!candidate && <p>Appliquez un filtre, un mot-clé ou un tri dans les annonces pour enregistrer une recherche.</p>}
+      </section>}
+      <p role="status">{message}</p>
+      {!rows && scope && !pending && <Button variant="secondary" onClick={() => void act({ kind: "read" })}>Réessayer</Button>}
+    </dialog>
+  </>;
+}
