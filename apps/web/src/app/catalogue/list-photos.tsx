@@ -24,7 +24,7 @@ export function ListingCard({ id, search, sequence, label, photos, children }: {
   }
 
   return <>
-    <ResultLink className="catalogue-row" path={"/catalogue/" + id} search={search} ids={sequence} id={"annonce-" + id}>
+    <ResultLink fromResults className="catalogue-row" path={"/catalogue/" + id} search={search} ids={sequence} id={"annonce-" + id}>
       <span className={multiple ? "catalogue-card-media catalogue-card-swipe" : "catalogue-card-media"}
         onPointerDown={event => {
           swiped.current = false;

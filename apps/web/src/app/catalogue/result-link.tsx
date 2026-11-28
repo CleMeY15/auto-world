@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ComponentProps } from "react";
+import { useCallback, useEffect, type ComponentProps, type SyntheticEvent } from "react";
 import { resultHref } from "../../catalogue/result-page";
 
 const focusFragment = /^#annonce-consultee-([1-9][0-9]{0,19})(#.*)?$/u;
@@ -17,19 +17,26 @@ export function RestoreResultFocus() {
   return null;
 }
 
-export function ResultLink({ path, search, ids, returnFocus, retry, ...props }: ComponentProps<"a"> & {
-  path: string; search: string; ids?: string; returnFocus?: string; retry?: boolean;
+export function ResultLink({ path, search, ids, fromResults, returnFocus, retry, ...props }: ComponentProps<"a"> & {
+  path: string; search: string; ids?: string; fromResults?: boolean; returnFocus?: string; retry?: boolean;
 }) {
-  function refresh(link: HTMLAnchorElement | null) {
+  const captureAddress = useCallback((link: HTMLAnchorElement | null) => {
     if (!link) return;
     // Only the browser knows the original percent escapes and fragment.
     const hash = location.hash.replace(focusFragment, "$2");
     link.href = resultHref(path, location.search, hash, ids);
+  }, [path, ids]);
+
+  function refreshFromResults(event: SyntheticEvent<HTMLAnchorElement>) {
+    // A skip link can change the list fragment. On a detail page, keep the
+    // original search even if the detail address changes after hydration.
+    if (fromResults) captureAddress(event.currentTarget);
   }
-  return <a {...props} href={resultHref(path, search, "", ids)} ref={refresh}
-    onContextMenu={event => refresh(event.currentTarget)} onAuxClick={event => refresh(event.currentTarget)}
+
+  return <a {...props} href={resultHref(path, search, "", ids)} ref={captureAddress}
+    onContextMenu={refreshFromResults} onAuxClick={refreshFromResults}
     onClick={event => {
-      refresh(event.currentTarget);
+      refreshFromResults(event);
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       if (retry) {
         event.preventDefault();

@@ -1,6 +1,7 @@
 import type { Publication } from "../../../catalogue/reader";
 import { formatDate, formatKm, formatPrice } from "../format";
 import { FavoriteButton, FavoriteNotice } from "../favorites";
+import { MemberLink } from "./member-link";
 import { PhotoGallery } from "./photo-gallery";
 
 export function PublicationDetail({ item }: { item: Publication }) {
@@ -9,7 +10,10 @@ export function PublicationDetail({ item }: { item: Publication }) {
       <header className="catalogue-detail-heading">
         <h1>{item.label}</h1>
         <p>Annonce Leboncoin <span>·</span> N° {item.id}</p>
-        <div className="catalogue-favorite-actions"><FavoriteButton id={item.id} label={item.label} /></div>
+        <div className="catalogue-favorite-actions">
+          <FavoriteButton id={item.id} label={item.label} />
+          <MemberLink key={item.id} id={item.id} />
+        </div>
         <FavoriteNotice />
       </header>
       <div className="catalogue-detail-grid">
