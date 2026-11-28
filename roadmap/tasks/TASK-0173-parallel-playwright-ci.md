@@ -1,6 +1,6 @@
 # TASK-0173 — Réduire l’attente du check quality
 
-P1, voie outillage demandée par le responsable. Branche `t3/parallel-playwright-ci`, base `0b5c81ca` (PR305 intégrée). Exécutant Codex, GPT-6.2-astra, effort ultra. La CI navigateur parallèle de TASK-0173 est intégrée à `main@cbef4a4e`, arbre `edde7ef5`. Les sept jobs de la PR ont réussi. L’inventaire du rapport fusionné contient les mêmes 720 cas, résultats et exclusions que la référence série. Les trois workflows du push ont démarré. [Rapport des deux navigateurs](https://github.com/CleMeY15/auto-world/actions/runs/46191863089/artifacts/15282671856) · [CI du push](https://github.com/CleMeY15/auto-world/actions/runs/46193829135).
+P1, voie outillage demandée par le responsable. Branche `t3/parallel-playwright-ci`, base `0b5c81ca` (PR305 intégrée). Exécutant Codex, GPT-6.2-astra, effort ultra. La CI navigateur parallèle de TASK-0173 est acceptée sur `main@cbef4a4e`, arbre `edde7ef5`. Les trois workflows du push ont réussi au premier essai. La CI a pris 17 min 38 s du premier job au dernier, pour 27 min 28 s de temps cumulé. Son inventaire est identique à celui de la source avec 710 tests réussis, dix exclusions, aucun nouvel essai et 1 405 fichiers bruts. Le prototype persistant a réussi ses dix phases. [Rapport navigateur](https://github.com/CleMeY15/auto-world/actions/runs/46193829135/artifacts/15283810692) · [Prototype persistant](https://github.com/CleMeY15/auto-world/actions/runs/46193829163/artifacts/15282034791).
 
 ## Résultat attendu
 

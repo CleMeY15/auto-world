@@ -1,0 +1,105 @@
+{
+  "browserVersion": "156.0.8078.4",
+  "budgetMaxMs": 100,
+  "caveat": "Bounded synthetic Chromium lab measurement under 4x CPU slowdown; native details toggle or local group activation to next animation-frame callback with mounted, focused rows. This is not production INP or physical-device evidence.",
+  "collectedAt": "2026-11-28T18:29:29.822Z",
+  "host": {
+    "architecture": "x64",
+    "logicalCpus": 8,
+    "cpuModel": "AMD EPYC 9354P 32-Core Processor",
+    "memoryBytes": 33648418816
+  },
+  "profile": {
+    "cpuSlowdownMultiplier": 4,
+    "evidenceRecords": 256,
+    "viewport": {
+      "width": 390,
+      "height": 844
+    }
+  },
+  "samples": [
+    {
+      "durationMs": 5.5,
+      "operation": "expand",
+      "sample": 1
+    },
+    {
+      "durationMs": 4.299999952316284,
+      "operation": "collapse",
+      "sample": 2
+    },
+    {
+      "durationMs": 5.200000047683716,
+      "operation": "expand",
+      "sample": 3
+    },
+    {
+      "durationMs": 4.199999809265137,
+      "operation": "collapse",
+      "sample": 4
+    },
+    {
+      "durationMs": 4.800000190734863,
+      "operation": "expand",
+      "sample": 5
+    },
+    {
+      "durationMs": 5.700000047683716,
+      "operation": "collapse",
+      "sample": 6
+    },
+    {
+      "durationMs": 8.199999809265137,
+      "operation": "expand",
+      "sample": 7
+    },
+    {
+      "durationMs": 4,
+      "operation": "collapse",
+      "sample": 8
+    },
+    {
+      "durationMs": 4.599999904632568,
+      "operation": "expand",
+      "sample": 9
+    },
+    {
+      "durationMs": 4.3999998569488525,
+      "operation": "collapse",
+      "sample": 10
+    }
+  ],
+  "groupSamples": [
+    23.5,
+    24,
+    26.799999952316284,
+    22.399999856948853,
+    23.199999809265137,
+    23.700000047683716,
+    26.399999856948853,
+    18.90000009536743,
+    25.899999856948853,
+    23.700000047683716,
+    26.200000047683716,
+    30.899999856948853,
+    28.5,
+    23.399999856948853,
+    31.5,
+    27.700000047683716,
+    30.40000009536743,
+    27.600000143051147,
+    27.09999990463257,
+    25.200000047683716,
+    24.899999856948853,
+    21.699999809265137,
+    31.700000047683716,
+    27.799999952316284,
+    27.299999952316284,
+    22.90000009536743,
+    26.40000009536743,
+    16.399999856948853,
+    30.90000009536743,
+    16.5,
+    27.40000009536743
+  ]
+}
