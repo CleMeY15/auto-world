@@ -1,5 +1,7 @@
 # TASK-0153 — Copier le lien d’une recherche membre
 
+Acceptée pour le prototype synthétique sur `main@dc7eb79e`. Les quatre workflows du push passent au premier essai. [Résultat final de PR 300](https://github.com/CleMeY15/auto-world/pull/300).
+
 ## Brief avant réalisation
 
 P1, Share, web membre. Responsable applicatif Codex gpt-6.2-astra / ultra, checkout et branche task-0153-share-search. Base acceptée sur fixtures 7c7874e9 ([checkpoint PR298](https://github.com/CleMeY15/auto-world/pull/298)). Les lots fiche et CI peuvent avancer indépendamment. Le coordinateur attribue la revue indépendante, fixe l’ordre de fusion et accepte les contrôles de livraison. Budget inconnu.

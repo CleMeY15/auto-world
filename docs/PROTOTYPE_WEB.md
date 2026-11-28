@@ -129,3 +129,15 @@ The seed is a fixed snapshot, not a live vehicle feed. Its original `dataAsOf` i
 Stop the persistent prototype normally and continue using the unchanged preview on ports 3100/3210. Roll back code, not a populated project: destructive in-place downgrade is refused, and a future schema change requires a new additive migration.
 
 The TASK-0005 V1 image, scanner and admission qualifications remain deferred and non-production for this prototype milestone. TASK-0119 does not restart those qualifications, weaken their eventual controls, or grant production admission.
+
+## Inspecter l’activité d’ingestion
+
+Depuis le checkout qui possède le prototype en cours, reprendre le nom imprimé au démarrage et exécuter dans un second terminal :
+
+```sh
+pnpm --silent prototype:web:ingestion --project aw-test-REPLACE-WITH-EXACT-UUID
+```
+
+La commande lit PostgreSQL avec `aw_reader`. Le tableau JSON contient une ligne par périmètre connu de la source du manifeste synthétique. Une source enregistrée sans périmètre a `scopeId: null` ; un registre vide donne `[]`. Les quatre compteurs de `projections` décrivent les annonces dans leur état courant. `openRuns` compte les runs au statut SQL `running`, y compris un run interrompu encore ouvert.
+
+`lastCompletedRunId` identifie le dernier run terminé dans l’ordre des baux d’ingestion du périmètre. `completedAt` est sa fin d’ingestion en UTC. Sans run terminé, les deux champs valent `null`. Un run terminé dont l’heure est inconnue conserve son identifiant et une date `null`. Si la lecture échoue, la commande retourne un code non nul. Vérifier le checkout, le nom du projet et la disponibilité de son PostgreSQL.
