@@ -13,3 +13,7 @@ Après avoir préparé son dossier, l’acheteur ouvre l’impression native au 
 1. Étendre le rendu existant à partir du même état et des mêmes ressources. Employer le bouton secondaire partagé et une mise en page papier propre au dossier.
 2. Vérifier un parcours synthétique ciblé, avec appel à l’impression, vendeur et coches mixtes, papier/PDF, mode sans script et inspection mobile et bureau. Confier les suites générales à la CI existante.
 3. Consigner les preuves et le retour arrière dans la [validation](../../docs/validation/TASK-0158.md). La coordination suit la revue et les gates de livraison.
+
+## Qualification sur main
+
+TASK-0158 est acceptée sur le prototype synthétique à `main@b476e783`. Les quatre workflows de ce push ont réussi dès la première tentative. L’impression du dossier préparé et de la liste vierge passe sur Chromium et WebKit, et les deux PDF A4 produits par Chromium figurent dans l’[artefact de la CI](https://github.com/CleMeY15/auto-world/actions/runs/46183561798/artifacts/15279456999). [Bilan de la PR 304](https://github.com/CleMeY15/auto-world/pull/304).

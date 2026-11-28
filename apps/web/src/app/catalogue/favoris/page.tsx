@@ -6,5 +6,5 @@ export default async function FavoritesPage({ searchParams }: { searchParams: Pr
   const criteria = pageWindow(await searchParams);
   if (!criteria) notFound();
   const back = windowPath(criteria);
-  return <SavedCollection query={back.split("?")[1] ?? ""} back={back} />;
+  return <SavedCollection key={back} query={back.split("?")[1] ?? ""} back={back} />;
 }
