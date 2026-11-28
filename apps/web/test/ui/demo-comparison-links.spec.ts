@@ -347,6 +347,11 @@ test("received comparison preserves distinct same-minute response instants and p
   await expect(firstSlot).toContainText(/complète/i);
   await expect(secondSlot).toContainText(/partielle/i);
   await expect(thirdSlot).toContainText(/ancienne/i);
+  const readout = await secondSlot.locator(".demo-comparison-meta").innerText();
+  await expect(secondSlot).toHaveAccessibleName("Publication 02");
+  await expect(secondSlot).toHaveAccessibleDescription(readout);
+  await page.getByRole("checkbox", { name: "Différences uniquement" }).check();
+  await expect(secondSlot).toHaveAccessibleDescription(`Publication active ${readout}`);
   await expect(page.locator("#demo-received-comparison")).not.toContainText(/instant commun|même instant/i);
 });
 

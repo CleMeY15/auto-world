@@ -159,16 +159,21 @@ export function ComparisonTable({ entries, catalog, responses, online }: {
                 const response = responses?.[position];
                 const publication = `Publication ${String(entry.index + 1).padStart(2, "0")}`;
                 const href = online ? buildPublicationLink(entry.result.listingId, window.location.href) : undefined;
+                const metadataId = availabilityHidden || response ? `demo-comparison-column-meta-${position}` : undefined;
                 return (
-                  <th scope="col" aria-label={publication} key={entry.result.listingId} data-comparison-slot={position} data-status={response ? "ready" : undefined}>
+                  <th scope="col" aria-label={publication} aria-describedby={metadataId} key={entry.result.listingId} data-comparison-slot={position} data-status={response ? "ready" : undefined}>
                     {publication}
-                    {availabilityHidden ? <span className="demo-comparison-meta demo-comparison-availability">{availabilityLabel(entry.result.availability)}</span> : null}
-                    {response ? (
-                      <div className="demo-comparison-meta">
-                        Données arrêtées au <time dateTime={response.dataAsOf}>{formatObservationTimestamp(response.dataAsOf)}</time>.
-                        <br />{response.state === "partial" ? "Lecture partielle : certaines données peuvent manquer." : response.state === "stale" ? "Lecture ancienne : les valeurs correspondent à l’instant indiqué." : "Lecture complète à cet instant."}
+                    {metadataId && (
+                      <div id={metadataId}>
+                        {availabilityHidden ? <span className="demo-comparison-meta demo-comparison-availability">{availabilityLabel(entry.result.availability)}</span> : null}
+                        {response ? (
+                          <div className="demo-comparison-meta">
+                            Données arrêtées au <time dateTime={response.dataAsOf}>{formatObservationTimestamp(response.dataAsOf)}</time>.
+                            <br />{response.state === "partial" ? "Lecture partielle : certaines données peuvent manquer." : response.state === "stale" ? "Lecture ancienne : les valeurs correspondent à l’instant indiqué." : "Lecture complète à cet instant."}
+                          </div>
+                        ) : null}
                       </div>
-                    ) : null}
+                    )}
                     {href ? (
                       <div>
                         <a className="site-nav" href={href} target="_blank" rel="noopener noreferrer" aria-label={`Voir la fiche (nouvel onglet) — ${publication}`}>

@@ -1,6 +1,6 @@
 # TASK-0179 — Vérifier une publication depuis la comparaison
 
-P1 · Compare / Verify · Prototype synthétique · Branche `t3/compare-column-detail-links`, base `2477b776`. Exécution frontend Codex gpt-6.2-astra, effort ultra. Remise au coordinateur pour revue et intégration.
+P1 · Compare / Verify · Prototype synthétique · Branche `t3/compare-column-detail-links`, base `2477b776`. Exécution frontend Codex gpt-6.2-astra, effort ultra. Revue indépendante effectuée, correction d’accessibilité validée localement, intégration en attente.
 
 Depuis la comparaison courante, enregistrée ou reçue, ouvrir au clavier ou au toucher la fiche correspondant à une colonne chargée. Annoncer le nouvel onglet, conserver les noms de colonnes, les métadonnées, la sélection, le filtre et le focus au retour.
 
