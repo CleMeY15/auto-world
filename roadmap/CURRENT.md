@@ -25,6 +25,7 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0166 | Parcourir les rapports d’exemple d’une même annonce | [PR 312](https://github.com/CleMeY15/auto-world/pull/312) |
 | TASK-0167 | Lire l’écart entre les prix observés de la comparaison de démonstration | [PR 313](https://github.com/CleMeY15/auto-world/pull/313) |
 | TASK-0168 | Réessayer la lecture d’un favori de démonstration en erreur | [PR 314](https://github.com/CleMeY15/auto-world/pull/314) |
+| TASK-0169 | Revenir à la carte du favori depuis sa fiche de démonstration | Développement en cours |
 
 Le 28 novembre, TASK-0155 a été acceptée sur `main@54a88547` après les [40 inspections du catalogue privé](https://github.com/CleMeY15/auto-world/actions/runs/46171076058) et le [parcours persistant](https://github.com/CleMeY15/auto-world/actions/runs/46171076065). TASK-0153 a ensuite été acceptée sur `main@dc7eb79e` avec 706 tests navigateur réussis, dix exclusions existantes et les dix phases du prototype persistant réussies. [Bilan du partage de recherche](https://github.com/CleMeY15/auto-world/pull/300).
 
