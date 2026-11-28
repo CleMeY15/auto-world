@@ -25,3 +25,7 @@ La contre-revue de la fiche rendue sur le serveur a confirmé la 404 lisible san
 ## Intégration avec le partage de fiche
 
 Sur la base du partage membre `cc08d834`, le test de copie a reproduit un retour vers une recherche invalide lorsque des paramètres et un fragment étaient ajoutés à l’adresse de la fiche après son ouverture. La carte prend en compte le fragment de la liste au moment du départ. Une fois sur la fiche, le lien de retour conserve la recherche d’origine. Le test vérifie la copie du lien canonique, la restitution de l’URL exacte et le focus sur la carte Renault Clio. Les parcours de partage passent dans Chromium et WebKit aux deux tailles, et les deux parcours ciblés de navigation passent dans Chromium, y compris le retrait sans JavaScript. Build privé et lint ciblé réussis.
+
+## Intégration des recherches enregistrées
+
+Sur `main@0b5c81ca`, la liste et la fiche utilisent le cadre commun qui transmet la portée de session au menu « Mes recherches ». Un contrôle sur la fiche ouvre ce menu, attend que la lecture de session affiche la liste vide, puis le referme avant de poursuivre vers la fiche suivante. Le build privé avec TypeScript et les deux parcours Chromium ciblés (mobile et bureau) passent sur fixtures, y compris le retrait avec retour en HTML sans JavaScript. La qualification distante reste à effectuer.
