@@ -10,6 +10,13 @@ export function favoriteIds(value: unknown): value is string[] {
     && value.every(isListingId) && new Set(value).size === value.length;
 }
 
+export function sharedComparisonIds(raw: unknown): string[] | null {
+  // Three 20-digit listing IDs and two commas.
+  if (typeof raw !== "string" || raw.length > 62) return null;
+  const ids = raw.split(",");
+  return ids.length >= 2 && ids.length <= 3 && favoriteIds(ids) ? ids : null;
+}
+
 export type FavoriteRow =
   | { status: "available"; label: string; price: string; year: number | null }
   | { status: "missing" | "failed" };
