@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import subprocess
+import unicodedata
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -189,6 +190,16 @@ def filter_params(params):
     return filters
 
 
+def search_patterns(search):
+    if not search:
+        return []
+    folded = "".join(c for c in unicodedata.normalize("NFKD", search)
+                     if not unicodedata.category(c).startswith("M")).lower()
+    words = dict.fromkeys(re.findall(r"[^\W_]+", folded))
+    # Only letters/numbers enter LIKE patterns. NULL makes punctuation-only input match no row.
+    return [f"%{word}%" for word in words] or None
+
+
 def query_listings(grant, listing_id, count, search, filters):
     try:
         with closing(psycopg2.connect(service=SERVICE, connect_timeout=3,
@@ -203,7 +214,7 @@ def query_listings(grant, listing_id, count, search, filters):
                 if identity["database"] != "autoworld" or identity["role"] != SERVICE:
                     raise CatalogUnavailable("unexpected_database_identity")
                 cursor.execute(QUERY, {**grant, **filters, **FEATURE_VOCABULARY, "listing_id": listing_id, "page_size": count,
-                                       "search": search, "vehicle_vocabulary": VEHICLE_VOCABULARY})
+                                       "search_patterns": search_patterns(search), "vehicle_vocabulary": VEHICLE_VOCABULARY})
                 return [listing(row) for row in cursor.fetchall()]
     except psycopg2.Error:
         raise CatalogUnavailable("postgres_unavailable") from None

@@ -13,3 +13,9 @@ En mode catalogue, les anciennes entrées mènent au catalogue et les API de dé
 Le 26 novembre, les deux vues de provenance ont été ajoutées dans la base existante. Une lecture privée par le rôle du site sur les deux lots prévus a retrouvé 1 022 identifiants distincts sur onze pages, 14 311 références photo et 22 prix vérifiés. La recherche et la relecture d’une fiche correspondent au résultat SQL. Les admissions vides ne donnent aucune ligne. Ces contrôles portent sur le contenu disponible avant mise en service.
 
 Les essais sur des lots synthétiques en PostgreSQL isolé couvrent les lots refusés dans la liste, les recherches et les fiches, les galeries de provenance distincte, les retraits et le repli des vues. Le build web est testé dans Chromium et WebKit sur mobile et ordinateur. La session et le contrôle HTTPS ont été testés sur des comptes et un frontal de recette. Le déploiement du publisher, la recette authentifiée sur le domaine et l’admission des lots par l’opérateur restent ouverts.
+
+## Recherche par mots du catalogue membre
+
+Le champ `q` accepte toujours jusqu’à 80 caractères imprimables. Le lecteur reprend la décomposition Unicode NFKD de la [recherche du prototype](ADR-0033-keyword-search.md), ignore les accents usuels français et allemands et la casse, puis découpe la saisie en suites de lettres ou de chiffres. Chaque terme doit apparaître dans la marque ou le modèle du vocabulaire admis, l’année publiée ou le numéro d’annonce. Les termes peuvent être dans un ordre quelconque. Un fragment reste accepté, y compris pour le numéro, conformément à la recherche membre à un terme.
+
+Un champ omis, vide ou rempli d’espaces laisse agir les autres filtres. Une saisie non vide sans terme renvoie une page vide. Les signes de ponctuation séparent les termes et ne déclenchent aucun opérateur de recherche. Le lecteur applique ce prédicat avant le tri et la limite de page. L’URL conserve la saisie et les curseurs existants.
