@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { getEventListeners } from "node:events";
 import test from "node:test";
-import { openWebApplication } from "./runtime.mjs";
+import { runServer } from "../prototype-application/server.mjs";
+import { openWebApplication, startWebProcess } from "./runtime.mjs";
 import { WEB_PROJECTION, WEB_SEED_INVOCATION } from "./profile.mjs";
 
 test("web composition uses fixed local mode and closes only owned web then API resources", async () => {
@@ -37,3 +40,60 @@ test("Next startup failure closes the API without touching any project volumes",
   }), /web_failed/u);
   assert.equal(closed, 1);
 });
+
+function launchChild() {
+  return spawn(process.execPath, ["-e", "process.stdin.resume().once('end', () => process.exit(17))"],
+    { stdio: ["pipe", "ignore", "ignore"] });
+}
+
+test("explicit web close shares one shutdown and reports voluntary termination", { timeout: 5000 }, async (t) => {
+  const child = launchChild();
+  t.after(() => child.kill());
+  const web = await startWebProcess({
+    launch: () => child, checkPort: async () => {}, fetcher: async () => ({ ok: true }),
+  });
+  const closing = web.close();
+  assert.equal(web.close(), closing);
+  await closing;
+  assert.equal(await web.termination, undefined);
+});
+
+for (const concurrentSignal of [false, true]) {
+  test(`owned child exits after ready${concurrentSignal ? " alongside cancellation" : ""}`, { timeout: 5000 }, async (t) => {
+    const calls = [];
+    const controller = new globalThis.AbortController();
+    const state = { project: "aw-test-00000000-0000-4000-8000-000000000180" };
+    let child;
+    t.after(() => { controller.abort(); child?.kill(); });
+    const checkPort = async () => {};
+    const running = runServer(["--project", state.project], {
+      signal: controller.signal, assertPrototypeExecution: () => {},
+      loadProject: async () => state, prepareApplication: async () => {},
+      openApplication: (project, options) => openWebApplication(project, options, {
+        assertWebPortAvailable: checkPort,
+        openApplication: async () => ({ port: 3211, close: async () => calls.push("close API") }),
+        startWebProcess: ({ signal }) => startWebProcess({
+          signal, checkPort, fetcher: async () => ({ ok: true }),
+          launch() {
+            child = launchChild();
+            return child;
+          },
+        }),
+      }),
+      emit({ event }) {
+        calls.push(event);
+        if (event === "prototype_application_ready") {
+          if (concurrentSignal) child.once("close", () => controller.abort("SIGTERM"));
+          child.stdin.end();
+        }
+      },
+      withProjectLock: async (owned, action) => { assert.equal(owned, state); calls.push("lock"); await action(); },
+      stop: async (owned) => { assert.equal(owned, state); calls.push("stop"); },
+    });
+    if (concurrentSignal) await running;
+    else await assert.rejects(running, { message: "prototype_web_unexpected_exit" });
+    assert.equal(child.exitCode, 17);
+    assert.equal(getEventListeners(controller.signal, "abort").length, 0);
+    assert.deepEqual(calls, ["prototype_application_project", "prototype_application_ready", "close API", "lock", "stop"]);
+  });
+}
