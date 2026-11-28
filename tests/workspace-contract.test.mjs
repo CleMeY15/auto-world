@@ -330,13 +330,14 @@ test("uses a frozen, separately observable CI gate sequence", () => {
     const [id, ...lines] = section.split("\n");
     jobs.set(id.trim().replace(/:$/u, ""), lines.join("\n"));
   }
-  assert.deepEqual([...jobs.keys()].sort(), ["browser", "checks", "quality"]);
+  assert.deepEqual([...jobs.keys()].sort(), ["checks", "chromium", "quality", "webkit"]);
   for (const job of jobs.values()) {
     assert.match(job, /^ {4}runs-on: ubuntu-24\.04$/mu);
     assert.match(job, /^ {4}timeout-minutes: 360$/mu);
   }
   const checks = jobs.get("checks");
-  const browser = jobs.get("browser");
+  const chromium = jobs.get("chromium");
+  const webkit = jobs.get("webkit");
   const quality = jobs.get("quality");
   const gates = ["lint", "typecheck", "test", "build", "secrets:check", "run audit:dependencies"];
   for (const gate of gates) {
@@ -346,20 +347,26 @@ test("uses a frozen, separately observable CI gate sequence", () => {
   }
   assert.doesNotMatch(checks, /matrix:|test:ui/u);
   assert.doesNotMatch(ci, /continue-on-error:|max-parallel: 1/u);
-  assert.match(browser, /needs: checks/u);
-  assert.match(browser, /fail-fast: false\s+matrix:\s+project: \[chromium, webkit\]/u);
-  assert.match(browser, /PROJECT: \$\{\{ matrix.project \}\}/u);
-  assert.match(browser, /PLAYWRIGHT_BLOB_OUTPUT_NAME: \$\{\{ matrix.project \}\}\.zip/u);
-  assert.match(browser, /if: always\(\)\s+uses: actions\/upload-artifact@v4\s+with:\s+name: web-project-\$\{\{ matrix.project \}\}\s+path: \|\s+apps\/web\/blob-report\/\s+apps\/web\/test-results\//u);
+  assert.match(checks, /name: web-runtime-\$\{\{ github.run_attempt \}\}/u);
+  for (const project of ["chromium", "webkit"]) {
+    assert.ok(jobs.get(project).includes("needs: checks"));
+    assert.ok(jobs.get(project).includes("PROJECT: " + project));
+    assert.ok(quality.includes("needs." + project + ".outputs.evidence != ''"));
+    assert.ok(quality.includes("artifact-ids: ${{ needs." + project + ".outputs.evidence }}"));
+  }
+  assert.match(chromium, /outputs: &browser-outputs\s+evidence: \$\{\{ steps.report.outputs.artifact-id \}\}/u);
+  assert.match(chromium, /steps: &browser-steps/u);
+  assert.match(webkit, /outputs: \*browser-outputs\s+steps: \*browser-steps/u);
+  assert.match(chromium, /artifact-ids: \$\{\{ needs.checks.outputs.runtime \}\}/u);
+  assert.match(chromium, /PLAYWRIGHT_BLOB_OUTPUT_NAME: \$\{\{ env.PROJECT \}\}\.zip/u);
+  assert.match(chromium, /name: web-project-\$\{\{ env.PROJECT \}\}-\$\{\{ github.run_attempt \}\}\s+path: \|\s+apps\/web\/blob-report\/\s+apps\/web\/test-results\//u);
   assert.deepEqual(ci.split("\n").filter(line => line.includes("test:ui")), [
     '        run: pnpm --filter @auto-world/web test:ui --project="$PROJECT" --workers=1 --reporter=list,blob',
   ]);
-  assert.match(quality, /needs: \[checks, browser\]\s+if: always\(\)/u);
-  assert.match(quality, /CHECKS: \$\{\{ needs.checks.result \}\}/u);
-  assert.match(quality, /BROWSER: \$\{\{ needs.browser.result \}\}/u);
-  assert.match(quality, /pattern: web-project-\*\s+merge-multiple: true\s+path: apps\/web/u);
+  assert.ok(quality.includes("needs: [checks, chromium, webkit]\n    if: ${{ !cancelled() || needs.checks.result != 'success' || needs.chromium.result != 'success' || needs.webkit.result != 'success' }}"));
+  assert.doesNotMatch(quality, /pattern: web-project/u);
   assert.match(quality, /merge-reports --reporter=html blob-report/u);
-  assert.match(quality, /if: always\(\)\s+uses: actions\/upload-artifact@v4\s+with:\s+name: web-foundation-evidence\s+path: \|\s+apps\/web\/test-results\/\s+apps\/web\/playwright-report\//u);
+  assert.match(quality, /name: web-foundation-evidence\s+path: \|\s+apps\/web\/test-results\/\s+apps\/web\/playwright-report\/\s+apps\/web\/workflow-attempt.txt/u);
 });
 
 test("the hosted quality verdict rejects incomplete evidence and every non-success result", {
@@ -369,23 +376,29 @@ test("the hosted quality verdict rejects incomplete evidence and every non-succe
   const verdict = ci.split("\n  quality:\n")[1].trimEnd().split("        run: |\n").at(-1);
   const cwd = mkdtempSync(path.join(tmpdir(), "ci-verdict-"));
   t.after(() => rmSync(cwd, { force: true, recursive: true }));
-  const files = ["blob-report/chromium.zip", "blob-report/webkit.zip", "playwright-report/index.html"]
-    .map(file => path.join(cwd, "apps/web", file));
+  const files = [
+    "blob-report/chromium.zip", "blob-report/webkit.zip", "playwright-report/index.html",
+    "test-results/example-chromium/mobile.png", "test-results/example-webkit/desktop.png",
+  ].map(file => path.join(cwd, "apps/web", file));
   for (const file of files) {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, "evidence");
   }
-  const run = (checks, browser) => spawnSync("bash", ["-e", "-c", verdict], {
-    cwd, env: { CHECKS: checks, BROWSER: browser },
+  const run = (overrides = {}) => spawnSync("bash", ["-e", "-c", verdict], {
+    cwd, env: { CHECKS: "success", CHROMIUM: "success", WEBKIT: "success", CANCELLED: "false", ...overrides },
   }).status;
-  assert.equal(run("success", "success"), 0);
-  for (const result of ["failure", "skipped", "cancelled", ""]) {
-    assert.equal(run("success", result), 1);
-    assert.equal(run(result, "success"), 1);
+  assert.equal(run(), 0);
+  assert.equal(run({ CANCELLED: "true" }), 1);
+  for (const job of ["CHECKS", "CHROMIUM", "WEBKIT"]) {
+    for (const result of ["failure", "skipped", "cancelled", ""]) {
+      assert.equal(run({ [job]: result }), 1);
+    }
   }
   for (const file of files) {
     rmSync(file);
-    assert.equal(run("success", "success"), 1, file);
+    assert.equal(run(), 1, file);
+    writeFileSync(file, "");
+    assert.equal(run(), 1, file);
     writeFileSync(file, "evidence");
   }
 });

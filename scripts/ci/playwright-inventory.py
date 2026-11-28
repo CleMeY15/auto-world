@@ -38,6 +38,8 @@ def inventory(root):
                         attachments.append((item["name"], item["contentType"]))
                     attempts.append([result["retry"], result["status"], sorted(attachments)])
                 tests.append([*key, test["outcome"], attempts])
+    if not tests or len(tests) != summary["stats"]["total"]:
+        raise ValueError("empty or incomplete Playwright test inventory")
     raw = root / "test-results"
     if not raw.is_dir():
         raise ValueError("missing raw test-results directory")
