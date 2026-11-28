@@ -6,6 +6,11 @@ import { getImportGroups, type SellerKind } from "./dossier";
 
 const prefix = "auto-world.import.de-fr.v1.";
 const sellerKinds: readonly SellerKind[] = ["unknown", "professional", "private"];
+const sellerLabels: Record<SellerKind, string> = {
+  unknown: "À préciser",
+  professional: "Professionnel",
+  private: "Particulier",
+};
 const itemIds = new Set(sellerKinds.flatMap(seller =>
   getImportGroups(seller).flatMap(group => group.items.map(item => item.id)),
 ));
@@ -116,9 +121,7 @@ export function ImportChecklist() {
         <label className="import-seller">
           Type de vendeur
           <select ref={sellerSelect} className="site-select" disabled={!ready} value={draft.seller} onChange={event => store.setSeller(event.target.value)}>
-            <option value="unknown">À préciser</option>
-            <option value="professional">Professionnel</option>
-            <option value="private">Particulier</option>
+            {sellerKinds.map(kind => <option key={kind} value={kind}>{sellerLabels[kind]}</option>)}
           </select>
         </label>
         <div className="import-progress" role="status" aria-atomic="true">
@@ -132,8 +135,15 @@ export function ImportChecklist() {
             ? "Le stockage est indisponible. Votre progression reste sur cette page."
             : "Un dossier à la fois. Votre choix et vos coches restent dans ce navigateur."}
         </p>
+        <button type="button" className="aw-button aw-button--secondary" disabled={!ready} onClick={() => window.print()}>
+          Imprimer ou enregistrer en PDF
+        </button>
       </div>
-      <noscript><p>Vous pouvez lire la liste et accéder aux démarches officielles. JavaScript permet de cocher les préparatifs et de retrouver votre progression.</p></noscript>
+      <p className="import-print-only import-print-summary">
+        Type de vendeur · {sellerLabels[draft.seller]}<br />
+        {ready ? `${count} sur ${items.length} préparatifs cochés` : "Liste vierge à compléter à la main"}
+      </p>
+      <noscript><p>Vous pouvez lire la liste et accéder aux démarches officielles. JavaScript permet de cocher les préparatifs et de retrouver votre progression. Utilisez la commande Imprimer du navigateur pour imprimer la liste vierge.</p></noscript>
       {groups.map(group => (
         <section key={group.id} className="import-group" aria-labelledby={"group-" + group.id}>
           <h3 id={"group-" + group.id}>{group.title}</h3>
@@ -144,6 +154,9 @@ export function ImportChecklist() {
                   <input type="checkbox" disabled={!ready} className={ready ? undefined : "import-pending"} checked={draft.checked.has(item.id)}
                     aria-labelledby={"label-" + item.id} aria-describedby={"detail-" + item.id}
                     onChange={event => store.setChecked(item.id, event.target.checked)} />
+                  <span className="import-print-only import-item-state">
+                    {ready ? (draft.checked.has(item.id) ? "Coché" : "À préparer") : "☐"}
+                  </span>
                   <span>
                     <strong id={"label-" + item.id}>{item.label}</strong>
                     <small id={"detail-" + item.id}>{item.detail}</small>
