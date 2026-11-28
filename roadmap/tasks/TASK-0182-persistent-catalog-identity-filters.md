@@ -1,0 +1,24 @@
+# TASK-0182 — Valider la marque et le modèle avant la recherche persistante
+
+P1 · Implémentation validée localement · Revue indépendante et qualification générale confiées au coordinateur. Codex gpt-6.2-astra / ultra, branche `t3/persistent-catalog-identity-filters`, base `179c386a94439e5b9ac06ba17eb8395bf0e70d2c`.
+
+Le prototype persistant utilise le catalogue de la projection V2 pour les deux ports. Le contrat V2 définit la validité de la paire marque/modèle et V3 y ajoute la recherche par mots. [Projection](../../docs/decisions/ADR-0030-prototype-search-projection.md) · [Contrat V2](../../docs/decisions/ADR-0020-synthetic-listing-description-v2.md) · [Contrat V3](../../docs/decisions/ADR-0033-keyword-search.md)
+
+## Plan et critères
+
+1. Reproduire le défaut sur les deux routes POST Fastify avec les ports persistants, une publication synthétique et un transport injecté.
+2. Vérifier les identifiants dès que la requête est parsée, sur la release validée à la construction du port. Une marque inconnue, un modèle inconnu ou un modèle d’une autre marque doit produire HTTP 400 `invalid_query` avant lecture de l’index. Un modèle sans marque conserve la même erreur.
+3. Vérifier sur une deuxième release qu’une marque seule ou une paire valide sans annonce peut donner HTTP 200 avec zéro résultat. Le texte V3 sans correspondance doit transmettre une liste vide de modèles au moteur et rendre le même résultat vide.
+
+## Preuves locales
+
+Node 22.23.2, pnpm 10.15.0. Le test étend la fixture de taxonomie avec une marque et un modèle propres à la deuxième release et utilise la référence correspondante dans la publication. [Test Fastify](../../services/search/test/read-port-v2.test.mjs)
+
+- Avant correction, chacune des deux routes rendait HTTP 200, `state: complete` et `totalCount: 0` pour `make_unknown`, pour `model_unknown` avec Aurora et pour la paire Aurora/Boréal. Le modèle orphelin était déjà rejeté.
+- Après correction, les six requêtes rendent HTTP 400 `invalid_query`, comme lors du contrôle Fastify en mémoire. Le test persistant vérifie le code, la version de l’enveloppe et zéro appel au moteur pour les quatre refus de chaque route. Les cinq recherches valides transmettent les critères au moteur une fois et rendent zéro résultat.
+- `node --conditions=auto-world-prototype --conditions=auto-world-demo --test --test-name-pattern='HTTP identity' services/search/test/read-port-v2.test.mjs` après build — 10 tests réussis, sous-tests inclus.
+- `pnpm --filter @auto-world/search lint`, `pnpm --filter @auto-world/search typecheck` et `pnpm --filter @auto-world/search test` réussis. La commande de test construit l’API Fastify et le paquet recherche, prototype compris, puis exécute ses 67 tests, dont les régressions de curseur et d’annulation. Les contrôles hébergés relèvent du coordinateur.
+
+## Impact et retour arrière
+
+Les refus passent par la télémétrie HTTP existante avec le code fermé `invalid_query`. La validation utilise uniquement la taxonomie synthétique déjà chargée et précède les accès PostgreSQL et OpenSearch. Le lot porte sur le port de lecture et ses tests. Revenir sur le commit du lot suffit, sans migration ni réindexation. Validation locale avec transport injecté, sans navigateur, pile de services ni déploiement.

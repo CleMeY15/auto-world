@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createDemoApi } from "@auto-world/api";
 import { SYNTHETIC_DESCRIPTION_TAXONOMY_RELEASE } from "@auto-world/synthetic-connector/demo";
 import { createSearchReadPortV2 } from "../.prototype-dist/read-port-v2.js";
+import { createSearchKeywordReadPort } from "../.prototype-dist/read-port-v3.js";
 
 const NOW = Date.parse("2026-01-01T00:01:00.000Z");
 const fixtureVersion = "synthetic-prototype-web-v2";
@@ -46,3 +48,53 @@ test("V2 refuses mismatched release, V1 publication and malformed queries withou
   assert.deepEqual(await port.search({ schemaVersion: 2, sort: "invalid" }, context()), { success: false, error: { code: "invalid_query" } });
   assert.equal(calls, 0);
 });
+
+for (const schemaVersion of [2, 3]) {
+  test(`V${schemaVersion} HTTP identity filters use the configured persistent catalog`, async (t) => {
+    const extraMake = "make_zenith_fictive";
+    const extraModel = "model_zenith_z1_fictif";
+    const release = { ...catalog.taxonomyRelease, releaseId: "taxrel_demo_description_2", revision: 2,
+      makes: [...catalog.taxonomyRelease.makes, { ...catalog.taxonomyRelease.makes[0], makeId: extraMake }],
+      models: [...catalog.taxonomyRelease.models, { ...catalog.taxonomyRelease.models[0], makeId: extraMake, modelId: extraModel }] };
+    const reference = { catalogId: release.catalogId, releaseId: release.releaseId, revision: release.revision };
+    const current = publication({ snapshot: { ...publication().snapshot, taxonomyRelease: reference } });
+    const searchIndex = t.mock.fn(async () => ({ results: [], total: 0 }));
+    const options = { catalog: { ...catalog, taxonomyRelease: release }, loadPublication: async () => current,
+      search: { searchV2: searchIndex, searchKeyword: searchIndex, detailV2: assert.fail }, nowMs: () => NOW };
+    const app = createDemoApi({ readPort: { search: assert.fail, getListing: assert.fail }, readPortV2: createSearchReadPortV2(options),
+      keywordReadPort: createSearchKeywordReadPort(options), clock: () => new Date(NOW) });
+    t.after(() => app.close());
+    const request = (filters) => app.inject({ method: "POST", url: `/v${schemaVersion}/demo/search`,
+      headers: { host: "127.0.0.1:3210" }, payload: { schemaVersion, sort: "listing_asc", ...filters } });
+
+    for (const filters of [
+      { makeId: "make_unknown" },
+      { makeId: "make_aurora_fictive", modelId: "model_unknown" },
+      { makeId: "make_aurora_fictive", modelId: "model_boreal_b1_fictif" },
+      { modelId: extraModel },
+    ]) {
+      await t.test(JSON.stringify(filters), async () => {
+        searchIndex.mock.resetCalls();
+        const reply = await request(filters);
+        assert.equal(reply.statusCode, 400, reply.body);
+        assert.equal(reply.json().schemaVersion, schemaVersion);
+        assert.deepEqual(reply.json().error, { code: "invalid_query" });
+        assert.equal(searchIndex.mock.callCount(), 0);
+      });
+    }
+
+    for (const filters of [{ makeId: extraMake }, { makeId: extraMake, modelId: extraModel },
+      ...(schemaVersion === 3 ? [{ text: "absent catalogue" }] : [])]) {
+      searchIndex.mock.resetCalls();
+      const reply = await request(filters);
+      assert.equal(reply.statusCode, 200, reply.body);
+      const { data } = reply.json();
+      assert.deepEqual(data.taxonomyRelease, reference);
+      assert.equal(data.totalCount, 0);
+      assert.deepEqual(data.results, []);
+      assert.equal(searchIndex.mock.callCount(), 1);
+      assert.deepEqual(searchIndex.mock.calls[0].arguments[1], { schemaVersion, sort: "listing_asc", ...filters });
+      if (filters.text) assert.deepEqual(searchIndex.mock.calls[0].arguments[2], []);
+    }
+  });
+}
