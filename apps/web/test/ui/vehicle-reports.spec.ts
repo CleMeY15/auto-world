@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const multiple = "lst_5696220ef97cf2af439e0279456ea36c70dd3df4e97b4455fc1577fa81aa8863";
 const single = "lst_5b1bfbea35a7f70ba8a6358f2c1dca6e4a243af7e2e95df49d127fcaae748c09";
@@ -37,12 +37,18 @@ test("normal demo results open the supplied local documents and switch report se
   await expect(section.getByRole("link")).toHaveCount(2);
   expect(documentRequests).toEqual([]);
 
-  async function readReport(provider: string, listingId: string, document: string) {
+  async function openReport(provider: string, listingId: string, document: string) {
     const trigger = section.getByRole("link", { name: new RegExp(provider, "u") });
+    await expect(trigger).toHaveAttribute("rel", "noopener noreferrer");
     const [reader] = await Promise.all([page.waitForEvent("popup"), trigger.click()]);
-    const destination = `/demo/rapports/${listingId}/${document}#depuis-annonce`;
+    const destination = `/demo/rapports/${listingId}/${document}`;
     await expect(reader).toHaveURL(new URL(destination, baseURL).href);
     await expect(reader.getByRole("heading", { level: 1 })).toContainText(provider);
+    expect(await reader.evaluate(() => window.opener === null)).toBe(true);
+    return reader;
+  }
+
+  async function returnToListing(reader: Page, listingId: string) {
     await Promise.all([
       reader.waitForEvent("close"),
       reader.getByRole("link", { name: "Retour à l’annonce" }).click(),
@@ -50,8 +56,29 @@ test("normal demo results open the supplied local documents and switch report se
     await expect(page).toHaveURL(new URL(`/demo#detail/${listingId}`, baseURL).href);
   }
 
-  await readReport("HistoVec", multiple, "b2-parcours");
-  await readReport("carVertical", multiple, "b2-kilometrage");
+  const reader = await openReport("HistoVec", multiple, "b2-parcours");
+  await expect(reader.locator(".report-source")).toContainText("Titulaire de la carte grise");
+  const otherReport = reader.getByRole("navigation").getByRole("link", { name: "Consulter l’exemple carVertical" });
+  await reader.getByRole("link", { name: "Aller au contenu" }).focus();
+  await reader.keyboard.press("Enter");
+  await expect(reader.getByRole("main")).toBeFocused();
+  await reader.keyboard.press("Tab");
+  await expect(otherReport).toBeFocused();
+  await reader.keyboard.press("Enter");
+  await expect(reader).toHaveURL(new URL(`/demo/rapports/${multiple}/b2-kilometrage`, baseURL).href);
+  await expect(reader.getByRole("heading", { level: 1 })).toContainText("carVertical");
+  await expect(reader.locator(".report-source")).toContainText("Vendeur");
+  await expect(reader.getByText("Toutes les données de ce document sont fictives.", { exact: false })).toBeVisible();
+  await expect(reader.getByRole("navigation").getByRole("link")).toHaveAttribute("href", `/demo/rapports/${multiple}/b2-parcours`);
+  expect(await reader.evaluate(() => window.opener === null)).toBe(true);
+  const copiedReport = await page.context().newPage();
+  await copiedReport.goto(reader.url());
+  await copiedReport.getByRole("link", { name: "Retour à l’annonce" }).click();
+  await expect(copiedReport.getByRole("region", { name: "Rapports du véhicule" })).toBeVisible();
+  await expect(copiedReport).toHaveURL(new URL(`/demo#detail/${multiple}`, baseURL).href);
+  await copiedReport.close();
+  await reader.reload();
+  await returnToListing(reader, multiple);
   await page.getByRole("button", { name: "Retour aux résultats" }).click();
   await expect(openListing(multiple)).toBeFocused();
   await expect(page.getByLabel("Trier ces résultats")).toHaveValue("price_desc");
@@ -59,7 +86,9 @@ test("normal demo results open the supplied local documents and switch report se
   await expect.poll(() => cards.allTextContents()).toEqual(orderedCards);
   await openListing(single).click();
   await expect(section.getByRole("link")).toHaveCount(1);
-  await readReport("CARFAX", single, "b1-entretien");
+  const singleReader = await openReport("CARFAX", single, "b1-entretien");
+  await expect(singleReader.getByRole("navigation")).toHaveCount(0);
+  await returnToListing(singleReader, single);
   await page.getByRole("button", { name: "Retour aux résultats" }).click();
   await openListing(empty).click();
   await expect(section.getByRole("link")).toHaveAttribute("href", "/historique-vehicule");
