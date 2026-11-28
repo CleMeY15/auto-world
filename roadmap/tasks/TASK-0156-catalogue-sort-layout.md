@@ -16,3 +16,7 @@
 4. Publier une PR brouillon avec les [preuves locales](../../docs/validation/TASK-0156.md). CI et revue indépendantes restent à la charge du parent.
 
 Utiliser uniquement les sorties du checkout et des fixtures isolées ; aucun déploiement. Budget local limité au parcours affecté ; revoir le diagnostic après deux essais identiques. Retour arrière par revert de la modification de présentation, sans migration.
+
+## Acceptation sur main
+
+Acceptée pour le prototype synthétique sur `72717172`, arbre `8053f87f` identique à la source. Les quatre workflows du push ont réussi à leur première tentative. Les captures montrent le libellé complet et le bouton sur deux rangées en texte agrandi, et sur une seule rangée à la taille habituelle sur bureau. [Bilan de la PR](https://github.com/CleMeY15/auto-world/pull/303) · [Captures du push](https://github.com/CleMeY15/auto-world/actions/runs/46181377530/artifacts/15278870680).
