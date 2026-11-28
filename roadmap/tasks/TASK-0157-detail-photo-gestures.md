@@ -30,3 +30,7 @@ Contrats : [UX](../../docs/PRODUCT_UX.md), [design](../../DESIGN.md),
 build web local, socket temporaire, port loopback éphémère et test dédié.
 Retour arrière par réversion du commit, sans migration. Voir la
 [validation](../../docs/validation/TASK-0157.md) pour les limites de recette.
+
+## Acceptation sur main
+
+Acceptée pour le prototype synthétique sur `e39b45db`, arbre identique à la source relue. Les quatre workflows du push ont réussi dès leur première tentative. La fiche a été exercée au toucher simulé dans le test Chromium local et avec les commandes de la galerie dans la matrice CI. [Revue et qualification](https://github.com/CleMeY15/auto-world/pull/302).
