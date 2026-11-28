@@ -16,7 +16,7 @@ export async function checkBrandForm(browser, base, directory, engine) {
         await select.focus();
         await page.keyboard.press(key);
         assert.equal(await select.inputValue(), value);
-        const submit = select.locator("xpath=ancestor::form").getByRole("button", { name: /Appliquer/ });
+        const submit = page.getByRole("button", { name: select === brand ? "Appliquer la marque" : "Appliquer les filtres", exact: true });
         // Reach the submitter in the real tab order, including intervening fields.
         for (let i = 0; i < 10 && !(await submit.evaluate(el => el === el.ownerDocument.activeElement)); i++) {
           await page.keyboard.press("Tab");
@@ -54,6 +54,45 @@ export async function checkBrandForm(browser, base, directory, engine) {
       await expect(model).toBeDisabled();
       assert.equal((await page.goto(base + "/catalogue?html=1&brand=&model=208")).status(), 404);
     } finally { await page.close(); }
+  }
+
+  if (engine === "chromium") {
+    for (const resumeScripts of [false, true]) {
+      const pending = await browser.newPage();
+      let releaseScripts;
+      const scripts = new Promise(resolve => { releaseScripts = resolve; });
+      try {
+        await pending.route("**/*", async route => {
+          const request = route.request();
+          if (!request.url().startsWith(base + "/")) return route.abort();
+          if (request.resourceType() === "script") {
+            if (!resumeScripts) return route.abort();
+            await scripts;
+          }
+          return route.continue();
+        });
+        await pending.goto(base + "/catalogue?" + initial, { waitUntil: "commit" });
+        const brand = pending.getByRole("combobox", { name: "Marque", exact: true });
+        await brand.press("Home");
+        await pending.keyboard.press("Tab");
+        const apply = pending.getByRole("button", { name: "Appliquer la marque" });
+        await expect(apply).toBeFocused();
+        if (resumeScripts) {
+          releaseScripts();
+          await expect(pending.getByRole("button", { name: "Copier le lien de recherche" })).toBeVisible();
+          await expect(apply).toBeFocused();
+          await expect(brand).toHaveValue("");
+        }
+        const [response] = await Promise.all([pending.waitForNavigation(), pending.keyboard.press("Enter")]);
+        assert.equal(response.status(), 200);
+        const query = new URL(pending.url()).searchParams;
+        assert.ok(!query.get("brand") && !query.has("model"));
+        for (const [key, value] of Object.entries(preserved)) assert.equal(query.get(key), value);
+      } finally {
+        releaseScripts();
+        await pending.close();
+      }
+    }
   }
 
   const hydrated = await browser.newPage();
