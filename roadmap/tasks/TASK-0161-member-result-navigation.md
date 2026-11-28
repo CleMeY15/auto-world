@@ -29,3 +29,5 @@ Sur la base du partage membre `cc08d834`, le test de copie a reproduit un retour
 ## Intégration des recherches enregistrées
 
 Sur `main@0b5c81ca`, la liste et la fiche utilisent le cadre commun qui transmet la portée de session au menu « Mes recherches ». Un contrôle sur la fiche ouvre ce menu, attend que la lecture de session affiche la liste vide, puis le referme avant de poursuivre vers la fiche suivante. Le build privé avec TypeScript et les deux parcours Chromium ciblés (mobile et bureau) passent sur fixtures, y compris le retrait avec retour en HTML sans JavaScript. La qualification distante reste à effectuer.
+
+Sur la base de la comparaison des favoris `048e9109`, le build privé et les deux modes ciblés du harnais passent sur Chromium mobile et bureau. Le mode navigation conserve le menu membre, le retour exact depuis la fiche et les issues de retrait en HTML. Le mode comparaison conserve les contrôles de session et la distinction entre favoris homonymes. Les quatre inspections mesurent un LCP de 56 à 76 ms et un CLS maximal de 0,033 sur ces fixtures.
