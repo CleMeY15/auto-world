@@ -57,8 +57,11 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
     <ul className="catalogue-saved-list" aria-label="Favoris">{rows.map((row, index) => {
       const id = ids[index]!;
       const title = row.status === "available" ? row.label : row.status === "missing" ? "Annonce indisponible" : "Chargement impossible";
+      const sameTitle = row.status === "available" && rows.some((other, otherIndex) =>
+        otherIndex !== index && other.status === "available" && other.label === row.label);
+      const displayTitle = sameTitle ? `${title} · N° ${id}` : title;
       return <li key={id}><div>{row.status === "available"
-        ? <><a className="site-nav" href={`/catalogue/${id}?${query ? query + "&" : ""}depuis=favoris`}>{title}</a>
+        ? <><a className="site-nav" href={`/catalogue/${id}?${query ? query + "&" : ""}depuis=favoris`}>{displayTitle}</a>
           <p>{[row.year, row.price].filter(Boolean).join(" · ")}</p></>
         : <strong>{title}</strong>}</div>
         <div className="favorite-select-row">
@@ -67,7 +70,7 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
               disabled={pending || (selected.length >= 3 && !selected.includes(id))}
               aria-label={`Comparer · ${title} · N° ${id}`}
               onChange={event => setSelected(event.target.checked ? [...selected, id] : selected.filter(value => value !== id))} />Comparer</label>}
-        <Button variant="secondary" disabled={pending} aria-busy={pending} onClick={() => onRemove(id)} aria-label={`Retirer des favoris · ${title}`}>Retirer</Button></div></li>;
+        <Button variant="secondary" disabled={pending} aria-busy={pending} onClick={() => onRemove(id)} aria-label={`Retirer des favoris · ${displayTitle}`}>Retirer</Button></div></li>;
     })}</ul>
   </>;
 }
