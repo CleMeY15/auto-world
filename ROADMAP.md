@@ -16,8 +16,14 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0158 | Imprimer le dossier Allemagne → France | [PR 304](https://github.com/CleMeY15/auto-world/pull/304) |
 | TASK-0159 | Retrouver les recherches enregistrées dans la session membre | [PR 305](https://github.com/CleMeY15/auto-world/pull/305) |
 | TASK-0160 | Comparer deux ou trois annonces depuis les favoris | [PR 306](https://github.com/CleMeY15/auto-world/pull/306) |
+| TASK-0161 | Parcourir les fiches de la page de résultats | [PR 307](https://github.com/CleMeY15/auto-world/pull/307) |
+| TASK-0162 | Consulter l’activité d’ingestion synthétique | [PR 308](https://github.com/CleMeY15/auto-world/pull/308) |
+| TASK-0163 | Lire la révision publiée par la recherche | [PR 309](https://github.com/CleMeY15/auto-world/pull/309) |
+| TASK-0164 | Préciser le diagnostic S3 de la restauration | [PR 310](https://github.com/CleMeY15/auto-world/pull/310) |
 
-Le 28 novembre, la PR 299 a intégré main à `54a88547`. Son arbre correspond exactement à la source vérifiée `c979b8e3`. Les cinq jobs de branche ont réussi. L’[archive du catalogue](https://github.com/CleMeY15/auto-world/actions/runs/46168539583/artifacts/15272806019) contient 40 inspections, 40 captures et 18 mesures de performance. Les [contrôles après fusion](https://github.com/CleMeY15/auto-world/actions/runs/46171076058) ont démarré sur cet arbre.
+Le 28 novembre, TASK-0155 a été acceptée sur `main@54a88547` après les [40 inspections du catalogue privé](https://github.com/CleMeY15/auto-world/actions/runs/46171076058) et le [parcours persistant](https://github.com/CleMeY15/auto-world/actions/runs/46171076065). TASK-0153 a ensuite été acceptée sur `main@dc7eb79e` avec 706 tests navigateur réussis, dix exclusions existantes et les dix phases du prototype persistant réussies. [Bilan du partage de recherche](https://github.com/CleMeY15/auto-world/pull/300).
+
+TASK-0154 a intégré `main@cc08d834` après cinq contrôles de branche réussis. Sa [qualification après fusion](https://github.com/CleMeY15/auto-world/actions/runs/46175603689) est en cours. La prochaine fusion prévue concerne les gestes de galerie (PR 302). Les autres lots du tableau restent en préparation ou en validation sur leurs branches.
 
 ## Catalogue membre : tri et galerie de résultats
 
