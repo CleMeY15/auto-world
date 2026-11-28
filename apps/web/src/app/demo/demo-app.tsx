@@ -273,6 +273,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   const [savedComparisonOrigin, setSavedComparisonOrigin] = useState<SavedComparisonOrigin>();
   const [searchRefinement, setSearchRefinement] = useState<SearchRefinementContext>();
   const searchAbort = useRef<AbortController | undefined>(undefined);
+  const searchOriginHash = useRef("#search");
   const resultsSortQueryRef = useRef<DemoSearchQueryV2 | DemoSearchQueryV3 | undefined>(undefined);
   const detailAbort = useRef<AbortController | undefined>(undefined);
   const savedAbort = useRef<AbortController | undefined>(undefined);
@@ -325,26 +326,26 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   const invalidateSearchRefinement = useCallback(() => updateSearchRefinement(undefined), [updateSearchRefinement]);
   const resetResultsSortDraft = useCallback(() => setResultsSortDraftGeneration((generation) => generation + 1), []);
 
-  const cancelResultsSort = useCallback(() => {
-    if (resultsSortQueryRef.current === undefined) return;
+  const cancelSearchOnDeparture = useCallback((nextHash: string) => {
+    const sorting = resultsSortQueryRef.current !== undefined;
+    if (!sorting && !searchAbort.current) return;
+    if (nextHash === (sorting ? "#results" : searchOriginHash.current)) return;
+    // A replacement discarded the previous page token. An interrupted append can retry it.
+    if (sorting || pagination.getSnapshot().data === undefined) setResponse(undefined);
     searchAbort.current?.abort();
     searchAbort.current = undefined;
     searchEpoch.current += 1;
     resultsSortQueryRef.current = undefined;
     pendingResponseFocus.current = undefined;
     setResultsSortQuery(undefined);
-    setResponse(undefined);
     setSearchError(undefined);
     setPageFailure(false);
     setLoading(false);
     setLoadingMore(false);
     setSlow(false);
-  }, []);
+  }, [pagination]);
 
   const navigate = useCallback((next: Screen, listingId?: ListingId, fromResultSet?: string) => {
-    if (next !== "results") {
-      cancelResultsSort();
-    }
     if (next !== "search") invalidateSearchRefinement();
     saveComparisonAuthorityRef.current = undefined;
     renameFocusGeneration.current += 1;
@@ -355,11 +356,12 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     if (screen === "results" && (next === "detail" || next === "compare")) resultsScroll.current = window.scrollY;
     const detailPrefix = fromResultSet && !currentHistoryEntryId() ? `#result-detail/${fromResultSet}/` : "#detail/";
     const nextHash = next === "detail" && listingId ? detailPrefix + encodeURIComponent(listingId) : `#${next}`;
+    cancelSearchOnDeparture(nextHash);
     if (window.location.hash === nextHash) window.dispatchEvent(new HashChangeEvent("hashchange"));
     else window.location.hash = nextHash;
     const entry = fromResultSet && currentHistoryEntryId();
     if (entry && fromResultSet) detailOrigins.set(entry, fromResultSet);
-  }, [cancelResultsSort, detailOrigins, invalidateSearchRefinement, screen]);
+  }, [cancelSearchOnDeparture, detailOrigins, invalidateSearchRefinement, screen]);
 
   function openLoadedDetail(index: number) {
     const target = response?.results[index];
@@ -370,20 +372,14 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   }
 
   useEffect(() => {
-    if (screen !== "results") cancelResultsSort();
-  }, [cancelResultsSort, screen]);
-
-  useEffect(() => {
-    const cancelResultsSortOnRouteChange = (event: HashChangeEvent) => {
-      const nextHash = event.newURL ? new URL(event.newURL).hash || "#search" : window.location.hash || "#search";
-      if (nextHash !== "#results") {
-        if (window.location.hash === "#results") resetResultsSortDraft();
-        cancelResultsSort();
-      }
+    const onHashChange = (event: HashChangeEvent) => {
+      const nextHash = event.newURL ? new URL(event.newURL).hash || "#search" : getHashSnapshot();
+      if (nextHash !== "#results" && window.location.hash === "#results") resetResultsSortDraft();
+      cancelSearchOnDeparture(nextHash);
     };
-    window.addEventListener("hashchange", cancelResultsSortOnRouteChange);
-    return () => window.removeEventListener("hashchange", cancelResultsSortOnRouteChange);
-  }, [cancelResultsSort, resetResultsSortDraft]);
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [cancelSearchOnDeparture, resetResultsSortDraft]);
 
   useEffect(() => { favorites.hydrate(); savedSearches.hydrate(); savedComparisons.hydrate(); }, [favorites, savedComparisons, savedSearches]);
   useEffect(() => {
@@ -535,19 +531,6 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     if (current.awaitingSearch && screen === "results" && hash === current.sourceHash) return;
     invalidateSearchRefinement();
   }, [acceptedCriteria, catalog, hash, invalidateSearchRefinement, response, screen, updateSearchRefinement]);
-
-  useEffect(() => {
-    const cancelForReceivedLink = () => {
-      if (!enabled || (!isSearchLinkFragment(window.location.hash) && !isComparisonLinkFragment(window.location.hash))) return;
-      searchAbort.current?.abort();
-      searchAbort.current = undefined;
-      searchEpoch.current += 1;
-      pendingResponseFocus.current = undefined;
-      setLoading(false); setLoadingMore(false); setSlow(false);
-    };
-    window.addEventListener("hashchange", cancelForReceivedLink);
-    return () => window.removeEventListener("hashchange", cancelForReceivedLink);
-  }, [enabled]);
 
   useEffect(() => {
     let active = true;
@@ -715,6 +698,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   }, []);
 
   const runSearch = useCallback(async (query: DemoSearchQueryV2 | DemoSearchQueryV3, append: boolean, focusAfter?: "refresh" | "results-sort") => {
+    if (getHashSnapshot() !== hash) return;
     if ((query.makeId !== undefined || query.modelId !== undefined) && catalogStateRef.current.status !== "ready") { navigate("search"); return; }
     const pageToken = append ? pagination.beginNext() : pagination.beginSearch();
     if (pageToken === undefined) return;
@@ -741,6 +725,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
       : { ...commonQuery, schemaVersion: 2 };
     const controller = new AbortController();
     searchAbort.current?.abort(); searchAbort.current = controller;
+    searchOriginHash.current = hash;
     const epoch = ++searchEpoch.current;
     if (append) setLoadingMore(true); else setLoading(true);
     setSearchError(undefined); setPageFailure(false); setSlow(false);
@@ -749,8 +734,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     window.clearTimeout(slowTimer);
     if (controller.signal.aborted
       || epoch !== searchEpoch.current
-      || isSearchLinkFragment(window.location.hash)
-      || isComparisonLinkFragment(window.location.hash)
+      || getHashSnapshot() !== hash
       || (focusAfter === "results-sort" && (window.location.hash !== "#results" || resultsSortQueryRef.current !== query))) return;
     searchAbort.current = undefined;
     setSlow(false); if (append) setLoadingMore(false); else setLoading(false);
@@ -785,7 +769,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     }
     recordAnalyticsEvent({ eventName: "results_shown", screen: "results", outcome: outcomeForResponse(next) });
     if (!append && focusAfter !== "refresh") navigate("results");
-  }, [detailOrigins, ensureCatalogForResponse, focusAfterRender, navigate, pagination]);
+  }, [detailOrigins, ensureCatalogForResponse, focusAfterRender, hash, navigate, pagination]);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
