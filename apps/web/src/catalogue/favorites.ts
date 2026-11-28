@@ -2,6 +2,7 @@ import { isListingId } from "./listing-id.ts";
 
 export const maxFavorites = 12;
 export const favoritesPrefix = "autofindex.catalogue.favoris.v1.";
+export const selectionKey = (scope: string) => favoritesPrefix + scope + ".selection";
 export function validScope(value: unknown): value is string {
   return typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
 }

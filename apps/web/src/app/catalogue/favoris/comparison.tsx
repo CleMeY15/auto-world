@@ -81,7 +81,13 @@ function AdmittedRows({ ids, scope }: { ids: string[]; scope: string }) {
     </div>
     <ComparisonTable items={items} />
   </>;
-  return <div role="status"><p>Vérification des annonces…</p><Skeleton className="catalogue-loading-tools" /></div>;
+  return <>
+    <div className="favorite-comparison-loading" role="status"><p>Vérification des annonces…</p><Skeleton className="catalogue-loading-tools" /></div>
+    <div className="favorite-comparison-requires-scripts">
+      <p>Activez JavaScript pour afficher le tableau de comparaison.</p>
+      <a className="site-nav" href="/catalogue?html=1">Consulter les annonces sans JavaScript</a>
+    </div>
+  </>;
 }
 
 export function Comparison({ ids, scope, favoritesHref, received = false }: { ids: string[]; scope: string; favoritesHref: string; received?: boolean }) {

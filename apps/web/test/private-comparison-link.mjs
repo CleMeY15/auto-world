@@ -7,7 +7,7 @@ export async function checkSharedComparison({ page, browser, viewport, size, bas
   const recipient = await browser.newContext({ viewport, locale: "fr-FR" });
   const recipientScope = "b".repeat(64);
   const prefix = "autofindex.catalogue.favoris.v1.";
-  const personal = ["100", "200"];
+  const personal = size === "mobile" ? ["100", "200", "300"] : ["100", "200"];
   const currentPrice = items[0].price_amount_minor;
   const senderIds = size === "mobile" ? ["300", "100", "200"] : ["200", "100"];
   const cookie = value => recipient.addCookies([{ name: "fixture", value, url: base }]);
@@ -18,6 +18,8 @@ export async function checkSharedComparison({ page, browser, viewport, size, bas
   try {
     await page.goto(favorites + "?q=2022&sort=year-asc");
     await seed(page, firstScope, ["100", "200", "300"]);
+    // Chromium stops collecting LCP at the first keyboard input.
+    await expect.poll(() => page.evaluate(() => globalThis.__catalogPerformance.lcp)).toBeGreaterThan(0);
     for (const id of senderIds) await page.getByRole("checkbox", { name: new RegExp("N° " + id + "$") }).press("Space");
     await page.getByRole("button", { name: "Comparer", exact: true }).press("Enter");
     const copy = page.getByRole("button", { name: "Copier le lien membre" });
@@ -58,6 +60,10 @@ export async function checkSharedComparison({ page, browser, viewport, size, bas
     await tab.goto(favorites);
     await seed(tab, recipientScope, personal);
     await expect(tab.getByRole("list", { name: "Favoris" }).getByRole("listitem")).toHaveCount(personal.length);
+    const personalOrder = ["200", "100"];
+    const checkbox = id => tab.getByRole("checkbox", { name: new RegExp("N° " + id + "$") });
+    for (const id of personalOrder) await checkbox(id).press("Space");
+    await expect(tab.getByRole("button", { name: "Comparer", exact: true })).toBeEnabled();
     const bodies = [];
     tab.on("request", req => {
       if (req.url() === favorites + "/lecture") bodies.push(req.postDataJSON());
@@ -70,6 +76,18 @@ export async function checkSharedComparison({ page, browser, viewport, size, bas
     assert.deepEqual(bodies, [{ scope: recipientScope, ids: senderIds, compare: true }, { scope: recipientScope, ids: [] }]);
     await inspect(tab, "chromium-" + size + "-received");
     if (size === "mobile") {
+      const plain = await browser.newPage({ viewport, javaScriptEnabled: false });
+      try {
+        await plain.context().addCookies([{ name: "fixture", value: "recipient", url: base }]);
+        await plain.goto(address);
+        await expect(plain.getByText("Activez JavaScript pour afficher le tableau de comparaison.")).toBeVisible();
+        await expect(plain.getByText("Vérification des annonces…")).toBeHidden();
+        await plain.getByRole("link", { name: "Consulter les annonces sans JavaScript" }).press("Enter");
+        await expect(plain).toHaveURL(base + "/catalogue?html=1");
+        await expect(plain.getByRole("list", { name: "Annonces Leboncoin" })).toBeVisible();
+      } finally {
+        await plain.close();
+      }
       for (const [state, message] of [["revoked", "plus disponible"], ["partial", "ne peut pas être chargée"]]) {
         setState(state);
         await tab.reload();
@@ -98,8 +116,29 @@ export async function checkSharedComparison({ page, browser, viewport, size, bas
     await tab.getByRole("link", { name: "Retour aux favoris" }).press("Enter");
     await expect(tab).toHaveURL(favorites);
     await expect(tab.getByRole("list", { name: "Favoris" }).getByRole("listitem")).toHaveCount(personal.length);
+    for (const id of personalOrder) await expect(checkbox(id)).toBeChecked();
     assert.deepEqual(await tab.evaluate(() => ({ ...globalThis.sessionStorage })), { [prefix + recipientScope]: JSON.stringify(personal) });
+    await tab.getByRole("button", { name: "Comparer", exact: true }).press("Enter");
+    await expect(table.getByRole("columnheader")).toHaveText(personalOrder.map(id => new RegExp("N° " + id + "$")));
+    await tab.getByRole("link", { name: "Retour aux favoris" }).press("Enter");
+    await expect(tab.getByRole("button", { name: "Comparer", exact: true })).toBeDisabled();
+    for (const id of personalOrder) await expect(checkbox(id)).not.toBeChecked();
     await expect(ownChoice).toBeChecked();
+    if (size === "mobile") {
+      await checkbox("100").press("Space");
+      await checkbox("300").press("Space");
+      await tab.goto(address);
+      await expect(table).toBeVisible();
+      setState("revoked");
+      await tab.getByRole("link", { name: "Retour aux favoris" }).press("Enter");
+      await expect(checkbox("300")).toBeChecked();
+      await expect(checkbox("100")).toHaveCount(0);
+      await expect(tab.getByText("Sélectionnez 2 ou 3 annonces · 1 sur 3")).toBeVisible();
+      await cookie("next-member");
+      await tab.reload();
+      await expect(tab.getByRole("heading", { name: "Aucun favori" })).toBeVisible();
+      assert.deepEqual(await tab.evaluate(() => Object.keys(globalThis.sessionStorage)), []);
+    }
   } finally {
     await recipient.close();
     items[0].price_amount_minor = currentPrice;

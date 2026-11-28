@@ -31,6 +31,7 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0173 | Mesurer le délai et le coût de Chromium et WebKit exécutés en parallèle dans la CI | [PR 319](https://github.com/CleMeY15/auto-world/pull/319) |
 | TASK-0174 | Repérer un passage sous le budget choisi pour un favori de démonstration | [PR 320](https://github.com/CleMeY15/auto-world/pull/320) |
 | TASK-0175 | Calculer la mise plafond d’un lot d’enchères fictif, frais compris | [PR 321](https://github.com/CleMeY15/auto-world/pull/321) |
+| TASK-0176 | Partager une comparaison pour la relire avec la session du destinataire | [PR 322](https://github.com/CleMeY15/auto-world/pull/322) |
 
 Le 28 novembre, TASK-0155 a été acceptée sur `main@54a88547` après les [40 inspections du catalogue privé](https://github.com/CleMeY15/auto-world/actions/runs/46171076058) et le [parcours persistant](https://github.com/CleMeY15/auto-world/actions/runs/46171076065). TASK-0153 a ensuite été acceptée sur `main@dc7eb79e` avec 706 tests navigateur réussis, dix exclusions existantes et les dix phases du prototype persistant réussies. [Bilan du partage de recherche](https://github.com/CleMeY15/auto-world/pull/300).
 
