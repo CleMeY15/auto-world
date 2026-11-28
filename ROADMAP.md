@@ -1,6 +1,6 @@
 # ROADMAP MASTER — Auto World Search
 
-## Pagination du catalogue membre
+## Partage du catalogue membre et validation sur fixtures
 
 TASK-0152 est acceptée sur fixtures sur main `7c7874e9a595665a7455f02837841ff89c022c61` selon le [checkpoint final de PR298](https://github.com/CleMeY15/auto-world/pull/298). Les quatre jobs du push ont réussi au premier essai, avec 706 parcours navigateur réussis et dix exclusions existantes. La recette hébergée reste en attente.
 
