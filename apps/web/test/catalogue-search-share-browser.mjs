@@ -95,6 +95,13 @@ try {
         const metrics = await page.evaluate(() => globalThis.shareMetrics);
         if (engine === "chromium") assert.ok(metrics.lcp > 0 && metrics.lcp < 2500 && metrics.cls <= .1, JSON.stringify(metrics));
         samples.push({engine, size, axeViolations: axe.violations.length, ...(engine === "chromium" ? metrics : {})});
+        if (engine === "chromium" && size === "mobile") {
+          await page.setViewportSize({width:320, height:740});
+          await page.addStyleTag({content:"html { font-size: 200% !important; }"});
+          await field.scrollIntoViewIfNeeded();
+          assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth), true);
+          await page.screenshot({path: fileURLToPath(new URL("chromium-320-200.png", directory))});
+        }
         await page.goto(copied);
         await page.getByRole("heading", {name:"Résultats de recherche"}).waitFor();
         await page.goto(base + "/catalogue?q=vide");
@@ -111,7 +118,7 @@ try {
       assert.equal(new URL(await link.getAttribute("href"), base).href, expected);
       await link.focus();
       await plain.keyboard.press("Enter");
-      assert.equal(plain.url(), expected);
+      await plain.waitForURL(expected);
     } finally { await browser.close(); }
   }
   await writeFile(new URL("checks.json", directory), JSON.stringify(samples, null, 2) + "\n");
