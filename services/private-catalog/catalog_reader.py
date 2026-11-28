@@ -190,14 +190,29 @@ def filter_params(params):
     return filters
 
 
+def fold_search(text):
+    normalized = unicodedata.normalize("NFKD", text).replace("‐", "-")
+    return "".join(c for c in normalized if not unicodedata.category(c).startswith("M")).lower()
+
+
+# Exact model terms such as e-208 and MX-5 keep their meaningful hyphen.
+HYPHENATED_MODEL_TERMS = {
+    word for models in VEHICLE_MODELS.values() for model in models
+    for word in fold_search(model).split() if "-" in word
+}
+
+
 def search_patterns(search):
     if not search:
         return []
-    folded = "".join(c for c in unicodedata.normalize("NFKD", search)
-                     if not unicodedata.category(c).startswith("M")).lower()
-    words = dict.fromkeys(re.findall(r"[^\W_]+", folded))
-    # Only letters/numbers enter LIKE patterns. NULL makes punctuation-only input match no row.
-    return [f"%{word}%" for word in words] or None
+    words = []
+    for part in re.findall(r"[^\W_]+(?:-[^\W_]+)*", fold_search(search)):
+        if part in HYPHENATED_MODEL_TERMS:
+            words.append(part)
+        else:
+            words.extend(part.split("-"))
+    # No LIKE metacharacters are accepted. NULL makes punctuation-only input match no row.
+    return [f"%{word}%" for word in dict.fromkeys(words)] or None
 
 
 def query_listings(grant, listing_id, count, search, filters):

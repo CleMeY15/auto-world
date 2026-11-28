@@ -7,10 +7,13 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import next from "next";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { chromium, expect, webkit } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+const foldSearch = text => text.normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("‐", "-").toLowerCase();
+const vocabulary = JSON.parse(await readFile(new URL("../../../connectors/leboncoin-spike/rust-export/vehicle_labels_v2.json", import.meta.url), "utf8"));
+const modelTerms = new Set(Object.values(vocabulary).flat().flatMap(model => foldSearch(model).split(" ")).filter(word => word.includes("-")));
 const socketDir = await mkdtemp(join(tmpdir(), "catalogue-browser-"));
 const socket = join(socketDir, "reader.sock");
 process.env.NODE_ENV = "production";
@@ -54,12 +57,12 @@ const reader = http.createServer((req, res) => {
   let body;
   if (state === "unavailable") { res.writeHead(503).end(); return; }
   if (url.pathname === "/internal/catalog") {
-    const fold = text => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
     const query = (url.searchParams.get("q") ?? "").trim();
-    const words = fold(query).match(/[\p{L}\p{N}]+/gu) ?? [];
+    const parts = foldSearch(query).match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu) ?? [];
+    const words = parts.flatMap(part => modelTerms.has(part) ? [part] : part.split("-"));
     function matchesSearch(item) {
       if (!query) return true;
-      const fields = fold([item.brand, item.model, item.year, item.source_listing_id].join(" "));
+      const fields = foldSearch([item.brand, item.model, item.year, item.source_listing_id].join(" "));
       return words.length > 0 && words.every(word => fields.includes(word));
     }
     const values = url.searchParams;

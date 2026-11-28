@@ -253,6 +253,12 @@ class CatalogPublicationTests(fixtures.NativeMigrationTests):
                 self.assertNotIn("400", page("hasPhotos=1"))
                 dom("100", private_dom, status="not_available", at=observation + 2*hour)
                 self.assertEqual(detail("100")[0], "404 Not Found")
+                dom("991", admitted_dom, brand="Peugeot", model="208")
+                dom("992", admitted_dom, brand="Peugeot", model="e-208")
+                for text in ("e-208", "2021 E‑208"):
+                    self.assertEqual(set(page(urlencode({"q": text}))), {"992"})
+                for text in ("Peugeot 208", "Peugeot-208"):
+                    self.assertEqual(set(page(urlencode({"q": text}))), {"991", "992"})
                 dom("990", admitted_dom, brand="Citroën", model="C3")
                 for text in ("Citroen", "C3 CITROËN", "citroe\u0308n"):
                     self.assertEqual(list(page(urlencode({"q": text}))), ["990"])
