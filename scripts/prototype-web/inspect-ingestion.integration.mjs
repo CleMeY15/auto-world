@@ -69,6 +69,15 @@ async function verify(state) {
     assert.deepEqual(await inspect(), snapshot);
     await writeFixture(`UPDATE aw_connector.runs SET status='completed' WHERE run_id='run_open'`);
     assert.deepEqual((await inspect())[0], { ...other, openRuns: 1, lastCompletedRunId: "run_open" });
+
+    // Drop the authenticated socket immediately after the diagnostic submits its real query.
+    await assert.rejects(run(process.execPath, [
+      "--conditions=auto-world-prototype", "--conditions=auto-world-demo",
+      "--import", "./scripts/prototype-web/fixtures/disconnect-reader.mjs",
+      "scripts/prototype-web/inspect-ingestion.mjs", "--project", state.project,
+    ], { cwd: root, timeout: 30000 }), {
+      code: 1, stdout: "", stderr: "prototype_ingestion_inspection_failed\n",
+    });
   } finally {
     await ingestion.close();
   }

@@ -51,13 +51,17 @@ try {
     user: "aw_reader", password: state.credentials.pgReader, database: "autoworld", ssl: false,
     options: "-c default_transaction_read_only=on -c search_path=pg_catalog",
     connectionTimeoutMillis: 5000, statement_timeout: 10000 });
+  let connectionError;
+  client.on("error", (error) => { connectionError = error; });
+  let result;
   try {
     await client.connect();
-    const result = await client.query(summary, [SYNTHETIC_CORPUS_MANIFEST.source.sourceId]);
-    console.log(JSON.stringify(result.rows, null, 2));
+    result = await client.query(summary, [SYNTHETIC_CORPUS_MANIFEST.source.sourceId]);
   } finally {
     await client.end();
   }
+  if (connectionError) throw connectionError;
+  console.log(JSON.stringify(result.rows, null, 2));
 } catch {
   console.error("prototype_ingestion_inspection_failed");
   process.exitCode = 1;
