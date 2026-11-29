@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { recordAnalyticsEvent } from "../.test-dist/src/demo/analytics.js";
-import { createDemoClient, createDemoClientV2 } from "../.test-dist/src/demo/client.js";
+import { appendSearchPageV2, createDemoClient, createDemoClientV2, createSearchPaginationV2 } from "../.test-dist/src/demo/client.js";
 import { parseDemoCatalogHttpOutcomeV2, parseDemoHttpOutcome, parseDemoHttpOutcomeV2, parseDemoHttpOutcomeV3 } from "../.test-dist/src/demo/protocol.js";
 import { createDemoProxyHandler, formatDemoProxyTelemetry } from "../.test-dist/src/demo/proxy.js";
 import { captureSavedSearchCriteria } from "../.test-dist/src/demo/saved-searches.js";
@@ -218,7 +218,9 @@ test("V2 client bootstraps catalog without a hidden search and keeps literal sam
   assert.equal((await client.catalog()).ok, true);
   assert.deepEqual(paths, ["/api/demo/v2/catalog"]);
   assert.equal((await client.search({ schemaVersion: 2, sort: "listing_asc" })).ok, true);
-  assert.equal((await client.listing(ID)).ok, true);
+  const listing = await client.listing(ID);
+  assert.equal(listing.ok, true);
+  assert.equal(Object.hasOwn(listing, "receivedAt"), false);
   assert.deepEqual(paths, ["/api/demo/v2/catalog", "/api/demo/v2/search", `/api/demo/v2/listings/${ID}`]);
 });
 
@@ -280,6 +282,40 @@ test("V2 and V3 use each fetch interval through body consumption and capture app
     const expired = createDemoClientV2({ clock: () => new Date(limit + 1), fetchImpl: async () => apiResponse(body) });
     assert.deepEqual(await expired.search(query), { ok: false, code: "invalid_response" });
   }
+});
+
+test("an expiring search keeps its known page count for cursor validation only", () => {
+  const limit = Date.parse(NOW) + 60_000;
+  const nextCursor = `cur_${"c".repeat(64)}`;
+  const first = v2Data({ nextCursor, totalCount: 3 });
+  const second = v2Result({ listingId: "lst_second" });
+  const third = v2Result({ listingId: "lst_third" });
+  function received(results, at, extra = {}) {
+    const body = v2Envelope({ results, totalCount: 3, ...extra });
+    const outcome = parseDemoHttpOutcomeV2(body, 200, new Date(at).toISOString(), undefined, limit);
+    assert.equal(outcome?.ok, true);
+    return outcome.data;
+  }
+  const inconsistent = { ok: false, code: "inconsistent_page" };
+  for (const at of [limit, limit + 1]) {
+    assert.deepEqual(appendSearchPageV2(first, received([second], at)), inconsistent);
+    const last = appendSearchPageV2(first, received([second, third], at));
+    assert.equal(last.ok, true);
+    assert.equal(last.data.state, at === limit ? "complete" : "stale");
+    assert.equal(Object.hasOwn(last.data, "totalCount"), at === limit);
+  }
+
+  const pagination = createSearchPaginationV2();
+  pagination.acceptFirst(pagination.beginSearch(), first);
+  const middle = received([second], limit + 1, { nextCursor: `cur_${"d".repeat(64)}` });
+  assert.equal(pagination.acceptNext(pagination.beginNext(), middle).ok, true);
+  const token = pagination.beginNext();
+  assert.deepEqual(pagination.acceptNext(token, received([], limit + 1)), inconsistent);
+  assert.deepEqual(pagination.acceptNext(token, received([third], limit + 1, { nextCursor })), inconsistent);
+  assert.deepEqual(pagination.beginNext(), token);
+  assert.equal(pagination.acceptNext(token, received([third], limit + 1)).data.results.length, 3);
+  pagination.acceptFirst(pagination.beginSearch(), middle);
+  assert.equal(pagination.acceptNext(pagination.beginNext(), received([third], limit + 1)).data.results.length, 2);
 });
 
 test("a timed HTTP search still rejects inactive results and detail keeps its strict receipt rules", () => {

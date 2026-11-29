@@ -25,15 +25,16 @@ export interface DemoClient {
   listing(listingId: ListingId, options?: { readonly signal?: AbortSignal }): Promise<DemoClientOutcome>;
 }
 
-export type DemoClientOutcomeV2 =
-  | { readonly ok: true; readonly requestId: string; readonly data: DemoSearchResponseV2; readonly receivedAt: string }
-  | { readonly ok: false; readonly code: DemoClientErrorCode };
+type DemoClientFailure = { readonly ok: false; readonly code: DemoClientErrorCode };
+type DemoReadSuccessV2 = { readonly ok: true; readonly requestId: string; readonly data: DemoSearchResponseV2 };
+export type DemoClientOutcomeV2 = DemoReadSuccessV2 | DemoClientFailure;
+type ReceivedSearchOutcomeV2 = (DemoReadSuccessV2 & { readonly receivedAt: string }) | DemoClientFailure;
 export type DemoCatalogClientOutcomeV2 =
   | { readonly ok: true; readonly requestId: string; readonly data: DemoCatalogResponseV2 }
   | { readonly ok: false; readonly code: DemoClientErrorCode };
-export interface DemoClientV2 {
+export interface DemoClientV2<SearchOutcome extends DemoClientOutcomeV2 = DemoClientOutcomeV2> {
   catalog(options?: { readonly signal?: AbortSignal }): Promise<DemoCatalogClientOutcomeV2>;
-  search(query: DemoSearchQueryV2 | DemoSearchQueryV3, options?: { readonly signal?: AbortSignal }): Promise<DemoClientOutcomeV2>;
+  search(query: DemoSearchQueryV2 | DemoSearchQueryV3, options?: { readonly signal?: AbortSignal }): Promise<SearchOutcome>;
   listing(listingId: ListingId, options?: { readonly signal?: AbortSignal }): Promise<DemoClientOutcomeV2>;
 }
 
@@ -65,7 +66,7 @@ export function createDemoClient(options: { readonly fetchImpl?: typeof fetch; r
   return Object.freeze(client);
 }
 
-export function createDemoClientV2(options: { readonly fetchImpl?: typeof fetch; readonly clock?: () => Date } = {}): DemoClientV2 {
+export function createDemoClientV2(options: { readonly fetchImpl?: typeof fetch; readonly clock?: () => Date } = {}): DemoClientV2<ReceivedSearchOutcomeV2> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const clock = options.clock ?? (() => new Date());
   const request = async (url: string, init: RequestInit, kind: "catalog" | "search-v2" | "search-v3" | "detail", listingId?: ListingId): Promise<DemoClientOutcomeV2 | DemoCatalogClientOutcomeV2> => {
@@ -82,7 +83,8 @@ export function createDemoClientV2(options: { readonly fetchImpl?: typeof fetch;
         ? parseDemoHttpOutcomeV3(text, response.status, receivedAt, readStartedAtMs)
         : parseDemoHttpOutcomeV2(text, response.status, receivedAt, listingId, readStartedAtMs);
       if (parsed === undefined) return { ok: false, code: "invalid_response" };
-      return parsed.ok ? Object.freeze({ ...parsed, receivedAt }) : { ok: false, code: parsed.code };
+      if (!parsed.ok) return { ok: false, code: parsed.code };
+      return kind === "detail" ? parsed : Object.freeze({ ...parsed, receivedAt });
     } catch (error) {
       if (init.signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) return { ok: false, code: "cancelled" };
       return { ok: false, code: "offline" };
@@ -94,14 +96,14 @@ export function createDemoClientV2(options: { readonly fetchImpl?: typeof fetch;
     },
     search(query: DemoSearchQueryV2 | DemoSearchQueryV3, callOptions: { readonly signal?: AbortSignal } = {}) {
       const v3 = query.schemaVersion === 3;
-      return request(v3 ? "/api/demo/v3/search" : "/api/demo/v2/search", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(query), signal: callOptions.signal }, v3 ? "search-v3" : "search-v2") as Promise<DemoClientOutcomeV2>;
+      return request(v3 ? "/api/demo/v3/search" : "/api/demo/v2/search", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(query), signal: callOptions.signal }, v3 ? "search-v3" : "search-v2") as Promise<ReceivedSearchOutcomeV2>;
     },
     listing(listingId: ListingId, callOptions: { readonly signal?: AbortSignal } = {}) {
       const segment = encodeListingPathSegment(listingId);
       if (segment === undefined) return Promise.resolve({ ok: false as const, code: "invalid_request" as const });
       return request(`/api/demo/v2/listings/${segment}`, { method: "GET", signal: callOptions.signal }, "detail", listingId) as Promise<DemoClientOutcomeV2>;
     },
-  } satisfies DemoClientV2);
+  } satisfies DemoClientV2<ReceivedSearchOutcomeV2>);
 }
 
 export interface SavedDetailResult { readonly listingId: ListingId; readonly outcome: DemoClientOutcome }
@@ -220,7 +222,11 @@ function sameRelease(left: DemoSearchResponseV2["taxonomyRelease"], right: DemoS
   return left.catalogId === right.catalogId && left.releaseId === right.releaseId && left.revision === right.revision;
 }
 
-export function appendSearchPageV2(current: DemoSearchResponseV2, page: DemoSearchResponseV2): SearchPageAppendResultV2 {
+export function appendSearchPageV2(
+  current: DemoSearchResponseV2,
+  page: DemoSearchResponseV2,
+  knownTotal: number | undefined = current.state === "complete" ? current.totalCount : undefined,
+): SearchPageAppendResultV2 {
   if (current.nextCursor === undefined) return { ok: false, code: "inconsistent_page" };
   if (current.fixtureVersion !== page.fixtureVersion || current.dataAsOf !== page.dataAsOf || !sameRelease(current.taxonomyRelease, page.taxonomyRelease)) return { ok: false, code: "changed_snapshot" };
   if (current.state !== page.state && page.state !== "stale") return { ok: false, code: "changed_state" };
@@ -235,7 +241,10 @@ export function appendSearchPageV2(current: DemoSearchResponseV2, page: DemoSear
   }
   const results = [...current.results, ...page.results];
   if (results.length > 10_000 || (page.nextCursor !== undefined && results.length >= 10_000)) return { ok: false, code: "projection_overflow" };
-  if (page.state === "complete" && ((page.nextCursor === undefined && page.totalCount !== results.length) || (page.nextCursor !== undefined && page.totalCount <= results.length))) return { ok: false, code: "inconsistent_page" };
+  const total = page.state === "complete" ? page.totalCount : knownTotal;
+  if (total !== undefined && (page.nextCursor === undefined ? results.length !== total : results.length >= total)) {
+    return { ok: false, code: "inconsistent_page" };
+  }
   const common = { schemaVersion: 2 as const, dataMode: "synthetic" as const, fixtureVersion: page.fixtureVersion, taxonomyRelease: page.taxonomyRelease, dataAsOf: page.dataAsOf, results, ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }) };
   const data: DemoSearchResponseV2 = page.state === "complete" ? { ...common, state: "complete", totalCount: page.totalCount } : page.state === "partial" ? { ...common, state: "partial", reason: "projection_incomplete" } : { ...common, state: "stale", reason: "projection_stale" };
   return { ok: true, data };
@@ -293,6 +302,8 @@ export interface SearchPaginationV2 {
 
 export function createSearchPaginationV2(): SearchPaginationV2 {
   let generation = 0;
+  // A stale page hides the count, but the same snapshot must still end at its previously accepted total.
+  let knownTotal: number | undefined;
   let data: DemoSearchResponseV2 | undefined;
   let snapshot: SearchPaginationSnapshotV2 = Object.freeze({ generation });
   const update = (next: DemoSearchResponseV2 | undefined): void => {
@@ -300,9 +311,15 @@ export function createSearchPaginationV2(): SearchPaginationV2 {
     snapshot = Object.freeze({ generation, ...(data === undefined ? {} : { data }) });
   };
   return Object.freeze({
-    beginSearch() { generation += 1; update(undefined); return Object.freeze({ generation }); },
+    beginSearch() {
+      generation += 1;
+      knownTotal = undefined;
+      update(undefined);
+      return Object.freeze({ generation });
+    },
     acceptFirst(token, page) {
       if (token.generation !== generation || token.cursor !== undefined || data !== undefined) return { ok: false, code: "late_page" };
+      knownTotal = page.state === "complete" ? page.totalCount : undefined;
       update(page);
       return { ok: true, data: page };
     },
@@ -312,7 +329,7 @@ export function createSearchPaginationV2(): SearchPaginationV2 {
     },
     acceptNext(token, page) {
       if (token.generation !== generation || token.cursor === undefined || data?.nextCursor !== token.cursor) return { ok: false, code: "late_page" };
-      const accepted = appendSearchPageV2(data, page);
+      const accepted = appendSearchPageV2(data, page, knownTotal);
       if (accepted.ok) update(accepted.data);
       return accepted;
     },
