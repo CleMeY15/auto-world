@@ -21,4 +21,4 @@ Le périmètre couvre le produit web sur fixtures. Les comptes, les routes du fr
 
 ## Livraison sur main
 
-Les recherches enregistrées de TASK-0159 ont intégré `main@0b5c81ca`. Les cinq jobs de la source `d2d5eca4` ont réussi, avec 710 tests UI réussis et dix exclusions existantes. La [qualification du push](https://github.com/CleMeY15/auto-world/actions/runs/46186617393) est en cours sur l’arbre revu `4d845ef6`. [PR 305](https://github.com/CleMeY15/auto-world/pull/305).
+Les recherches enregistrées de TASK-0159 sont acceptées sur fixtures sur `main@0b5c81ca`. Les quatre workflows ont réussi à la première tentative sur l’arbre revu `4d845ef6`, avec 710 parcours UI réussis, dix exclusions existantes, 40 inspections du catalogue privé et les dix phases du prototype persistant. [CI du push](https://github.com/CleMeY15/auto-world/actions/runs/46186617393) · [PR 305](https://github.com/CleMeY15/auto-world/pull/305).
