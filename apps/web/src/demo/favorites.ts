@@ -1,5 +1,4 @@
 import { parseListingId, type ListingId } from "@auto-world/vehicle-schema";
-import { parseStrictJson } from "./strict-json.ts";
 import { demoStorageKeys, type DemoStorageNamespace } from "./storage-namespace.ts";
 
 export const DEMO_FAVORITES_KEY = demoStorageKeys("offline").favorites;
@@ -29,9 +28,10 @@ type Decoded = { readonly kind: "valid"; readonly ids: readonly ListingId[] } | 
 const serverSnapshot: FavoritesSnapshot = Object.freeze({ listingIds: Object.freeze([]), storageStatus: "unhydrated", canUndo: false });
 
 function decode(source: string): Decoded {
-  if (new TextEncoder().encode(source).byteLength > byteLimit) return { kind: "corrupt" };
+  // Beyond the inspection budget, the version is unknown. Keep the same write/reset protection as a future version.
+  if (source.length > byteLimit || new TextEncoder().encode(source).byteLength > byteLimit) return { kind: "future" };
   let input: unknown;
-  try { input = parseStrictJson(source); } catch { return { kind: "corrupt" }; }
+  try { input = JSON.parse(source); } catch { return { kind: "corrupt" }; }
   if (typeof input !== "object" || input === null || Array.isArray(input)) return { kind: "corrupt" };
   const value = input as Record<string, unknown>;
   if (value.schemaVersion !== 1) return typeof value.schemaVersion === "number" && value.schemaVersion > 1 ? { kind: "future" } : { kind: "corrupt" };
@@ -45,6 +45,7 @@ function decode(source: string): Decoded {
     seen.add(parsed.data);
     ids.push(parsed.data);
   }
+  // Exact V1 round-trip also rejects duplicate members and noncanonical JSON.
   if (encode(ids) !== source) return { kind: "corrupt" };
   return { kind: "valid", ids: Object.freeze(ids) };
 }
