@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Button, ChevronLeftIcon, Field, FilterIcon } from "@auto-world/design-system";
 import type { PageWindow } from "../../catalogue/reader";
 import { sortLabels, numericFilterLimits, type FilterOptions, type OptionKey, type FlagKey } from "../../catalogue/filters";
@@ -51,15 +51,33 @@ function CheckFilter({ name, label, selected }: {
   </label>;
 }
 
+const brandFormId = "catalogue-choix-marque";
+
+function NativeBrandForm({ criteria }: { criteria: PageWindow }) {
+  return <form id={brandFormId} hidden action="/catalogue" method="get" aria-label="Choisir la marque">
+    {Object.entries(criteria).map(([key, value]) => value !== undefined &&
+      !["brand", "model", "after", "trail"].includes(key) && !(key === "limit" && value === 20) &&
+      <input key={key} type="hidden" name={key} value={value} />)}
+  </form>;
+}
+
 export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, active }: {
   criteria: PageWindow; brands: readonly string[]; modelsByBrand: Readonly<Record<string, readonly string[]>>;
   filterOptions: FilterOptions; active: number;
 }) {
-  const [brand, setBrand] = useState(() => matchingLabel(brands, criteria.brand));
+  const appliedBrand = matchingLabel(brands, criteria.brand);
+  const [brand, setBrand] = useState(appliedBrand);
   const models = Object.hasOwn(modelsByBrand, brand) ? modelsByBrand[brand] ?? [] : [];
   const [model, setModel] = useState(() => matchingLabel(models, criteria.model));
+  const readNativeChoice = useCallback((select: HTMLSelectElement | null) => {
+    // The member may already have changed the native select while scripts were loading.
+    if (select && select.value !== appliedBrand) {
+      setBrand(select.value);
+      setModel("");
+    }
+  }, [appliedBrand]);
 
-  return <form action="/catalogue" method="get" aria-label="Filtrer les annonces" className="catalogue-filter-form"
+  const filters = <form action="/catalogue" method="get" aria-label="Filtrer les annonces" className="catalogue-filter-form"
     onInvalidCapture={event => {
       if (!(event.target instanceof Element)) return;
       let group = event.target.closest("details");
@@ -80,12 +98,17 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
     <div className="catalogue-primary-filters">
       <div className="catalogue-select-label">
         <label htmlFor="catalogue-brand">Marque</label>
-        <select id="catalogue-brand" className="site-select" name="brand" value={brand}
-          onChange={event => { setBrand(event.currentTarget.value); setModel(""); }}>
-          <option value="">Toutes les marques</option>
-          {brand && !brands.includes(brand) && <option>{brand}</option>}
-          {brands.map(option => <option key={option}>{option}</option>)}
-        </select>
+        <div className="catalogue-brand-choice">
+          <select id="catalogue-brand" className="site-select" name="brand" defaultValue={appliedBrand}
+            form={brandFormId} ref={readNativeChoice}
+            onChange={event => { setBrand(event.currentTarget.value); setModel(""); }}>
+            <option value="">Toutes les marques</option>
+            {brand && !brands.includes(brand) && <option>{brand}</option>}
+            {brands.map(option => <option key={option}>{option}</option>)}
+          </select>
+          <Button form={brandFormId} type="submit" variant="secondary">Appliquer la marque</Button>
+        </div>
+        <input type="hidden" name="brand" value={brand} />
       </div>
       <div className="catalogue-select-label">
         <label htmlFor="catalogue-model">Modèle</label>
@@ -153,6 +176,11 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
     </details>
     <Button className="catalogue-filter-submit" type="submit">Appliquer les filtres</Button>
   </form>;
+
+  return <>
+    <NativeBrandForm criteria={criteria} />
+    {filters}
+  </>;
 }
 
 export function SortResults({ criteria }: { criteria: PageWindow }) {

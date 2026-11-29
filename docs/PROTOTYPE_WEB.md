@@ -114,7 +114,11 @@ Treat rejection before `prototype_application_ready` as intentional when the sto
 
 ### The page loads but data is unavailable
 
-The UI must show honest dependency-unavailable states; it must not silently switch to the offline fixture. Check project health with `infra:status`, stop the controller normally, then restart the same project. Docker may reassign an ephemeral published database/index port when a container restarts; reopening the controller resolves the current service addresses, as in TASK-0106. This prototype does not promise automatic hot rebinding of existing clients. If OpenSearch alone was interrupted, the retained PostgreSQL history remains authoritative and the bounded publication/reconciliation path should restore the projection.
+The UI must show honest dependency-unavailable states; it must not silently switch to the offline fixture. Check project health with `infra:status`, stop the controller normally, then restart the same project. Docker may reassign an ephemeral published database/index port when a container restarts; reopening the controller resolves the current service addresses, as in TASK-0106. This prototype does not promise automatic hot rebinding of existing clients.
+
+If the published index is missing, restart the exact project without `--seed`. After validating the stored profile, the ordinary consumer resumes any pending batch or verifies the retained publication once it acquires its startup fence. A healthy generation keeps its index name and revision. Confirmed loss triggers a bounded rebuild from PostgreSQL. Repeat the same search after the `published` signal. Its listing IDs, criteria and receipt-derived `dataAsOf` are preserved, including normal stale results.
+
+An empty project without a publication or pending events stays idle. A temporary OpenSearch outage during verification backs off. A halted batch stays halted across restart. Inspect the fixed failure signals, correct the cause and use the existing operator-reviewed `reviewReplay` procedure before resuming consumption. See the [halt and reviewed replay instructions](validation/TASK-0105.md). Restart alone cannot authorize replay. Recovery time includes service startup and is measured separately from ADR-0030’s healthy commit-to-queryable budget.
 
 ### Saved searches or comparisons appear missing
 
@@ -128,4 +132,18 @@ The seed is a fixed snapshot, not a live vehicle feed. Its original `dataAsOf` i
 
 Stop the persistent prototype normally and continue using the unchanged preview on ports 3100/3210. Roll back code, not a populated project: destructive in-place downgrade is refused, and a future schema change requires a new additive migration.
 
+Rolling back the startup recovery code requires no data migration. Keep the project volumes. If the published index is lost again on the earlier version, ordinary restart will leave search unavailable until the projection is reconciled.
+
 The TASK-0005 V1 image, scanner and admission qualifications remain deferred and non-production for this prototype milestone. TASK-0119 does not restart those qualifications, weaken their eventual controls, or grant production admission.
+
+## Inspecter l’activité d’ingestion
+
+Depuis le checkout qui possède le prototype en cours, reprendre le nom imprimé au démarrage et exécuter dans un second terminal :
+
+```sh
+pnpm --silent prototype:web:ingestion --project aw-test-REPLACE-WITH-EXACT-UUID
+```
+
+La commande lit PostgreSQL avec `aw_reader`. Le tableau JSON contient une ligne par périmètre connu de la source du manifeste synthétique. Une source enregistrée sans périmètre a `scopeId: null` ; un registre vide donne `[]`. Les quatre compteurs de `projections` décrivent les annonces dans leur état courant. `openRuns` compte les runs au statut SQL `running`, y compris un run interrompu encore ouvert.
+
+`lastCompletedRunId` identifie le dernier run terminé dans l’ordre des baux d’ingestion du périmètre. `completedAt` est sa fin d’ingestion en UTC. Sans run terminé, les deux champs valent `null`. Un run terminé dont l’heure est inconnue conserve son identifiant et une date `null`. Si la lecture échoue, la commande retourne un code non nul. Vérifier le checkout, le nom du projet et la disponibilité de son PostgreSQL.

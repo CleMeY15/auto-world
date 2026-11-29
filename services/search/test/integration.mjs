@@ -93,6 +93,13 @@ function publicShape(outcome) {
     evidence: result.evidence.map((item) => ({ field: item.field, confidenceBps: item.confidenceBps, value: item.value })) }));
 }
 
+function requireCompletedWorkload(result, workload) {
+  if (result.status === "completed") return;
+  const error = new Error("connector_workload_failed");
+  error.prototypePhase = `${workload}-${result.error.code}-${result.error.phase}`;
+  throw error;
+}
+
 /** Real-service behavior. The caller owns the isolated Compose project and cleanup. */
 export async function runSearchScenarios({
   postgres, opensearchPort, runtime, adminPool, createRuntime, searchConfig,
@@ -138,7 +145,9 @@ export async function runSearchScenarios({
     });
 
     await phase("1000 listing paging sorts filters replay and API p95", async () => {
-      assert.equal((await ingest(ingestion, generatedAdapter(1_000), "integration-page-1000")).status, "completed");
+      const seed = await ingest(ingestion, generatedAdapter(1_000), "integration-page-1000", "full",
+        { maxEffectMs: 10_000, maxRunMs: 100_000 }, { timeoutMs: 10_000 });
+      requireCompletedWorkload(seed, "page-1000");
       assert.equal((await consumeAndMeasure()).status, "published");
       app = createDemoApi({ readPort: activeRuntime.readPort, loopbackPolicy: { boundPort: 3210 } });
       const first = await apiSearch(app, query());
@@ -325,7 +334,7 @@ export async function runSearchScenarios({
       [SYNTHETIC_CORPUS_MANIFEST.source.sourceId]);
       assert.equal(inferredCandidate.rowCount, 1);
       // The SDK caps each effect at min(request budget, source policy budget).
-      // Only this 999-tombstone fixture needs the larger bounded allowance.
+      // The large seed and the 999-tombstone replacement use the same bounded allowance.
       const replacement = await ingest(ingestion, createCorpusAdapter("withdrawnBaseline"),
         "integration-mass-full-replacement", "full", { maxEffectMs: 10_000, maxRunMs: 100_000 }, { timeoutMs: 10_000 });
       const budgets = await adminPool.query(`SELECT request->>'invocationKey' AS invocation,
@@ -334,19 +343,14 @@ export async function runSearchScenarios({
         (checkpoint#>>'{request,limits,maxRunMs}')::int AS run_ms
         FROM aw_connector.runs WHERE source_id=$1 AND request->>'invocationKey'=ANY($2::text[])
         ORDER BY request->>'invocationKey'`, [SYNTHETIC_CORPUS_MANIFEST.source.sourceId,
-        ["integration-explicit-withdrawal", "integration-mass-full-replacement"]]);
+        ["integration-explicit-withdrawal", "integration-mass-full-replacement", "integration-page-1000"]]);
       assert.deepEqual(budgets.rows, [
         { invocation: "integration-explicit-withdrawal", request_ms: 2_000, policy_ms: 1_000, run_ms: 100_000 },
         { invocation: "integration-mass-full-replacement", request_ms: 10_000, policy_ms: 10_000, run_ms: 100_000 },
+        { invocation: "integration-page-1000", request_ms: 10_000, policy_ms: 10_000, run_ms: 100_000 },
       ]);
       metrics.effectBudgets = budgets.rows.map((row) => ({ ...row, effective_ms: Math.min(row.request_ms, row.policy_ms) }));
-      if (replacement.status !== "completed") {
-        const diagnostic = new Error("connector_workload_failed");
-        Object.defineProperty(diagnostic, "prototypePhase", {
-          value: `mass-full-replacement-${replacement.error.code}-${replacement.error.phase}`,
-        });
-        throw diagnostic;
-      }
+      requireCompletedWorkload(replacement, "mass-full-replacement");
       assert.equal((await consumeAndMeasure()).status, "published");
       const active = await activeRuntime.readPort.search(query(), CONTEXT());
       assert.equal(active.success, true); assert.equal(active.data.totalCount, 1);
