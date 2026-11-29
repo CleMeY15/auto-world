@@ -1,0 +1,37 @@
+# TASK-0187 — Retrouver les annonces après perte de leur index publié
+
+P1 · prototype synthétique isolé · propriétaire application/recherche · branche `t3/prototype-startup-reconcile`, base `a705f5e6`. Exécution Codex gpt-6.2-astra, effort ultra. Revue et acceptation à la charge du coordinateur.
+
+## Contrat et dépendances
+
+L’opérateur redémarre le projet conservé sans réensemencer. Avec PostgreSQL intact et le seul index publié perdu, la recherche retrouve les mêmes identifiants, valeurs et résultats filtrés. La date reste celle du reçu canonique. Sur un projet sain, le pointeur et la révision restent identiques.
+
+- [TASK-0105, projection et publication](https://github.com/CleMeY15/auto-world/pull/226) et [TASK-0106, cycle de vie et restauration](https://github.com/CleMeY15/auto-world/pull/227) sont acceptées pour ce prototype.
+- [TASK-0119, profil web persistant](https://github.com/CleMeY15/auto-world/pull/229) et [TASK-0120, critères textuels](https://github.com/CleMeY15/auto-world/pull/231) fournissent le parcours opérateur.
+- [ADR-0030](../../docs/decisions/ADR-0030-prototype-search-projection.md) et [ADR-0032](../../docs/decisions/ADR-0032-persistent-web-prototype.md) fixent l’autorité de PostgreSQL, les profils et la publication bornée. La tâche porte sur le démarrage du consommateur local. Une projection absente sur base vierge, le mode sans consommation, le refus de profil et la revue manuelle des lots en quarantaine gardent leur comportement.
+- Projet Docker jetable créé par le scénario. Un seul index concret désigné par la publication de ce projet peut être supprimé. Aucune migration, source réelle, modification d’écran ou opération sur une installation déployée.
+
+## Plan et vérification
+
+1. Reproduire la perte et le redémarrage avec le contrôleur web ordinaire.
+2. Appeler la réconciliation bornée au démarrage d’un consommateur applicable. Respecter verrou, lots en cours, backoff et arrêt sur quarantaine.
+3. Vérifier le redémarrage sain et le passage HTTP 503 → 200 avec PostgreSQL conservé, ainsi que le chemin sans publication. Comparer l’inventaire paginé et les résultats filtrés. Mesurer le délai de reprise indépendamment du budget de publication en bon état.
+4. Documenter le parcours dans le [guide opérateur](../../docs/PROTOTYPE_WEB.md) et soumettre la PR brouillon.
+
+## Preuves locales
+
+Sur la base `a705f5e6`, le contrôleur `scripts/prototype-web/server.mjs` a démarré le même projet jetable successivement avec `--seed`, puis deux fois sans seed. Le premier redémarrage a conservé exactement la publication PostgreSQL. Après suppression du seul index désigné par cette publication, le proxy web a rendu 503. Au redémarrage suivant, le contrôleur était prêt, la télémétrie comptait zéro événement pertinent en attente et le proxy rendait encore **503 au lieu de 200**.
+
+Le critère de contrôle combine le mot normalisé `modele`, un plafond de 12 000 km et le tri par prix décroissant. La fixture compte 15 résultats pour ces critères. Un premier essai de préparation utilisait un mot sans résultat dans ce profil et s’est arrêté avant l’injection de panne.
+
+Recette après installation figée et builds sérialisés de `@auto-world/search...` et `@auto-world/web...` :
+
+```sh
+node --conditions=auto-world-prototype --conditions=auto-world-demo scripts/prototype-web/startup-recovery.integration.mjs
+```
+
+Les ports fixes 3111 et 3211 étaient occupés sur l’hôte de validation. Pour les exécutions locales uniquement, les sockets de ces deux ports du test et de ses enfants ont utilisé le loopback distinct `127.0.0.187`. Les requêtes HTTP, le contrôleur, Next, les clients de données et la consommation étaient réels. En CI le scénario utilise les ports documentés sur son runner dédié.
+
+Le 29 novembre 2026, le scénario corrigé a réussi sur un projet neuf, nettoyé en sortie. Le projet vierge est resté sans lot ni quarantaine. Le redémarrage sain a conservé intégralement la publication. Après perte, la même requête est passée de 503 à 200 en **43 385 ms** entre le lancement du contrôleur et la lecture filtrée réussie. Une seule nouvelle révision, 1 000 annonces et identifiants identiques, 15 résultats filtrés identiques, nombre de reçus inchangé. `dataAsOf` avant/après correspond au reçu PostgreSQL `2026-11-29T00:22:54.635Z`. Ce temps inclut la préparation des services et du web ; la mesure du budget de 60 s entre commit et lecture en bon état appartient au scénario de publication d’ADR-0030.
+
+74 contrôles ciblés réussis (runtime application/web, préservation HTTP et snapshots, vérification OpenSearch, profil et workflow web). Ils couvrent notamment attente du verrou, backoff, arrêt sur blocage, profil refusé et `consume:false`. Build des dépendances de recherche et web, recompilation et typecheck du worker, ESLint des fichiers modifiés et `git diff --check` réussis. Statut : **validation locale ciblée réussie, revue indépendante et CI en attente**. Suites générales confiées aux workflows existants.
