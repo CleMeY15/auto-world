@@ -859,7 +859,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     if (!append) {
       detailOrigins.clear();
       setResultSetKey(crypto.randomUUID());
-      setAcceptedCriteria(captureSavedSearchCriteria(requestedQuery, next));
+      setAcceptedCriteria(captureSavedSearchCriteria(requestedQuery, next, outcome.receivedAt));
     }
     if (focusAfter === "results-sort") {
       resultsSortQueryRef.current = undefined;

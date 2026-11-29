@@ -61,3 +61,9 @@ L’actualisation sur `main@3871f983` intègre la validation de marque et modèl
 Le parcours local réunissant #334 (`cbc9cbcf`) et #326 (`bf640f74`) a exercé l’arbre `293400e654673c5c9796dad86512334814ff2dff` sur un projet Docker synthétique neuf. La perte de son index a provoqué un HTTP 503. L’arrêt forcé de l’enfant Next.js a déclenché un seul arrêt des quatre services sous le verrou du projet. Le contrôleur a terminé avec le code 1.
 
 Le redémarrage ordinaire du même projet, sans réensemencement, a rendu HTTP 200 en 44,203 s. Les 1 000 annonces, leur ordre, les 15 résultats filtrés et le `dataAsOf` PostgreSQL ont été retrouvés. La publication est passée de la révision 1 à la révision 2. L’essai a utilisé un loopback distinct pour les sockets web et API et a vérifié le nettoyage du projet. [Qualification de la jonction](https://github.com/CleMeY15/auto-world/pull/334)
+
+## Qualification sur main
+
+Les cinq workflows du push sur `main@b1780dab` ont réussi à la première tentative. La fusion et la source `7ef87720` partagent l’arbre `53cd09892e50fbedab90946a430620ce171605f3`. [Fusion](https://github.com/CleMeY15/auto-world/commit/b1780dabaaacf20c583c42ba6dd30cdcfd60d570) · [CI](https://github.com/CleMeY15/auto-world/actions/runs/46214590655) · [Outillage](https://github.com/CleMeY15/auto-world/actions/runs/46214590647) · [Projection](https://github.com/CleMeY15/auto-world/actions/runs/46214590604) · [Application et reprise](https://github.com/CleMeY15/auto-world/actions/runs/46214590596)
+
+Après la perte de l’index du prototype synthétique, le redémarrage ordinaire a rétabli la recherche en **31,077 s**. Le scénario a retrouvé les 1 000 annonces et les 15 résultats filtrés, dans le même ordre, avec le même `dataAsOf` PostgreSQL (`2026-11-29T02:14:32.227Z`). [Mesure du prototype web persistant](https://github.com/CleMeY15/auto-world/actions/runs/46214590656/job/141195663029)
