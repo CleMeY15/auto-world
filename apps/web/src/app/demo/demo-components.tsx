@@ -90,8 +90,15 @@ export function ActiveCriteria({ query, catalog, busy = false, canRemove, onRemo
   if (query.makeId !== undefined) criteria.push({ key: "makeId", label: "Marque", summary: make?.primaryName.value ?? "Marque : libellé indisponible", action: query.modelId === undefined ? "Retirer la marque" : "Retirer la marque et le modèle" });
   if (query.modelId !== undefined) criteria.push({ key: "modelId", label: "Modèle", summary: model?.primaryName.value ?? "Modèle : libellé indisponible", action: "Retirer le modèle" });
   if (query.firstRegistrationYear !== undefined) criteria.push({ key: "firstRegistrationYear", label: "Année", summary: `Première immatriculation fictive : ${query.firstRegistrationYear}`, action: "Retirer l’année de première immatriculation fictive" });
-  if (query.priceMaxMinor !== undefined) criteria.push({ key: "priceMaxMinor", label: "Budget", summary: `Budget ≤ ${new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(query.priceMaxMinor / 100)}`, action: "Retirer le budget maximum" });
-  if (query.mileageMaxKm !== undefined) criteria.push({ key: "mileageMaxKm", label: "Kilométrage", summary: `Kilométrage ≤ ${new Intl.NumberFormat("fr-FR").format(query.mileageMaxKm)} km`, action: "Retirer le kilométrage maximum" });
+  if (query.priceMaxMinor !== undefined) {
+    const budget = formatObservedPrice({ amountMinor: query.priceMaxMinor, currency: "EUR" });
+    criteria.push({ key: "priceMaxMinor", label: "Budget", summary: `Budget ≤ ${budget}`, action: "Retirer le budget maximum" });
+  }
+  if (query.mileageMaxKm !== undefined) {
+    // The exact formatter falls back to a JS decimal when Intl would lose precision.
+    const mileage = formatExactNumber(query.mileageMaxKm).replace(".", ",");
+    criteria.push({ key: "mileageMaxKm", label: "Kilométrage", summary: `Kilométrage ≤ ${mileage} km`, action: "Retirer le kilométrage maximum" });
+  }
   const unavailable = !busy && canRemove !== undefined && criteria.some(({ key }) => !canRemove(key));
   return (
     <div className="demo-active-criteria">

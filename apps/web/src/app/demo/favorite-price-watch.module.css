@@ -1,0 +1,5 @@
+.watch { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
+.receipt p { margin: var(--aw-space-1) 0 var(--aw-space-3); }
+.form { align-items: end; display: flex; flex-wrap: wrap; gap: var(--aw-space-3); margin-top: var(--aw-space-3); }
+.form > div { max-width: 100%; }
+.date { color: var(--aw-color-text-muted); display: block; font-size: var(--aw-font-size-small); }
