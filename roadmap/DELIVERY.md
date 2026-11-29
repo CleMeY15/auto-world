@@ -1,5 +1,9 @@
 # Auto World delivery ledger
 
+## TASK-0201 — Démarrage séparé de la recherche synthétique, 29 novembre 2026
+
+Acceptée pour le prototype isolé sur `main@9fd6a25e`, tête `9cd27968`, arbre `2902625c`. Les huit workflows du push ont réussi en première tentative. Le runner a vérifié la reprise des 1 000 publications avec le port 3111 occupé. [Acceptation de PR351](https://github.com/CleMeY15/auto-world/pull/351#issuecomment-7263710249). [Contrôles source et main](../docs/validation/TASK-0201.md#acceptation-sur-main).
+
 ## TASK-0200 — Préparation de la recette privée, 29 novembre 2026
 
 Le build et le routage privés sont intégrés sur `main@7f41d064`, source revue `d065ef10`, arbre identique `81405666`. Les cinq workflows du push ont réussi en première tentative. Les deux suites navigateur totalisent 782 succès et dix exclusions WebKit. Le paquet web a été restauré sur le VPS. Le backend dédié, la mise en service et l’essai sur l’appareil de l’utilisateur restent à vérifier. [Checkpoint de PR349](https://github.com/CleMeY15/auto-world/pull/349#issuecomment-7262516970) · [Validation et empreinte du paquet](../docs/validation/TASK-0200.md#paquet-web-préparé-sur-le-vps).
