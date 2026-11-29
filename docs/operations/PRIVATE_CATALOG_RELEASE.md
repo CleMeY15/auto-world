@@ -1,5 +1,7 @@
 # Publication du catalogue PostgreSQL derrière la connexion AutoFind
 
+Le [dossier de recette synthétique](PRIVATE_RECETTE.md) décrit la deuxième destination demandée pour les essais du prototype.
+
 Le composant produit cible les vues de lecture de la base `autoworld`. La mise en service dépend du publisher administré par Nexus sur `srv2160688`. Son code de transaction et son admission sont installés sous `/usr/local/libexec/aw-private-publish` et `/etc/aw-private-publish`. La commande déléguée au compte produit accepte une révision de `main` et vérifie actuellement un rapport fictif B2. L’administrateur doit adapter cette transaction et ses contrôles avant le premier déploiement du catalogue.
 
 ## Préparer la version

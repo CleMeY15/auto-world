@@ -6,6 +6,8 @@ En cours dans la voie synthétique : [TASK-0199 — essayer le parcours persist
 
 ## Partage du catalogue membre et validation sur fixtures
 
+La priorité de la voie synthétique est [TASK-0200 — ouvrir la recette depuis son appareil](roadmap/tasks/TASK-0200-recette-privee.md). Le propriétaire a autorisé une entrée distincte derrière la connexion AutoFindex. Le reçu de mise en service et l’essai utilisateur sont attendus.
+
 TASK-0152 est acceptée sur fixtures sur main `7c7874e9a595665a7455f02837841ff89c022c61` selon le [checkpoint final de PR298](https://github.com/CleMeY15/auto-world/pull/298). Les quatre jobs du push ont réussi au premier essai, avec 706 parcours navigateur réussis et dix exclusions existantes. La recette hébergée reste en attente.
 
 Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la file des fusions et vérifie les résultats de chaque push sur main.

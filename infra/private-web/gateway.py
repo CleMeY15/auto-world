@@ -16,10 +16,19 @@ REPORT = re.compile(r"/demo/rapports/[\w-]+/[\w-]+", re.ASCII)
 STATIC = re.compile(r"/_next/static/(?:[\w.@~-]+/)*[\w.@~-]+", re.ASCII)
 API = re.compile(r"/api/demo/(?:v2/catalog|(?:v2/|v3/)?search|(?:v2/)?listings/[\w-]+)", re.ASCII)
 CATALOG = re.compile(r"/catalogue(?:/(?:favoris|[1-9][0-9]{0,19}))?", re.ASCII)
+RECETTE_API = re.compile(r"/recette/api/demo/(?:v2/catalog|v[23]/search|v2/listings/lst_[0-9a-f]{64})")
+RECETTE_STATIC = re.compile(
+    r"/recette/_next/static/(?:chunks/[\w~-]+\.(?:css|js)|media/[\w-]+\.[\w~-]+\.(?:svg|webp)|"
+    r"[\w-]+/_(?:build|ssg|clientMiddleware)Manifest\.js)", re.ASCII
+)
 
 
 def catalog_enabled():
     return os.environ.get("AUTOFIND_PRIVATE_CATALOG") == "1"
+
+
+def recette_enabled():
+    return catalog_enabled() and os.environ.get("AUTOFIND_PRIVATE_RECETTE") == "1"
 
 
 def page_target(value):
@@ -29,6 +38,8 @@ def page_target(value):
     if "\\" in value or any(ord(c) < 32 or ord(c) == 127 for c in value):
         return False
     pathname = urlsplit(value).path
+    if pathname == "/recette/demo":
+        return recette_enabled()
     if pathname == "/demo/mise-plafond":
         return not catalog_enabled()
     detail = CATALOG if catalog_enabled() else REPORT
@@ -54,6 +65,8 @@ def check(request):
     pathname = target.partition("?")[0]
     permitted = (page_target(target) or (not catalog_enabled() and API.fullmatch(pathname)) or pathname == "/icon.svg"
                  or (STATIC.fullmatch(pathname) and ".." not in pathname and "/./" not in pathname))
+    if recette_enabled() and pathname.startswith("/recette/"):
+        permitted = permitted or RECETTE_API.fullmatch(pathname) or RECETTE_STATIC.fullmatch(pathname) or pathname == "/recette/icon.svg"
     lookup = catalog_enabled() and pathname == "/catalogue/favoris/lecture"
     response = HttpResponse(status=204 if permitted or lookup else 403)
     if catalog_enabled() and (CATALOG.fullmatch(pathname) or lookup) and response.status_code == 204:

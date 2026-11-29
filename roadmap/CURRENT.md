@@ -6,6 +6,8 @@ En cours dans la voie synthétique : [TASK-0199 — essayer le parcours persist
 
 Pour les branches coordonnées en parallèle, le responsable a demandé le 28 novembre une validation locale plus légère. Pour un changement courant, vérifier le parcours modifié et la régression identifiée. Confier les suites générales aux contrôles GitHub existants. Approfondir localement lorsqu’un échec reste inexpliqué ou qu’une modification touche les sessions, les droits d’accès, l’intégrité des données ou une migration.
 
+**À reprendre pour l’essai depuis un appareil** — [TASK-0200](tasks/TASK-0200-recette-privee.md) prépare le build et le routage privés de la recette synthétique. Le publisher du VPS exige une transaction administrée vers une seconde destination. [Mise en service et reprise](../docs/operations/PRIVATE_RECETTE.md) · [État de la qualification](../docs/validation/TASK-0200.md).
+
 
 TASK-0152 est acceptée sur fixtures sur main `7c7874e9a595665a7455f02837841ff89c022c61` selon le [checkpoint final de PR298](https://github.com/CleMeY15/auto-world/pull/298). Les quatre jobs du push ont réussi au premier essai, avec 706 parcours navigateur réussis et dix exclusions existantes. La recette hébergée reste en attente.
 
