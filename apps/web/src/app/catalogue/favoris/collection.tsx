@@ -47,10 +47,7 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
         }
         setRows(items);
       } catch {
-        if (!controller.signal.aborted) {
-          setSelected([]);
-          setRows(ids.map(() => ({ status: "failed" })));
-        }
+        if (!controller.signal.aborted) setRows(ids.map(() => ({ status: "failed" })));
       }
     }
     void load();

@@ -34,6 +34,22 @@ export async function checkFavoriteRetry({ page, base, firstScope, size, inspect
     await expect(page.getByRole("columnheader")).toHaveText([/N° 300$/, /N° 200$/]);
     if (size !== "mobile") return;
 
+    await selectPair();
+    setState("healthy");
+    await page.route(lecture, route => route.request().postDataJSON().ids.length
+      ? route.continue()
+      : route.fulfill({ status: 503, body: "" }));
+    await retry.click();
+    await expect(page.getByText(/Vos favoris ne peuvent pas être chargés/)).toBeVisible();
+    await expect(checks).toHaveCount(0);
+    await expect(compare).toHaveCount(0);
+    await page.unroute(lecture);
+    await retry.click();
+    await expect(choice("300")).toBeChecked();
+    await expect(choice("200")).toBeChecked();
+    await compare.click();
+    await expect(page.getByRole("columnheader")).toHaveText([/N° 300$/, /N° 200$/]);
+
     for (const state of ["revoked", "partial"]) {
       await selectPair();
       setState(state, "200");

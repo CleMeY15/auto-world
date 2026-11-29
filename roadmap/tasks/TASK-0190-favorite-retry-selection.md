@@ -32,6 +32,12 @@ Lint, types, deux tests du contrat et build privé réussis. Le scénario utilis
 
 [Mesures du scénario ciblé](../../docs/validation/artifacts/TASK-0190/checks.json)
 
+## Reprise après une confirmation indisponible
+
+Le scénario Chromium reproduit sur `587fdff4` la perte des choix lorsque la relecture des fiches aboutit mais que la confirmation de session renvoie 503. La carte 300 réapparaissait décochée au prochain succès. Le correctif garde les identifiants en mémoire pendant cette panne. Les cases et « Comparer » restent masqués. Après un nouveau clic sur « Réessayer » et une confirmation valide, le tableau retrouve les colonnes 300 puis 200. Un refus de session impose toujours de rouvrir les favoris.
+
+Le build privé avec vérification des types, le lint ciblé et les deux parcours Chromium mobile et bureau passent après correction. Le cas supplémentaire de panne de confirmation s’exécute sur mobile.
+
 ## Jonction avec la PR 322
 
 À `3c96e60`, [la PR 322](https://github.com/CleMeY15/auto-world/pull/322) lit et consomme un brouillon de session dans le même effet de `Entries`, après réception des lignes. Pour réconcilier les branches, réserver cette restauration au premier chargement. Au clic Réessayer, prendre exclusivement le choix courant de la vue et le filtrer par les lignes relues après le reçu de session. Dans les deux cas, conserver l’ordre des références candidates. Réserver la sauvegarde au départ d’une vue admise pour éviter d’enregistrer un choix pendant sa revalidation ou après refus.
