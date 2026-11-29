@@ -1,5 +1,9 @@
 # Auto World delivery ledger
 
+## TASK-0198 — Confirmation des favoris entre onglets, 29 novembre 2026
+
+Acceptée pour le prototype synthétique sur `main@18f6ccd8`, tête `cb737a8e`, arbre identique `f4cf19ad`. Les quatre workflows du push ont réussi à la première tentative. [Checkpoint de PR345](https://github.com/CleMeY15/auto-world/pull/345#issuecomment-7260596561) · [Validation et reçus](../docs/validation/TASK-0198.md#acceptation-sur-main).
+
 ## TASK-0005 Gosu diagnostic accepted — 18 November 2026
 
 [PR250's body checkpoint](https://github.com/CleMeY15/auto-world/pull/250) accepts

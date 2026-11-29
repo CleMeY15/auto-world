@@ -1,6 +1,6 @@
 # TASK-0198 — Préserver les favoris modifiés pendant une confirmation
 
-P1 · En cours · Prototype V1 synthétique isolé. Responsable et exécutant web Codex gpt-6.2-astra, effort ultra. Branche `fix/task-0198-confirmation-favoris` sur `919a43ca`. Les [écritures successives](https://github.com/CleMeY15/auto-world/pull/337), la [session après quota](https://github.com/CleMeY15/auto-world/pull/338) et la [protection des versions futures](https://github.com/CleMeY15/auto-world/pull/341) sont acceptées sur main. Aucune PR ouverte ne couvre la confirmation globale.
+P1 · `DONE_FOR_V1_PROTOTYPE` sur `main@18f6ccd8` · [Acceptation de la livraison](https://github.com/CleMeY15/auto-world/pull/345#issuecomment-7260596561). Responsable et exécutant web Codex gpt-6.2-astra, effort ultra. Branche `fix/task-0198-confirmation-favoris` sur `919a43ca`. Les [écritures successives](https://github.com/CleMeY15/auto-world/pull/337), la [session après quota](https://github.com/CleMeY15/auto-world/pull/338) et la [protection des versions futures](https://github.com/CleMeY15/auto-world/pull/341) sont acceptées sur main. Lors de la sélection, aucune PR ouverte ne couvrait la confirmation globale.
 
 ## Parcours et acceptation
 
