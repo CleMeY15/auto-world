@@ -64,9 +64,9 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
   let removal: { readonly id: ListingId; readonly index: number } | undefined;
   let snapshot: FavoritesSnapshot = serverSnapshot;
   let storage: FavoritesStorage | null | undefined;
-  let storageAuthority = false;
+  let observedBytes: string | null | undefined;
   const listeners = new Set<() => void>();
-  const update = (nextIds = ids, nextStatus = storageStatus, nextRemoval = removal): void => {
+  const update = (nextIds: readonly ListingId[], nextStatus: FavoritesStorageStatus, nextRemoval: typeof removal): void => {
     ids = Object.freeze([...nextIds]);
     storageStatus = nextStatus;
     removal = nextRemoval !== undefined && !ids.includes(nextRemoval.id) && ids.length < itemLimit ? nextRemoval : undefined;
@@ -78,23 +78,41 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
     try { storage = storageProvider(); } catch { storage = null; }
     return storage;
   };
+  const readCurrent = (target: FavoritesStorage, force = false): boolean => {
+    let bytes: string | null;
+    try { bytes = target.getItem(storageKey); }
+    catch (error) {
+      observedBytes = undefined;
+      update(ids, failureStatus(error), removal);
+      return false;
+    }
+    if (!force && bytes === observedBytes) return true;
+    observedBytes = bytes;
+    const decoded: Decoded = bytes === null ? { kind: "valid", ids: [] } : decode(bytes);
+    if (decoded.kind === "valid") update(decoded.ids, "persisted", removal);
+    else update(ids, decoded.kind, removal);
+    return true;
+  };
+  // Only persisted edits rebase. A failed write leaves subsequent edits in memory.
+  const refreshForMutation = (): void => {
+    if (storageStatus === "persisted" && storage) readCurrent(storage);
+  };
   const persist = (nextIds: readonly ListingId[]): FavoritesStorageStatus => {
-    if (!storageAuthority) return storageStatus === "future" || storageStatus === "corrupt" ? storageStatus : "session";
+    if (storageStatus !== "persisted") return storageStatus === "future" || storageStatus === "corrupt" ? storageStatus : "session";
     const target = resolveStorage();
     if (target === null) return "session";
     const value = encode(nextIds);
     if (value === undefined) return "quota";
-    try { target.setItem(storageKey, value); return "persisted"; }
-    catch (error) { storageAuthority = false; return failureStatus(error); }
+    try {
+      target.setItem(storageKey, value);
+      observedBytes = value;
+      return "persisted";
+    } catch (error) { return failureStatus(error); }
   };
   const reconcileStorageEvent = (event: FavoritesStorageEvent): void => {
     if (storageStatus === "unhydrated") return;
-    if (event.key !== storageKey || (event.storageArea !== undefined && storage !== undefined && event.storageArea !== storage)) return;
-    if (event.newValue === null) { storageAuthority = true; update([], "persisted", removal); return; }
-    const decoded = decode(event.newValue);
-    storageAuthority = decoded.kind === "valid";
-    if (decoded.kind === "valid") update(decoded.ids, "persisted", removal);
-    else update(ids, decoded.kind, removal);
+    if ((event.key !== null && event.key !== storageKey) || (event.storageArea !== undefined && event.storageArea !== storage)) return;
+    if (storage) readCurrent(storage);
   };
   options.eventTarget?.addEventListener("storage", reconcileStorageEvent);
   const store: FavoritesStore = {
@@ -104,21 +122,15 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
     subscribe(listener: () => void) { listeners.add(listener); return () => listeners.delete(listener); },
     hydrate() {
       const target = resolveStorage();
-      if (target === null) { update(ids, "denied"); return snapshot; }
-      try {
-        const value = target.getItem(storageKey);
-        if (value === null) { storageAuthority = true; update([], "persisted"); }
-        else {
-          const decoded = decode(value);
-          storageAuthority = decoded.kind === "valid";
-          update(decoded.kind === "valid" ? decoded.ids : ids, decoded.kind === "valid" ? "persisted" : decoded.kind);
-        }
-      } catch (error) { storageAuthority = false; update(ids, failureStatus(error)); }
+      if (target === null) update(ids, "denied", removal);
+      else readCurrent(target, true);
       return snapshot;
     },
     add(input: unknown) {
       const parsed = parseListingId(input);
-      if (!parsed.success || ids.includes(parsed.data) || ids.length >= itemLimit) return false;
+      if (!parsed.success) return false;
+      refreshForMutation();
+      if (ids.includes(parsed.data) || ids.length >= itemLimit) return false;
       const next = [...ids, parsed.data];
       update(next, persist(next), removal);
       return true;
@@ -126,6 +138,7 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
     remove(input: unknown) {
       const parsed = parseListingId(input);
       if (!parsed.success) return false;
+      refreshForMutation();
       const index = ids.indexOf(parsed.data);
       if (index < 0) return false;
       const next = ids.filter((id) => id !== parsed.data);
@@ -133,8 +146,8 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
       return true;
     },
     undo() {
+      refreshForMutation();
       if (removal === undefined) return false;
-      if (ids.includes(removal.id) || ids.length >= itemLimit) { update(ids, storageStatus, undefined); return false; }
       const next = [...ids];
       next.splice(Math.min(removal.index, next.length), 0, removal.id);
       const status = persist(next);
@@ -145,8 +158,14 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
       if (storageStatus === "future") return false;
       const target = resolveStorage();
       if (target === null) { update([], "session", undefined); return true; }
-      try { target.removeItem(storageKey); storageAuthority = true; update([], "persisted", undefined); return true; }
-      catch (error) { storageAuthority = false; update(ids, failureStatus(error), removal); return false; }
+      const previousBytes = observedBytes;
+      if (!readCurrent(target) || snapshot.storageStatus === "future") return false;
+      if (snapshot.storageStatus === "corrupt" && previousBytes !== observedBytes) return false;
+      try { target.removeItem(storageKey); }
+      catch (error) { update(ids, failureStatus(error), removal); return false; }
+      observedBytes = null;
+      update([], "persisted", undefined);
+      return true;
     },
     reconcileStorageEvent,
   };
