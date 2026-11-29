@@ -1,6 +1,6 @@
 # TASK-0167 — Écart entre les prix observés
 
-Statut : validation locale ciblée, en attente de revue. Responsable : application web. Prototype synthétique sur la base `cc08d834`.
+Acceptée sur le prototype synthétique à `main@a705f5e6` après les quatre workflows du push, dont la vérification des centimes et des devises. [CI](https://github.com/CleMeY15/auto-world/actions/runs/46204507095). Responsable : application web. Prototype synthétique sur la base `cc08d834`.
 
 ## Parcours et contrat
 

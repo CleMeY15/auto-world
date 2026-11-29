@@ -12,7 +12,7 @@ import {
 } from "@auto-world/demo-search-contract";
 import { ProjectionRejected, type Publication } from "./model.js";
 import type { OpenSearchTransport } from "./opensearch.js";
-import { createCursorSession, invalidQueryFailure, publicationGeneration, queryBinding, readAborted, readFailure, validV2Publication, v2Response } from "./read-port-v2-common.js";
+import { createCursorSession, invalidQueryFailure, matchesCatalogIdentity, publicationGeneration, queryBinding, readAborted, readFailure, validV2Publication, v2Response } from "./read-port-v2-common.js";
 
 const CAPACITY = 1_024;
 
@@ -47,6 +47,7 @@ export function createSearchKeywordReadPort(options: Options): DemoKeywordReadPo
     if (context.signal.aborted) return readFailure("cancelled");
     const parsed = parseDemoSearchQueryV3(input);
     if (!parsed.success) return invalidQueryFailure(input);
+    if (!matchesCatalogIdentity(catalog.taxonomyRelease, parsed.data)) return readFailure("invalid_query");
     try {
       const current = await publication(context.signal);
       if (current === null) return readFailure("read_unavailable");
