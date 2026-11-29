@@ -5,6 +5,7 @@ import { recordAnalyticsEvent } from "../.test-dist/src/demo/analytics.js";
 import { createDemoClient, createDemoClientV2 } from "../.test-dist/src/demo/client.js";
 import { parseDemoCatalogHttpOutcomeV2, parseDemoHttpOutcome, parseDemoHttpOutcomeV2, parseDemoHttpOutcomeV3 } from "../.test-dist/src/demo/protocol.js";
 import { createDemoProxyHandler, formatDemoProxyTelemetry } from "../.test-dist/src/demo/proxy.js";
+import { captureSavedSearchCriteria } from "../.test-dist/src/demo/saved-searches.js";
 
 const NOW = "2026-10-12T08:00:00.000Z";
 const ID = "lst_demo_publication";
@@ -232,4 +233,61 @@ test("proxy telemetry formatter exposes only the closed operational fields", () 
   const output = formatDemoProxyTelemetry({ route: "detail", status: 503, durationMs: 60_000, code: "read_unavailable" });
   assert.deepEqual(JSON.parse(output), { name: "web.demo_proxy", route: "detail", status: 503, durationMs: 60_000, code: "read_unavailable" });
   assert.doesNotMatch(output, /url|header|body|requestId|listing|stack|query/iu);
+});
+
+test("V2 and V3 use each fetch interval through body consumption and capture applied criteria at receipt", async () => {
+  const limit = Date.parse(NOW) + 60_000;
+  const nextCursor = `cur_${"c".repeat(64)}`;
+  for (const schemaVersion of [2, 3]) {
+    const query = { schemaVersion, sort: "price_asc", makeId: "make_fixture", ...(schemaVersion === 3 ? { text: "modele" } : {}) };
+    const envelope = schemaVersion === 3 ? v3Envelope : v2Envelope;
+    const body = envelope({ nextCursor, totalCount: 9 });
+    for (const crossing of ["upstream", "browser", "after receipt", "before call"]) {
+      let now = crossing === "before call" ? limit + 1 : limit;
+      const clock = () => new Date(now);
+      const proxy = createDemoProxyHandler({
+        route: "search", schemaVersion, isEnabled: () => true, clock,
+        async fetchImpl() {
+          if (crossing === "upstream") now += 1;
+          return apiResponse(body);
+        },
+      });
+      const client = createDemoClientV2({ clock, async fetchImpl(url, init) {
+        const response = await proxy(request(url, init));
+        const text = await response.text();
+        return { status: response.status, async text() {
+          if (crossing === "browser") now += 1;
+          return text;
+        } };
+      } });
+      const outcome = await client.search(query);
+      if (crossing === "before call") {
+        assert.deepEqual(outcome, { ok: false, code: "read_unavailable" });
+        continue;
+      }
+      assert.equal(outcome.ok, true);
+      assert.equal(outcome.requestId, REQUEST_ID);
+      assert.equal(outcome.data.dataAsOf, NOW);
+      assert.equal(outcome.data.nextCursor, nextCursor);
+      assert.deepEqual(outcome.data.results, v2Data().results);
+      assert.equal(outcome.data.state, crossing === "after receipt" ? "complete" : "stale");
+      assert.equal(Object.hasOwn(outcome.data, "totalCount"), crossing === "after receipt");
+      assert.equal(outcome.receivedAt, clock().toISOString());
+      now += 1;
+      const criteria = captureSavedSearchCriteria(query, outcome.data, outcome.receivedAt);
+      assert.deepEqual(criteria, { query, binding: { fixtureVersion: "fixture-v2", taxonomyRelease: release } });
+    }
+    const expired = createDemoClientV2({ clock: () => new Date(limit + 1), fetchImpl: async () => apiResponse(body) });
+    assert.deepEqual(await expired.search(query), { ok: false, code: "invalid_response" });
+  }
+});
+
+test("a timed HTTP search still rejects inactive results and detail keeps its strict receipt rules", () => {
+  const start = Date.parse(NOW) + 60_000;
+  const receivedAt = new Date(start + 1).toISOString();
+  const withdrawn = { results: [v2Result({ availability: "withdrawn" })] };
+  assert.equal(parseDemoHttpOutcomeV2(v2Envelope(withdrawn), 200, receivedAt, undefined, start), undefined);
+  assert.equal(parseDemoHttpOutcomeV3(v3Envelope(withdrawn), 200, receivedAt, start), undefined);
+  assert.equal(parseDemoHttpOutcomeV2(v2Envelope(), 200, receivedAt, ID, start), undefined);
+  assert.equal(parseDemoHttpOutcomeV2(v2Envelope({ totalCount: 2 }), 200, NOW, ID, Date.parse(NOW)), undefined);
 });

@@ -26,7 +26,7 @@ export interface DemoClient {
 }
 
 export type DemoClientOutcomeV2 =
-  | { readonly ok: true; readonly requestId: string; readonly data: DemoSearchResponseV2 }
+  | { readonly ok: true; readonly requestId: string; readonly data: DemoSearchResponseV2; readonly receivedAt: string }
   | { readonly ok: false; readonly code: DemoClientErrorCode };
 export type DemoCatalogClientOutcomeV2 =
   | { readonly ok: true; readonly requestId: string; readonly data: DemoCatalogResponseV2 }
@@ -70,15 +70,19 @@ export function createDemoClientV2(options: { readonly fetchImpl?: typeof fetch;
   const clock = options.clock ?? (() => new Date());
   const request = async (url: string, init: RequestInit, kind: "catalog" | "search-v2" | "search-v3" | "detail", listingId?: ListingId): Promise<DemoClientOutcomeV2 | DemoCatalogClientOutcomeV2> => {
     try {
+      const readStartedAtMs = kind === "search-v2" || kind === "search-v3" ? clock().getTime() : undefined;
       const response = await fetchImpl(url, { ...init, cache: "no-store", redirect: "error" });
       const text = await response.text();
-      const parsed = kind === "catalog"
-        ? parseDemoCatalogHttpOutcomeV2(text, response.status)
-        : kind === "search-v3"
-          ? parseDemoHttpOutcomeV3(text, response.status, clock().toISOString())
-          : parseDemoHttpOutcomeV2(text, response.status, clock().toISOString(), listingId);
+      if (kind === "catalog") {
+        const parsed = parseDemoCatalogHttpOutcomeV2(text, response.status);
+        return parsed?.ok ? parsed : { ok: false, code: parsed?.code ?? "invalid_response" };
+      }
+      const receivedAt = clock().toISOString();
+      const parsed = kind === "search-v3"
+        ? parseDemoHttpOutcomeV3(text, response.status, receivedAt, readStartedAtMs)
+        : parseDemoHttpOutcomeV2(text, response.status, receivedAt, listingId, readStartedAtMs);
       if (parsed === undefined) return { ok: false, code: "invalid_response" };
-      return parsed.ok ? parsed : { ok: false, code: parsed.code };
+      return parsed.ok ? Object.freeze({ ...parsed, receivedAt }) : { ok: false, code: parsed.code };
     } catch (error) {
       if (init.signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) return { ok: false, code: "cancelled" };
       return { ok: false, code: "offline" };
