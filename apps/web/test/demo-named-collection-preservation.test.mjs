@@ -42,6 +42,30 @@ for (const [collection, version, create] of [
     }
   });
 
+  test(`${collection} compares the declared version before floating-point rounding`, () => {
+    const newer = `${version}.0000000000000001`;
+    const exponential = `${version}0000000000000001e-16`;
+    assert.equal(Number(newer), version);
+    assert.equal(Number(exponential), version);
+    for (const literal of [newer, exponential]) {
+      const field = `"schemaVersion":${literal}`;
+      for (const fields of [field, `${field},${supported}`, `${supported},${field}`]) {
+        const source = `{${fields},${items}}`;
+        const { store, storage } = fixture(source);
+        assert.equal(store.hydrate().storageStatus, "future", source);
+        assert.deepEqual(store.reset(), { ok: false });
+        assert.equal(storage.getItem(), source);
+      }
+    }
+    const lower = `${version - 1}.99999999999999999`;
+    const unsupported = fixture(`{"schemaVersion":${lower},${items}}`);
+    assert.equal(unsupported.store.hydrate().storageStatus, "corrupt");
+    assert.deepEqual(unsupported.store.reset(), { ok: true, scope: "persisted" });
+    for (const exact of [`${version}.0000000000000000`, `0.0${version}e2`]) {
+      assert.equal(fixture(`{"schemaVersion":${exact},${items}}`).store.hydrate().storageStatus, "persisted");
+    }
+  });
+
   test(`${collection} refuses stale corrupt reset and recovers on external replacement`, () => {
     const { store, storage, replace } = fixture("{broken");
     assert.equal(store.hydrate().storageStatus, "corrupt");

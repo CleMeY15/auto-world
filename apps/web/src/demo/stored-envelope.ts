@@ -9,9 +9,28 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+type VersionKind = "supported" | "future" | "corrupt";
+
+function classifyVersion(literal: string, supportedVersion: number): VersionKind {
+  const rounded = Number(literal);
+  if (rounded > supportedVersion) return "future";
+  if (!Number.isInteger(rounded) || rounded < 1) return "corrupt";
+  if (literal === String(rounded)) return "supported";
+
+  // A fractional literal may round to a supported integer. Locate its decimal
+  // point in the original digits, without expanding an exponent or losing a digit.
+  const [mantissa = "", exponent = "0"] = literal.toLowerCase().split("e");
+  const [whole = "", fraction = ""] = mantissa.split(".");
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  if (point >= digits.length || !/[1-9]/u.test(digits.slice(Math.max(point, 0)))) return "supported";
+  const integerPart = point > 0 ? Number(digits.slice(0, point)) : 0;
+  return integerPart === supportedVersion ? "future" : "corrupt";
+}
+
 // Only scan a bounded, well-formed JSON object. JSON.parse alone loses earlier
 // declarations of the same key. Quoted values and nested keys are not members of the root.
-function declaresFutureVersion(source: string, supportedVersion: number): boolean {
+function* rootVersionKinds(source: string, supportedVersion: number): Generator<VersionKind> {
   const stringsAndDelimiters = /"(?:[^"\\]|\\.)*"|[{}[\]]/gu;
   const numericMember = /\s*:\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/uy;
   let depth = 0;
@@ -22,10 +41,9 @@ function declaresFutureVersion(source: string, supportedVersion: number): boolea
     else if (depth === 1) {
       numericMember.lastIndex = token.index + text.length;
       const member = numericMember.exec(source);
-      if (member && Number(member[1]) > supportedVersion && JSON.parse(text) === "schemaVersion") return true;
+      if (member?.[1] && JSON.parse(text) === "schemaVersion") yield classifyVersion(member[1], supportedVersion);
     }
   }
-  return false;
 }
 
 export function readStoredEnvelope(source: string, supportedVersion: number, admissionBytes: number, inspectionBytes = 65_536): EnvelopeRead {
@@ -38,7 +56,10 @@ export function readStoredEnvelope(source: string, supportedVersion: number, adm
     try {
       const value: unknown = parseStrictJson(source);
       if (!isObject(value)) return { kind: "corrupt" };
-      if (typeof value.schemaVersion === "number" && value.schemaVersion > supportedVersion) return { kind: "future" };
+      // Strict parsing has already rejected duplicate keys, so only one declaration is possible.
+      const kind = rootVersionKinds(source, supportedVersion).next().value;
+      if (kind === "future") return { kind };
+      if (kind !== "supported") return { kind: "corrupt" };
       return { kind: "object", value };
     } catch {
       // Strict parsing rejects duplicates and reserved keys, including those in newer formats.
@@ -46,7 +67,11 @@ export function readStoredEnvelope(source: string, supportedVersion: number, adm
   }
 
   try {
-    if (isObject(JSON.parse(source)) && declaresFutureVersion(source, supportedVersion)) return { kind: "future" };
+    if (isObject(JSON.parse(source))) {
+      for (const kind of rootVersionKinds(source, supportedVersion)) {
+        if (kind === "future") return { kind };
+      }
+    }
   } catch {
     // Malformed JSON within the inspection budget remains explicitly recoverable.
   }

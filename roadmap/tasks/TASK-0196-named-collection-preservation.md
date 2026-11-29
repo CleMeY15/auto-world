@@ -16,6 +16,12 @@ Les contrats de [recherches](TASK-0108-local-saved-searches.md) et de [comparais
 - Les deux reproductions refusent désormais l’ajout et la réinitialisation. 47 tests Node réussis, zéro exclusion, pour les suites `demo-saved-searches`, `demo-saved-comparisons` et `demo-named-collection-preservation` après compilation avec `tsc -p tsconfig.test.json`. Les régressions couvrent aussi les bornes inclusives, les deux ordres des doublons et la relecture lors d’une réinitialisation.
 - Lint, typecheck et build de `@auto-world/web` réussis. Deux vérifications Playwright Chromium réussies sur le build local de la démo désactivée, en 390 × 844 et 1 440 × 900. Dans Mes listes, une recherche hors budget et une comparaison à versions contradictoires affichent les deux avertissements en lecture seule. Les captures confirment leur lisibilité. Les assertions vérifient les octets intacts, l’absence de réinitialisation et de débordement horizontal.
 
+## Déclarations de version arrondies par JavaScript
+
+La première revue a reproduit un effacement avec `2.0000000000000001` dans une recherche et `1.0000000000000001` dans une comparaison. Le lecteur arrondissait le nombre à une version prise en charge. Il vérifie maintenant le littéral du membre racine. Un nombre exactement égal à la version prise en charge reste admissible, y compris en notation exponentielle. Une fraction strictement supérieure à la dernière version est protégée dans les deux ordres d’un doublon. Une fraction inférieure et non entière reste récupérable après confirmation explicite lorsque les octets sont inchangés.
+
+Les deux régressions échouaient avant correction. Les 49 tests ciblés des collections nommées passent sur la révision corrigée. Une sonde indépendante du calcul flottant compare également le résultat avec des fractions d’entiers exacts sur 420 entrées autour des versions 1, 2 et 3, en écritures décimale et exponentielle.
+
 ## Assemblage et retour arrière
 
 Pour assembler [#341](https://github.com/CleMeY15/auto-world/pull/341) (`97952a90`), le décodeur Favoris pourra appeler [readStoredEnvelope](../../apps/web/src/demo/stored-envelope.ts) avec `(source, 1, 8192, 8192)`, propager les résultats `future` et `corrupt`, puis appliquer au résultat `object` ses validations des identifiants et son contrôle de réencodage exact. Cela permet de retirer son classifieur privé en conservant son propre budget. La présente branche porte uniquement sur les deux collections nommées et leur libellé.
