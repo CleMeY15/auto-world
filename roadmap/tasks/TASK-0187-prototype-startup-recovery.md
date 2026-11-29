@@ -41,3 +41,13 @@ Le 29 novembre 2026, le scénario corrigé a réussi sur un projet neuf, nettoy�
 La revue indépendante a reproduit un HTTP 200 à corps vide sur la lecture du mapping. Le transport signalait alors une divergence et pouvait déclencher une nouvelle publication. Le vérificateur lit désormais le mapping nommé de l’index. Un corps vide, une enveloppe malformée ou une réponse pour un autre index produit `search_unavailable`. Une réponse nommant effectivement l’index et son mapping permet de vérifier les métadonnées de génération.
 
 La régression ciblée a échoué avant correction et réussi ensuite sur cinq réponses illisibles. Les 42 tests et sous-tests du transport et du runtime, la compilation TypeScript du worker et le lint des trois fichiers passent sur cette révision. Le scénario persistant vérifie aussi que la révision, l’index publié et le nombre de lots PostgreSQL restent identiques après un HTTP 200 vide puis une vérification saine. Cette dernière assertion est confiée à la CI de la nouvelle tête.
+
+## Incident de CI pendant la préparation des 1 000 annonces
+
+Le [job de projection sur `cf231fcd`](https://github.com/CleMeY15/auto-world/actions/runs/46206823922/job/141171314121) s’est arrêté avant la recherche et le calcul du p95. La préparation `integration-page-1000` a renvoyé `failed`. Le journal a conservé ce statut, sans le code ni la phase du SDK. Sur cette même révision, le [job web persistant](https://github.com/CleMeY15/auto-world/actions/runs/46206823927/job/141171381689) a vérifié le démarrage sain et retrouvé les 1 000 annonces, dont 15 résultats filtrés, en 46,901 s après redémarrage avec perte de l’index.
+
+Dans la fixture de recherche, le délai par effet était de 1 s, minimum du délai de la requête (2 s) et de la politique synthétique (1 s). La préparation utilise maintenant les deux délais de 10 s déjà employés par le prototype applicatif pour ce même catalogue, dans la limite existante de 100 s par ingestion. Le reçu vérifie ces valeurs dans PostgreSQL. Si la préparation échoue, le journal indique le code et la phase définis par le SDK.
+
+Avec le SDK et le magasin en mémoire, un délai de 1,25 s imposé au premier commit de page a donné `mutation_indeterminate` en phase `commit` sous l’ancien réglage. Le même scénario a terminé sous le nouveau. Cette expérience ne détermine pas la cause exacte de l’échec hébergé initial.
+
+Sur le checkout corrigé, `pnpm prototype:search:test` a réussi ses 15 phases avec PostgreSQL et OpenSearch isolés, nettoyage compris. Le reçu local `a89b7494-75b2-4e47-9eae-7c135108d0be` mesure un p95 de 24,3 ms pour 50 recherches, sous le seuil de 500 ms. Le lint ciblé et le contrôle de syntaxe passent. Le retour arrière de cet ajustement se limite au scénario d’intégration.
