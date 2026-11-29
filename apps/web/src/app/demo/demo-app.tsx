@@ -49,6 +49,7 @@ import { ComparisonScreen } from "./comparison-components";
 import { ComparisonLinkReview, type ComparisonLinkLoadState, type ComparisonLinkSlotState } from "./comparison-link-components";
 import { DetailSnapshot } from "./history-components";
 import { SaveComparisonControl, SavedComparisonsSection, type SaveComparisonResult } from "./saved-comparison-components";
+import { FavoritePriceWatch, useFavoritePriceWatches } from "./favorite-price-watch";
 import { SavedSearchesSection } from "./saved-search-components";
 import { reportFixtureVersion } from "../../demo/vehicle-reports";
 import { VehicleReports } from "./vehicle-reports";
@@ -191,7 +192,7 @@ function storageCopy(status: FavoritesStorageStatus) {
   if (status === "quota") return "L’enregistrement local est plein. Les changements restent limités à cette session.";
   if (status === "denied") return "Le stockage local est inaccessible. Les changements restent limités à cette session.";
   if (status === "corrupt") return "Les favoris enregistrés sont illisibles. Vous pouvez les réinitialiser explicitement.";
-  if (status === "future") return "Ces favoris proviennent d’une version plus récente. Ils sont préservés et ne seront pas modifiés.";
+  if (status === "future") return "Les favoris enregistrés sont préservés. Leur format est trop volumineux ou provient d’une version plus récente. Vos changements restent limités à cette session.";
   return undefined;
 }
 
@@ -200,7 +201,7 @@ function savedSearchStorageCopy(status: SavedSearchStorageStatus) {
   if (status === "quota") return "L’enregistrement local est plein. Les modifications des recherches restent limitées à cette session.";
   if (status === "denied") return "Le stockage local est inaccessible. Les modifications des recherches restent limitées à cette session.";
   if (status === "corrupt") return "Les recherches enregistrées sont illisibles. Vous pouvez les réinitialiser explicitement.";
-  if (status === "future") return "Ces recherches enregistrées proviennent d’une version plus récente. Elles sont préservées et ne seront pas modifiées.";
+  if (status === "future") return "Ces recherches enregistrées sont préservées en lecture seule (version plus récente ou inconnue).";
   return undefined;
 }
 
@@ -209,7 +210,7 @@ function savedComparisonStorageCopy(status: SavedComparisonStorageStatus) {
   if (status === "quota") return "L’enregistrement local est plein. Les modifications des comparaisons restent limitées à cette session.";
   if (status === "denied") return "Le stockage local est inaccessible. Les modifications des comparaisons restent limitées à cette session.";
   if (status === "corrupt") return "Les comparaisons enregistrées sont illisibles. Vous pouvez les réinitialiser explicitement.";
-  if (status === "future") return "Ces comparaisons proviennent d’une version plus récente ou d’un format non pris en charge. Elles sont préservées et ne seront pas modifiées.";
+  if (status === "future") return "Ces comparaisons sont préservées en lecture seule (version plus récente ou inconnue).";
   return undefined;
 }
 
@@ -223,6 +224,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   const decodedComparisonLink = decodeComparisonLinkFragment(hash);
   const [favorites] = useState(() => createFavoritesStore({ namespace: storageNamespace }));
   const [savedReader] = useState(() => createSavedDetailReader(client));
+  const priceWatches = useFavoritePriceWatches(favorites);
   const [savedSearches] = useState(() => createSavedSearchStore({ namespace: storageNamespace }));
   const [savedComparisons] = useState(() => createSavedComparisonStore({ namespace: storageNamespace }));
   const [pagination] = useState(() => createSearchPaginationV2());
@@ -843,7 +845,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     if (!append) {
       detailOrigins.clear();
       setResultSetKey(crypto.randomUUID());
-      setAcceptedCriteria(captureSavedSearchCriteria(requestedQuery, next));
+      setAcceptedCriteria(captureSavedSearchCriteria(requestedQuery, next, outcome.receivedAt));
     }
     if (focusAfter === "results-sort") {
       resultsSortQueryRef.current = undefined;
@@ -1821,7 +1823,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
 
       {screen === "saved" ? (
         <section aria-labelledby="demo-screen-title">
-          <ScreenHeader title="Mes listes" description="Recherches, comparaisons et favoris conservés uniquement dans ce navigateur. Aucun compte ni alerte n’est créé." action={enabled ? <Button variant="secondary" onClick={() => navigate(response ? "results" : "search")}>Retour à la recherche</Button> : undefined} />
+          <ScreenHeader title="Mes listes" description="Recherches, comparaisons et favoris conservés uniquement dans ce navigateur. Les veilles de prix restent dans cet onglet." action={enabled ? <Button variant="secondary" onClick={() => navigate(response ? "results" : "search")}>Retour à la recherche</Button> : undefined} />
           {!enabled ? <Banner role="note" tone="warning">La recherche et le détail sont désactivés. Aucun appel réseau n’est effectué depuis cet écran.</Banner> : null}
           {!online && enabled ? <Banner role="note" tone="warning">Vous êtes hors connexion. Les listes restent gérables, mais les détails des favoris et des comparaisons ne sont pas chargés.</Banner> : null}
           {savedSearchStorageMessage ? <Banner role="note" tone="warning">{savedSearchStorageMessage}</Banner> : null}
@@ -1856,6 +1858,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
           {favoriteSnapshot.listingIds.length === 0 ? (showAuthoritativeSavedEmpty ? null : favoriteEmptyCopy ? <p className="demo-section-empty">{favoriteEmptyCopy}</p> : null) : (
             <ol className="demo-saved-list">
               {favoriteSnapshot.listingIds.map((listingId, index) => {
+                const removeButtonId = `demo-saved-remove-${index}`;
                 const read = savedDetails.get(listingId);
                 const readable = enabled && online;
                 const retrying = read instanceof AbortController;
@@ -1877,8 +1880,9 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
                         {result ? "Voir le détail" : retrying ? "Lecture en cours…" : "Réessayer la lecture"}
                       </Button>
                     ) : null}
-                    <Button id={`demo-saved-remove-${index}`} variant="secondary" onClick={() => toggleSaved(listingId, "saved")}>Retirer</Button>
+                    <Button id={removeButtonId} variant="secondary" onClick={() => toggleSaved(listingId, "saved")}>Retirer</Button>
                   </div>
+                  <FavoritePriceWatch removeButtonId={removeButtonId} result={result} readState={result && outcome?.ok ? outcome.data.state : undefined} watch={priceWatches.watches.get(listingId)} onChange={(watch) => priceWatches.update(listingId, watch)} />
                 </Card></li>;
               })}
             </ol>

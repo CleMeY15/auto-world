@@ -29,6 +29,8 @@ def page_target(value):
     if "\\" in value or any(ord(c) < 32 or ord(c) == 127 for c in value):
         return False
     pathname = urlsplit(value).path
+    if pathname == "/demo/mise-plafond":
+        return not catalog_enabled()
     detail = CATALOG if catalog_enabled() else REPORT
     return pathname in PAGES or bool(detail.fullmatch(pathname))
 

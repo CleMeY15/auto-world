@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import subprocess
+import unicodedata
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -189,6 +190,31 @@ def filter_params(params):
     return filters
 
 
+def fold_search(text):
+    normalized = unicodedata.normalize("NFKD", text).replace("‐", "-")
+    return "".join(c for c in normalized if not unicodedata.category(c).startswith("M")).lower()
+
+
+# Exact model terms such as e-208 and MX-5 keep their meaningful hyphen.
+HYPHENATED_MODEL_TERMS = {
+    word for models in VEHICLE_MODELS.values() for model in models
+    for word in fold_search(model).split() if "-" in word
+}
+
+
+def search_patterns(search):
+    if not search:
+        return []
+    words = []
+    for part in re.findall(r"[^\W_]+(?:-[^\W_]+)*", fold_search(search)):
+        if part in HYPHENATED_MODEL_TERMS:
+            words.append(part)
+        else:
+            words.extend(part.split("-"))
+    # No LIKE metacharacters are accepted. NULL makes punctuation-only input match no row.
+    return [f"%{word}%" for word in dict.fromkeys(words)] or None
+
+
 def query_listings(grant, listing_id, count, search, filters):
     try:
         with closing(psycopg2.connect(service=SERVICE, connect_timeout=3,
@@ -203,7 +229,7 @@ def query_listings(grant, listing_id, count, search, filters):
                 if identity["database"] != "autoworld" or identity["role"] != SERVICE:
                     raise CatalogUnavailable("unexpected_database_identity")
                 cursor.execute(QUERY, {**grant, **filters, **FEATURE_VOCABULARY, "listing_id": listing_id, "page_size": count,
-                                       "search": search, "vehicle_vocabulary": VEHICLE_VOCABULARY})
+                                       "search_patterns": search_patterns(search), "vehicle_vocabulary": VEHICLE_VOCABULARY})
                 return [listing(row) for row in cursor.fetchall()]
     except psycopg2.Error:
         raise CatalogUnavailable("postgres_unavailable") from None

@@ -148,6 +148,7 @@ export function createDemoProxyHandler(options: DemoProxyOptions): (request: Req
     else request.signal.addEventListener("abort", abort, { once: true });
     const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 7_000);
     try {
+      const readStartedAtMs = options.route === "search" && schemaVersion !== 1 ? clock().getTime() : undefined;
       const upstream = await fetchImpl(`${demoBackendOrigin(backendMode)}${path}`, {
         method: expectedMethod,
         headers: options.route === "search" ? { "content-type": "application/json" } : undefined,
@@ -169,8 +170,8 @@ export function createDemoProxyHandler(options: DemoProxyOptions): (request: Req
         : schemaVersion === 1
           ? parseDemoHttpOutcome(source, upstream.status, clock().toISOString(), expectedListingId)
           : schemaVersion === 2
-            ? parseDemoHttpOutcomeV2(source, upstream.status, clock().toISOString(), expectedListingId)
-            : parseDemoHttpOutcomeV3(source, upstream.status, clock().toISOString());
+            ? parseDemoHttpOutcomeV2(source, upstream.status, clock().toISOString(), expectedListingId, readStartedAtMs)
+            : parseDemoHttpOutcomeV3(source, upstream.status, clock().toISOString(), readStartedAtMs);
       if (parsed === undefined) return finish(localError("read_unavailable", schemaVersion), "read_unavailable");
       if (parsed.ok) return finish(jsonResponse({ schemaVersion, requestId: parsed.requestId, data: parsed.data }, 200));
       return finish(jsonResponse({ schemaVersion, requestId: parsed.requestId, error: { code: parsed.code } }, statusForDemoError(parsed.code)), parsed.code);
