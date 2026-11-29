@@ -1,5 +1,9 @@
 # Auto World delivery ledger
 
+## TASK-0199 — Recette utilisateur du prototype persistant, 29 novembre 2026
+
+Le guide et ses captures sont livrés sur `main@d7bec8ec`, source revue `a6adeab9`, arbre identique `ee76461b`. Les deux workflows du push ont réussi au premier essai. L’utilisateur signale qu’il lui manque l’accès à la version concernée pour essayer le parcours. Le jalon d’utilisabilité reste ouvert. [Checkpoint de PR347](https://github.com/CleMeY15/auto-world/pull/347#issuecomment-7261533295) · [Validation](../docs/validation/TASK-0199.md).
+
 ## TASK-0198 — Confirmation des favoris entre onglets, 29 novembre 2026
 
 Acceptée pour le prototype synthétique sur `main@18f6ccd8`, tête `cb737a8e`, arbre identique `f4cf19ad`. Les quatre workflows du push ont réussi à la première tentative. [Checkpoint de PR345](https://github.com/CleMeY15/auto-world/pull/345#issuecomment-7260596561) · [Validation et reçus](../docs/validation/TASK-0198.md#acceptation-sur-main).
