@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { comparisonConflicts, comparisonRows, type ComparisonEntry } from "../../demo/comparison";
+import { buildPublicationLink } from "../../demo/publication-link";
 import { resolveDescription } from "../../demo/catalog";
 import { formatExactNumber, formatObservationConfidence, formatObservationTimestamp, formatObservedPrice } from "../../demo/observation-history";
 import { availabilityLabel, formatPrice, ScreenHeader, StatePanel } from "./demo-components";
@@ -113,9 +114,10 @@ export interface ComparisonScreenProps {
   readonly onRemove: (entry: ComparisonEntry) => void;
 }
 
-export function ComparisonTable({ entries, catalog, responses }: {
+export function ComparisonTable({ entries, catalog, responses, online }: {
   readonly entries: readonly ComparisonEntry[];
   readonly catalog?: DemoCatalogResponseV2;
+  readonly online: boolean;
   readonly responses?: readonly DemoSearchResponseV2[];
 }) {
   const [differencesOnly, setDifferencesOnly] = useState(false);
@@ -155,14 +157,28 @@ export function ComparisonTable({ entries, catalog, responses }: {
               <th scope="col">Caractéristique</th>
               {entries.map((entry, position) => {
                 const response = responses?.[position];
+                const publication = `Publication ${String(entry.index + 1).padStart(2, "0")}`;
+                const href = online ? buildPublicationLink(entry.result.listingId, window.location.href) : undefined;
+                const metadataId = availabilityHidden || response ? `demo-comparison-column-meta-${position}` : undefined;
                 return (
-                  <th scope="col" key={entry.result.listingId} data-comparison-slot={position} data-status={response ? "ready" : undefined}>
-                    Publication {String(entry.index + 1).padStart(2, "0")}
-                    {availabilityHidden ? <span className="demo-comparison-meta demo-comparison-availability">{availabilityLabel(entry.result.availability)}</span> : null}
-                    {response ? (
-                      <div className="demo-comparison-meta">
-                        Données arrêtées au <time dateTime={response.dataAsOf}>{formatObservationTimestamp(response.dataAsOf)}</time>.
-                        <br />{response.state === "partial" ? "Lecture partielle : certaines données peuvent manquer." : response.state === "stale" ? "Lecture ancienne : les valeurs correspondent à l’instant indiqué." : "Lecture complète à cet instant."}
+                  <th scope="col" aria-label={publication} aria-describedby={metadataId} key={entry.result.listingId} data-comparison-slot={position} data-status={response ? "ready" : undefined}>
+                    {publication}
+                    {metadataId && (
+                      <div id={metadataId}>
+                        {availabilityHidden ? <span className="demo-comparison-meta demo-comparison-availability">{availabilityLabel(entry.result.availability)}</span> : null}
+                        {response ? (
+                          <div className="demo-comparison-meta">
+                            Données arrêtées au <time dateTime={response.dataAsOf}>{formatObservationTimestamp(response.dataAsOf)}</time>.
+                            <br />{response.state === "partial" ? "Lecture partielle : certaines données peuvent manquer." : response.state === "stale" ? "Lecture ancienne : les valeurs correspondent à l’instant indiqué." : "Lecture complète à cet instant."}
+                          </div>
+                        ) : null}
+                      </div>
+                    )}
+                    {href ? (
+                      <div>
+                        <a className="site-nav" href={href} target="_blank" rel="noopener noreferrer" aria-label={`Voir la fiche (nouvel onglet) — ${publication}`}>
+                          Voir la fiche (nouvel onglet)
+                        </a>
                       </div>
                     ) : null}
                   </th>
@@ -213,7 +229,7 @@ export function ComparisonScreen({ entries, response, catalog, online, refreshEr
           {!online ? <Banner role="note" tone="warning">Vous êtes hors connexion. Ces données ont déjà été chargées ; aucune actualisation en direct n’est effectuée.</Banner> : null}
           {refreshError ? <Banner role="alert" tone="danger">La dernière actualisation a échoué. {refreshError} Les valeurs ci-dessous restent celles de la recherche acceptée.</Banner> : null}
           {entries.length < 2 ? <Banner role="status" tone="info">Une seconde publication est nécessaire pour établir les ressemblances et différences. La publication restante reste visible ci-dessous.</Banner> : null}
-          <ComparisonTable entries={entries} catalog={catalog} />
+          <ComparisonTable entries={entries} catalog={catalog} online={online} />
           <div className="demo-comparison-remove" aria-label="Retirer une publication de la comparaison">
             {entries.map((entry) => (
               <Button id={`demo-comparison-remove-${entry.index}`} variant="secondary" key={entry.result.listingId} onClick={() => onRemove(entry)}>
