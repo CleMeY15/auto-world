@@ -21,3 +21,13 @@ Le changement porte sur le cycle de la requête dans le navigateur. Le suivi exi
 La réponse vide HTTP 200 a reproduit le saut vers `#results` à 390 × 844 sur la base, avec Chromium V2/V3 et WebKit V2. Après correction, 20 parcours ciblés et deux inspections visuelles passent sur Chromium et WebKit. Le test retient la réponse même après l’annulation pour exercer le traitement d’un retour tardif. Il couvre aussi un HTTP 503 livré après Précédent puis Suivant, et contrôle que le bouton est déjà disponible avant cette livraison. [Test de régression](../../apps/web/test/ui/demo-search-navigation.spec.ts).
 
 Aux quatre formats, Enregistrés reste actif, le titre Mes listes garde son contour de focus et Tab atteint Retour à la recherche. Aucun débordement horizontal mesuré. Les captures proviennent de navigateurs Linux, avec l’apparence sombre de la démo. [Huit captures de Mes listes](../../docs/validation/artifacts/TASK-0181/mes-listes.webp).
+
+## Vérification sur le prototype après TASK-0180
+
+Le commit `277564a9` intègre `main@2424d3db`. Le build, le lint, le typage et les 231 tests unitaires web passent. Sur ce build Next.js, cinq parcours sur fixtures ont réussi sur chacun des deux moteurs, Chromium et WebKit, dès le premier passage.
+
+- Une recherche V2 ou V3 livrée après l’ouverture de « Mes listes » laisse le titre focalisé et conserve l’historique. Tab atteint « Retour à la recherche ». Quand un HTTP 503 arrive après le retour au formulaire, la recherche suivante aboutit avec Entrée. Le transport de test permet la livraison après l’annulation applicative.
+- Le retour d’une fiche favorite rend le focus à sa carte, avec ou sans recherche préalable. Si le favori a été retiré dans la fiche, le focus revient au titre des favoris.
+- Quatre passages visuels supplémentaires du scénario V2, à 390 × 844 et 1440 × 900 sur les deux moteurs, confirment que le contour du titre est visible et que la page tient dans la largeur de la fenêtre.
+
+La simulation Git avec la source de TASK-0184 à `91ea441f` aboutit sans conflit. Sur l’arbre combiné, le remplacement du paginateur intervient après les contrôles d’annulation, de génération, de fragment et de tri. La conservation du curseur après un échec d’actualisation relève de TASK-0184. Cette vérification de la jonction est statique.
