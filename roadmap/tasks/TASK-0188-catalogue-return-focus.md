@@ -17,3 +17,7 @@ La restauration de l’URL s’applique dans les deux cas. Le code restaure le f
 Les 11 inspections WebKit à 390 × 844 ont réussi sur fixtures. Le parcours de navigation Chromium a aussi réussi à 390 × 844 et 1280 × 900, avec retour au clavier et repli après retrait. Le LCP mesuré sur ce parcours est respectivement de 144 et 80 ms, et le CLS de 0,033 et 0. Le build privé avec TypeScript et le lint des fichiers modifiés passent. La CI conserve les captures et le reçu de la matrice complète.
 
 Le changement concerne le focus du navigateur. La reprise opérationnelle consiste à rétablir la version précédente du composant et du test associé.
+
+## Acceptation sur le prototype synthétique
+
+Les quatre workflows du push sur `main@d5242e56` ont réussi au premier essai. Sur WebKit mobile à 390 × 844, une seule activation pendant l’hydratation ouvre « Filtres » et lui conserve le focus. Retirer « Manuelle » retrouve la Citroën C3 avec les autres critères appliqués. La matrice catalogue compte 45 inspections, la CI générale 726 parcours réussis et dix exclus, et le prototype persistant dix phases réussies. [Catalogue et captures](https://github.com/CleMeY15/auto-world/actions/runs/46210859499/artifacts/15289523807) · [CI](https://github.com/CleMeY15/auto-world/actions/runs/46210859427) · [Prototype persistant](https://github.com/CleMeY15/auto-world/actions/runs/46210859430/artifacts/15289589282)
