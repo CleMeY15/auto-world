@@ -11,6 +11,9 @@ export function RestoreResultFocus() {
     const match = focusFragment.exec(location.hash);
     if (!match) return;
     history.replaceState(history.state, "", location.pathname + location.search + (match[2] ?? ""));
+    // The server-rendered filters can already have focus before hydration.
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== document.documentElement) return;
     const target = document.getElementById("annonce-" + match[1]) ?? document.getElementById("catalogue");
     target?.focus();
   }, []);

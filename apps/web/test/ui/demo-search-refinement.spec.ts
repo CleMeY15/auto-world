@@ -128,6 +128,30 @@ async function capture(page: Page, testInfo: TestInfo, name: string) {
   await page.screenshot({ path: file, fullPage: true, scale: "css" });
 }
 
+for (const example of [
+  { width: 390, budget: "90071992547409,91", minor: Number.MAX_SAFE_INTEGER, mileage: "12,3456", km: 12.3456, summary: "Budget ≤ 90 071 992 547 409,91 € · Kilométrage ≤ 12,3456 km" },
+  { width: 1440, budget: "32000", minor: 3_200_000, mileage: "0,0004", km: 0.0004, summary: "Budget ≤ 32 000,00 € · Kilométrage ≤ 0,0004 km" },
+  { width: 390, budget: "24500,50", minor: 2_450_050, mileage: "25000", km: 25_000, summary: "Budget ≤ 24 500,50 € · Kilométrage ≤ 25 000 km" },
+  { width: 390, budget: "0", minor: 0, mileage: "0,0000000000000000000012", km: 1.2e-21, summary: "Budget ≤ 0,00 € · Kilométrage ≤ 1,2e-21 km" },
+]) {
+  test(`applied numeric criteria match the accepted search for ${example.mileage} km`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: example.width, height: 900 });
+    await page.goto("/demo");
+    await expect(page.locator("main")).toHaveAttribute("data-demo-hydrated", "true");
+    await page.getByLabel("Budget maximum (€)").fill(example.budget);
+    await page.getByRole("button", { name: "Afficher les critères avancés" }).click();
+    await page.getByLabel("Kilométrage maximum (km)").fill(example.mileage);
+    const accepted = page.waitForResponse("**/api/demo/v2/search");
+    await page.getByRole("button", { name: "Rechercher", exact: true }).click();
+    const response = await accepted;
+    expect(response.status()).toBe(200);
+    expect(response.request().postDataJSON()).toMatchObject({ priceMaxMinor: example.minor, mileageMaxKm: example.km });
+    await expect(page.locator("#demo-active-criteria-summary")).toHaveText(`Critères appliqués : ${example.summary}.`);
+    await expectNoHorizontalOverflow(page);
+    if (process.env.AW_SCREENSHOT_DIR) await capture(page, testInfo, `criteria-${example.mileage}-${testInfo.project.name}.png`);
+  });
+}
+
 for (const criterion of ["text", "makeId", "modelId", "firstRegistrationYear", "priceMaxMinor", "mileageMaxKm"] as const) {
   test(`removing ${criterion} prepares the accepted criteria without a search request`, async ({ page }) => {
     const submitted = await openAllCriteriaResults(page);
