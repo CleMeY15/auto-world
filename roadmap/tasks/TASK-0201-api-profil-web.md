@@ -1,6 +1,6 @@
 # TASK-0201 — Démarrer séparément la recherche du prototype web
 
-P1 · validée localement, livraison en cours · voie V1 synthétique isolée. Responsable intégration Codex gpt-6.2-astra / ultra. Branche `feat/task-0201-api-profil-web` sur `68573722`. [Préparation TASK-0200](../../docs/validation/TASK-0200.md) · [profil persistant accepté](../../docs/PROTOTYPE_WEB.md) · [ADR-0028](../../docs/decisions/ADR-0028-v1-prototype-functional-gate.md).
+P1 · `DONE_FOR_V1_PROTOTYPE` sur `main@9fd6a25e` · [acceptation de PR351](https://github.com/CleMeY15/auto-world/pull/351#issuecomment-7263710249) · voie V1 synthétique isolée. Responsable intégration Codex gpt-6.2-astra / ultra. Branche `feat/task-0201-api-profil-web` sur `68573722`. [Préparation TASK-0200](../../docs/validation/TASK-0200.md) · [profil persistant accepté](../../docs/PROTOTYPE_WEB.md) · [ADR-0028](../../docs/decisions/ADR-0028-v1-prototype-functional-gate.md).
 
 Pour essayer le paquet web avec les données du guide, l’opérateur doit pouvoir lancer la recherche séparément. Le lanceur web actuel prend aussi le port de Next. Le lanceur de l’application seule utilise le profil de projection V1. La répétition de TASK-0200 a dû assembler le profil web séparément.
 
