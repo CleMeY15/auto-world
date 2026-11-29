@@ -110,7 +110,7 @@ En recette isolée, Chromium et WebKit couvrent l’accueil, la connexion, la li
 
 ## Catalogue privé AutoFind — 26 novembre 2026
 
-Le candidat de livraison reprend les travaux des [PR 287](https://github.com/CleMeY15/auto-world/pull/287) et [288](https://github.com/CleMeY15/auto-world/pull/288) sur la base PostgreSQL du projet. La lecture privée a retrouvé 1 022 annonces sur onze pages. L’affichage sur le domaine dépend de l’admission des lots et de la recette du déployeur par Nexus. [Décision de publication](docs/decisions/ADR-0037-private-postgres-catalog.md)
+Le candidat de livraison reprend les travaux des [PR 287](https://github.com/CleMeY15/auto-world/pull/287) et [288](https://github.com/CleMeY15/auto-world/pull/288) sur la base PostgreSQL du projet. La lecture privée a retrouvé 1 022 annonces sur onze pages. L’affichage sur le domaine dépend de l’admission des lots et de la recette du déployeur sur le VPS. [Décision de publication](docs/decisions/ADR-0037-private-postgres-catalog.md)
 
 La version `ff9565e5` en service affiche les photos après activation. Dans la prochaine version, la liste et la fiche afficheront immédiatement la première photo de l’annonce. Le test navigateur couvre le décodage, les erreurs et la navigation dans la galerie sur mobile et ordinateur. La bascule utilise la recette connectée du déployeur.
 
