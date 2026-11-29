@@ -70,3 +70,33 @@ test("duplicate V1 members still require explicit recovery", () => {
   assert.equal(store.reset(), true);
   assert.equal(value, null);
 });
+
+test("a future top-level version protects duplicate markers in either order", () => {
+  for (const [source, expected] of [
+    ['{"schemaVersion":2,"schemaVersion":1,"listingIds":[]}', "future"],
+    ['{"schemaVersion":1,"schemaVersion":2,"listingIds":[]}', "future"],
+    [String.raw`{"schema\u0056ersion":2e0,"schemaVersion":1,"listingIds":[]}`, "future"],
+    ['{"schemaVersion":2,"schemaVersion":null}', "future"],
+    ['{"schemaVersion":1,"nested":[{"schemaVersion":2}],"listingIds":[]}', "corrupt"],
+    [String.raw`{"schemaVersion":1,"note":"\"schemaVersion\":2","listingIds":[]}`, "corrupt"],
+    ['{"schemaVersion":1,"schemaVersion":1,"listingIds":[]}', "corrupt"],
+  ]) {
+    for (const action of ["hydrate", "notify"]) {
+      let value = action === "hydrate" ? source : null;
+      let writes = 0;
+      const storage = { getItem: () => value, setItem: assert.fail, removeItem: () => { writes++; value = null; } };
+      const store = createFavoritesStore({ storageProvider: () => storage });
+      store.hydrate();
+      if (action === "notify") {
+        value = source;
+        store.reconcileStorageEvent({ key: store.storageKey, newValue: source, storageArea: storage });
+      }
+      assert.equal(store.getSnapshot().storageStatus, expected, source);
+      assert.equal(store.add("lst_session"), true);
+      assert.equal(value, source);
+      assert.equal(store.reset(), expected === "corrupt");
+      assert.equal(value, expected === "future" ? source : null);
+      assert.equal(writes, expected === "future" ? 0 : 1);
+    }
+  }
+});

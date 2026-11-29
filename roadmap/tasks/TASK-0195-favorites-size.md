@@ -15,6 +15,12 @@ Dans le budget, la version est lue avant d’appliquer la forme V1. Seule la sé
 - Compilation TypeScript des tests puis `node --test apps/web/test/demo-favorites{,-size}.test.mjs` : 24/24. Typecheck web et ESLint des trois fichiers de code et de test réussis.
 - Inspection locale de `/demo#saved`, avec la valeur de reproduction, à 390 × 844 et 1 440 × 900. Note de récupération lisible et exposée comme note accessible, bouton de reset absent, aucun débordement horizontal.
 
+## Versions contradictoires sous la limite
+
+La première revue a reproduit la suppression après lecture d’un objet contenant deux champs de version, d’abord 2 puis 1. Le même objet avec les champs inversés était protégé. Avant d’autoriser la réinitialisation d’un objet V1 invalide, le décodeur vérifie désormais si l’un de ses champs de version de premier niveau désigne une version future. La vérification porte uniquement sur du JSON syntaxiquement valide et déjà borné à 8 192 octets. Les noms de champs et valeurs imbriqués, ainsi que les mentions dans du texte, restent distincts de la version de l’enveloppe.
+
+Le test de régression échoue sur la première révision. Après correction, deux déclarations contradictoires sont préservées dans les deux ordres, à l’hydratation comme après notification. Le double marqueur V1 reste récupérable sur demande. Le test couvre aussi un nom de champ échappé, la notation exponentielle et une seconde déclaration nulle. Les 25 tests ciblés du store et de ses frontières de taille réussissent.
+
 ## Jonction à l’intégration
 
 Les [écritures successives de #337](https://github.com/CleMeY15/auto-world/pull/337) et la [reprise de session de #338](https://github.com/CleMeY15/auto-world/pull/338) touchent le même store. À la reprise, appliquer la classification de `decode` à chaque relecture qu’elles introduisent et conserver le veto d’écriture et de reset pour le statut protégé. Rejouer les tests de frontières avec leurs suites de concurrence et de quota. Les index centraux, la surveillance, la revue indépendante et la fusion relèvent du coordinateur.
