@@ -1,6 +1,8 @@
 # Publication du catalogue PostgreSQL derrière la connexion AutoFind
 
-Le composant produit cible les vues de lecture de la base `autoworld`. La mise en service dépend du publisher administré par Nexus sur `srv2160688`. Son code de transaction et son admission sont installés sous `/usr/local/libexec/aw-private-publish` et `/etc/aw-private-publish`. La commande déléguée au compte produit accepte une révision de `main` et vérifie actuellement un rapport fictif B2. L’administrateur doit adapter cette transaction et ses contrôles avant le premier déploiement du catalogue.
+Le [dossier de recette synthétique](PRIVATE_RECETTE.md) décrit la deuxième destination demandée pour les essais du prototype.
+
+Le composant produit cible les vues de lecture de la base `autoworld`. La mise en service utilise le publisher installé directement sur le VPS `srv2160688`. Son code de transaction et son admission sont installés sous `/usr/local/libexec/aw-private-publish` et `/etc/aw-private-publish`. La commande déléguée au compte produit accepte une révision de `main` pour le catalogue. `autofind-release status` donne la dernière publication et son identifiant de build.
 
 ## Préparer la version
 
@@ -24,13 +26,13 @@ La sonde exige une ligne admise, relit sa fiche dans PostgreSQL par le lecteur p
 
 ## Transaction du publisher et reprise
 
-Nexus doit intégrer ces étapes à la transaction privilégiée existante et en épingler la version. La voie produit ne dispose pas des droits nécessaires pour les installer.
+La transaction privilégiée du VPS intègre ces étapes. Son installation et la modification de ses fichiers protégés exigent les droits système correspondants.
 
 1. Sous le verrou de publication, revalider le SHA, les digests du produit et des fichiers protégés, l’admission active, le verdict de recette et la santé du mode en service. Capturer dans le journal durable le SHA et le build ID des deux versions, le mode de chaque version, les fichiers présents **et absents**, le propriétaire, les permissions, le digest et l’état actif/activé des unités à restaurer. Conserver les fichiers sensibles dans l’espace de rollback root déjà prévu. Les vues SQL additives et les comptes existants restent disponibles aux deux versions.
 2. Ajouter au périmètre de transaction le produit gelé, `gateway.py`, `preflight.sh`, `catalog_preflight.py`, les unités socket/service du lecteur, les trois drop-ins et les références aux décisions de publication effectivement lues par le lecteur. Sauvegarder les originaux avant installation. Requalifier les pins de la politique, de la phase de staging et du livecheck en distinguant le mode de la version précédente de celui du candidat. Un ancien build démo doit pouvoir passer son propre contrôle lors d’une restauration.
 3. Arrêter le frontal concerné avant les échanges, puis les services cibles. Installer par renommages atomiques sur le même système de fichiers avec journal de phase et fsync. Recharger systemd, démarrer le socket, l’autorité et le produit puis le frontal avec son précontrôle. Confirmer le SHA/build ID servis. Exécuter la sonde ci-dessus sur le domaine réel avec une session de recette de la pile en service, en omettant `--loopback` et `--staging-reader-socket`. Vérifier ensuite la révocation du compte temporaire. Marquer la publication acceptée seulement après le contrôle HTTPS.
 4. Si une phase échoue avant ce marqueur, empêcher tout trafic vers la version incomplète, restaurer le produit précédent et tous les fichiers protégés de son inventaire, retirer les fichiers absents avant l’opération, recharger systemd et rétablir exactement l’état des services précédent. Rejouer la santé et le contrôle fonctionnel propres à cette version. La reprise après interruption suit le même journal. Une restauration applicative n’efface ni la base véhicules ni les annonces ni la base des sessions.
-5. Avant le premier passage en ligne, répéter dans la pile isolée un échec de la nouvelle sonde et une interruption après l’échange de version. Vérifier la reconstruction de l’ancien état, SHA/build ID, permissions, unités, sockets, refus anonyme et résultat fonctionnel après reprise. Conserver les seuls digests, statuts et résultats. Le publisher actuellement installé traite l’ancien jeu de fichiers. Son extension, le test de reprise et l’installation des dépendances hôte restent à réaliser par Nexus.
+5. Avant le premier passage en ligne, répéter dans la pile isolée un échec de la nouvelle sonde et une interruption après l’échange de version. Vérifier la reconstruction de l’ancien état, SHA/build ID, permissions, unités, sockets, refus anonyme et résultat fonctionnel après reprise. Conserver les seuls digests, statuts et résultats. Pour étendre le jeu de fichiers du publisher, installer les dépendances hôte et vérifier la reprise sur le VPS.
 
 Les pièces et décisions de publication sont administrées indépendamment des versions du site. Un retour arrière applicatif ne restaure jamais une autorisation retirée ou un lot exclu.
 

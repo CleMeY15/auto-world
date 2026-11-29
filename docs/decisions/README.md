@@ -3,6 +3,8 @@ Create an ADR before introducing a cross-service contract or changing a previous
 
 ## Accepted decisions
 
+- [ADR-0039 — Accès privé au prototype synthétique](ADR-0039-recette-privee-synthetique.md). Périmètre autorisé par le propriétaire, mise en service suivie dans TASK-0200.
+
 - [ADR-0028 — V1 prototype functional gate](ADR-0028-v1-prototype-functional-gate.md): sequencing authorized by the user; independent contract review APPROVE, local checks passed, exact-source CI/repository delivery pending. TASK-0005's functional milestone satisfies the isolated prototype dependency; image/security qualification is deferred until the usable V1, never declared passed. TASK-0104→0105→0106 stay sequential; production and real data remain unauthorized.
 
 - [ADR-0001 — Canonical vehicle contract](ADR-0001-canonical-vehicle-contract.md)

@@ -2,12 +2,22 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const recetteBuild = process.env.AUTO_WORLD_RECETTE_BUILD;
+if (recetteBuild !== undefined && recetteBuild !== "0" && recetteBuild !== "1") {
+  throw new Error("AUTO_WORLD_RECETTE_BUILD must be 0 or 1");
+}
+const basePath = recetteBuild === "1" ? "/recette" : "";
 
 export default {
+  basePath,
+  env: { AUTO_WORLD_DEMO_BASE_PATH: basePath },
   poweredByHeader: false,
   reactStrictMode: true,
   outputFileTracingRoot: root,
   turbopack: { root },
+  async redirects() {
+    return basePath ? [{ source: "/", destination: "/demo", permanent: false }] : [];
+  },
   async headers() {
     return [{
       source: "/catalogue/:path*",

@@ -3,6 +3,7 @@ import { privateCatalogEnabled } from "../../catalogue/mode";
 import { connection } from "next/server";
 
 import { demoBackendLabel, resolveDemoBackendMode } from "../../demo/backend";
+import { isRecetteBuild } from "../../demo/demo-path";
 import { ProductWordmark } from "../product-wordmark";
 import { DemoApp } from "./demo-app";
 import "./demo.css";
@@ -33,7 +34,9 @@ export default async function DemoPage() {
           <a className="site-nav" href="/carte-grise">Carte grise</a>
           <a className="site-nav" href="/historique-vehicule">Historique du véhicule</a>
           <a className="site-nav" href="/importation">Dossier d’importation</a>
-          {enabled && <a className="site-nav" href="/demo/mise-plafond">Mise plafond</a>}
+          {isRecetteBuild()
+            ? <a className="site-nav" href="/catalogue">Retour au catalogue</a>
+            : enabled && <a className="site-nav" href="/demo/mise-plafond">Mise plafond</a>}
         </nav>
       </footer>
     </>

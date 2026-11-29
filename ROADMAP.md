@@ -6,6 +6,8 @@ Livraison documentaire acceptée sur `main@d7bec8ec` : [TASK-0199 — essayer l
 
 ## Partage du catalogue membre et validation sur fixtures
 
+La priorité de la voie synthétique est [TASK-0200 — ouvrir la recette depuis son appareil](roadmap/tasks/TASK-0200-recette-privee.md). Le propriétaire a autorisé une entrée distincte derrière la connexion AutoFindex. Le reçu de mise en service et l’essai utilisateur sont attendus.
+
 TASK-0152 est acceptée sur fixtures sur main `7c7874e9a595665a7455f02837841ff89c022c61` selon le [checkpoint final de PR298](https://github.com/CleMeY15/auto-world/pull/298). Les quatre jobs du push ont réussi au premier essai, avec 706 parcours navigateur réussis et dix exclusions existantes. La recette hébergée reste en attente.
 
 Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la file des fusions et vérifie les résultats de chaque push sur main.
@@ -108,7 +110,7 @@ En recette isolée, Chromium et WebKit couvrent l’accueil, la connexion, la li
 
 ## Catalogue privé AutoFind — 26 novembre 2026
 
-Le candidat de livraison reprend les travaux des [PR 287](https://github.com/CleMeY15/auto-world/pull/287) et [288](https://github.com/CleMeY15/auto-world/pull/288) sur la base PostgreSQL du projet. La lecture privée a retrouvé 1 022 annonces sur onze pages. L’affichage sur le domaine dépend de l’admission des lots et de la recette du déployeur par Nexus. [Décision de publication](docs/decisions/ADR-0037-private-postgres-catalog.md)
+Le candidat de livraison reprend les travaux des [PR 287](https://github.com/CleMeY15/auto-world/pull/287) et [288](https://github.com/CleMeY15/auto-world/pull/288) sur la base PostgreSQL du projet. La lecture privée a retrouvé 1 022 annonces sur onze pages. L’affichage sur le domaine dépend de l’admission des lots et de la recette du déployeur sur le VPS. [Décision de publication](docs/decisions/ADR-0037-private-postgres-catalog.md)
 
 La version `ff9565e5` en service affiche les photos après activation. Dans la prochaine version, la liste et la fiche afficheront immédiatement la première photo de l’annonce. Le test navigateur couvre le décodage, les erreurs et la navigation dans la galerie sur mobile et ordinateur. La bascule utilise la recette connectée du déployeur.
 

@@ -1,0 +1,25 @@
+[Unit]
+Description=AutoFindex — recette privée du parcours synthétique
+
+[Service]
+Type=simple
+User=aw-private-recette
+Group=aw-private-recette
+WorkingDirectory=/opt/aw-private-recette/apps/web
+Environment=NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_PRIVATE_WEB=1
+Environment=AUTO_WORLD_RECETTE_BUILD=1 AUTO_WORLD_DEMO=1 AUTO_WORLD_WEB_BACKEND=prototype AUTOFIND_PRIVATE_CATALOG=0
+Environment=PRIVATE_WEB_SOCKET=/run/aw-private-recette/web.sock
+RuntimeDirectory=aw-private-recette
+RuntimeDirectoryMode=0750
+UMask=0007
+# Namespace provisionné par le publisher avec sa propre API de fixtures sur loopback.
+NetworkNamespacePath=/run/netns/aw-private-recette
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ExecStart=/opt/aw-private-node/bin/node /opt/aw-private-recette/infra/private-web/product.cjs
+ProtectHome=true
+ProtectSystem=strict
+PrivateTmp=true
+NoNewPrivileges=true
+Restart=on-failure

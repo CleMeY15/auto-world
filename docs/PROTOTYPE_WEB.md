@@ -6,6 +6,8 @@ TASK-0119 is accepted for the isolated V1 prototype by [PR229's checkpoint](http
 
 Pour essayer la recherche, la fiche, le comparateur et les listes dans le navigateur, suivez la [recette utilisateur du prototype V1](RECETTE_PROTOTYPE_V1.md).
 
+La [recette privée sur autofind.tech](operations/PRIVATE_RECETTE.md) prévoit sa propre instance et un build préfixé. Son état de mise en service figure dans la [validation TASK-0200](validation/TASK-0200.md).
+
 ## Fixed boundaries
 
 - Use Node 22.23.2 and pnpm 10.15.0. Install with `pnpm install --frozen-lockfile`. Docker must be local and satisfy the existing OpenSearch `vm.max_map_count` requirement.

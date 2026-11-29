@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, type MouseEvent } from "react";
+import { demoPath } from "../../../demo/demo-path";
 
 const listingMarker = "#depuis-annonce";
 // The Pages Router replaces history.state during hydration, including on reload.
@@ -55,7 +56,7 @@ export function ReturnToListing({ listingId }: { readonly listingId: string }) {
   }, []);
 
   return (
-    <a className="site-nav" href={`/demo#detail/${listingId}`} onClick={(event) => {
+    <a className="site-nav" href={demoPath(`/demo#detail/${listingId}`)} onClick={(event) => {
       if (isListingTabClick(event)) window.close();
     }}>
       Retour à l’annonce

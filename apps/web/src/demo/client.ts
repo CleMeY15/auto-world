@@ -7,6 +7,7 @@ import type {
   DemoSearchResponseV2,
 } from "@auto-world/demo-search-contract";
 import type { ListingId } from "@auto-world/vehicle-schema";
+import { demoPath } from "./demo-path.ts";
 import {
   encodeListingPathSegment,
   parseDemoCatalogHttpOutcomeV2,
@@ -43,7 +44,7 @@ export function createDemoClient(options: { readonly fetchImpl?: typeof fetch; r
   const clock = options.clock ?? (() => new Date());
   const request = async (url: string, init: RequestInit, listingId?: ListingId): Promise<DemoClientOutcome> => {
     try {
-      const response = await fetchImpl(url, { ...init, cache: "no-store", redirect: "error" });
+      const response = await fetchImpl(demoPath(url), { ...init, cache: "no-store", redirect: "error" });
       const text = await response.text();
       const parsed = parseDemoHttpOutcome(text, response.status, clock().toISOString(), listingId);
       if (parsed === undefined) return { ok: false, code: "invalid_response" };
@@ -72,7 +73,7 @@ export function createDemoClientV2(options: { readonly fetchImpl?: typeof fetch;
   const request = async (url: string, init: RequestInit, kind: "catalog" | "search-v2" | "search-v3" | "detail", listingId?: ListingId): Promise<DemoClientOutcomeV2 | DemoCatalogClientOutcomeV2> => {
     try {
       const readStartedAtMs = kind === "search-v2" || kind === "search-v3" ? clock().getTime() : undefined;
-      const response = await fetchImpl(url, { ...init, cache: "no-store", redirect: "error" });
+      const response = await fetchImpl(demoPath(url), { ...init, cache: "no-store", redirect: "error" });
       const text = await response.text();
       if (kind === "catalog") {
         const parsed = parseDemoCatalogHttpOutcomeV2(text, response.status);
