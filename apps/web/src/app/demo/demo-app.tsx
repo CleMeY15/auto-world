@@ -10,7 +10,7 @@ import { createDemoClientV2, createSavedDetailReader, createSearchPaginationV2, 
 import { matchingCatalog, modelsForMake } from "../../demo/catalog";
 import { decodeComparisonLinkFragment, encodeComparisonLinkFragment, isComparisonLinkFragment, resolveComparisonBundle } from "../../demo/comparison-link";
 import { COMPARISON_LIMIT, selectComparisonEntries, toggleComparisonSelection, type ComparisonEntry } from "../../demo/comparison";
-import { createFavoritesStore, type FavoritesSnapshot, type FavoritesStorageStatus } from "../../demo/favorites";
+import { createFavoritesStore, hasSessionFavorites, type FavoritesSnapshot, type FavoritesStorageStatus } from "../../demo/favorites";
 import { parseFilterInputV3, type DemoFilterInputV2 } from "../../demo/model";
 import { parsePublicListingId } from "../../demo/protocol";
 import { removeSearchCriterion, type SearchCriterion } from "../../demo/search-refinement";
@@ -440,7 +440,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
       setFavoriteResetToken(undefined);
       if (screen === "saved") {
         setAnnouncement(favoriteResetCancelled);
-        if (restoreFocus) focusFavoriteResetStart();
+        if (restoreFocus) focusFavoriteResetNotice();
       }
     }
   });
@@ -1547,14 +1547,15 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   }
 
 
-  function focusFavoriteResetStart() {
+  function focusFavoriteResetNotice() {
     const origin = window.location.hash;
     window.requestAnimationFrame(() => {
       if (window.location.hash !== origin) return;
-      const target = document.getElementById("demo-reset-start")
+      const target = document.getElementById("demo-favorite-reset-notice")
         ?? document.getElementById("demo-favorites-title")
         ?? document.getElementById("demo-screen-title");
-      target?.focus();
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "center", behavior: "instant" });
     });
   }
 
@@ -1569,10 +1570,12 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     setFavoriteResetToken(undefined);
     if (!favorites.reset(favoriteResetToken)) {
       setAnnouncement(favoriteResetCancelled);
-      focusFavoriteResetStart();
+      focusFavoriteResetNotice();
       return;
     }
-    setAnnouncement("Les favoris de cette version ont été effacés.");
+    setAnnouncement(hasSessionFavorites(favoriteResetToken.storageStatus)
+      ? "Les modifications de favoris de cette session ont été effacées."
+      : "Les favoris de cette version ont été effacés.");
     focusAfterRender("demo-screen-title");
   }
 
@@ -1639,16 +1642,21 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   const allSavedListsPersisted = savedSearchSnapshot.storageStatus === "persisted" && savedComparisonSnapshot.storageStatus === "persisted" && favoriteSnapshot.storageStatus === "persisted";
   const showAuthoritativeSavedEmpty = allSavedListsEmpty && allSavedListsPersisted;
   const showSavedSections = !savedCollectionsHydrating && (!allSavedListsEmpty || allSavedListsPersisted);
+  const favoriteResetPrompt = hasSessionFavorites(favoriteSnapshot.storageStatus)
+    ? "Abandonner les modifications de cette session ? Les favoris enregistrés dans le navigateur seront conservés."
+    : showSavedSections
+      ? "Confirmez la suppression des favoris de cette version de démonstration."
+      : "Confirmez la suppression des favoris illisibles de cette version de démonstration.";
+  const favoriteResetNotice = announcement === favoriteResetCancelled
+    ? <p id="demo-favorite-reset-notice" tabIndex={-1}>{announcement}</p>
+    : null;
   const favoriteResetControl = (
     <div className="demo-reset">
       {favoriteResetToken === favoriteSnapshot ? <>
-        <p>{showSavedSections ? "Confirmez la suppression des favoris de cette version de démonstration." : "Confirmez la suppression des favoris illisibles de cette version de démonstration."}</p>
+        <p>{favoriteResetPrompt}</p>
         <Button id="demo-reset-confirm" onClick={confirmReset}>Confirmer la réinitialisation</Button>
         <Button variant="secondary" onClick={cancelReset}>Conserver</Button>
-      </> : <>
-        {announcement === favoriteResetCancelled ? <p>{announcement}</p> : null}
-        <Button id="demo-reset-start" variant="secondary" onClick={armReset}>Réinitialiser les favoris</Button>
-      </>}
+      </> : <Button id="demo-reset-start" variant="secondary" onClick={armReset}>Réinitialiser les favoris</Button>}
     </div>
   );
   const savedSearchEmptyCopy = savedSearchSnapshot.storageStatus === "persisted"
@@ -1908,8 +1916,10 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
           ) : null}
           {(savedComparisonSnapshot.comparisons.length > 0 || savedComparisonStorageMessage) && savedComparisonSnapshot.storageStatus !== "future" ? <div className="demo-reset">{savedComparisonResetActive ? <><p>{savedComparisonResetIsSession ? "Confirmez la suppression des comparaisons conservées pour cette session uniquement." : "Confirmez la suppression des comparaisons enregistrées dans ce navigateur."}</p><Button id="demo-saved-comparison-reset-confirm" onFocus={() => { savedComparisonResetConfirmFocused.current = true; }} onBlur={() => { savedComparisonResetConfirmFocused.current = false; }} onClick={confirmSavedComparisonReset}>Confirmer la réinitialisation</Button><Button variant="secondary" onClick={cancelSavedComparisonReset}>Conserver</Button></> : <Button id="demo-saved-comparison-reset-start" variant="secondary" onClick={armSavedComparisonReset}>{savedComparisonResetIsSession ? "Effacer les comparaisons de cette session" : "Effacer les comparaisons enregistrées"}</Button>}</div> : null}
           {favoriteSnapshot.canUndo ? <div className="demo-undo"><span>Un favori vient d’être retiré.</span><Button id="demo-favorite-undo" variant="secondary" onClick={undoFavorite}>Annuler</Button></div> : null}
+          {!showSavedSections ? favoriteResetNotice : null}
           {showSavedSections ? <section aria-labelledby="demo-favorites-title" className="demo-saved-section">
             <div className="demo-section-heading"><h2 id="demo-favorites-title" tabIndex={-1}>Favoris synthétiques</h2><p>{enabled ? "Les détails sont relus uniquement lorsque cet écran est actif." : "Les identifiants restent gérables localement."}</p></div>
+          {favoriteResetNotice}
           {favoriteSnapshot.listingIds.length === 0 ? (showAuthoritativeSavedEmpty ? null : favoriteEmptyCopy ? <p className="demo-section-empty">{favoriteEmptyCopy}</p> : null) : (
             <ol className="demo-saved-list">
               {favoriteSnapshot.listingIds.map((listingId, index) => {

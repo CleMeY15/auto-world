@@ -29,6 +29,26 @@ function tabs(initialIds = [], namespace = "offline") {
 }
 
 for (const namespace of ["offline", "prototype"]) {
+  test(`discarding private edits reveals the full peer list in ${namespace}`, () => {
+    const initial = Array.from({ length: 99 }, (_, index) => `lst_${index}`);
+    const { open, saved } = tabs(initial, namespace);
+    const a = open(true);
+    a.store.add("lst_private");
+    const confirmed = a.store.getSnapshot();
+    open().store.add("lst_peer");
+    const durable = [...initial, "lst_peer"];
+    a.notify();
+    assert.equal(a.store.reset(confirmed), false);
+    const session = a.store.getSnapshot();
+    assert.equal(session.listingIds.includes("lst_peer"), false);
+    assert.equal(a.store.reset(session), true);
+    assert.deepEqual(saved(), durable);
+    assert.deepEqual(a.store.getSnapshot().listingIds, durable);
+    assert.equal(a.store.getSnapshot().storageStatus, "persisted");
+    assert.equal(a.store.reset(a.store.getSnapshot()), true);
+    assert.deepEqual(saved(), []);
+  });
+
   test(`a peer notification preserves a failed add and its session qualification in ${namespace}`, () => {
     const { open, saved } = tabs([], namespace);
     const a = open(true);
