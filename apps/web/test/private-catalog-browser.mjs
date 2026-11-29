@@ -9,6 +9,7 @@ import next from "next";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { chromium, expect, webkit } from "@playwright/test";
+import { checkBrandForm } from "./catalogue-brand-browser.mjs";
 import AxeBuilder from "@axe-core/playwright";
 
 import { checkSharedComparison } from "./private-comparison-link.mjs";
@@ -18,11 +19,13 @@ import { checkResultNavigation } from "./private-result-navigation.mjs";
 
 const comparisonOnly = process.argv.includes("--favorite-comparison");
 const navigationOnly = process.argv.includes("--result-navigation");
+const brandOnly = process.argv.includes("--brand-only");
 const shareOnly = process.argv.includes("--comparison-link");
 const retryOnly = process.argv.includes("--favorite-retry");
-const selected = [comparisonOnly, navigationOnly, shareOnly, retryOnly].filter(Boolean);
+const selected = [comparisonOnly, navigationOnly, shareOnly, retryOnly, brandOnly].filter(Boolean);
 assert.ok(selected.length <= 1, "Select only one targeted scenario");
 const targeted = selected.length === 1;
+const chromiumOnly = targeted && !brandOnly;
 const readerCalls = [];
 const socketDir = await mkdtemp(join(tmpdir(), "catalogue-browser-"));
 const socket = join(socketDir, "reader.sock");
@@ -190,9 +193,14 @@ async function inspect(page, name, detailSample) {
 }
 try {
   for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
-    if (targeted && engine !== "chromium") continue;
+    if (chromiumOnly && engine !== "chromium") continue;
     const browser = await type.launch();
     try {
+      if (!chromiumOnly) {
+        await checkBrandForm(browser, base, directory, engine);
+        checks.push(engine + "-brand-form");
+        if (brandOnly) continue;
+      }
       for (const [size, viewport] of [["mobile", {width:390, height:844}], ["desktop", {width:1280, height:900}]]) {
         const context = await browser.newContext({ viewport, hasTouch: size === "mobile", locale: "fr-FR" });
         if (engine === "chromium") await context.addInitScript(observePerformance);
@@ -829,7 +837,7 @@ try {
         assert.equal(await page.getByRole("button", {name:"Favori · Peugeot 208", pressed:true}).count(), 0);
         await context.close();
       }
-      if (targeted) continue;
+      if (chromiumOnly) continue;
       const plain = await browser.newPage({ javaScriptEnabled: false });
       await plain.route("https://**/*", route => route.abort());
       await plain.goto(base + "/catalogue?limit=1");
