@@ -1,6 +1,6 @@
 # TASK-0196 — Préserver les collections nommées de la démo
 
-P1 · Responsable implémentation web · Validation locale ciblée effectuée. La revue indépendante, la qualification générale, le suivi ROADMAP/CURRENT et la décision de fusion relèvent du coordinateur.
+P1 · Responsable implémentation web · Acceptée sur le prototype V1 synthétique à `df25ab37` après contre-revue et qualification du push sur main.
 
 ## Reproduction sur la base
 
@@ -27,3 +27,9 @@ Les deux régressions échouaient avant correction. Les 49 tests ciblés des col
 Pour assembler [#341](https://github.com/CleMeY15/auto-world/pull/341) (`97952a90`), le décodeur Favoris pourra appeler [readStoredEnvelope](../../apps/web/src/demo/stored-envelope.ts) avec `(source, 1, 8192, 8192)`, propager les résultats `future` et `corrupt`, puis appliquer au résultat `object` ses validations des identifiants et son contrôle de réencodage exact. Cela permet de retirer son classifieur privé en conservant son propre budget. La présente branche porte uniquement sur les deux collections nommées et leur libellé.
 
 Aucune migration ni journalisation de valeurs locales. Pour retirer le correctif, révoquer son commit en conservant les clés du navigateur. L’ancien lecteur réintroduit le risque de suppression si une réinitialisation est confirmée sur les deux cas reproduits.
+
+## Qualification sur main
+
+Les quatre workflows du push de `df25ab37` ont réussi dès la première tentative. Les 49 tests ciblés incluent les huit régressions de préservation des recherches et comparaisons. Ils vérifient les limites UTF-8, les versions arrondies par JavaScript et le refus d’une réinitialisation après remplacement de la valeur par un autre onglet. [Journal des tests](https://github.com/CleMeY15/auto-world/actions/runs/46222919102/job/141221428463)
+
+La CI compte 744 tests navigateur réussis et dix exclusions WebKit préexistantes. Le catalogue a validé 45 contrôles, le prototype persistant ses dix phases et l’outillage 99 tests sur chaque plateforme. [CI](https://github.com/CleMeY15/auto-world/actions/runs/46222919102) · [Catalogue](https://github.com/CleMeY15/auto-world/actions/runs/46222919085) · [Prototype persistant](https://github.com/CleMeY15/auto-world/actions/runs/46222919101) · [Outillage](https://github.com/CleMeY15/auto-world/actions/runs/46222919157)
