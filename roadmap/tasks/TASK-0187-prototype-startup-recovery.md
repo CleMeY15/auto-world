@@ -55,3 +55,9 @@ Sur le checkout corrigé, `pnpm prototype:search:test` a réussi ses 15 phases a
 Sur le commit `62b48e0e`, les 15 phases du job GitHub de projection ont réussi, nettoyage compris. Le reçu confirme un délai effectif par opération de 10 s pour la préparation des 1 000 annonces et de 1 s pour le retrait ordinaire. Le p95 de l’API est de 15,77 ms sur 50 recherches. [Reçu GitHub Actions](https://github.com/CleMeY15/auto-world/actions/runs/46208531694/artifacts/15288603754)
 
 L’actualisation sur `main@3871f983` intègre la validation de marque et modèle V2/V3 de TASK-0182. Le consommateur, le transport OpenSearch et les scénarios d’intégration de reprise et de projection sont identiques à ceux de `62b48e0e`. La compilation TypeScript du prototype de recherche et les 54 tests et sous-tests ciblés du runtime, du transport et des ports de lecture passent sur cette base.
+
+## Reprise après la sortie inattendue du serveur web
+
+Le parcours local réunissant #334 (`cbc9cbcf`) et #326 (`bf640f74`) a exercé l’arbre `293400e654673c5c9796dad86512334814ff2dff` sur un projet Docker synthétique neuf. La perte de son index a provoqué un HTTP 503. L’arrêt forcé de l’enfant Next.js a déclenché un seul arrêt des quatre services sous le verrou du projet. Le contrôleur a terminé avec le code 1.
+
+Le redémarrage ordinaire du même projet, sans réensemencement, a rendu HTTP 200 en 44,203 s. Les 1 000 annonces, leur ordre, les 15 résultats filtrés et le `dataAsOf` PostgreSQL ont été retrouvés. La publication est passée de la révision 1 à la révision 2. L’essai a utilisé un loopback distinct pour les sockets web et API et a vérifié le nettoyage du projet. [Qualification de la jonction](https://github.com/CleMeY15/auto-world/pull/334)
