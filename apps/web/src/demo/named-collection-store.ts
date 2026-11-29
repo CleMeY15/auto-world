@@ -97,13 +97,13 @@ export function createNamedCollectionEngine<Item, Snapshot>(
   let privateStatus: "session" | "quota" | "denied" | undefined;
   let removal: Removal | undefined;
   let snapshot = adapter.serverSnapshot;
-  let storage: NamedCollectionStorage | null | undefined;
+  let storage: NamedCollectionStorage | null = null;
   let observedBytes: string | null | undefined;
   const clearRemoval = Symbol("clearRemoval");
   const listeners = new Set<() => void>();
   const resolveStorage = (): NamedCollectionStorage | null => {
-    if (storage !== undefined) return storage;
-    try { storage = storageProvider(); } catch { storage = null; }
+    if (storage !== null) return storage;
+    try { storage = storageProvider(); } catch { return null; }
     return storage;
   };
   const update = (nextItems = items, nextStatus = storageStatus, nextRemoval: Removal | typeof clearRemoval | undefined = removal): void => {
@@ -123,15 +123,14 @@ export function createNamedCollectionEngine<Item, Snapshot>(
     else if (privateStatus !== undefined) update(items, privateStatus, clearRemoval);
     else update(decoded.items, "persisted", clearRemoval);
   };
-  const reread = (): void => {
-    const target = resolveStorage();
+  const reread = (target = resolveStorage()): void => {
     if (target === null) return;
     try {
       const bytes = target.getItem(adapter.storageKey);
       if (bytes !== observedBytes) applyBytes(bytes);
     } catch (error) {
       // A failed read gives no new authority over a protected value or private list.
-      if (privateStatus === undefined) update(items, failureStatus(error), removal);
+      if (storageStatus === "persisted") update(items, failureStatus(error), removal);
     }
   };
   const persist = (next: readonly Item[]): NamedCollectionStorageStatus => {
@@ -149,9 +148,9 @@ export function createNamedCollectionEngine<Item, Snapshot>(
     update(next, status, nextRemoval);
   };
   const writable = (): boolean => {
-    if (storageStatus === "unhydrated" || storageStatus === "corrupt" || storageStatus === "future") return false;
-    if (storageStatus === "persisted" || privateStatus !== undefined) reread();
-    return !(["unhydrated", "corrupt", "future"] as readonly NamedCollectionStorageStatus[]).includes(storageStatus);
+    if (storageStatus === "unhydrated") return false;
+    reread();
+    return storageStatus !== "corrupt" && storageStatus !== "future";
   };
   const engine: NamedCollectionEngine<Item, Snapshot> = {
     getSnapshot: () => snapshot,
@@ -208,6 +207,9 @@ export function createNamedCollectionEngine<Item, Snapshot>(
     reset() {
       if (storageStatus === "unhydrated" || storageStatus === "future") return { ok: false };
       if (storageStatus === "session" || storageStatus === "quota" || storageStatus === "denied") {
+        const confirmed = snapshot;
+        reread();
+        if (snapshot !== confirmed) return { ok: false };
         privateStatus = storageStatus;
         update(adapter.emptyItems, storageStatus, clearRemoval);
         return { ok: true, scope: "session" };
@@ -222,13 +224,16 @@ export function createNamedCollectionEngine<Item, Snapshot>(
         observedBytes = null;
         update(adapter.emptyItems, "persisted", clearRemoval);
         return { ok: true, scope: "persisted" };
-      } catch (error) { update(items, failureStatus(error), removal); return { ok: false }; }
+      } catch (error) {
+        if (storageStatus === "persisted") update(items, failureStatus(error), removal);
+        return { ok: false };
+      }
     },
     reconcileStorageEvent(event: NamedCollectionStorageEvent) {
       if (storageStatus === "unhydrated" || (event.key !== null && event.key !== adapter.storageKey)) return;
       const target = resolveStorage();
       if (event.storageArea !== undefined && event.storageArea !== null && target !== event.storageArea) return;
-      reread();
+      reread(target);
     },
   };
   return Object.freeze(engine);

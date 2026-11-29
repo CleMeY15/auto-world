@@ -21,6 +21,14 @@ Le scénario de quota existant passe en Chromium sur le build web, avec deux ong
 
 Lint, typage et build de `@auto-world/web` passent. La revue indépendante et les deux manifestes relèvent du coordinateur.
 
+## Corrections après revue
+
+La revue a reproduit trois pertes de protection. Un refus d’accès à l’hydratation empêchait de recevoir une notification après le retour de l’accès. Une confirmation de reset pouvait effacer la liste privée si B avait écrit avant la livraison de la notification. Enfin, un refus de suppression des octets corrompus pouvait rendre les mutations disponibles.
+
+Le moteur réessaie d’obtenir le stockage après un refus. Avant de confirmer un reset de session, il relit la clé accessible et annule la confirmation si l’instantané a changé. Un échec de lecture ou de suppression conserve la protection d’une valeur déjà reconnue comme corrompue ou future.
+
+Les six cas de régression, trois par collection, échouaient sur la version initiale et passent après correction. Les trois fichiers de tests ciblés donnent 55 réussites. Sur les modules compilés, une sonde associant le moteur corrigé et les décodeurs de #342 a également gardé intacts les octets d’une recherche de version `2.0000000000000001` et d’une comparaison de version `1.0000000000000001`. Après le retrait de la valeur distante, chaque onglet a retrouvé sa liste privée en état quota.
+
 ## Retour arrière
 
 Revenir sur le commit de cette tâche, puis reconstruire le web. Les clés, formats et décodeurs existants permettent de relire directement les données durables. Aucune migration ou purge à exécuter. Le rechargement termine la session privée.

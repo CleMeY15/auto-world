@@ -37,7 +37,7 @@ for (const { field, create, value, keyOf } of [
     const notify = () => a.reconcileStorageEvent({ key, storageArea: local, newValue: "stale" });
     const names = (store) => store.getSnapshot()[field].map((entry) => entry.name);
     b.hydrate();
-    return { a, b, durable, key, notify, names, reload: () => open(durable).hydrate(), attempts: () => attempts };
+    return { a, b, durable, local, key, notify, names, reload: () => open(durable).hydrate(), attempts: () => attempts };
   }
 
   test(`${field}: an external write preserves private additions, renames and removals`, () => {
@@ -103,6 +103,68 @@ for (const { field, create, value, keyOf } of [
       assert.deepEqual(names(a), ["Session"]);
       assert.equal(a.getSnapshot().storageStatus, "denied");
     }
+    assert.equal(attempts(), 1);
+  });
+
+  test(`${field}: restored access delivers the remote version after a denied hydration`, () => {
+    const { durable, key, names } = tabs("SecurityError");
+    let accessible = false;
+    const a = create({ storageProvider() {
+      if (!accessible) throw new DOMException("access denied", "SecurityError");
+      return durable;
+    } });
+    assert.equal(a.hydrate().storageStatus, "denied");
+    assert.deepEqual(a.add("Session", value(1)), { ok: true });
+    const beforeEvent = a.getSnapshot();
+    accessible = true;
+    const bytes = '{"schemaVersion":99}';
+    durable.setItem(key, bytes);
+    a.reconcileStorageEvent({ key, storageArea: durable, newValue: bytes });
+    assert.notStrictEqual(a.getSnapshot(), beforeEvent);
+    assert.equal(a.getSnapshot().storageStatus, "future");
+    assert.deepEqual(a.reset(), { ok: false });
+    assert.deepEqual(names(a), ["Session"]);
+    assert.equal(durable.getItem(key), bytes);
+  });
+
+  test(`${field}: a pending private reset checks for a change before notification`, () => {
+    const { a, b, durable, key, names, attempts } = tabs("QuotaExceededError");
+    a.hydrate();
+    assert.deepEqual(a.add("Session", value(1)), { ok: true });
+    assert.deepEqual(b.add("Autre onglet", value(2)), { ok: true });
+    const remote = durable.getItem(key);
+    assert.deepEqual(a.reset(), { ok: false });
+    assert.deepEqual(names(a), ["Session"]);
+    assert.equal(a.getSnapshot().storageStatus, "quota");
+    const future = '{"schemaVersion":99}';
+    durable.setItem(key, future);
+    assert.deepEqual(a.reset(), { ok: false });
+    assert.equal(a.getSnapshot().storageStatus, "future");
+    assert.deepEqual(names(a), ["Session"]);
+    assert.equal(durable.getItem(key), future);
+    durable.setItem(key, remote);
+    a.reconcileStorageEvent({ key, newValue: remote });
+    assert.deepEqual(a.reset(), { ok: true, scope: "session" });
+    assert.deepEqual(names(a), []);
+    assert.equal(durable.getItem(key), remote);
+    assert.equal(attempts(), 1);
+  });
+
+  test(`${field}: a denied reset keeps corrupt bytes read-only and preserves the private list`, () => {
+    const { a, local, durable, key, names, notify, attempts } = tabs("QuotaExceededError");
+    a.hydrate();
+    assert.deepEqual(a.add("Session", value(1)), { ok: true });
+    durable.setItem(key, "{");
+    notify();
+    local.removeItem = () => { throw new DOMException("access denied", "SecurityError"); };
+    assert.deepEqual(a.reset(), { ok: false });
+    assert.equal(a.getSnapshot().storageStatus, "corrupt");
+    assert.deepEqual(a.add("Bloqué", value(2)), { ok: false, reason: "readonly" });
+    assert.equal(durable.getItem(key), "{");
+    durable.removeItem(key);
+    notify();
+    assert.deepEqual(names(a), ["Session"]);
+    assert.equal(a.getSnapshot().storageStatus, "quota");
     assert.equal(attempts(), 1);
   });
 }
