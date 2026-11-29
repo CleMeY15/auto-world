@@ -85,6 +85,8 @@ test("pure helpers capture cursorless criteria and require the exact catalogue f
 });
 
 test("capture validates projection freshness at receipt time, not its observation time", () => {
+  const fresh = { ...response, dataAsOf: new Date().toISOString() };
+  assert.deepEqual(captureSavedSearchCriteria(numericCriteria.query, fresh), numericCriteria);
   const stale = { ...response, state: "stale", reason: "projection_stale" };
   delete stale.totalCount;
   const receivedAt = "2026-10-15T08:01:00.001Z";

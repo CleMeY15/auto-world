@@ -17,6 +17,7 @@ import {
   ownDataObject,
   type NamedCollectionStorageStatus,
 } from "./named-collection-store.ts";
+import { readStoredEnvelope } from "./stored-envelope.ts";
 import { parseStrictJson } from "./strict-json.ts";
 import { demoStorageKeys, type DemoStorageNamespace } from "./storage-namespace.ts";
 
@@ -139,12 +140,10 @@ function encode(searches: readonly SavedSearch[]): string | undefined {
 }
 
 function decode(source: string): Decoded {
-  if (new TextEncoder().encode(source).byteLength > BYTE_LIMIT) return { kind: "corrupt" };
-  let input: unknown;
-  try { input = parseStrictJson(source); } catch { return { kind: "corrupt" }; }
-  if (typeof input !== "object" || input === null || Array.isArray(input)) return { kind: "corrupt" };
-  const value = input as Record<string, unknown>;
-  if (value.schemaVersion !== 1 && value.schemaVersion !== 2) return typeof value.schemaVersion === "number" && value.schemaVersion > 2 ? { kind: "future" } : { kind: "corrupt" };
+  const envelope = readStoredEnvelope(source, 2, BYTE_LIMIT);
+  if (envelope.kind !== "object") return envelope;
+  const value = envelope.value;
+  if (value.schemaVersion !== 1 && value.schemaVersion !== 2) return { kind: "corrupt" };
   if (Object.keys(value).sort().join() !== "schemaVersion,searches" || !Array.isArray(value.searches) || value.searches.length > SAVED_SEARCH_LIMIT) return { kind: "corrupt" };
   const searches: SavedSearch[] = [];
   const keys = new Set<string>();

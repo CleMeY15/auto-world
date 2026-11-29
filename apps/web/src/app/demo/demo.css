@@ -68,6 +68,8 @@
 .demo-comparison-count, .demo-comparison-filter-help { color: var(--aw-color-text-muted); font-size: var(--aw-font-size-small); margin: 0; }
 .demo-comparison-filter-help { flex-basis: 100%; }
 .demo-comparison-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+.demo-comparison-table .site-nav { padding-inline: var(--aw-space-2); }
+.demo-comparison-table .site-nav:focus-visible { outline-offset: -3px; }
 .demo-comparison-scroll:focus-visible { outline: 3px solid var(--aw-color-focus); outline-offset: 2px; }
 .demo-comparison-table { border-collapse: collapse; min-width: max(52rem, 100%); table-layout: fixed; width: 100%; }
 .demo-comparison-table[data-comparison-count="2"] { min-width: max(39rem, 100%); }
@@ -183,7 +185,7 @@
 .demo-reset p { flex-basis: 100%; margin-bottom: 0; }
 .demo-footer { border-top: 1px solid var(--aw-color-border); color: var(--aw-color-text-muted); font-size: var(--aw-font-size-small); padding-block: var(--aw-space-6); }
 .demo-main .aw-banner { margin-block: var(--aw-space-3); }
-.demo-main button:focus-visible, .demo-main input:focus-visible, .demo-main select:focus-visible, .demo-main h1:focus-visible { outline: 3px solid var(--aw-color-focus); outline-offset: 2px; }
+.demo-main button:focus-visible, .demo-main input:focus-visible, .demo-main select:focus-visible, .demo-main h1:focus-visible, .demo-saved-list > li:focus-visible, #demo-favorites-title:focus-visible { outline: 3px solid var(--aw-color-focus); outline-offset: 2px; }
 
 @media (min-width: 48rem) {
   .demo-search-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -222,3 +224,9 @@
 @media (max-width: 30rem) {
   .demo-search-form .demo-form-actions .aw-button { max-width: 100%; width: auto; }
 }
+
+.demo-description-history { max-width: var(--aw-layout-reading-max); }
+.demo-description-history h3 { font-size: var(--aw-font-size-body); margin: 0; }
+.demo-declaration-diff { border-collapse: collapse; font-size: var(--aw-font-size-small); table-layout: fixed; width: 100%; }
+.demo-declaration-diff caption { font-weight: 650; padding-block: var(--aw-space-2); text-align: start; }
+.demo-declaration-diff :is(th, td) { border-top: 1px solid var(--aw-color-border); overflow-wrap: anywhere; padding: var(--aw-space-2); text-align: start; vertical-align: top; }

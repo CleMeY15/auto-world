@@ -63,7 +63,7 @@ export function ComparisonLinkReview({ link, load, catalog, online, slow, saveCo
               <p>Chaque colonne présente une lecture indépendante, à l’instant indiqué. Ces valeurs ne sont pas actualisées automatiquement.</p>
               {!online ? <Banner role="note" tone="warning">Vous êtes hors connexion. Les données déjà chargées restent consultables ; aucune actualisation automatique n’est effectuée.</Banner> : null}
               {compatibleCatalog === undefined ? <Banner role="note" tone="warning">Les libellés de marque et de modèle ne correspondent pas au catalogue chargé. Ils restent indiqués comme indisponibles ; les observations de prix et de kilométrage restent consultables.</Banner> : null}
-              <ComparisonTable entries={load.entries} catalog={compatibleCatalog} responses={load.responses} />
+              <ComparisonTable entries={load.entries} catalog={compatibleCatalog} responses={load.responses} online={online} />
               {saveControl}
             </>
           ) : null}

@@ -5,14 +5,13 @@ import {
   ownDataObject,
   type NamedCollectionStorageStatus,
 } from "./named-collection-store.ts";
-import { parseStrictJson } from "./strict-json.ts";
+import { readStoredEnvelope } from "./stored-envelope.ts";
 import { demoStorageKeys, type DemoStorageNamespace } from "./storage-namespace.ts";
 
 export const DEMO_SAVED_COMPARISONS_KEY = demoStorageKeys("offline").savedComparisons;
 export const PROTOTYPE_SAVED_COMPARISONS_KEY = demoStorageKeys("prototype").savedComparisons;
 export const SAVED_COMPARISON_LIMIT = 10;
 const BYTE_LIMIT = 16_384;
-const FUTURE_VERSION_INSPECTION_BYTE_LIMIT = 65_536;
 
 export type SavedComparisonStorageStatus = NamedCollectionStorageStatus;
 export interface SavedComparison { readonly name: string; readonly fragment: string }
@@ -57,20 +56,10 @@ function encode(comparisons: readonly SavedComparison[]): string | undefined {
 }
 
 function decode(source: string): Decoded {
-  const byteLength = new TextEncoder().encode(source).byteLength;
-  if (byteLength > FUTURE_VERSION_INSPECTION_BYTE_LIMIT) return { kind: "future" };
-  let versionInput: unknown;
-  try { versionInput = JSON.parse(source); } catch { return { kind: "corrupt" }; }
-  if (typeof versionInput === "object" && versionInput !== null && !Array.isArray(versionInput)) {
-    const schemaVersion = (versionInput as Record<string, unknown>).schemaVersion;
-    if (typeof schemaVersion === "number" && schemaVersion > 1) return { kind: "future" };
-  }
-  let input: unknown;
-  try { input = parseStrictJson(source); } catch { return { kind: "corrupt" }; }
-  if (typeof input !== "object" || input === null || Array.isArray(input)) return { kind: "corrupt" };
-  const value = input as Record<string, unknown>;
+  const envelope = readStoredEnvelope(source, 1, BYTE_LIMIT);
+  if (envelope.kind !== "object") return envelope;
+  const value = envelope.value;
   if (value.schemaVersion !== 1) return { kind: "corrupt" };
-  if (byteLength > BYTE_LIMIT) return { kind: "corrupt" };
   if (Object.keys(value).sort().join() !== "comparisons,schemaVersion" || !Array.isArray(value.comparisons) || value.comparisons.length > SAVED_COMPARISON_LIMIT) return { kind: "corrupt" };
   const comparisons: SavedComparison[] = [];
   const fragments = new Set<string>();
