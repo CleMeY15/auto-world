@@ -1,6 +1,6 @@
 # ROADMAP MASTER — Auto World Search
 
-Lot P1 en validation sur le prototype synthétique : [TASK-0198 — préserver les favoris modifiés pendant une confirmation](roadmap/tasks/TASK-0198-confirmation-favoris.md).
+Lot P1 accepté sur le prototype synthétique à `18f6ccd8` : [TASK-0198 — préserver les favoris modifiés pendant une confirmation](roadmap/tasks/TASK-0198-confirmation-favoris.md). Les quatre workflows du push ont réussi dès la première tentative, avec 782 tests navigateur réussis et dix exclusions WebKit. [Checkpoint de livraison](https://github.com/CleMeY15/auto-world/pull/345#issuecomment-7260596561).
 
 ## Partage du catalogue membre et validation sur fixtures
 
