@@ -490,6 +490,78 @@ test("cross-tab reconciliation, removal, undo and confirmed reset preserve favor
   await expect(page.getByRole("heading", { name: "Mes listes" })).toBeFocused();
 });
 
+for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test(`favorite reset needs a fresh confirmation after a peer edit at ${viewport.width}px`, async ({ page, context }, testInfo) => {
+    const at = new Date().toISOString();
+    const listings = [listing(1, at), listing(2, at)];
+    const ids = listings.map((item) => item.listingId);
+    const bytes = (listingIds: string[]) => JSON.stringify({ schemaVersion: 1, listingIds });
+    const peer = await context.newPage();
+    await mockDemoCatalog(peer);
+    await peer.goto("/demo");
+    const replace = (value: string) => peer.evaluate(({ key, value }) => localStorage.setItem(key, value), { key: favoriteKey, value });
+    const stored = () => peer.evaluate((key) => localStorage.getItem(key), favoriteKey);
+    await replace(bytes(ids.slice(0, 1)));
+    await page.setViewportSize(viewport);
+    await mockDemoCatalog(page);
+    await page.route("**/api/demo/v2/listings/*", (route) =>
+      fulfill(route, response(listings.filter((item) => route.request().url().endsWith(item.listingId)), { dataAsOf: at })));
+    await page.goto("/demo#saved");
+    await page.bringToFront();
+    const reset = page.getByRole("button", { name: "Réinitialiser les favoris" });
+    const confirm = page.getByRole("button", { name: "Confirmer la réinitialisation" });
+    const cards = page.locator(".demo-saved-list > li");
+    const heading = page.getByRole("heading", { name: "Mes listes" });
+    const capture = async (name: string) => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await testInfo.attach(name, { body: await page.screenshot({ scale: "css", animations: "disabled" }), contentType: "image/png" });
+    };
+    await expect(cards).toHaveCount(1);
+    await reset.press("Enter");
+    await expect(confirm).toBeFocused();
+    await capture("confirmation");
+    await replace(bytes(ids));
+    await expect(confirm).toHaveCount(0);
+    await expect(reset).toBeFocused();
+    await expect(cards).toHaveCount(2);
+    await expect(page.locator(".demo-announcement")).toHaveText(/annul|chang/iu);
+    await expect(page.locator(".demo-reset p")).toHaveText("L’effacement a été annulé. Vérifiez la liste des favoris.");
+    expect(await stored()).toBe(bytes(ids));
+    await capture("favoris-actualises");
+
+    // A same-document write changes the shared bytes without notifying this page.
+    await page.keyboard.press("Enter");
+    await expect(confirm).toBeFocused();
+    const lastFavorite = bytes(ids.slice(1));
+    await page.evaluate(({ key, value }) => localStorage.setItem(key, value), { key: favoriteKey, value: lastFavorite });
+    await page.keyboard.press("Enter");
+    await expect(reset).toBeFocused();
+    await expect(cards).toHaveCount(1);
+    expect(await stored()).toBe(lastFavorite);
+
+    // The user can approve the updated list with a new keyboard confirmation.
+    await page.keyboard.press("Enter");
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("status").filter({ hasText: "Aucun élément enregistré" })).toBeVisible();
+    await expect(heading).toBeFocused();
+    expect(await stored()).toBeNull();
+
+    // A future envelope also withdraws consent, even though no reset button remains.
+    await replace(bytes(ids));
+    await expect(cards).toHaveCount(2);
+    await reset.press("Enter");
+    await expect(confirm).toBeFocused();
+    const future = JSON.stringify({ schemaVersion: 2, listingIds: ids });
+    await replace(future);
+    await expect(page.getByText(/version plus récente/)).toBeVisible();
+    await expect(confirm).toHaveCount(0);
+    await expect(reset).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /^(Mes listes|Favoris synthétiques)$/ }).and(page.locator(":focus"))).toHaveCount(1);
+    expect(await stored()).toBe(future);
+  });
+}
+
 test("direct Saved navigation bootstraps the catalog before exposing synthetic labels", async ({ page }) => {
   const at = new Date().toISOString();
   await page.addInitScript(({ key }) => localStorage.setItem(key, JSON.stringify({ schemaVersion: 1, listingIds: ["lst_state-01"] })), { key: favoriteKey });

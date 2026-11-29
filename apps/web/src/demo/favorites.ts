@@ -21,7 +21,7 @@ export interface FavoritesStore {
   add(listingId: unknown): boolean;
   remove(listingId: unknown): boolean;
   undo(): boolean;
-  reset(): boolean;
+  reset(expected?: FavoritesSnapshot): boolean;
   reconcileStorageEvent(event: FavoritesStorageEvent): void;
 }
 
@@ -209,13 +209,13 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
       commitEdit(next, removal.id, "restore", undefined);
       return true;
     },
-    reset() {
-      if (storageStatus === "future") return false;
+    reset(expected = snapshot) {
+      if (expected !== snapshot || storageStatus === "future") return false;
       const target = resolveStorage();
       if (target === null) { update([], "session", undefined); return true; }
       const previousBytes = observedBytes;
       if (!readCurrent(target) || snapshot.storageStatus === "future") return false;
-      if (snapshot.storageStatus === "corrupt" && previousBytes !== observedBytes) return false;
+      if (previousBytes !== observedBytes) return false;
       try {
         target.removeItem(storageKey);
         observedBytes = null;

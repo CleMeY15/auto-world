@@ -1,5 +1,7 @@
 # Passation courante
 
+Lot P1 en validation sur le prototype synthétique : [TASK-0198 — préserver les favoris modifiés pendant une confirmation](tasks/TASK-0198-confirmation-favoris.md).
+
 Pour les branches coordonnées en parallèle, le responsable a demandé le 28 novembre une validation locale plus légère. Pour un changement courant, vérifier le parcours modifié et la régression identifiée. Confier les suites générales aux contrôles GitHub existants. Approfondir localement lorsqu’un échec reste inexpliqué ou qu’une modification touche les sessions, les droits d’accès, l’intégrité des données ou une migration.
 
 

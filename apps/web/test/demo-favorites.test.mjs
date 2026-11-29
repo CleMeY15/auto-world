@@ -14,6 +14,26 @@ function replaceAndNotify(store, storage, bytes) {
 }
 
 for (const [namespace, key] of [["offline", DEMO_FAVORITES_KEY], ["prototype", PROTOTYPE_FAVORITES_KEY]]) {
+  test(`a stale clear preserves the replacement until confirmed again in ${namespace}`, () => {
+    const initial = JSON.stringify({ schemaVersion: 1, listingIds: ["lst_first"] });
+    const added = JSON.stringify({ schemaVersion: 1, listingIds: ["lst_first", "lst_second"] });
+    for (const [before, after] of [[initial, added], ["{bad", added], [initial, null], ["{bad", "{other"]]) {
+      for (const notified of [false, true]) {
+        const storage = memory(before, key);
+        const store = createFavoritesStore({ namespace, storageProvider: () => storage });
+        const confirmed = store.hydrate();
+        if (after === null) storage.removeItem(key);
+        else storage.setItem(key, after);
+        if (notified) store.reconcileStorageEvent({ key, newValue: after, storageArea: storage });
+        assert.equal(store.reset(confirmed), false);
+        assert.equal(storage.value, after);
+        if (after === added) assert.deepEqual(store.getSnapshot().listingIds, ["lst_first", "lst_second"]);
+        assert.equal(store.reset(store.getSnapshot()), true);
+        assert.equal(storage.value, null);
+      }
+    }
+  });
+
   test(`successive favorite edits before storage notification converge in ${namespace}`, () => {
     const storage = memory(null, key);
     const open = () => {

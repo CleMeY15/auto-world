@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import { Banner, Button, Card, Field, FilterIcon, SearchIcon, Skeleton } from "@auto-world/design-system/primitives";
 import type { DemoCatalogResponseV2, DemoResultV2, DemoSearchQueryV2, DemoSearchQueryV3, DemoSearchResponseV2, DemoSearchSort } from "@auto-world/demo-search-contract";
@@ -10,7 +10,7 @@ import { createDemoClientV2, createSavedDetailReader, createSearchPaginationV2, 
 import { matchingCatalog, modelsForMake } from "../../demo/catalog";
 import { decodeComparisonLinkFragment, encodeComparisonLinkFragment, isComparisonLinkFragment, resolveComparisonBundle } from "../../demo/comparison-link";
 import { COMPARISON_LIMIT, selectComparisonEntries, toggleComparisonSelection, type ComparisonEntry } from "../../demo/comparison";
-import { createFavoritesStore, type FavoritesStorageStatus } from "../../demo/favorites";
+import { createFavoritesStore, type FavoritesSnapshot, type FavoritesStorageStatus } from "../../demo/favorites";
 import { parseFilterInputV3, type DemoFilterInputV2 } from "../../demo/model";
 import { parsePublicListingId } from "../../demo/protocol";
 import { removeSearchCriterion, type SearchCriterion } from "../../demo/search-refinement";
@@ -60,6 +60,8 @@ type ListingId = NonNullable<ReturnType<typeof parsePublicListingId>>;
 type DetailState = { readonly status: "idle" | "loading" } | { readonly status: "ready"; readonly response: DemoSearchResponseV2; readonly result: DemoResultV2 } | { readonly status: "error"; readonly code: DemoClientErrorCode };
 type CatalogState = { readonly status: "idle" | "loading" } | { readonly status: "ready"; readonly data: DemoCatalogResponseV2 } | { readonly status: "error"; readonly code: DemoClientErrorCode; readonly mismatch?: boolean; readonly empty?: boolean };
 type SearchError = DemoClientErrorCode | "changed_snapshot" | "changed_state" | "duplicate_result" | "inconsistent_page" | "projection_overflow" | "late_page";
+const favoriteResetCancelled = "L’effacement a été annulé. Vérifiez la liste des favoris.";
+
 type Theme = "system" | "light" | "dark";
 type SavedComparisonOrigin = { readonly name: string; readonly fragment: string; awaitingOpen: boolean };
 type SaveComparisonAuthority = { readonly screen: "compare" | "received-comparison"; readonly fragment: string; readonly rawHash: string };
@@ -277,7 +279,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   const [comparisonLinkSlow, setComparisonLinkSlow] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [linkedCriteriaNotice, setLinkedCriteriaNotice] = useState<string>();
-  const [resetArmed, setResetArmed] = useState(false);
+  const [favoriteResetToken, setFavoriteResetToken] = useState<FavoritesSnapshot>();
   const [savedSearchResetArmed, setSavedSearchResetArmed] = useState(false);
   const [savedSearchResetToken, setSavedSearchResetToken] = useState<SavedSearchSnapshot>();
   const [savedSearchRenameDraft, setSavedSearchRenameDraft] = useState<SavedSearchRenameDraft>();
@@ -430,8 +432,20 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
       recordAnalyticsEvent({ eventName: "storage_failed", screen, outcome: "error" });
     }
   }, [savedComparisonSnapshot.storageStatus, screen]);
+  const reconcileFavoriteReset = useEffectEvent((event: StorageEvent) => {
+    const panel = document.getElementById("demo-reset-confirm")?.parentElement;
+    const restoreFocus = panel?.contains(document.activeElement) === true;
+    favorites.reconcileStorageEvent(event);
+    if (favoriteResetToken && favoriteResetToken !== favorites.getSnapshot()) {
+      setFavoriteResetToken(undefined);
+      if (screen === "saved") {
+        setAnnouncement(favoriteResetCancelled);
+        if (restoreFocus) focusFavoriteResetStart();
+      }
+    }
+  });
   useEffect(() => {
-    const listener = (event: StorageEvent) => { favorites.reconcileStorageEvent(event); savedSearches.reconcileStorageEvent(event); savedComparisons.reconcileStorageEvent(event); };
+    const listener = (event: StorageEvent) => { reconcileFavoriteReset(event); savedSearches.reconcileStorageEvent(event); savedComparisons.reconcileStorageEvent(event); };
     window.addEventListener("storage", listener);
     return () => window.removeEventListener("storage", listener);
   }, [favorites, savedComparisons, savedSearches]);
@@ -1533,12 +1547,32 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   }
 
 
-  function armReset() { setResetArmed(true); focusAfterRender("demo-reset-confirm"); }
-  function cancelReset() { setResetArmed(false); focusAfterRender("demo-reset-start"); }
+  function focusFavoriteResetStart() {
+    const origin = window.location.hash;
+    window.requestAnimationFrame(() => {
+      if (window.location.hash !== origin) return;
+      const target = document.getElementById("demo-reset-start")
+        ?? document.getElementById("demo-favorites-title")
+        ?? document.getElementById("demo-screen-title");
+      target?.focus();
+    });
+  }
+
+  function armReset() {
+    setAnnouncement("");
+    setFavoriteResetToken(favoriteSnapshot);
+    focusAfterRender("demo-reset-confirm");
+  }
+  function cancelReset() { setFavoriteResetToken(undefined); focusAfterRender("demo-reset-start"); }
   function confirmReset() {
-    if (!favorites.reset()) return;
+    if (!favoriteResetToken) return;
+    setFavoriteResetToken(undefined);
+    if (!favorites.reset(favoriteResetToken)) {
+      setAnnouncement(favoriteResetCancelled);
+      focusFavoriteResetStart();
+      return;
+    }
     setAnnouncement("Les favoris de cette version ont été effacés.");
-    setResetArmed(false);
     focusAfterRender("demo-screen-title");
   }
 
@@ -1605,6 +1639,18 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   const allSavedListsPersisted = savedSearchSnapshot.storageStatus === "persisted" && savedComparisonSnapshot.storageStatus === "persisted" && favoriteSnapshot.storageStatus === "persisted";
   const showAuthoritativeSavedEmpty = allSavedListsEmpty && allSavedListsPersisted;
   const showSavedSections = !savedCollectionsHydrating && (!allSavedListsEmpty || allSavedListsPersisted);
+  const favoriteResetControl = (
+    <div className="demo-reset">
+      {favoriteResetToken === favoriteSnapshot ? <>
+        <p>{showSavedSections ? "Confirmez la suppression des favoris de cette version de démonstration." : "Confirmez la suppression des favoris illisibles de cette version de démonstration."}</p>
+        <Button id="demo-reset-confirm" onClick={confirmReset}>Confirmer la réinitialisation</Button>
+        <Button variant="secondary" onClick={cancelReset}>Conserver</Button>
+      </> : <>
+        {announcement === favoriteResetCancelled ? <p>{announcement}</p> : null}
+        <Button id="demo-reset-start" variant="secondary" onClick={armReset}>Réinitialiser les favoris</Button>
+      </>}
+    </div>
+  );
   const savedSearchEmptyCopy = savedSearchSnapshot.storageStatus === "persisted"
     ? "Aucune recherche enregistrée. Vous pouvez en nommer une depuis les résultats."
     : ["session", "quota", "denied"].includes(savedSearchSnapshot.storageStatus)
@@ -1896,8 +1942,8 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
               })}
             </ol>
           )}
-          {(favoriteSnapshot.listingIds.length > 0 || storageMessage) && favoriteSnapshot.storageStatus !== "future" ? <div className="demo-reset">{resetArmed ? <><p>Confirmez la suppression des favoris de cette version de démonstration.</p><Button id="demo-reset-confirm" onClick={confirmReset}>Confirmer la réinitialisation</Button><Button variant="secondary" onClick={cancelReset}>Conserver</Button></> : <Button id="demo-reset-start" variant="secondary" onClick={armReset}>Réinitialiser les favoris</Button>}</div> : null}
-          </section> : favoriteSnapshot.storageStatus === "corrupt" ? <div className="demo-reset">{resetArmed ? <><p>Confirmez la suppression des favoris illisibles de cette version de démonstration.</p><Button id="demo-reset-confirm" onClick={confirmReset}>Confirmer la réinitialisation</Button><Button variant="secondary" onClick={cancelReset}>Conserver</Button></> : <Button id="demo-reset-start" variant="secondary" onClick={armReset}>Réinitialiser les favoris</Button>}</div> : null}
+          {(favoriteSnapshot.listingIds.length > 0 || storageMessage) && favoriteSnapshot.storageStatus !== "future" ? favoriteResetControl : null}
+          </section> : favoriteSnapshot.storageStatus === "corrupt" ? favoriteResetControl : null}
         </section>
       ) : null}
     </main>
