@@ -506,7 +506,7 @@ test("denied local storage exposes truthful session-only comparison management",
   await expect(page.locator("#demo-saved-comparison-remove-0")).toBeFocused();
 });
 
-test("quota failure retains a saved comparison for the session without persistent bytes", async ({ page, browserName }, testInfo) => {
+test("quota failure retains a saved comparison for the session across a second tab’s durable write", async ({ page, context, browserName }, testInfo) => {
   await page.addInitScript(({ key }) => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function (itemKey, value) {
@@ -527,6 +527,21 @@ test("quota failure retains a saved comparison for the session without persisten
   await expect(page.locator(".demo-saved-comparison")).toContainText("Session seulement");
   await expect(page.locator("#demo-saved-comparison-remove-0")).toBeFocused();
   expect(await page.evaluate((key) => localStorage.getItem(key), savedComparisonsKey)).toBeNull();
+
+  await page.locator("#demo-saved-comparison-reset-start").click();
+  await expect(page.locator("#demo-saved-comparison-reset-confirm")).toBeFocused();
+  const writer = await context.newPage();
+  await mockDemoCatalog(writer);
+  await writer.goto("/demo#saved");
+  const replacement = storedBytes([storedComparison("Choix du second onglet", comparisonIds.slice(1, 3))]);
+  await writer.evaluate(({ key, value }) => localStorage.setItem(key, value), { key: savedComparisonsKey, value: replacement });
+  await expect(page.locator("#demo-saved-comparison-reset-confirm")).toHaveCount(0);
+  await expect(page.locator(".demo-saved-comparison")).toContainText("Session seulement");
+  await expect(page.getByRole("note").filter({ hasText: "L’enregistrement local est plein" })).toBeVisible();
+  expect(await page.evaluate((key) => localStorage.getItem(key), savedComparisonsKey)).toBe(replacement);
+  await page.reload();
+  await expect(page.locator(".demo-saved-comparison")).toContainText("Choix du second onglet");
+  await expect(page.getByRole("note").filter({ hasText: "L’enregistrement local est plein" })).toHaveCount(0);
 });
 
 test("offline saved-comparison management remains local and explicit load fails honestly", async ({ page, context }) => {
@@ -639,8 +654,13 @@ test("200 percent platform and Verdana text with reduced motion keep the flow op
     await page.goto("/demo");
     await page.evaluate((key) => localStorage.removeItem(key), savedComparisonsKey);
     await openAcceptedComparison(page);
-    if (font === "verdana") await page.addStyleTag({ content: ":root { --aw-font-family: Verdana, sans-serif; }" });
-    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    await page.evaluate((family) => {
+      const style = document.documentElement.style;
+      style.fontSize = "200%";
+      if (family === "verdana") style.setProperty("--aw-font-family", "Verdana, sans-serif");
+    }, font);
+    await expect(page.locator("html")).toHaveCSS("font-size", "32px");
+    if (font === "verdana") await expect(page.locator("body")).toHaveCSS("font-family", /^Verdana,/i);
     if (await page.locator(".demo-save-comparison-form").count() === 0) await page.locator("#demo-save-comparison-start").click();
     await expect(page.getByLabel("Nom de la comparaison")).toBeFocused();
     await expectNoPageOverflow(page);
