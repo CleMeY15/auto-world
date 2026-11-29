@@ -35,3 +35,7 @@ A sidecar/browser metadata table would ship faster but introduce a second author
 ## Validation, rollout and rollback
 
 TASK-0107 requires V1 regressions, hostile V2 inputs, raw mutation/association tests, exact filters/pagination, real sockets/browser flow, visual/accessibility/performance gates and independent reviews. `AUTO_WORLD_DEMO=1` remains the entrypoint flag; production exclusion remains enforced. Rollback disables the demo or reverts this increment; V1 routes and versioned local favorite IDs stay readable/clearable. No database migration or production rights activation occurs. Real identity/partial identity/taxonomy acquisition requires a separate DoR and ADR.
+
+### Réception d’une page de recherche V2/V3 (TASK-0193)
+
+Le lecteur classe la projection à l’instant de sa lecture. Chaque consommateur de recherche mesure localement le début de son appel amont et la réception du corps. Si `début <= dataAsOf + 60 000 ms < réception`, la dernière milliseconde fraîche appartient à cet appel. Le consommateur peut valider la page originale complète ou partielle à cet instant, appliquer tous les contrôles de recherche et rendre la même page en état `stale`, avec la raison `projection_stale` et sans total. Une frontière antérieure au début impose le refus d’une page déclarée fraîche. Une page déclarée ancienne doit déjà être ancienne à réception. Le navigateur utilise l’instant de réception validé pour capturer les critères associés à la page. Cette précision concerne les recherches POST V2 et V3 et conserve les enveloppes existantes.

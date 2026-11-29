@@ -162,11 +162,15 @@ export function createApplicationRuntime(dependencies = {}) {
       }
       if (options.consume !== false) {
         consumerPromise = (async () => {
+          let verifyPublication = true;
           let failures = 0;
           let lastHealthAt = Number.NEGATIVE_INFINITY;
           while (!controller.signal.aborted) {
             try {
-              const outcome = await search.consume({ signal: controller.signal });
+              const outcome = verifyPublication
+                ? await search.reconcile({ signal: controller.signal, publishedOnly: true })
+                : await search.consume({ signal: controller.signal });
+              if (outcome.status !== "busy") verifyPublication = false;
               failures = 0;
               if (options.onEvent !== undefined && now() - lastHealthAt >= 15_000) {
                 lastHealthAt = now();

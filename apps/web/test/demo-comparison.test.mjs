@@ -152,6 +152,26 @@ test("rows report unknown before compatibility and mixed currency or unit as inc
   assert.equal(incompatible.mileage, "incompatible");
 });
 
+test("price gap spans all observed prices in minor units of one currency", () => {
+  const eur = (amountMinor) => ({ amountMinor, currency: "EUR" });
+  function row(...prices) {
+    const entries = prices.map((value, index) => ({
+      index,
+      result: result(index, { price: value ? { status: "observed", value } : { status: "unavailable" } }),
+    }));
+    return comparisonRows(entries, undefined).find(({ field }) => field === "price");
+  }
+
+  for (const pair of [[eur(10_001), eur(10_002)], [eur(10_002), eur(10_001)]]) {
+    assert.deepEqual(row(...pair), { field: "price", status: "different", priceGap: eur(1) });
+  }
+  assert.deepEqual(row(eur(10_002), eur(10_001), eur(10_005)).priceGap, eur(4));
+  assert.deepEqual(row(eur(10_001), eur(10_001)), { field: "price", status: "same", priceGap: eur(0) });
+  assert.deepEqual(row(eur(10_001), undefined, eur(10_002)), { field: "price", status: "incomplete" });
+  assert.deepEqual(row(eur(10_001), { amountMinor: 10_002, currency: "USD" }), { field: "price", status: "incompatible" });
+  assert.deepEqual(row(eur(10_001)), { field: "price", status: "insufficient" });
+});
+
 test("description rows compare exact IDs but require matching release and attribution resolution", () => {
   const first = result(0);
   const different = result(1, { description: { status: "authored_synthetic", value: description({ modelId: "model_other", firstRegistrationYear: 2023 }), evidenceId: "de_current_1" } });

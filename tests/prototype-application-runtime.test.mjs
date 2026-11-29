@@ -29,7 +29,8 @@ test("V2 runtime injects durable structured and keyword read ports with separate
   const profile = { mapperVersion: "test-web-v2" };
   const runtime = createApplicationRuntime({ conditions, publishedPort: async () => 15432,
     loadModules: async () => ({ createPostgresPrototype: () => ({ close: async () => {} }),
-      createSearchPrototype: () => ({ readPort: {}, readPortV2, keywordReadPort, assertProfile: async () => calls.push("profile"), close: async () => {} }),
+      createSearchPrototype: () => ({ readPort: {}, readPortV2, keywordReadPort, assertProfile: async () => calls.push("profile"),
+        reconcile: async () => calls.push("reconcile"), consume: async () => calls.push("consume"), close: async () => {} }),
       createDemoApi: (options) => { assert.equal(options.readPortV2, readPortV2);
         assert.equal(options.keywordReadPort, keywordReadPort);
         return { listen: async () => calls.push("listen"), close: async () => {} }; },
@@ -76,10 +77,15 @@ test("openApplication binds a distinct loopback API and closes worker before poo
     delay: (resolve) => { globalThis.queueMicrotask(resolve); return 0; },
     loadModules: async () => ({
       createPostgresPrototype: (config) => ({ store: {}, lease: {}, close: async () => calls.push("ingestion:close"), config }),
-      createSearchPrototype: (config) => ({ config, readPort: {}, consume: async ({ signal }) => {
-        consumerCalls += 1; if (consumerCalls === 1) return { status: "published" };
-        await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true })); return { status: "idle" };
-      }, close: async () => calls.push("search:close") }),
+      createSearchPrototype: (config) => ({ config, readPort: {},
+        reconcile: async ({ publishedOnly }) => {
+          assert.equal(publishedOnly, true); consumerCalls += 1; return { status: "published" };
+        },
+        consume: async ({ signal }) => {
+          consumerCalls += 1;
+          await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
+          return { status: "idle" };
+        }, close: async () => calls.push("search:close") }),
       createDemoApi: (config) => ({ config, listen: async (input) => calls.push(`listen:${input.host}:${input.port}`),
         close: async () => calls.push("api:close") }), ingest: async () => ({ status: "completed" }), generatedAdapter: () => ({}),
     }) });
@@ -177,6 +183,59 @@ test("bounded delay removes its abort listener after timeout settlement", async 
   assert.equal(listeners.size, 0);
 });
 
+test("startup verification retries contention and outages, then hands a waiting batch to ordinary polling", async () => {
+  const calls = [];
+  const delays = [];
+  const stopped = Promise.withResolvers();
+  const controller = new globalThis.AbortController();
+  const runtime = createApplicationRuntime({ conditions, publishedPort: async () => 15432,
+    delay: (resolve, ms) => { delays.push(ms); globalThis.queueMicrotask(resolve); return 0; },
+    loadModules: async () => ({
+      createPostgresPrototype: () => ({ close: async () => {} }),
+      createSearchPrototype: () => ({
+        reconcile: async () => {
+          calls.push("reconcile");
+          if (calls.length > 4) { controller.abort(); stopped.resolve(); }
+          if (calls.length === 1) return { status: "busy" };
+          if (calls.length <= 3) throw new Error("search_unavailable");
+          return { status: "waiting" };
+        },
+        consume: async () => {
+          calls.push("consume");
+          if (calls.length === 5) return { status: "idle" };
+          stopped.resolve(); return { status: "halted" };
+        },
+        close: async () => {},
+      }),
+      createDemoApi: () => ({ listen: async () => {}, close: async () => {} }),
+    }) });
+  const application = await runtime.openApplication(state, { signal: controller.signal });
+  await stopped.promise;
+  await application.close();
+  assert.deepEqual(calls, ["reconcile", "reconcile", "reconcile", "reconcile", "consume", "consume"]);
+  assert.deepEqual(delays, [250, 250, 500, 250, 250]);
+});
+
+test("a halted startup worker waits for operator review", async () => {
+  const calls = [];
+  const runtime = createApplicationRuntime({ conditions, publishedPort: async () => 15432,
+    delay: () => { calls.push("poll scheduled"); return 0; },
+    loadModules: async () => ({
+      createPostgresPrototype: () => ({ close: async () => {} }),
+      createSearchPrototype: () => ({
+        reconcile: async () => { calls.push("reconcile"); return { status: "halted" }; },
+        consume: async () => { calls.push("consume"); return { status: "idle" }; },
+        reviewReplay: async () => calls.push("reviewReplay"),
+        close: async () => {},
+      }),
+      createDemoApi: () => ({ listen: async () => {}, close: async () => {} }),
+    }) });
+  const application = await runtime.openApplication(state);
+  await new Promise((resolve) => globalThis.setImmediate(resolve));
+  await application.close();
+  assert.deepEqual(calls, ["reconcile"]);
+});
+
 test("consumer health is sampled without emitting idle-loop noise", async () => {
   const events = [];
   let consumed = 0;
@@ -184,7 +243,9 @@ test("consumer health is sampled without emitting idle-loop noise", async () => 
     publishedPort: async (_state, service) => service === "postgres" ? 15_432 : 19_200,
     delay: (resolve) => { globalThis.queueMicrotask(resolve); return 0; },
     loadModules: async () => ({ createPostgresPrototype: () => ({ close: async () => {} }),
-      createSearchPrototype: () => ({ readPort: {}, consume: async () => ({ status: ++consumed === 1 ? "idle" : "halted" }),
+      createSearchPrototype: () => ({ readPort: {},
+        reconcile: async () => { consumed += 1; return { status: "idle" }; },
+        consume: async () => { consumed += 1; return { status: "halted" }; },
         health: async () => ({ pending: 2, lagMs: 30, alert: "critical" }), close: async () => {} }),
       createDemoApi: () => ({ listen: async () => {}, close: async () => {} }), ingest: async () => ({ status: "completed" }),
       generatedAdapter: () => ({}) }) });

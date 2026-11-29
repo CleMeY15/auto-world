@@ -256,7 +256,7 @@ test("the 256-record boundary exposes every retained observation in order by gro
     observer.contentWindow!.addEventListener("storage", (event) => writes.push(event.key ?? "clear"));
   });
   await context.setOffline(true);
-  const more = priceHistory.getByRole("button");
+  const more = priceHistory.getByRole("button", { name: /^Afficher/ });
   await more.focus();
   for (let previous = 8; previous < 255; previous += 8) {
     await expect(more).toBeFocused();
@@ -305,7 +305,7 @@ test("progress is independent per field and resets on replacement", async ({ pag
   await expect(prices.locator("summary")).toHaveAccessibleName(/8 autres observations/);
   await expect(distance.locator("details")).toHaveJSProperty("open", false);
   await prices.locator("summary").click();
-  await expect(prices.getByRole("button")).toHaveCount(0);
+  await expect(prices.getByRole("button", { name: /^Afficher/ })).toHaveCount(0);
   await distance.locator("summary").click();
   await expect(distance.getByRole("listitem")).toHaveCount(8);
 });
@@ -319,7 +319,7 @@ test("group control and reading focus fit mobile and desktop", async ({ page, br
     await page.getByLabel("Apparence").selectOption(width === 320 ? "dark" : "light");
     const field = historyField(page, "price");
     await field.locator("summary").click();
-    const more = field.getByRole("button");
+    const more = field.getByRole("button", { name: /^Afficher/ });
     await more.focus();
     const directory = process.env.AW_SCREENSHOT_DIR ?? testInfo.outputDir;
     await mkdir(directory, { recursive: true });
@@ -475,6 +475,43 @@ test("successful ended details retain their exact status, snapshot and history",
   }
 });
 
+test("a reader can choose a repeated declaration or a year-only difference captured at the same instant", async ({ page }) => {
+  const base = historicalPublication("lst_history-tied-declarations");
+  const capturedAt = "2026-11-08T12:00:00.000Z";
+  const current = { evidenceId: `de_${"4".repeat(64)}`, capturedAt, value: descriptionValue(1, { firstRegistrationYear: 2024 }) };
+  const otherSource = { kind: "synthetic_fixture", fixtureRef: "ui/second" };
+  const original = {
+    ...current, evidenceId: `de_${"5".repeat(64)}`,
+    value: { ...current.value, firstRegistrationYear: 2016, attribution: otherSource },
+  };
+  const repeat = { ...current, evidenceId: `de_${"6".repeat(64)}` };
+  const data = validResponse([{
+    ...base, description: { status: "authored_synthetic", evidenceId: current.evidenceId, value: current.value },
+    descriptionEvidence: [current, original, repeat],
+  }]);
+  const taxonomyRelease = {
+    ...demoCatalog.taxonomyRelease,
+    attributions: [...demoCatalog.taxonomyRelease.attributions, { ...otherSource, attributionId: "taxattr_ui_second" }],
+  };
+  await page.route("**/api/demo/v2/catalog", (route) => fulfillJson(route, v2Envelope({ ...demoCatalog, taxonomyRelease })));
+  await page.route("**/api/demo/v2/listings/*", (route) => fulfillJson(route, v2Envelope(data)));
+  await openDirectDetail(page, base.listingId);
+  const section = page.getByRole("region", { name: "Déclarations synthétiques" });
+  const retained = section.getByRole("listitem");
+  await expect(retained).toContainText([
+    "Source fictive du catalogue n° 1", "Source fictive du catalogue n° 1", "Source fictive du catalogue n° 2",
+  ]);
+  await expect(section).not.toContainText(/ui\/(descriptions|second)|taxattr_ui/);
+  await retained.nth(1).locator("summary").click();
+  await expect(retained.nth(1)).toContainText("la même marque, le même modèle et la même année");
+  await expect(retained.nth(1).getByRole("table")).toHaveCount(0);
+  await retained.nth(2).locator("summary").click();
+  await expect(retained.nth(2).getByText(/capturées au même instant/)).toBeVisible();
+  const diff = retained.nth(2).getByRole("table", { name: "1 différence", exact: true });
+  await expect(diff.getByRole("rowheader")).toHaveText(["Année de première immatriculation"]);
+  await expect(diff.getByRole("cell")).toHaveText(["2016", "2024"]);
+});
+
 test("retained authored declarations stay separate when the current description is unavailable", async ({ page }) => {
   const base = historicalPublication("lst_history-declaration");
   const result = {
@@ -491,6 +528,8 @@ test("retained authored declarations stay separate when the current description 
   const declarations = page.locator(".demo-description-history");
   await expect(declarations).toContainText(/déclarations synthétiques/i);
   await expect(declarations).toContainText(/plusieurs déclarations|déclarations.*différ/i);
+  await expect(declarations.locator("summary")).toHaveCount(0);
+  await expect(declarations.getByText(/Aucune description affichée à comparer/)).toBeVisible();
   await expect(declarations).not.toContainText(/se contredisent|confiance de l’observation/i);
   await expect(page.getByText(/ev_|de_|fixtureRef|ui\/descriptions/i)).toHaveCount(0);
 });
@@ -699,7 +738,7 @@ test("256-record native disclosure feedback stays within 100ms under the Chromiu
   await summary.click();
   const groupSamples: number[] = [];
   for (let previousCount = 8; previousCount < evidence.length - 1; previousCount += 8) {
-    const duration = await details.getByRole("button").evaluate((button, total) => {
+    const duration = await details.getByRole("button", { name: /^Afficher/ }).evaluate((button, total) => {
       const list = button.closest("details")!.querySelector("ol")!;
       const previous = list.children.length;
       const startTime = performance.now();
@@ -734,4 +773,91 @@ test("256-record native disclosure feedback stays within 100ms under the Chromiu
   }
   expect(Math.max(...groupSamples), "Every new group should reach the next frame within 100ms").toBeLessThanOrEqual(100);
   expect(Math.max(...samples.map((sample) => sample.durationMs)), "Every expand/collapse should paint within100ms").toBeLessThanOrEqual(100);
+});
+
+test.describe("UTC history period", () => {
+  test.use({ timezoneId: "America/Los_Angeles", locale: "fr-FR" });
+
+  for (const width of [390, 1440]) {
+    test(`buyer filters loaded observations at ${width}px`, async ({ page, context, browserName }, testInfo) => {
+      const day = "2026-10-13";
+      const next = "2026-10-14T00:00:00.000Z";
+      const result = publication("lst_period", [
+        price(1, "2026-10-12T23:59:59.999Z", 1, "CHF"),
+        price(2, day + "T00:00:00.000Z", 12345, "EUR"),
+        ...Array.from({ length: 8 }, (_, i) => price(3 + i, day + "T23:59:59.999Z", 200 + i, "JPY")),
+        mileage(11, day + "T23:59:59.999Z", 26, "mi"),
+        ...Array.from({ length: 9 }, (_, i) => price(12 + i, next, 300 + i, "USD")),
+        mileage(21, next, 44, "km"),
+      ]);
+      await interceptDetail(page, [result]);
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await openDirectDetail(page, result.listingId);
+      const prices = historyField(page, "price");
+      const distance = historyField(page, "mileage");
+      const summary = prices.locator("summary");
+      const start = prices.getByLabel("Date de début");
+      const end = prices.getByLabel("Date de fin");
+      const apply = prices.getByRole("button", { name: "Appliquer" });
+      const clear = prices.getByRole("button", { name: "Effacer" });
+      const rows = prices.getByRole("listitem");
+      const selected = await prices.locator(".demo-history-selected").innerText();
+      const requests: string[] = [];
+      await context.setOffline(true);
+      await expect(page.getByText(/Vous êtes hors connexion. Les données déjà chargées/)).toBeVisible();
+      page.on("request", (request) => requests.push(request.url()));
+      await summary.press("Enter");
+      await page.keyboard.press("Tab");
+      await expect(start).toBeFocused();
+      await expect(start).toHaveValue("");
+      await expect(end).toHaveValue("");
+      await expect(prices).toContainText("8 observations sur 18");
+      await start.fill(day);
+      await end.fill(day);
+      await expect(prices.getByRole("status")).toHaveText("Toutes les dates");
+      await apply.press("Enter");
+      await expect(apply).toBeFocused();
+      await expect(prices.getByRole("status")).toHaveText("9 observations du 13/10/2026 au 13/10/2026.");
+      await expect(prices).toContainText("8 observations sur 9");
+      await expectHistoryLayout(page);
+      await prices.locator("summary").evaluate((el) => el.scrollIntoView({ block: "start" }));
+      const directory = process.env.AW_SCREENSHOT_DIR ?? testInfo.outputDir;
+      await mkdir(directory, { recursive: true });
+      await page.screenshot({ path: path.join(directory, `period-${width}-${browserName}.png`), scale: "css" });
+      await prices.getByRole("button", { name: "Afficher la dernière observation" }).press("Enter");
+      await expect(rows.last()).toBeFocused();
+      const values = await rows.locator("[data-observation-value]").allTextContents();
+      expect(values.map((value) => value.replace(/\s/gu, ""))).toEqual([
+        "207JPY", "206JPY", "205JPY", "204JPY", "203JPY", "202JPY", "201JPY", "200JPY", "123,45EUR",
+      ]);
+      await end.fill("2026-10-12");
+      await apply.press("Enter");
+      await expect(end).toBeFocused();
+      await expect(end).toHaveAttribute("aria-invalid", "true");
+      await expect(rows).toHaveCount(9);
+      await start.fill("");
+      await apply.click();
+      await expect(rows).toHaveCount(1);
+      await expect(rows).toContainText("CHF");
+      await end.fill("");
+      await start.fill("2026-10-15");
+      await apply.press("Enter");
+      await expect(prices.getByRole("status")).toContainText("Aucune observation à partir du 15/10/2026");
+      await expect(rows).toHaveCount(0);
+      await expect(prices.locator(".demo-history-selected")).toHaveText(selected, { useInnerText: true });
+      await distance.locator("summary").press("Enter");
+      await distance.getByLabel("Date de début").fill(day);
+      await distance.getByRole("button", { name: "Appliquer" }).press("Space");
+      await expect(distance.getByRole("listitem")).toContainText("26 mi");
+      await apply.focus();
+      await page.keyboard.press("Tab");
+      await expect(clear).toBeFocused();
+      await clear.press("Space");
+      await expect(clear).toBeFocused();
+      await expect(start).toHaveValue("");
+      await expect(prices).toContainText("8 observations sur 18");
+      await expect(distance.getByRole("status")).toContainText("1 observation à partir du 13/10/2026");
+      expect(requests).toEqual([]);
+    });
+  }
 });

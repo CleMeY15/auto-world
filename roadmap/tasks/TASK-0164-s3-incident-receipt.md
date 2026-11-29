@@ -18,3 +18,5 @@ Responsable de réalisation : infrastructure données. Cette tâche dépend du j
 - `pnpm exec eslint scripts/data-infra/integration.mjs scripts/data-infra/integration-receipt.mjs scripts/data-infra/probes.mjs tests/data-infra-integration-receipt.test.mjs --max-warnings=0` — lint ciblé.
 
 La revue et l’acceptation de livraison relèvent du coordinateur. Le retour arrière consiste à révoquer le commit de diagnostic. Aucune migration de données.
+
+Le diagnostic S3 de TASK-0164 est accepté sur le prototype synthétique à `main@2477b776`. Les sept workflows du push ont réussi dès la première tentative. La CI a exécuté les deux tests du classement S3. Les 17 phases données ont réussi, dont la relecture de l’objet restauré et la vérification de son SHA-256. Le reçu applicatif confirme zéro ligne perdue. [Tests du classement](https://github.com/CleMeY15/auto-world/actions/runs/46199030188/job/141146811140) · [Reçu des données](https://github.com/CleMeY15/auto-world/actions/runs/46199030112/artifacts/15285695023) · [PR 310](https://github.com/CleMeY15/auto-world/pull/310).

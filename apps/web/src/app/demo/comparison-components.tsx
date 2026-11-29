@@ -189,7 +189,11 @@ export function ComparisonTable({ entries, catalog, responses, online }: {
           <tbody>
             {visibleRows.map((row) => (
               <tr key={row.field} data-comparison-field={row.field} data-comparison-status={row.status}>
-                <th scope="row"><span>{fieldLabels[row.field]}</span><span className={`demo-comparison-status demo-comparison-status-${row.status}`}>{statusLabels[row.status]}</span></th>
+                <th scope="row">
+                  <span>{fieldLabels[row.field]}</span>
+                  <span className={`demo-comparison-status demo-comparison-status-${row.status}`}>{statusLabels[row.status]}</span>
+                  {row.priceGap && <span className="demo-comparison-meta">Écart du plus bas au plus haut : {formatObservedPrice(row.priceGap)}</span>}
+                </th>
                 {entries.map((entry) => <td key={entry.result.listingId}><ComparisonValue entry={entry} field={row.field} catalog={catalog} showAuthoredMetadata={row.field === authoredMetadataField} /></td>)}
               </tr>
             ))}
