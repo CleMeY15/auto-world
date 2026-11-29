@@ -147,3 +147,15 @@ pnpm --silent prototype:web:ingestion --project aw-test-REPLACE-WITH-EXACT-UUID
 La commande lit PostgreSQL avec `aw_reader`. Le tableau JSON contient une ligne par périmètre connu de la source du manifeste synthétique. Une source enregistrée sans périmètre a `scopeId: null` ; un registre vide donne `[]`. Les quatre compteurs de `projections` décrivent les annonces dans leur état courant. `openRuns` compte les runs au statut SQL `running`, y compris un run interrompu encore ouvert.
 
 `lastCompletedRunId` identifie le dernier run terminé dans l’ordre des baux d’ingestion du périmètre. `completedAt` est sa fin d’ingestion en UTC. Sans run terminé, les deux champs valent `null`. Un run terminé dont l’heure est inconnue conserve son identifiant et une date `null`. Si la lecture échoue, la commande retourne un code non nul. Vérifier le checkout, le nom du projet et la disponibilité de son PostgreSQL.
+
+## Inspecter les valeurs distinctes de prix et de kilométrage
+
+Depuis le checkout propriétaire du projet, reprendre son nom exact affiché au démarrage.
+
+```sh
+pnpm --silent prototype:web:observation-values --project aw-test-REPLACE-WITH-EXACT-UUID
+```
+
+Dans le tableau JSON, chaque ligne identifie une version d’annonce ayant plusieurs valeurs distinctes pour le même champ et la même devise ou unité. Pour `field: "price"`, `unit` désigne la devise et `distinctValues` contient les **unités monétaires mineures** du champ canonique `amountMinor` (par exemple `"2000000"` pour 20 000 EUR). Pour `field: "mileage"`, les valeurs sont les distances d’origine en `km` ou `mi`. Les chaînes décimales sont triées par valeur numérique. Une même valeur relevée à deux niveaux de confiance apparaît une seule fois.
+
+La lecture porte sur les observations conservées des runs terminés de la source synthétique du manifeste, y compris les anciennes versions. Elle retourne les 100 premiers groupes dans l’ordre source, périmètre, annonce, version, champ et devise ou unité. À 100 lignes, il peut exister d’autres groupes. Un tableau vide signifie qu’aucun groupe ne correspond. En cas d’échec ou de coupure, la commande sort avec le code 1 et le diagnostic `prototype_observation_values_failed` sur stderr.
