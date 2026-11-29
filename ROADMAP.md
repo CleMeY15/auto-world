@@ -24,7 +24,7 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0166 | Parcourir les rapports d’exemple d’une même annonce | [PR 312](https://github.com/CleMeY15/auto-world/pull/312) |
 | TASK-0167 | Lire l’écart entre les prix observés de la comparaison de démonstration | [PR 313](https://github.com/CleMeY15/auto-world/pull/313) |
 | TASK-0168 | Réessayer la lecture d’un favori de démonstration en erreur | [PR 314](https://github.com/CleMeY15/auto-world/pull/314) |
-| TASK-0169 | Revenir à la carte du favori depuis sa fiche de démonstration | [PR 315](https://github.com/CleMeY15/auto-world/pull/315) |
+| TASK-0169 | Revenir à la carte du favori depuis sa fiche de démonstration | [PR 315](https://github.com/CleMeY15/auto-world/pull/315) · fusionnée à `a0e453ef`, qualification du push en cours |
 | TASK-0170 | Changer de marque ou la retirer dans les filtres du catalogue sans JavaScript | [PR 316](https://github.com/CleMeY15/auto-world/pull/316) |
 | TASK-0171 | Retrouver une annonce par mots dans un ordre naturel | [PR 317](https://github.com/CleMeY15/auto-world/pull/317) |
 | TASK-0172 | Accéder au guide d’historique depuis une fiche membre | [PR 318](https://github.com/CleMeY15/auto-world/pull/318) |
@@ -42,7 +42,7 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0184 | Continuer la pagination après une actualisation en échec | [PR 330](https://github.com/CleMeY15/auto-world/pull/330) |
 | TASK-0185 | Réessayer un rapport de démonstration après une panne du lecteur | [PR 331](https://github.com/CleMeY15/auto-world/pull/331) |
 | TASK-0186 | Afficher les seuils exacts de kilométrage et de prix appliqués dans la démo | [PR 332](https://github.com/CleMeY15/auto-world/pull/332) · acceptée sur le prototype à `9efa8b25` |
-| TASK-0187 | Rétablir la projection de recherche manquante au redémarrage du prototype | [PR 334](https://github.com/CleMeY15/auto-world/pull/334) · intégrée à `b1780dab`, qualification du push en cours |
+| TASK-0187 | Rétablir la projection de recherche manquante au redémarrage du prototype | [PR 334](https://github.com/CleMeY15/auto-world/pull/334) · acceptée sur le prototype à `b1780dab` |
 | TASK-0188 | Ouvrir les filtres dès le retour d’une fiche du catalogue membre | [PR 333](https://github.com/CleMeY15/auto-world/pull/333) · acceptée sur le prototype à `d5242e56` |
 | TASK-0189 | Lire les instants UTC des observations de prix et de kilométrage dans le comparateur | [PR 335](https://github.com/CleMeY15/auto-world/pull/335) |
 | TASK-0190 | Retrouver les favoris sélectionnés après un échec temporaire de lecture | [PR 336](https://github.com/CleMeY15/auto-world/pull/336) |
