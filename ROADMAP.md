@@ -2,6 +2,8 @@
 
 Lot P1 accepté sur le prototype synthétique à `18f6ccd8` : [TASK-0198 — préserver les favoris modifiés pendant une confirmation](roadmap/tasks/TASK-0198-confirmation-favoris.md). Les quatre workflows du push ont réussi dès la première tentative, avec 782 tests navigateur réussis et dix exclusions WebKit. [Checkpoint de livraison](https://github.com/CleMeY15/auto-world/pull/345#issuecomment-7260596561).
 
+En cours dans la voie synthétique : [TASK-0199 — essayer le parcours persistant](roadmap/tasks/TASK-0199-recette-prototype.md). La [recette utilisateur](docs/RECETTE_PROTOTYPE_V1.md) prépare le retour demandé pour le jalon V1.
+
 ## Partage du catalogue membre et validation sur fixtures
 
 TASK-0152 est acceptée sur fixtures sur main `7c7874e9a595665a7455f02837841ff89c022c61` selon le [checkpoint final de PR298](https://github.com/CleMeY15/auto-world/pull/298). Les quatre jobs du push ont réussi au premier essai, avec 706 parcours navigateur réussis et dix exclusions existantes. La recette hébergée reste en attente.

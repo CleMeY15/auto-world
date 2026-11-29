@@ -92,3 +92,5 @@ pending, cost/tokens/human effort unknown.
 28 novembre 2026. [TASK-0152, pagination membre](../../docs/validation/TASK-0152.md), Codex gpt-6.2-astra / ultra. La recette privée sur 1c7ad839 a révélé le besoin d’un rendu HTML explicite sans JavaScript. Après correction, quatre configurations et les deux parcours sans JavaScript passent. Revue et décision de livraison attribuées au coordinateur. Coûts inconnus.
 
 29 novembre 2026. [TASK-0198, confirmation des favoris entre onglets](../../docs/validation/TASK-0198.md). Codex gpt-6.2-astra / ultra. Mesures et décision de livraison dans la validation.
+
+29 novembre 2026. [TASK-0199, recette utilisateur du prototype persistant](../../docs/validation/TASK-0199.md). Lot documentaire, Codex gpt-6.2-astra / ultra. Coût et temps humain inconnus.
