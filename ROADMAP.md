@@ -24,7 +24,7 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0166 | Parcourir les rapports d’exemple d’une même annonce | [PR 312](https://github.com/CleMeY15/auto-world/pull/312) |
 | TASK-0167 | Lire l’écart entre les prix observés de la comparaison de démonstration | [PR 313](https://github.com/CleMeY15/auto-world/pull/313) |
 | TASK-0168 | Réessayer la lecture d’un favori de démonstration en erreur | [PR 314](https://github.com/CleMeY15/auto-world/pull/314) |
-| TASK-0169 | Revenir à la carte du favori depuis sa fiche de démonstration | [PR 315](https://github.com/CleMeY15/auto-world/pull/315) · fusionnée à `a0e453ef`, qualification du push en cours |
+| TASK-0169 | Revenir à la carte du favori depuis sa fiche de démonstration | [PR 315](https://github.com/CleMeY15/auto-world/pull/315) · acceptée sur le prototype à `a0e453ef` |
 | TASK-0170 | Changer de marque ou la retirer dans les filtres du catalogue sans JavaScript | [PR 316](https://github.com/CleMeY15/auto-world/pull/316) |
 | TASK-0171 | Retrouver une annonce par mots dans un ordre naturel | [PR 317](https://github.com/CleMeY15/auto-world/pull/317) |
 | TASK-0172 | Accéder au guide d’historique depuis une fiche membre | [PR 318](https://github.com/CleMeY15/auto-world/pull/318) |
@@ -46,9 +46,9 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0188 | Ouvrir les filtres dès le retour d’une fiche du catalogue membre | [PR 333](https://github.com/CleMeY15/auto-world/pull/333) · acceptée sur le prototype à `d5242e56` |
 | TASK-0189 | Lire les instants UTC des observations de prix et de kilométrage dans le comparateur | [PR 335](https://github.com/CleMeY15/auto-world/pull/335) |
 | TASK-0190 | Retrouver les favoris sélectionnés après un échec temporaire de lecture | [PR 336](https://github.com/CleMeY15/auto-world/pull/336) |
-| TASK-0191 | Conserver les ajouts successifs de favoris depuis deux onglets de démonstration | [PR 337](https://github.com/CleMeY15/auto-world/pull/337) |
-| TASK-0192 | Conserver les favoris de session après une écriture dans un autre onglet | [PR 338](https://github.com/CleMeY15/auto-world/pull/338) · revue et CI source validées |
-| TASK-0193 | Conserver les résultats de recherche qui deviennent périmés pendant la lecture | [PR 339](https://github.com/CleMeY15/auto-world/pull/339) · contre-revue favorable |
+| TASK-0191 | Conserver les ajouts successifs de favoris depuis deux onglets de démonstration | [PR 337](https://github.com/CleMeY15/auto-world/pull/337) · fusionnée à `69a731e5`, qualification du push en cours |
+| TASK-0192 | Conserver les favoris de session après une écriture dans un autre onglet | [PR 338](https://github.com/CleMeY15/auto-world/pull/338) · contre-revue favorable, dix jobs réussis sur la source `75963544` |
+| TASK-0193 | Conserver les résultats de recherche qui deviennent périmés pendant la lecture | [PR 339](https://github.com/CleMeY15/auto-world/pull/339) · acceptée sur le prototype à `c4d6d0cf`, six workflows du push réussis |
 | TASK-0194 | Mesurer le premier affichage de la fiche ouverte au clavier | [PR 340](https://github.com/CleMeY15/auto-world/pull/340) · contre-revue favorable |
 | TASK-0195 | Préserver les favoris lorsque la taille ou la version du stockage est inconnue | [PR 341](https://github.com/CleMeY15/auto-world/pull/341) · contre-revue favorable |
 | TASK-0196 | Préserver les recherches et comparaisons de version future | [PR 342](https://github.com/CleMeY15/auto-world/pull/342) · contre-revue favorable |
