@@ -6,6 +6,7 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
+import { mock } from "node:test";
 import { deriveListingId } from "../../connectors/_sdk/dist/keys.js";
 import { normalizeDemoSearchText, parseDemoSearchResponseV2, resolveDemoSearchModels } from "../../packages/demo-search-contract/dist/index.js";
 import { root, initProject, withProjectLock, compose, port, reset, run, stop, up } from "../data-infra/runtime.mjs";
@@ -304,6 +305,25 @@ export async function runWebIntegration() {
     });
     await phase("index-dependency-failure-and-explicit-recovery", async () => {
       const previousPort = await port(state, "opensearch", 9200);
+      const publication = async () => (await admin.query("SELECT aw_search.publication() AS value, (SELECT count(*) FROM aw_search.batch) AS batches")).rows[0];
+      const original = await publication();
+      const mappingUrl = `http://127.0.0.1:${previousPort}/${original.value.indexName}/_mapping`;
+      const fetch = globalThis.fetch;
+      let unreadableMappings = 0;
+      const fault = mock.method(globalThis, "fetch", (url, options) => {
+        if (url === mappingUrl) {
+          unreadableMappings += 1;
+          return new globalThis.Response("", { status: 200 });
+        }
+        return fetch(url, options);
+      });
+      try {
+        await assert.rejects(application.search.reconcile({ publishedOnly: true }), (error) => error.code === "search_unavailable");
+      } finally { fault.mock.restore(); }
+      assert.equal(unreadableMappings, 1);
+      assert.deepEqual(await publication(), original);
+      assert.equal((await application.search.reconcile({ publishedOnly: true })).status, "idle");
+      assert.deepEqual(await publication(), original);
       await withProjectLock(state, () => compose(state, ["stop", "opensearch"], { timeoutMs: 30_000 }));
       await query({}, 503);
       // Docker can reassign ephemeral published ports when a stopped service
