@@ -4,6 +4,8 @@ Scope: TASK-0119 under [ADR-0032](decisions/ADR-0032-persistent-web-prototype.md
 
 TASK-0119 is accepted for the isolated V1 prototype by [PR229's checkpoint](https://github.com/CleMeY15/auto-world/pull/229#issuecomment-6730265143); [the evidence record](validation/TASK-0119.md) preserves its earlier preacceptance results. TASK-0120 keyword-search acceptance is recorded separately in [its validation record](validation/TASK-0120.md). This runbook is not a production acceptance record.
 
+Pour essayer la recherche, la fiche, le comparateur et les listes dans le navigateur, suivez la [recette utilisateur du prototype V1](RECETTE_PROTOTYPE_V1.md).
+
 ## Fixed boundaries
 
 - Use Node 22.23.2 and pnpm 10.15.0. Install with `pnpm install --frozen-lockfile`. Docker must be local and satisfy the existing OpenSearch `vm.max_map_count` requirement.
