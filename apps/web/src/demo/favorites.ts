@@ -28,7 +28,8 @@ export interface FavoritesStore {
 type Decoded = { readonly kind: "valid"; readonly ids: readonly ListingId[] } | { readonly kind: "corrupt" } | { readonly kind: "future" };
 const serverSnapshot: FavoritesSnapshot = Object.freeze({ listingIds: Object.freeze([]), storageStatus: "unhydrated", canUndo: false });
 
-function decode(source: string): Decoded {
+function decode(source: string | null): Decoded {
+  if (source === null) return { kind: "valid", ids: [] };
   if (new TextEncoder().encode(source).byteLength > byteLimit) return { kind: "corrupt" };
   let input: unknown;
   try { input = parseStrictJson(source); } catch { return { kind: "corrupt" }; }
@@ -56,6 +57,21 @@ function failureStatus(error: unknown): FavoritesStorageStatus {
   return typeof error === "object" && error !== null && (error as { name?: unknown }).name === "QuotaExceededError" ? "quota" : "denied";
 }
 
+function mergeSessionEdits(current: readonly ListingId[], local: readonly ListingId[], edited: ReadonlySet<ListingId>): ListingId[] {
+  const merged = current.filter((id) => !edited.has(id));
+  // Walk backwards so undo can restore an ID before its next surviving neighbour.
+  let position = merged.length;
+  for (let index = local.length - 1; index >= 0; index--) {
+    const id = local[index]!;
+    if (edited.has(id)) merged.splice(position, 0, id);
+    else {
+      const anchor = merged.indexOf(id);
+      if (anchor >= 0) position = anchor;
+    }
+  }
+  return merged;
+}
+
 export function createFavoritesStore(options: { readonly storageProvider?: () => FavoritesStorage | null; readonly eventTarget?: FavoritesEventTarget; readonly namespace?: DemoStorageNamespace } = {}): FavoritesStore {
   const storageProvider = options.storageProvider ?? (() => typeof window === "undefined" ? null : window.localStorage);
   const storageKey = demoStorageKeys(options.namespace).favorites;
@@ -65,8 +81,10 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
   let snapshot: FavoritesSnapshot = serverSnapshot;
   let storage: FavoritesStorage | null | undefined;
   let storageAuthority = false;
+  // Membership in the private copy determines the last add/remove for each edited ID.
+  let sessionEdits: Set<ListingId> | undefined;
   const listeners = new Set<() => void>();
-  const update = (nextIds = ids, nextStatus = storageStatus, nextRemoval = removal): void => {
+  const update = (nextIds: readonly ListingId[], nextStatus: FavoritesStorageStatus, nextRemoval: typeof removal): void => {
     ids = Object.freeze([...nextIds]);
     storageStatus = nextStatus;
     removal = nextRemoval !== undefined && !ids.includes(nextRemoval.id) && ids.length < itemLimit ? nextRemoval : undefined;
@@ -78,23 +96,58 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
     try { storage = storageProvider(); } catch { storage = null; }
     return storage;
   };
-  const persist = (nextIds: readonly ListingId[]): FavoritesStorageStatus => {
-    if (!storageAuthority) return storageStatus === "future" || storageStatus === "corrupt" ? storageStatus : "session";
+  const commitEdit = (next: readonly ListingId[], edited: ListingId, nextRemoval: typeof removal): void => {
+    sessionEdits?.add(edited);
+    if (!storageAuthority) {
+      update(next, storageStatus === "future" || storageStatus === "corrupt" ? storageStatus : "session", nextRemoval);
+      return;
+    }
     const target = resolveStorage();
-    if (target === null) return "session";
-    const value = encode(nextIds);
-    if (value === undefined) return "quota";
-    try { target.setItem(storageKey, value); return "persisted"; }
-    catch (error) { storageAuthority = false; return failureStatus(error); }
+    if (target === null) { update(next, "session", nextRemoval); return; }
+    let candidate = next;
+    try {
+      const edits = sessionEdits;
+      if (edits !== undefined) {
+        const current = decode(target.getItem(storageKey));
+        if (current.kind !== "valid") {
+          storageAuthority = false;
+          update(next, current.kind, nextRemoval);
+          return;
+        }
+        candidate = mergeSessionEdits(current.ids, next, edits);
+      }
+      const value = candidate.length <= itemLimit ? encode(candidate) : undefined;
+      if (value === undefined) {
+        sessionEdits ??= new Set([edited]);
+        update(next, "quota", nextRemoval);
+        return;
+      }
+      target.setItem(storageKey, value);
+    } catch (error) {
+      sessionEdits ??= new Set([edited]);
+      storageAuthority = false;
+      update(next, failureStatus(error), nextRemoval);
+      return;
+    }
+    sessionEdits = undefined;
+    update(candidate, "persisted", nextRemoval);
   };
   const reconcileStorageEvent = (event: FavoritesStorageEvent): void => {
     if (storageStatus === "unhydrated") return;
-    if (event.key !== storageKey || (event.storageArea !== undefined && storage !== undefined && event.storageArea !== storage)) return;
-    if (event.newValue === null) { storageAuthority = true; update([], "persisted", removal); return; }
-    const decoded = decode(event.newValue);
+    if (event.key !== storageKey && !(sessionEdits !== undefined && event.key === null)) return;
+    if (event.storageArea !== undefined && storage !== undefined && event.storageArea !== storage) return;
+    let bytes = event.newValue;
+    if (sessionEdits !== undefined && storage) {
+      try { bytes = storage.getItem(storageKey); }
+      catch (error) { storageAuthority = false; update(ids, failureStatus(error), removal); return; }
+    }
+    const decoded = decode(bytes);
     storageAuthority = decoded.kind === "valid";
-    if (decoded.kind === "valid") update(decoded.ids, "persisted", removal);
-    else update(ids, decoded.kind, removal);
+    if (decoded.kind !== "valid") update(ids, decoded.kind, removal);
+    else if (sessionEdits !== undefined) {
+      const merged = mergeSessionEdits(decoded.ids, ids, sessionEdits);
+      update(merged.length <= itemLimit ? merged : ids, "session", removal);
+    } else update(decoded.ids, "persisted", removal);
   };
   options.eventTarget?.addEventListener("storage", reconcileStorageEvent);
   const store: FavoritesStore = {
@@ -103,24 +156,21 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
     getServerSnapshot: () => serverSnapshot,
     subscribe(listener: () => void) { listeners.add(listener); return () => listeners.delete(listener); },
     hydrate() {
+      if (sessionEdits !== undefined) return snapshot;
       const target = resolveStorage();
-      if (target === null) { update(ids, "denied"); return snapshot; }
+      if (target === null) { update(ids, "denied", removal); return snapshot; }
       try {
-        const value = target.getItem(storageKey);
-        if (value === null) { storageAuthority = true; update([], "persisted"); }
-        else {
-          const decoded = decode(value);
-          storageAuthority = decoded.kind === "valid";
-          update(decoded.kind === "valid" ? decoded.ids : ids, decoded.kind === "valid" ? "persisted" : decoded.kind);
-        }
-      } catch (error) { storageAuthority = false; update(ids, failureStatus(error)); }
+        const decoded = decode(target.getItem(storageKey));
+        storageAuthority = decoded.kind === "valid";
+        update(decoded.kind === "valid" ? decoded.ids : ids, decoded.kind === "valid" ? "persisted" : decoded.kind, removal);
+      } catch (error) { storageAuthority = false; update(ids, failureStatus(error), removal); }
       return snapshot;
     },
     add(input: unknown) {
       const parsed = parseListingId(input);
       if (!parsed.success || ids.includes(parsed.data) || ids.length >= itemLimit) return false;
       const next = [...ids, parsed.data];
-      update(next, persist(next), removal);
+      commitEdit(next, parsed.data, removal);
       return true;
     },
     remove(input: unknown) {
@@ -129,7 +179,7 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
       const index = ids.indexOf(parsed.data);
       if (index < 0) return false;
       const next = ids.filter((id) => id !== parsed.data);
-      update(next, persist(next), { id: parsed.data, index });
+      commitEdit(next, parsed.data, { id: parsed.data, index });
       return true;
     },
     undo() {
@@ -137,16 +187,26 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
       if (ids.includes(removal.id) || ids.length >= itemLimit) { update(ids, storageStatus, undefined); return false; }
       const next = [...ids];
       next.splice(Math.min(removal.index, next.length), 0, removal.id);
-      const status = persist(next);
-      update(next, status, undefined);
+      commitEdit(next, removal.id, undefined);
       return true;
     },
     reset() {
       if (storageStatus === "future") return false;
       const target = resolveStorage();
       if (target === null) { update([], "session", undefined); return true; }
-      try { target.removeItem(storageKey); storageAuthority = true; update([], "persisted", undefined); return true; }
-      catch (error) { storageAuthority = false; update(ids, failureStatus(error), removal); return false; }
+      try {
+        if (sessionEdits !== undefined) {
+          if (decode(target.getItem(storageKey)).kind === "future") {
+            update(ids, "future", removal);
+            return false;
+          }
+        }
+        target.removeItem(storageKey);
+        sessionEdits = undefined;
+        storageAuthority = true;
+        update([], "persisted", undefined);
+        return true;
+      } catch (error) { storageAuthority = false; update(ids, failureStatus(error), removal); return false; }
     },
     reconcileStorageEvent,
   };

@@ -277,6 +277,43 @@ test("favorites explain corrupt, future and denied storage without overwriting i
   await expect(denied.getByRole("button", { name: "Retirer", exact: true })).toBeFocused();
 });
 
+test("a quota-limited tab keeps its favorite and session warning after a peer saves", async ({ page, context }) => {
+  const at = new Date().toISOString();
+  const listings = [listing(1, at), listing(2, at)];
+  await context.route("**/api/demo/v2/search", (route) => fulfill(route, response(listings)));
+  await context.route("**/api/demo/v2/listings/*", (route) => {
+    const result = listings.find((item) => route.request().url().endsWith(item.listingId));
+    return fulfill(route, response(result ? [result] : []));
+  });
+  await page.addInitScript((key) => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (this === localStorage && name === key) throw new DOMException("quota", "QuotaExceededError");
+      return setItem.call(this, name, value);
+    };
+  }, favoriteKey);
+  const peer = await context.newPage();
+  const buttons = (tab: Page) => tab.locator(".demo-result-card").getByRole("button", { name: /^(Ajouter aux|Retirer des) favoris$/ });
+  for (const tab of [page, peer]) {
+    await ready(tab);
+    await search(tab);
+  }
+  await buttons(page).first().click();
+  await page.getByRole("button", { name: "Enregistrés", exact: true }).click();
+  await expect(page.getByText("L’enregistrement local est plein. Les changements restent limités à cette session.")).toBeVisible();
+
+  await buttons(peer).nth(1).click();
+  await expect(page.getByText("Les favoris restent disponibles dans cette session, mais ils ne sont pas enregistrés sur cet appareil.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retirer", exact: true })).toHaveCount(2);
+  await expect(buttons(peer).first()).toHaveAttribute("aria-pressed", "false");
+  await expect(buttons(peer).nth(1)).toHaveAttribute("aria-pressed", "true");
+  expect(await peer.evaluate((key) => JSON.parse(localStorage.getItem(key)!).listingIds, favoriteKey)).toEqual([listings[1]!.listingId]);
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Retirer", exact: true })).toHaveCount(1);
+  await expect(page.getByText(/ne sont pas enregistrés sur cet appareil/)).toHaveCount(0);
+});
+
 test("cross-tab reconciliation, removal, undo and confirmed reset preserve favorite truth", async ({ page }) => {
   const at = new Date().toISOString();
   await page.route("**/api/demo/v2/listings/*", (route) => fulfill(route, response([listing(1, at)], { total: 1 })));
