@@ -37,7 +37,7 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0179 | Ouvrir la fiche exacte depuis une colonne de comparaison | [PR 325](https://github.com/CleMeY15/auto-world/pull/325) |
 | TASK-0180 | Arrêter le projet du prototype si son serveur web quitte après le démarrage | [PR 326](https://github.com/CleMeY15/auto-world/pull/326) |
 | TASK-0181 | Conserver Mes listes lorsqu’une recherche se termine en arrière-plan | [PR 327](https://github.com/CleMeY15/auto-world/pull/327) |
-| TASK-0182 | Vérifier la marque et le modèle dans la recherche persistante | [PR 328](https://github.com/CleMeY15/auto-world/pull/328) |
+| TASK-0182 | Vérifier la marque et le modèle dans la recherche persistante | [PR 328](https://github.com/CleMeY15/auto-world/pull/328) · acceptée sur le prototype à `3871f983` |
 | TASK-0183 | Distinguer une fiche absente d’une lecture incomplète | [PR 329](https://github.com/CleMeY15/auto-world/pull/329) |
 | TASK-0184 | Continuer la pagination après une actualisation en échec | [PR 330](https://github.com/CleMeY15/auto-world/pull/330) |
 | TASK-0185 | Réessayer un rapport de démonstration après une panne du lecteur | [PR 331](https://github.com/CleMeY15/auto-world/pull/331) |
