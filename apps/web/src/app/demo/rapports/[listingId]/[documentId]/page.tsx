@@ -7,7 +7,7 @@ import { readDemoBackendText } from "../../../../../demo/proxy";
 import { providerLabels, reportFixtureVersion, reportsForListing } from "../../../../../demo/vehicle-reports";
 
 import { ProductWordmark } from "../../../../product-wordmark";
-import { ReturnToListing } from "../../return-to-listing";
+import { OtherReportLink, ReturnToListing, SkipToReport } from "../../report-links";
 
 export const metadata = { title: "Document d’exemple · AutoFindex" };
 
@@ -17,7 +17,8 @@ export default async function ExampleReportPage({ params }: {
   await connection();
   if (resolveDemoBackendMode() !== "offline") notFound();
   const { listingId, documentId } = await params;
-  const report = reportsForListing(listingId).find((item) => item.id === documentId);
+  const reports = reportsForListing(listingId);
+  const report = reports.find((item) => item.id === documentId);
   const id = parsePublicListingId(listingId);
   if (!report || !id) notFound();
 
@@ -35,9 +36,10 @@ export default async function ExampleReportPage({ params }: {
   }
   if (fixtureVersion !== reportFixtureVersion) notFound();
 
+  const otherReports = reports.filter((item) => item.id !== report.id);
   return (
     <>
-      <a className="site-skip" href="#rapport">Aller au contenu</a>
+      <SkipToReport />
       <header className="site-container site-header">
         <ProductWordmark />
         <ReturnToListing listingId={report.listingId} />
@@ -51,6 +53,16 @@ export default async function ExampleReportPage({ params }: {
           <p>{report.observation}</p>
           <p className="report-source">Provenance déclarée dans le scénario · {report.suppliedBy === "titulaire" ? "Titulaire de la carte grise" : "Vendeur"}</p>
         </article>
+        {otherReports.length > 0 && (
+          <nav aria-labelledby="other-reports-title">
+            <h2 id="other-reports-title">{otherReports.length === 1 ? "Autre rapport de l’annonce" : "Autres rapports de l’annonce"}</h2>
+            <div className="site-tools">
+              {otherReports.map((item) => (
+                <OtherReportLink key={item.id} href={item.href} provider={providerLabels[item.provider]} />
+              ))}
+            </div>
+          </nav>
+        )}
       </main>
     </>
   );

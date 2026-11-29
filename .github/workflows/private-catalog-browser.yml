@@ -6,6 +6,7 @@ on:
       - .github/workflows/private-catalog-browser.yml
       - scripts/ci/playwright-apt-mirror.py
       - apps/web/**
+      - connectors/leboncoin-spike/rust-export/vehicle_labels_v2.json
       - infra/private-web/launch/launch.webp
       - packages/demo-search-contract/**
       - packages/design-system/**

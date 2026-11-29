@@ -6,6 +6,7 @@ import launchScene from "../../../../../infra/private-web/launch/launch.webp";
 import { resolveDescription } from "../../demo/catalog";
 import { formatExactNumber, formatObservedPrice } from "../../demo/observation-history";
 import type { SearchCriterion } from "../../demo/search-refinement";
+import { DescriptionEvidenceDetails } from "./description-history-components";
 import { ObservationHistory } from "./history-components";
 
 export function SyntheticDisclosure({ persistent = false }: { readonly persistent?: boolean }) {
@@ -89,8 +90,15 @@ export function ActiveCriteria({ query, catalog, busy = false, canRemove, onRemo
   if (query.makeId !== undefined) criteria.push({ key: "makeId", label: "Marque", summary: make?.primaryName.value ?? "Marque : libellé indisponible", action: query.modelId === undefined ? "Retirer la marque" : "Retirer la marque et le modèle" });
   if (query.modelId !== undefined) criteria.push({ key: "modelId", label: "Modèle", summary: model?.primaryName.value ?? "Modèle : libellé indisponible", action: "Retirer le modèle" });
   if (query.firstRegistrationYear !== undefined) criteria.push({ key: "firstRegistrationYear", label: "Année", summary: `Première immatriculation fictive : ${query.firstRegistrationYear}`, action: "Retirer l’année de première immatriculation fictive" });
-  if (query.priceMaxMinor !== undefined) criteria.push({ key: "priceMaxMinor", label: "Budget", summary: `Budget ≤ ${new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(query.priceMaxMinor / 100)}`, action: "Retirer le budget maximum" });
-  if (query.mileageMaxKm !== undefined) criteria.push({ key: "mileageMaxKm", label: "Kilométrage", summary: `Kilométrage ≤ ${new Intl.NumberFormat("fr-FR").format(query.mileageMaxKm)} km`, action: "Retirer le kilométrage maximum" });
+  if (query.priceMaxMinor !== undefined) {
+    const budget = formatObservedPrice({ amountMinor: query.priceMaxMinor, currency: "EUR" });
+    criteria.push({ key: "priceMaxMinor", label: "Budget", summary: `Budget ≤ ${budget}`, action: "Retirer le budget maximum" });
+  }
+  if (query.mileageMaxKm !== undefined) {
+    // The exact formatter falls back to a JS decimal when Intl would lose precision.
+    const mileage = formatExactNumber(query.mileageMaxKm).replace(".", ",");
+    criteria.push({ key: "mileageMaxKm", label: "Kilométrage", summary: `Kilométrage ≤ ${mileage} km`, action: "Retirer le kilométrage maximum" });
+  }
   const unavailable = !busy && canRemove !== undefined && criteria.some(({ key }) => !canRemove(key));
   return (
     <div className="demo-active-criteria">
@@ -164,31 +172,7 @@ export function EvidenceDetails({ result, catalog }: { readonly result: DemoResu
   return (
     <section aria-labelledby="evidence-title" className="demo-evidence">
       <ObservationHistory result={result} />
-      <DescriptionEvidenceDetails result={result} catalog={catalog} />
-    </section>
-  );
-}
-
-function DescriptionEvidenceDetails({ result, catalog }: { readonly result: DemoResultV2; readonly catalog?: DemoCatalogResponseV2 }) {
-  if (result.descriptionEvidence.length === 0) return <div className="demo-description-history"><h2>Déclarations synthétiques</h2><p>Aucune déclaration de description n’est disponible.</p></div>;
-  const resolved = result.descriptionEvidence.map((item) => ({ item, value: resolveDescription(catalog, item.value) }));
-  const comparable = result.descriptionEvidence.map(({ value }) => JSON.stringify([value.makeId, value.modelId, value.firstRegistrationYear]));
-  const contradictory = new Set(comparable).size > 1;
-  return (
-    <section aria-labelledby="description-evidence-title" className="demo-description-history">
-      <div className="demo-section-heading"><div><h2 id="description-evidence-title">Déclarations synthétiques</h2><p>Historique séparé des observations de prix et de kilométrage.</p></div></div>
-      {contradictory ? <p>Plusieurs déclarations synthétiques existent dans cet historique. Elles restent affichées séparément.</p> : null}
-      {resolved.some((entry) => entry.value === undefined) ? <p>Certains libellés ne peuvent pas être reliés au catalogue validé.</p> : null}
-      <ol className="demo-evidence-list">
-        {[...resolved].reverse().map(({ item, value }, index) => (
-          <li key={item.evidenceId}>
-            <strong>Déclaration synthétique {index + 1}</strong>
-            <span>{value ? `${value.makeLabel} · ${value.modelLabel}` : "Libellés indisponibles"}</span>
-            {value ? <span>Première immatriculation fictive : {value.firstRegistrationYear}</span> : null}
-            <span>Déclaré le {new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.capturedAt))}</span>
-          </li>
-        ))}
-      </ol>
+      <DescriptionEvidenceDetails key={result.listingId} result={result} catalog={catalog} />
     </section>
   );
 }

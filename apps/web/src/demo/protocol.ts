@@ -2,6 +2,7 @@ import {
   parseDemoCatalogResponseV2,
   parseDemoSearchResponse,
   parseDemoSearchResponseV2,
+  parseReceivedSearchPageV2,
   type DemoCatalogResponseV2,
   type DemoSearchResponseV1,
   type DemoSearchResponseV2,
@@ -68,12 +69,14 @@ function parseV3Error(input: unknown, status: number): Extract<DemoHttpOutcomeV3
   return errorStatus[code] === status ? Object.freeze({ ok: false, requestId: input.requestId, code }) : undefined;
 }
 
-export function parseDemoHttpOutcomeV2(source: string, status: number, asOf: string, expectedListingId?: ListingId): DemoHttpOutcomeV2 | undefined {
+export function parseDemoHttpOutcomeV2(source: string, status: number, asOf: string, expectedListingId?: ListingId, readStartedAtMs?: number): DemoHttpOutcomeV2 | undefined {
   let input: unknown;
   try { input = parseStrictJson(source); } catch { return undefined; }
   if (status !== 200) return parseV2Error(input, status);
   if (!plainExact(input, ["schemaVersion", "requestId", "data"]) || input.schemaVersion !== 2 || typeof input.requestId !== "string" || !requestIdPattern.test(input.requestId)) return undefined;
-  const parsed = parseDemoSearchResponseV2(input.data, asOf);
+  const parsed = readStartedAtMs === undefined || expectedListingId !== undefined
+    ? parseDemoSearchResponseV2(input.data, asOf)
+    : parseReceivedSearchPageV2(input.data, asOf, readStartedAtMs);
   if (!parsed.success) return undefined;
   if (expectedListingId === undefined) {
     if (parsed.data.results.some((result) => result.availability !== "active")) return undefined;
@@ -84,12 +87,14 @@ export function parseDemoHttpOutcomeV2(source: string, status: number, asOf: str
   return Object.freeze({ ok: true, requestId: input.requestId, data: parsed.data });
 }
 
-export function parseDemoHttpOutcomeV3(source: string, status: number, asOf: string): DemoHttpOutcomeV3 | undefined {
+export function parseDemoHttpOutcomeV3(source: string, status: number, asOf: string, readStartedAtMs?: number): DemoHttpOutcomeV3 | undefined {
   let input: unknown;
   try { input = parseStrictJson(source); } catch { return undefined; }
   if (status !== 200) return parseV3Error(input, status);
   if (!plainExact(input, ["schemaVersion", "requestId", "data"]) || input.schemaVersion !== 3 || typeof input.requestId !== "string" || !requestIdPattern.test(input.requestId)) return undefined;
-  const parsed = parseDemoSearchResponseV2(input.data, asOf);
+  const parsed = readStartedAtMs === undefined
+    ? parseDemoSearchResponseV2(input.data, asOf)
+    : parseReceivedSearchPageV2(input.data, asOf, readStartedAtMs);
   if (!parsed.success || parsed.data.results.some((result) => result.availability !== "active")) return undefined;
   return Object.freeze({ ok: true, requestId: input.requestId, data: parsed.data });
 }

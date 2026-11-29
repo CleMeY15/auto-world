@@ -277,6 +277,109 @@ test("favorites explain corrupt, future and denied storage without overwriting i
   await expect(denied.getByRole("button", { name: "Retirer", exact: true })).toBeFocused();
 });
 
+test("a quota-limited tab keeps its favorite and session warning after a peer saves", async ({ page, context }) => {
+  const at = new Date().toISOString();
+  const listings = [listing(1, at), listing(2, at)];
+  await context.route("**/api/demo/v2/search", (route) => fulfill(route, response(listings)));
+  await context.route("**/api/demo/v2/listings/*", (route) => {
+    const result = listings.find((item) => route.request().url().endsWith(item.listingId));
+    return fulfill(route, response(result ? [result] : []));
+  });
+  await page.addInitScript((key) => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (this === localStorage && name === key) throw new DOMException("quota", "QuotaExceededError");
+      return setItem.call(this, name, value);
+    };
+  }, favoriteKey);
+  const peer = await context.newPage();
+  const buttons = (tab: Page) => tab.locator(".demo-result-card").getByRole("button", { name: /^(Ajouter aux|Retirer des) favoris$/ });
+  for (const tab of [page, peer]) {
+    await ready(tab);
+    await search(tab);
+  }
+  await buttons(page).first().click();
+  await page.getByRole("button", { name: "Enregistrés", exact: true }).click();
+  await expect(page.getByText("L’enregistrement local est plein. Les changements restent limités à cette session.")).toBeVisible();
+
+  await buttons(peer).nth(1).click();
+  await expect(page.getByText("Les favoris restent disponibles dans cette session, mais ils ne sont pas enregistrés sur cet appareil.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retirer", exact: true })).toHaveCount(2);
+  await expect(buttons(peer).first()).toHaveAttribute("aria-pressed", "false");
+  await expect(buttons(peer).nth(1)).toHaveAttribute("aria-pressed", "true");
+  expect(await peer.evaluate((key) => JSON.parse(localStorage.getItem(key)!).listingIds, favoriteKey)).toEqual([listings[1]!.listingId]);
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Retirer", exact: true })).toHaveCount(1);
+  await expect(page.getByText(/ne sont pas enregistrés sur cet appareil/)).toHaveCount(0);
+});
+
+test("successive favorites survive a delayed notification, quota failure and recovery", async ({ page, context }) => {
+  const listings = [1, 2, 3].map((index) => listing(index, new Date().toISOString()));
+  const ids = listings.map((item) => item.listingId);
+  await context.route("**/api/demo/v2/search", (route) => fulfill(route, response(listings)));
+  await context.route("**/api/demo/v2/listings/*", (route) =>
+    fulfill(route, response(listings.filter((item) => route.request().url().endsWith(item.listingId)))));
+  const peer = await context.newPage();
+  const buttons = (tab: Page) => tab.locator(".demo-result-card").getByRole("button", { name: /^(Ajouter aux|Retirer des) favoris$/ });
+  const saved = () => peer.evaluate((key) => JSON.parse(localStorage.getItem(key)!).listingIds, favoriteKey);
+  // Install before the app subscribes so the peer cannot see A's first write yet.
+  await peer.addInitScript((key) => {
+    let pending: StorageEvent | undefined;
+    const hold = (event: StorageEvent) => {
+      if (event.key !== key) return;
+      event.stopImmediatePropagation();
+      pending = event;
+      document.documentElement.dataset.heldFavoriteBytes = event.newValue ?? "";
+    };
+    window.addEventListener("storage", hold);
+    window.addEventListener("release-favorite-notification", () => {
+      window.removeEventListener("storage", hold);
+      if (pending) window.dispatchEvent(pending);
+    }, { once: true });
+  }, favoriteKey);
+  for (const tab of [page, peer]) {
+    await ready(tab);
+    await search(tab);
+  }
+  await buttons(page).nth(0).click();
+  await expect(peer.locator("html")).toHaveAttribute("data-held-favorite-bytes", JSON.stringify({ schemaVersion: 1, listingIds: ids.slice(0, 1) }));
+  await expect(buttons(peer).nth(0)).toHaveAttribute("aria-pressed", "false");
+  await buttons(peer).nth(1).click();
+  expect(await saved()).toEqual(ids.slice(0, 2));
+  await peer.evaluate(() => window.dispatchEvent(new Event("release-favorite-notification")));
+  for (const tab of [page, peer]) {
+    for (const index of [0, 1]) await expect(buttons(tab).nth(index)).toHaveAttribute("aria-pressed", "true");
+  }
+
+  const allowWrites = await page.evaluateHandle((key) => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (this === localStorage && name === key) throw new DOMException("quota", "QuotaExceededError");
+      return setItem.call(this, name, value);
+    };
+    return () => { Storage.prototype.setItem = setItem; };
+  }, favoriteKey);
+  await buttons(page).nth(0).click();
+  await page.getByRole("button", { name: "Enregistrés", exact: true }).click();
+  await expect(page.getByText(/L’enregistrement local est plein/)).toBeVisible();
+  expect(await saved()).toEqual(ids.slice(0, 2));
+
+  await buttons(peer).nth(2).click();
+  await expect(page.getByText(/Les favoris restent disponibles dans cette session/)).toBeVisible();
+  const remove = page.locator(".demo-saved-list").getByRole("button", { name: "Retirer", exact: true });
+  await expect(remove).toHaveCount(2);
+  expect(await saved()).toEqual(ids);
+
+  await allowWrites.evaluate((restore) => restore());
+  await remove.first().click();
+  await expect(remove).toHaveCount(1);
+  await expect(page.getByText(/Les favoris restent disponibles dans cette session/)).toHaveCount(0);
+  expect(await saved()).toEqual(ids.slice(2));
+  for (const index of [0, 1]) await expect(buttons(peer).nth(index)).toHaveAttribute("aria-pressed", "false");
+  await expect(buttons(peer).nth(2)).toHaveAttribute("aria-pressed", "true");
+});
+
 test("cross-tab reconciliation, removal, undo and confirmed reset preserve favorite truth", async ({ page }) => {
   const at = new Date().toISOString();
   await page.route("**/api/demo/v2/listings/*", (route) => fulfill(route, response([listing(1, at)], { total: 1 })));
@@ -314,6 +417,158 @@ test("direct Saved navigation bootstraps the catalog before exposing synthetic l
   await expect(page.getByText("Marque Alpha fictive · Modèle Alpha 1 fictif")).toBeVisible();
   expect(catalogCalls()).toBe(1);
 });
+
+for (const width of [390, 1440]) {
+  test(`Saved retries only the failed favorite at ${width}px`, async ({ page, context }, testInfo) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    const at = new Date().toISOString();
+    const items = [listing(1, at), listing(2, at)];
+    const listingIds = items.map((item) => item.listingId);
+    await page.addInitScript(({ key, listingIds }) => {
+      localStorage.setItem(key, JSON.stringify({ schemaVersion: 1, listingIds }));
+    }, { key: favoriteKey, listingIds });
+    await mockDemoCatalog(page);
+    const calls: [number, number] = [0, 0];
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/demo/v2/listings/*", async (route) => {
+      const index = listingIds.indexOf(route.request().url().split("/").pop()!);
+      if (index !== 0 && index !== 1) throw new Error("Unexpected favorite read");
+      calls[index] += 1;
+      if (index === 0 && calls[index] === 1) return fulfill(route, v2Error("read_unavailable"), 503);
+      if (index === 0) await held;
+      await fulfill(route, response([items[index]]));
+    });
+    await page.goto("/demo#saved");
+    const cards = page.getByRole("region", { name: "Favoris synthétiques" }).getByRole("listitem");
+    const first = cards.first();
+    const neighbor = cards.nth(1).getByRole("button", { name: "Voir le détail" });
+    await expect(first.getByText("Détail indisponible. Le favori est conservé.")).toBeVisible();
+    await expect(neighbor).toBeEnabled();
+    const retry = first.getByRole("button", { name: "Réessayer la lecture du favori 1" });
+    await first.getByRole("button", { name: "Retirer" }).focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(retry).toBeFocused();
+    const bounds = await retry.boundingBox();
+    expect(bounds!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await testInfo.attach(`favori-503-${width}`, { body: await first.screenshot(), contentType: "image/png" });
+    await page.keyboard.press("Enter");
+    const busy = first.getByRole("button", { name: "Lecture en cours du favori 1" });
+    await expect(busy).toBeFocused();
+    await expect(busy).toBeDisabled();
+    await page.keyboard.press("Enter");
+    await expect(neighbor).toBeEnabled();
+    release();
+    await expect(first.getByRole("button", { name: "Voir le détail" })).toBeFocused();
+    await expect(first.getByText("Marque Alpha fictive · Modèle Alpha 1 fictif")).toBeVisible();
+    await context.setOffline(true);
+    await expect(cards.getByText("Détail non chargé dans cet état.")).toHaveCount(2);
+    await expect(cards.getByRole("button", { name: "Retirer" })).toHaveCount(2);
+    await expect(cards.getByRole("button", { name: /Réessayer la lecture/ })).toHaveCount(0);
+    expect(calls).toEqual([2, 1]);
+    expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), favoriteKey)).toEqual({ schemaVersion: 1, listingIds });
+  });
+}
+
+test("a favorite retry waits for one of the four active reads", async ({ page }) => {
+  const at = new Date().toISOString();
+  const items = Array.from({ length: 5 }, (_, i) => listing(i + 1, at));
+  const ids = items.map((item) => item.listingId);
+  await page.addInitScript(({ key, ids }) => {
+    localStorage.setItem(key, JSON.stringify({ schemaVersion: 1, listingIds: ids }));
+    const fetch = window.fetch.bind(window);
+    let starts = 0;
+    window.fetch = (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.includes("/api/demo/v2/listings/")) document.documentElement.dataset.favoriteStarts = String(++starts);
+      return fetch(input, init);
+    };
+  }, { key: favoriteKey, ids });
+  await mockDemoCatalog(page);
+  let releaseSecond!: () => void;
+  let releaseRest!: () => void;
+  let releaseRetry!: () => void;
+  const second = new Promise<void>((resolve) => { releaseSecond = resolve; });
+  const rest = new Promise<void>((resolve) => { releaseRest = resolve; });
+  const retried = new Promise<void>((resolve) => { releaseRetry = resolve; });
+  const calls = Array<number>(5).fill(0);
+  await page.route("**/api/demo/v2/listings/*", async (route) => {
+    const i = ids.indexOf(route.request().url().split("/").pop()!);
+    if (i < 0) throw new Error("Unexpected favorite read");
+    calls[i] = (calls[i] ?? 0) + 1;
+    if (i === 0 && calls[i] === 1) return fulfill(route, v2Error("read_unavailable"), 503);
+    if (i === 0) await retried;
+    else await (i === 1 ? second : rest);
+    await fulfill(route, response([items[i]]));
+  });
+  try {
+    await page.goto("/demo#saved");
+    await expect.poll(() => [...calls]).toEqual([1, 1, 1, 1, 1]);
+    const card = page.locator(".demo-saved-card").first();
+    await card.getByRole("button", { name: /Réessayer la lecture/ }).press("Enter");
+    const busy = card.getByRole("button", { name: /Lecture en cours/ });
+    await expect(busy).toBeFocused();
+    await page.keyboard.press("Enter");
+    expect(await page.locator("html").getAttribute("data-favorite-starts")).toBe("5");
+    releaseSecond();
+    await expect.poll(() => calls[0]).toBe(2);
+    releaseRetry();
+    await expect(card.getByRole("button", { name: "Voir le détail" })).toBeFocused();
+    expect(calls).toEqual([2, 1, 1, 1, 1]);
+  } finally {
+    releaseRetry();
+    releaseSecond();
+    releaseRest();
+  }
+  await expect(page.getByRole("button", { name: "Voir le détail", exact: true })).toHaveCount(5);
+});
+
+for (const change of ["removal", "offline", "navigation"]) {
+  test(`a late favorite retry is discarded after ${change}`, async ({ page, context }) => {
+    const item = listing(1, new Date().toISOString());
+    await page.addInitScript(({ key, id }) => localStorage.setItem(key, JSON.stringify({ schemaVersion: 1, listingIds: [id] })), { key: favoriteKey, id: item.listingId });
+    await mockDemoCatalog(page);
+    let calls = 0;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let delivered!: () => void;
+    const lateReply = new Promise<void>((resolve) => { delivered = resolve; });
+    await page.route("**/api/demo/v2/listings/*", async (route) => {
+      calls += 1;
+      if (calls === 1) return fulfill(route, v2Error("read_unavailable"), 503);
+      if (calls === 2) {
+        await held;
+        await fulfill(route, response([item]));
+        delivered();
+        return;
+      }
+      await fulfill(route, v2Error("not_found"), 404);
+    });
+    await page.goto("/demo#saved");
+    const card = page.locator(".demo-saved-card");
+    await card.getByRole("button", { name: /Réessayer la lecture/ }).click();
+    await expect.poll(() => calls).toBe(2);
+    if (change === "removal") {
+      await card.getByRole("button", { name: "Retirer" }).click();
+      await page.getByRole("button", { name: "Annuler", exact: true }).click();
+    } else if (change === "offline") {
+      await context.setOffline(true);
+      await expect(card.getByText("Détail non chargé dans cet état.")).toBeVisible();
+      await context.setOffline(false);
+    } else {
+      await page.evaluate(() => { location.hash = "#search"; });
+      await expect(card).toHaveCount(0);
+      await page.evaluate(() => { location.hash = "#saved"; });
+    }
+    await expect(card.getByText("Détail indisponible. Le favori est conservé.")).toBeVisible();
+    release();
+    await lateReply;
+    await expect(card.getByRole("button")).toHaveCount(1);
+    await expect(card.getByRole("button", { name: "Retirer" })).toBeEnabled();
+    expect(calls).toBe(3);
+  });
+}
 
 test("first, middle and last pages append exactly once", async ({ page }) => {
   const at = new Date().toISOString();

@@ -6,7 +6,7 @@ import { Banner, Button, Card, Field, FilterIcon, SearchIcon, Skeleton } from "@
 import type { DemoCatalogResponseV2, DemoResultV2, DemoSearchQueryV2, DemoSearchQueryV3, DemoSearchResponseV2, DemoSearchSort } from "@auto-world/demo-search-contract";
 
 import { recordAnalyticsEvent, type DemoAnalyticsOutcome, type DemoAnalyticsScreen } from "../../demo/analytics";
-import { createDemoClientV2, createSearchPaginationV2, loadSavedDetailsV2, type DemoClientErrorCode, type DemoClientOutcomeV2, type SavedDetailResultV2 } from "../../demo/client";
+import { createDemoClientV2, createSavedDetailReader, createSearchPaginationV2, loadSavedDetailsV2, type DemoClientErrorCode, type DemoClientOutcomeV2, type SavedDetailResultV2 } from "../../demo/client";
 import { matchingCatalog, modelsForMake } from "../../demo/catalog";
 import { decodeComparisonLinkFragment, encodeComparisonLinkFragment, isComparisonLinkFragment, resolveComparisonBundle } from "../../demo/comparison-link";
 import { COMPARISON_LIMIT, selectComparisonEntries, toggleComparisonSelection, type ComparisonEntry } from "../../demo/comparison";
@@ -49,6 +49,7 @@ import { ComparisonScreen } from "./comparison-components";
 import { ComparisonLinkReview, type ComparisonLinkLoadState, type ComparisonLinkSlotState } from "./comparison-link-components";
 import { DetailSnapshot } from "./history-components";
 import { SaveComparisonControl, SavedComparisonsSection, type SaveComparisonResult } from "./saved-comparison-components";
+import { FavoritePriceWatch, useFavoritePriceWatches } from "./favorite-price-watch";
 import { SavedSearchesSection } from "./saved-search-components";
 import { reportFixtureVersion } from "../../demo/vehicle-reports";
 import { VehicleReports } from "./vehicle-reports";
@@ -174,6 +175,13 @@ function errorCopy(code: SearchError | undefined) {
   return "";
 }
 
+type SavedRead = DemoClientOutcomeV2 | AbortController;
+
+function canRetrySavedRead(read: SavedRead | undefined) {
+  return read !== undefined && !(read instanceof AbortController) && !read.ok
+    && (read.code === "read_unavailable" || read.code === "cancelled" || read.code === "offline");
+}
+
 function outcomeForResponse(response: DemoSearchResponseV2): DemoAnalyticsOutcome {
   if (response.results.length === 0) return "empty";
   return response.state === "complete" ? "success" : response.state;
@@ -184,7 +192,7 @@ function storageCopy(status: FavoritesStorageStatus) {
   if (status === "quota") return "L’enregistrement local est plein. Les changements restent limités à cette session.";
   if (status === "denied") return "Le stockage local est inaccessible. Les changements restent limités à cette session.";
   if (status === "corrupt") return "Les favoris enregistrés sont illisibles. Vous pouvez les réinitialiser explicitement.";
-  if (status === "future") return "Ces favoris proviennent d’une version plus récente. Ils sont préservés et ne seront pas modifiés.";
+  if (status === "future") return "Les favoris enregistrés sont préservés. Leur format est trop volumineux ou provient d’une version plus récente. Vos changements restent limités à cette session.";
   return undefined;
 }
 
@@ -193,7 +201,7 @@ function savedSearchStorageCopy(status: SavedSearchStorageStatus) {
   if (status === "quota") return "L’enregistrement local est plein. Les modifications des recherches restent limitées à cette session.";
   if (status === "denied") return "Le stockage local est inaccessible. Les modifications des recherches restent limitées à cette session.";
   if (status === "corrupt") return "Les recherches enregistrées sont illisibles. Vous pouvez les réinitialiser explicitement.";
-  if (status === "future") return "Ces recherches enregistrées proviennent d’une version plus récente. Elles sont préservées et ne seront pas modifiées.";
+  if (status === "future") return "Ces recherches enregistrées sont préservées en lecture seule (version plus récente ou inconnue).";
   return undefined;
 }
 
@@ -202,7 +210,7 @@ function savedComparisonStorageCopy(status: SavedComparisonStorageStatus) {
   if (status === "quota") return "L’enregistrement local est plein. Les modifications des comparaisons restent limitées à cette session.";
   if (status === "denied") return "Le stockage local est inaccessible. Les modifications des comparaisons restent limitées à cette session.";
   if (status === "corrupt") return "Les comparaisons enregistrées sont illisibles. Vous pouvez les réinitialiser explicitement.";
-  if (status === "future") return "Ces comparaisons proviennent d’une version plus récente ou d’un format non pris en charge. Elles sont préservées et ne seront pas modifiées.";
+  if (status === "future") return "Ces comparaisons sont préservées en lecture seule (version plus récente ou inconnue).";
   return undefined;
 }
 
@@ -215,6 +223,8 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   const receivedComparisonHash = screen === "received-comparison" ? hash : undefined;
   const decodedComparisonLink = decodeComparisonLinkFragment(hash);
   const [favorites] = useState(() => createFavoritesStore({ namespace: storageNamespace }));
+  const [savedReader] = useState(() => createSavedDetailReader(client));
+  const priceWatches = useFavoritePriceWatches(favorites);
   const [savedSearches] = useState(() => createSavedSearchStore({ namespace: storageNamespace }));
   const [savedComparisons] = useState(() => createSavedComparisonStore({ namespace: storageNamespace }));
   const [pagination] = useState(() => createSearchPaginationV2());
@@ -236,6 +246,8 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   // WebKit can recreate the JS wrapper for a live history entry between renders.
   const [detailOrigins] = useState(() => new Map<string, string>());
   const entry = screen === "detail" ? currentHistoryEntryId() : undefined;
+  const [favoriteDetailEntries] = useState(() => new Set<string>());
+  const fromFavorite = screen === "detail" && favoriteDetailEntries.has(entry ?? window.history.state?.demoEntryId);
   const entryResultSet = entry ? detailOrigins.get(entry) : location.resultSet;
   const loadedDetailIndex = screen === "detail" && resultSetKey && entryResultSet === resultSetKey
     ? response?.results.findIndex((result) => result.listingId === location.listingId) ?? -1
@@ -258,7 +270,8 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   const [detail, setDetail] = useState<DetailState>({ status: "idle" });
   const acceptedDetail = detail.status === "ready" && detail.result.listingId === location.listingId ? detail : undefined;
   const [detailRetry, setDetailRetry] = useState(0);
-  const [savedDetails, setSavedDetails] = useState<ReadonlyMap<ListingId, DemoClientOutcomeV2>>(() => new Map());
+  const savedReads = useRef(new Map<ListingId, SavedRead>());
+  const [savedDetails, setSavedDetails] = useState<ReadonlyMap<ListingId, SavedRead>>(() => new Map());
   const [comparisonLinkState, setComparisonLinkState] = useState<{ readonly rawHash: string; readonly load: ComparisonLinkLoadState }>(() => ({ rawHash: "", load: { status: "idle", slots: Object.freeze([]) } }));
   const [comparisonLinkSlow, setComparisonLinkSlow] = useState(false);
   const [announcement, setAnnouncement] = useState("");
@@ -273,14 +286,13 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   const [savedComparisonOrigin, setSavedComparisonOrigin] = useState<SavedComparisonOrigin>();
   const [searchRefinement, setSearchRefinement] = useState<SearchRefinementContext>();
   const searchAbort = useRef<AbortController | undefined>(undefined);
+  const searchOriginHash = useRef("#search");
   const resultsSortQueryRef = useRef<DemoSearchQueryV2 | DemoSearchQueryV3 | undefined>(undefined);
   const detailAbort = useRef<AbortController | undefined>(undefined);
-  const savedAbort = useRef<AbortController | undefined>(undefined);
   const catalogAbort = useRef<AbortController | undefined>(undefined);
   const comparisonLinkAbort = useRef<AbortController | undefined>(undefined);
   const searchEpoch = useRef(0);
   const detailEpoch = useRef(0);
-  const savedEpoch = useRef(0);
   const catalogEpoch = useRef(0);
   const comparisonLinkEpoch = useRef(0);
   const comparisonLinkLoading = useRef(false);
@@ -289,6 +301,13 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   const catalogMismatchAttempts = useRef(new Set<string>());
   const catalogStateRef = useRef<CatalogState>(catalog);
   const lastQuery = useRef<DemoSearchQueryV2 | DemoSearchQueryV3 | undefined>(undefined);
+  const routeHistoryState = useRef<Record<string, unknown> | null>(null);
+  useLayoutEffect(() => {
+    // Native fragment entries may have null state. Preserve the router's document state
+    // for legacy browsers that need a custom history entry key.
+    if (!currentHistoryEntryId()) routeHistoryState.current = window.history.state;
+  }, []);
+  const favoriteReturnId = useRef<ListingId | undefined>(undefined);
   const resultsScroll = useRef(0);
   const resultsReturnIndex = useRef<number | undefined>(undefined);
   const comparisonReturnPending = useRef(false);
@@ -325,26 +344,26 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   const invalidateSearchRefinement = useCallback(() => updateSearchRefinement(undefined), [updateSearchRefinement]);
   const resetResultsSortDraft = useCallback(() => setResultsSortDraftGeneration((generation) => generation + 1), []);
 
-  const cancelResultsSort = useCallback(() => {
-    if (resultsSortQueryRef.current === undefined) return;
+  const cancelSearchOnDeparture = useCallback((nextHash: string) => {
+    const sorting = resultsSortQueryRef.current !== undefined;
+    if (!sorting && !searchAbort.current) return;
+    if (nextHash === (sorting ? "#results" : searchOriginHash.current)) return;
+    // A replacement discarded the previous page token. An interrupted append can retry it.
+    if (sorting || pagination.getSnapshot().data === undefined) setResponse(undefined);
     searchAbort.current?.abort();
     searchAbort.current = undefined;
     searchEpoch.current += 1;
     resultsSortQueryRef.current = undefined;
     pendingResponseFocus.current = undefined;
     setResultsSortQuery(undefined);
-    setResponse(undefined);
     setSearchError(undefined);
     setPageFailure(false);
     setLoading(false);
     setLoadingMore(false);
     setSlow(false);
-  }, []);
+  }, [pagination]);
 
   const navigate = useCallback((next: Screen, listingId?: ListingId, fromResultSet?: string) => {
-    if (next !== "results") {
-      cancelResultsSort();
-    }
     if (next !== "search") invalidateSearchRefinement();
     saveComparisonAuthorityRef.current = undefined;
     renameFocusGeneration.current += 1;
@@ -355,11 +374,22 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     if (screen === "results" && (next === "detail" || next === "compare")) resultsScroll.current = window.scrollY;
     const detailPrefix = fromResultSet && !currentHistoryEntryId() ? `#result-detail/${fromResultSet}/` : "#detail/";
     const nextHash = next === "detail" && listingId ? detailPrefix + encodeURIComponent(listingId) : `#${next}`;
+    cancelSearchOnDeparture(nextHash);
     if (window.location.hash === nextHash) window.dispatchEvent(new HashChangeEvent("hashchange"));
     else window.location.hash = nextHash;
-    const entry = fromResultSet && currentHistoryEntryId();
-    if (entry && fromResultSet) detailOrigins.set(entry, fromResultSet);
-  }, [cancelResultsSort, detailOrigins, invalidateSearchRefinement, screen]);
+    if (next === "detail" && screen === "saved") {
+      let id = currentHistoryEntryId();
+      if (!id) {
+        // Legacy browsers need an opaque entry key. Its meaning lives only in this document.
+        id = crypto.randomUUID();
+        window.history.replaceState({ ...routeHistoryState.current, ...window.history.state, demoEntryId: id }, "");
+      }
+      favoriteDetailEntries.add(id);
+    } else if (fromResultSet) {
+      const id = currentHistoryEntryId();
+      if (id) detailOrigins.set(id, fromResultSet);
+    }
+  }, [cancelSearchOnDeparture, detailOrigins, favoriteDetailEntries, invalidateSearchRefinement, screen]);
 
   function openLoadedDetail(index: number) {
     const target = response?.results[index];
@@ -370,20 +400,14 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   }
 
   useEffect(() => {
-    if (screen !== "results") cancelResultsSort();
-  }, [cancelResultsSort, screen]);
-
-  useEffect(() => {
-    const cancelResultsSortOnRouteChange = (event: HashChangeEvent) => {
-      const nextHash = event.newURL ? new URL(event.newURL).hash || "#search" : window.location.hash || "#search";
-      if (nextHash !== "#results") {
-        if (window.location.hash === "#results") resetResultsSortDraft();
-        cancelResultsSort();
-      }
+    const onHashChange = (event: HashChangeEvent) => {
+      const nextHash = event.newURL ? new URL(event.newURL).hash || "#search" : getHashSnapshot();
+      if (nextHash !== "#results" && window.location.hash === "#results") resetResultsSortDraft();
+      cancelSearchOnDeparture(nextHash);
     };
-    window.addEventListener("hashchange", cancelResultsSortOnRouteChange);
-    return () => window.removeEventListener("hashchange", cancelResultsSortOnRouteChange);
-  }, [cancelResultsSort, resetResultsSortDraft]);
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [cancelSearchOnDeparture, resetResultsSortDraft]);
 
   useEffect(() => { favorites.hydrate(); savedSearches.hydrate(); savedComparisons.hydrate(); }, [favorites, savedComparisons, savedSearches]);
   useEffect(() => {
@@ -537,19 +561,6 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   }, [acceptedCriteria, catalog, hash, invalidateSearchRefinement, response, screen, updateSearchRefinement]);
 
   useEffect(() => {
-    const cancelForReceivedLink = () => {
-      if (!enabled || (!isSearchLinkFragment(window.location.hash) && !isComparisonLinkFragment(window.location.hash))) return;
-      searchAbort.current?.abort();
-      searchAbort.current = undefined;
-      searchEpoch.current += 1;
-      pendingResponseFocus.current = undefined;
-      setLoading(false); setLoadingMore(false); setSlow(false);
-    };
-    window.addEventListener("hashchange", cancelForReceivedLink);
-    return () => window.removeEventListener("hashchange", cancelForReceivedLink);
-  }, [enabled]);
-
-  useEffect(() => {
     let active = true;
     const resetComparisonLink = () => {
       if (!active) return;
@@ -634,8 +645,15 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     }
     initialSearchFocus.current = false;
     const heading = document.getElementById("demo-screen-title");
+    const returningFavorite = favoriteReturnId.current;
+    favoriteReturnId.current = fromFavorite ? location.listingId : undefined;
     if (screen === "detail") resultsReturnIndex.current = loadedDetailIndex >= 0 ? loadedDetailIndex : undefined;
-    if (screen === "results" && comparisonReturnPending.current) {
+    if (screen === "saved" && returningFavorite) {
+      const target = document.getElementById(`demo-favorite-card-${returningFavorite}`)
+        ?? document.getElementById("demo-favorites-title") ?? heading;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "nearest" });
+    } else if (screen === "results" && comparisonReturnPending.current) {
       const comparisonOpen = document.getElementById("demo-comparison-open") as HTMLButtonElement | null;
       const selectedToggle = document.querySelector<HTMLButtonElement>('[id^="demo-result-compare-"][aria-pressed="true"]');
       const returnTarget = comparisonOpen?.disabled === false ? comparisonOpen : selectedToggle ?? heading;
@@ -652,7 +670,20 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
       heading?.focus({ preventScroll: true });
       window.scrollTo({ top: 0 });
     }
-  }, [screen, location.listingId, loadedDetailIndex, receivedComparisonHash, sharedHash]);
+  }, [screen, location.listingId, fromFavorite, loadedDetailIndex, receivedComparisonHash, sharedHash]);
+  useLayoutEffect(() => {
+    // A saved card can be focused immediately, before its action finishes reloading.
+    if (screen === "saved" && document.activeElement?.matches(".demo-saved-list > li")) {
+      const trigger = document.activeElement.querySelector<HTMLButtonElement>("[data-favorite-open]");
+      if (trigger) {
+        trigger.focus({ preventScroll: true });
+        requestAnimationFrame(() => {
+          if (document.activeElement === trigger) trigger.scrollIntoView({ block: "center" });
+        });
+      }
+    }
+  }, [savedDetails, screen]);
+
   useLayoutEffect(() => {
     if (!response || pendingResponseFocus.current === undefined) return;
     document.getElementById(pendingResponseFocus.current)?.focus({ preventScroll: true });
@@ -673,37 +704,73 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     return () => controller.abort();
   }, [detailRetry, enabled, ensureCatalogForResponse, location.listingId, screen]);
 
-  const savedIdsKey = favoriteSnapshot.listingIds.join("|");
+  const canReadFavorite = useCallback((listingId: ListingId) => (
+    enabled && getHashSnapshot() === "#saved" && getOnlineSnapshot() && favorites.getSnapshot().listingIds.includes(listingId)
+  ), [enabled, favorites]);
+
+  const acceptSavedRead = useCallback((listingId: ListingId, outcome: DemoClientOutcomeV2) => {
+    savedReads.current.set(listingId, outcome);
+    setSavedDetails(new Map(savedReads.current));
+    if (outcome.ok) ensureCatalogForResponse(outcome.data);
+  }, [ensureCatalogForResponse]);
+
   useEffect(() => {
-    if (screen !== "saved" || !enabled || !online || favoriteSnapshot.listingIds.length === 0) {
-      savedAbort.current?.abort();
-      queueMicrotask(() => setSavedDetails((current) => current.size === 0 ? current : new Map()));
-      return;
+    const reads = savedReads.current;
+    return () => {
+      for (const read of reads.values()) if (read instanceof AbortController) read.abort();
+      reads.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    const ids = screen === "saved" && enabled && online ? favoriteSnapshot.listingIds : [];
+    const reads = savedReads.current;
+    let pruned = false;
+    for (const [id, read] of reads) {
+      if (ids.includes(id)) continue;
+      if (read instanceof AbortController) read.abort();
+      reads.delete(id);
+      pruned = true;
     }
     const controller = new AbortController();
-    savedAbort.current?.abort(); savedAbort.current = controller;
-    const epoch = ++savedEpoch.current;
-    queueMicrotask(() => { if (!controller.signal.aborted && epoch === savedEpoch.current) setSavedDetails((current) => current.size === 0 ? current : new Map()); });
-    void loadSavedDetailsV2(client, favoriteSnapshot.listingIds, {
+    if (pruned) queueMicrotask(() => {
+      if (!controller.signal.aborted) setSavedDetails(new Map(reads));
+    });
+    void loadSavedDetailsV2(savedReader, ids.filter((id) => !reads.has(id)), {
       signal: controller.signal,
-      onItem(item) {
-        if (controller.signal.aborted || epoch !== savedEpoch.current) return;
-        if (item.outcome.ok) ensureCatalogForResponse(item.outcome.data);
-        setSavedDetails((current) => { const next = new Map(current); next.set(item.listingId, item.outcome); return next; });
+      onItem({ listingId, outcome }) {
+        if (canReadFavorite(listingId)) acceptSavedRead(listingId, outcome);
       },
     });
     return () => controller.abort();
-  }, [enabled, ensureCatalogForResponse, favoriteSnapshot.listingIds, online, savedIdsKey, screen]);
+  }, [acceptSavedRead, canReadFavorite, enabled, favoriteSnapshot.listingIds, online, savedReader, screen]);
+
+  async function retrySavedRead(listingId: ListingId, trigger: HTMLButtonElement) {
+    const reads = savedReads.current;
+    if (!canReadFavorite(listingId) || !canRetrySavedRead(reads.get(listingId))) return;
+    const controller = new AbortController();
+    reads.set(listingId, controller);
+    setSavedDetails(new Map(reads));
+    const outcome = await savedReader.listing(listingId, { signal: controller.signal });
+    if (reads.get(listingId) !== controller || !canReadFavorite(listingId)) return;
+    const index = favorites.getSnapshot().listingIds.indexOf(listingId);
+    if (!outcome.ok && !canRetrySavedRead(outcome) && document.activeElement === trigger) {
+      document.getElementById(`demo-saved-remove-${index}`)?.focus({ preventScroll: true });
+    }
+    acceptSavedRead(listingId, outcome);
+    const position = index + 1;
+    setAnnouncement(outcome.ok ? `Détail du favori ${position} chargé.` : `Détail du favori ${position} indisponible.`);
+  }
 
   useEffect(() => {
     if (catalog.status !== "ready") return;
     if (response !== undefined) ensureCatalogForResponse(response);
     if (detail.status === "ready") ensureCatalogForResponse(detail.response);
-    for (const outcome of savedDetails.values()) if (outcome.ok) ensureCatalogForResponse(outcome.data);
+    for (const outcome of savedDetails.values()) if (!(outcome instanceof AbortController) && outcome.ok) ensureCatalogForResponse(outcome.data);
   }, [catalog, detail, ensureCatalogForResponse, response, savedDetails]);
 
   useEffect(() => () => {
-    searchAbort.current?.abort(); detailAbort.current?.abort(); savedAbort.current?.abort(); catalogAbort.current?.abort(); comparisonLinkAbort.current?.abort();
+    searchAbort.current?.abort(); detailAbort.current?.abort(); catalogAbort.current?.abort(); comparisonLinkAbort.current?.abort();
     if (comparisonLinkSlowTimer.current !== undefined) window.clearTimeout(comparisonLinkSlowTimer.current);
     if (comparisonLinkDeadlineTimer.current !== undefined) window.clearTimeout(comparisonLinkDeadlineTimer.current);
     comparisonLinkEpoch.current += 1;
@@ -715,6 +782,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   }, []);
 
   const runSearch = useCallback(async (query: DemoSearchQueryV2 | DemoSearchQueryV3, append: boolean, focusAfter?: "refresh" | "results-sort") => {
+    if (getHashSnapshot() !== hash) return;
     if ((query.makeId !== undefined || query.modelId !== undefined) && catalogStateRef.current.status !== "ready") { navigate("search"); return; }
     const pageToken = append ? pagination.beginNext() : pagination.beginSearch();
     if (pageToken === undefined) return;
@@ -741,6 +809,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
       : { ...commonQuery, schemaVersion: 2 };
     const controller = new AbortController();
     searchAbort.current?.abort(); searchAbort.current = controller;
+    searchOriginHash.current = hash;
     const epoch = ++searchEpoch.current;
     if (append) setLoadingMore(true); else setLoading(true);
     setSearchError(undefined); setPageFailure(false); setSlow(false);
@@ -749,8 +818,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     window.clearTimeout(slowTimer);
     if (controller.signal.aborted
       || epoch !== searchEpoch.current
-      || isSearchLinkFragment(window.location.hash)
-      || isComparisonLinkFragment(window.location.hash)
+      || getHashSnapshot() !== hash
       || (focusAfter === "results-sort" && (window.location.hash !== "#results" || resultsSortQueryRef.current !== query))) return;
     searchAbort.current = undefined;
     setSlow(false); if (append) setLoadingMore(false); else setLoading(false);
@@ -777,7 +845,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     if (!append) {
       detailOrigins.clear();
       setResultSetKey(crypto.randomUUID());
-      setAcceptedCriteria(captureSavedSearchCriteria(requestedQuery, next));
+      setAcceptedCriteria(captureSavedSearchCriteria(requestedQuery, next, outcome.receivedAt));
     }
     if (focusAfter === "results-sort") {
       resultsSortQueryRef.current = undefined;
@@ -785,7 +853,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
     }
     recordAnalyticsEvent({ eventName: "results_shown", screen: "results", outcome: outcomeForResponse(next) });
     if (!append && focusAfter !== "refresh") navigate("results");
-  }, [detailOrigins, ensureCatalogForResponse, focusAfterRender, navigate, pagination]);
+  }, [detailOrigins, ensureCatalogForResponse, focusAfterRender, hash, navigate, pagination]);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1577,6 +1645,8 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
       onViewSaved={viewSavedComparisons}
     />
   );
+  const detailReturnScreen = fromFavorite ? "saved" : response ? "results" : "search";
+  const detailReturnLabel = { saved: "Retour à mes listes", results: "Retour aux résultats", search: "Retour à la recherche" }[detailReturnScreen];
   const savedComparisonOriginActive = savedComparisonOrigin?.fragment === receivedComparisonHash;
 
   useLayoutEffect(() => {
@@ -1725,7 +1795,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
 
       {screen === "detail" && enabled ? (
         <section aria-labelledby="demo-screen-title">
-          <ScreenHeader title="Détail de la publication synthétique" description="Les valeurs ci-dessous sont des observations de démonstration, pas une offre commerciale." backLabel="Retour aux résultats" onBack={() => navigate(response ? "results" : "search")} action={location.listingId ? <Button variant="secondary" onClick={() => toggleSaved(location.listingId!, "detail")}>{favoriteSnapshot.listingIds.includes(location.listingId) ? "Retirer des favoris" : "Ajouter aux favoris"}</Button> : undefined} />
+          <ScreenHeader title="Détail de la publication synthétique" description="Les valeurs ci-dessous sont des observations de démonstration, pas une offre commerciale." backLabel={detailReturnLabel} onBack={() => navigate(detailReturnScreen)} action={location.listingId ? <Button variant="secondary" onClick={() => toggleSaved(location.listingId!, "detail")}>{favoriteSnapshot.listingIds.includes(location.listingId) ? "Retirer des favoris" : "Ajouter aux favoris"}</Button> : undefined} />
           {response && response.results.length > 1 && loadedDetailIndex >= 0 ? (
             <nav className="demo-listing-navigation" aria-label="Annonces chargées">
               <p className="demo-field-hint" role="status">Annonce {loadedDetailIndex + 1} sur {response.results.length} chargées</p>
@@ -1736,7 +1806,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
             </nav>
           ) : null}
           {detail.status === "loading" ? <LoadingResults label="Chargement du détail synthétique…" /> : null}
-          {detail.status === "error" ? <StatePanel tone="danger" title={detail.code === "not_found" ? "Publication non disponible" : "Détail indisponible"} action={<Button onClick={() => setDetailRetry((value) => value + 1)}>Réessayer</Button>}><p>{detail.code === "not_found" ? "Cette publication synthétique est introuvable dans cette lecture." : detail.code === "offline" ? "Reconnectez-vous pour charger ce détail, puis réessayez." : "Le détail ne peut pas être chargé pour le moment. Réessayez ou revenez à la recherche."}</p></StatePanel> : null}
+          {detail.status === "error" ? <StatePanel tone="danger" title={detail.code === "not_found" ? "Publication non disponible" : "Détail indisponible"} action={<Button onClick={() => setDetailRetry((value) => value + 1)}>Réessayer</Button>}><p>{detail.code === "not_found" ? "Cette publication synthétique est introuvable dans cette lecture." : detail.code === "offline" ? "Reconnectez-vous pour charger ce détail, puis réessayez." : "Le détail ne peut pas être chargé pour le moment. Vous pouvez réessayer."}</p></StatePanel> : null}
           {acceptedDetail !== undefined ? (
             <div className="demo-detail" key={`${acceptedDetail.result.listingId}:${acceptedDetail.response.dataAsOf}`}>
               <DemoPhotoPlaceholder />
@@ -1753,7 +1823,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
 
       {screen === "saved" ? (
         <section aria-labelledby="demo-screen-title">
-          <ScreenHeader title="Mes listes" description="Recherches, comparaisons et favoris conservés uniquement dans ce navigateur. Aucun compte ni alerte n’est créé." action={enabled ? <Button variant="secondary" onClick={() => navigate(response ? "results" : "search")}>Retour à la recherche</Button> : undefined} />
+          <ScreenHeader title="Mes listes" description="Recherches, comparaisons et favoris conservés uniquement dans ce navigateur. Les veilles de prix restent dans cet onglet." action={enabled ? <Button variant="secondary" onClick={() => navigate(response ? "results" : "search")}>Retour à la recherche</Button> : undefined} />
           {!enabled ? <Banner role="note" tone="warning">La recherche et le détail sont désactivés. Aucun appel réseau n’est effectué depuis cet écran.</Banner> : null}
           {!online && enabled ? <Banner role="note" tone="warning">Vous êtes hors connexion. Les listes restent gérables, mais les détails des favoris et des comparaisons ne sont pas chargés.</Banner> : null}
           {savedSearchStorageMessage ? <Banner role="note" tone="warning">{savedSearchStorageMessage}</Banner> : null}
@@ -1788,9 +1858,32 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
           {favoriteSnapshot.listingIds.length === 0 ? (showAuthoritativeSavedEmpty ? null : favoriteEmptyCopy ? <p className="demo-section-empty">{favoriteEmptyCopy}</p> : null) : (
             <ol className="demo-saved-list">
               {favoriteSnapshot.listingIds.map((listingId, index) => {
-                const outcome = savedDetails.get(listingId);
-                const result = enabled && online && outcome?.ok ? outcome.data.results[0] : undefined;
-                return <li key={listingId}><Card className="demo-saved-card"><div><p className="demo-status">Favori synthétique {index + 1}</p>{enabled && online && outcome === undefined ? <span>Chargement du détail…</span> : null}{result && outcome?.ok ? <ResultSummary result={result} catalog={matchingCatalog(catalogData, outcome.data)} /> : null}{enabled && online && outcome && !outcome.ok ? <p>Détail indisponible. Le favori est conservé.</p> : null}{(!enabled || !online) ? <p>Détail non chargé dans cet état.</p> : null}</div><div className="demo-card-actions">{enabled && online && result ? <Button onClick={() => navigate("detail", listingId)}>Voir le détail</Button> : null}<Button id={`demo-saved-remove-${index}`} variant="secondary" onClick={() => toggleSaved(listingId, "saved")}>Retirer</Button></div></Card></li>;
+                const removeButtonId = `demo-saved-remove-${index}`;
+                const read = savedDetails.get(listingId);
+                const readable = enabled && online;
+                const retrying = read instanceof AbortController;
+                const outcome = retrying ? undefined : read;
+                const result = readable && outcome?.ok ? outcome.data.results[0] : undefined;
+                return <li key={listingId} id={`demo-favorite-card-${listingId}`} tabIndex={-1}><Card className="demo-saved-card">
+                  <div>
+                    <p className="demo-status">Favori synthétique {index + 1}</p>
+                    {readable && outcome === undefined ? <span>Chargement du détail…</span> : null}
+                    {result && outcome?.ok ? <ResultSummary result={result} catalog={matchingCatalog(catalogData, outcome.data)} /> : null}
+                    {readable && outcome && !outcome.ok ? <p>Détail indisponible. Le favori est conservé.</p> : null}
+                    {!readable ? <p>Détail non chargé dans cet état.</p> : null}
+                  </div>
+                  <div className="demo-card-actions">
+                    {readable && (result || retrying || canRetrySavedRead(read)) ? (
+                      <Button data-favorite-open={result ? true : undefined} aria-disabled={retrying || undefined} aria-busy={retrying || undefined}
+                        aria-label={result ? undefined : `${retrying ? "Lecture en cours" : "Réessayer la lecture"} du favori ${index + 1}`}
+                        onClick={(event) => result ? navigate("detail", listingId) : void retrySavedRead(listingId, event.currentTarget)}>
+                        {result ? "Voir le détail" : retrying ? "Lecture en cours…" : "Réessayer la lecture"}
+                      </Button>
+                    ) : null}
+                    <Button id={removeButtonId} variant="secondary" onClick={() => toggleSaved(listingId, "saved")}>Retirer</Button>
+                  </div>
+                  <FavoritePriceWatch removeButtonId={removeButtonId} result={result} readState={result && outcome?.ok ? outcome.data.state : undefined} watch={priceWatches.watches.get(listingId)} onChange={(watch) => priceWatches.update(listingId, watch)} />
+                </Card></li>;
               })}
             </ol>
           )}
