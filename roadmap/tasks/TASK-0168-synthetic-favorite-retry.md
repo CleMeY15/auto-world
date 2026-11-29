@@ -1,6 +1,6 @@
 # TASK-0168 — Relire un favori synthétique indisponible
 
-Revue indépendante effectuée. Le plafond de quatre lectures simultanées a été corrigé et vérifié sur fixtures. Qualification CI en attente. Responsable implémentation : Codex, gpt-6.2-astra, effort ultra. Branche `t3/retry-favorite-read`, base `origin/main@e39b45db`.
+Revue indépendante effectuée. Le plafond de quatre lectures simultanées a été corrigé et vérifié sur fixtures. Huit jobs réussis sur la source. Intégrée à `main@29222299`, [qualification du push en cours](https://github.com/CleMeY15/auto-world/actions/runs/46206270611). Responsable implémentation : Codex, gpt-6.2-astra, effort ultra. Branche `t3/retry-favorite-read`, base `origin/main@e39b45db`.
 
 Dans `/demo#saved`, une personne dont un favori n’a pas pu être lu doit pouvoir réessayer sur sa carte et poursuivre la consultation des autres. La page Favoris du catalogue membre relève d’un parcours distinct.
 
