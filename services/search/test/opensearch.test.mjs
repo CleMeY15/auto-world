@@ -181,7 +181,7 @@ test("V2 build seals a distinct mapping with exact profile and derived taxonomy 
     else if (request.url === `/${index}/_refresh`) response.end(JSON.stringify({ _shards: { failed: 0 } }));
     else if (request.url === `/${index}/_settings` && request.method === "PUT") response.end(JSON.stringify({ acknowledged: true }));
     else if (request.url === `/${index}/_settings?flat_settings=true`) response.end(JSON.stringify({ [index]: { settings: { "index.blocks.write": "true" } } }));
-    else if (request.url === `/${index}/_mapping?filter_path=*.mappings._meta`) response.end(JSON.stringify({ [index]: { mappings: {
+    else if (request.url === `/${index}/_mapping`) response.end(JSON.stringify({ [index]: { mappings: {
       _meta: { mappingVersion: 2, profileFingerprint: profile, generation: index },
     } } }));
     else response.end(JSON.stringify({ timed_out: false, _shards: { failed: 0 }, hits: { total: { value: 1, relation: "eq" },
@@ -192,6 +192,20 @@ test("V2 build seals a distinct mapping with exact profile and derived taxonomy 
   assert.deepEqual(Object.keys(mapping.properties).sort(), ["availability", "firstRegistrationYear", "listingId", "makeId", "mileageKm", "modelId", "priceEUR", "publicDto"]);
   const source = JSON.parse(seen.find((entry) => entry.url.endsWith("/_bulk")).body.trim().split("\n")[1]);
   assert.deepEqual(source, indexedV2(document));
+});
+
+test("V2 verification treats an unreadable mapping as unavailable", async () => {
+  const index = `aw-v2-search-${"b".repeat(32)}`;
+  const profile = `prf_${"c".repeat(64)}`;
+  for (const payload of ["", "{}", JSON.stringify({ other: { mappings: {} } }),
+    JSON.stringify({ [index]: null }), JSON.stringify({ [index]: { mappings: [] } })]) {
+    await withServer((_request, response) => {
+      response.writeHead(200, { "content-type": "application/json" }).end(payload);
+    }, async (port) => {
+      await assert.rejects(createOpenSearch({ port }).verifyV2(index, [], profile, new globalThis.AbortController().signal),
+        (error) => error?.code === "search_unavailable", payload);
+    });
+  }
 });
 
 test("V2 verification refuses absent, mismatched or extra ownership metadata", async () => {
