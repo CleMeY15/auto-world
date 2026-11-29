@@ -2,14 +2,17 @@
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
 
+import { recoverAfterConfirmation503 } from "./private-favorite-retry.mjs";
+
 export async function checkSharedComparison({ page, browser, viewport, size, base, firstScope, items, inspect, observePerformance, setState }) {
   const favorites = base + "/catalogue/favoris";
   const recipient = await browser.newContext({ viewport, locale: "fr-FR" });
   const recipientScope = "b".repeat(64);
   const prefix = "autofindex.catalogue.favoris.v1.";
   const personal = size === "mobile" ? ["100", "200", "300"] : ["100", "200"];
-  const currentPrice = items[0].price_amount_minor;
-  const senderIds = size === "mobile" ? ["300", "100", "200"] : ["200", "100"];
+  const changedItem = items.find(item => item.source_listing_id === (size === "mobile" ? "100" : "300"));
+  const currentPrice = changedItem.price_amount_minor;
+  const senderIds = size === "mobile" ? ["300", "100", "200"] : ["300", "200"];
   const cookie = value => recipient.addCookies([{ name: "fixture", value, url: base }]);
   async function seed(tab, scope, ids) {
     await tab.evaluate(([key, list]) => globalThis.sessionStorage.setItem(key, JSON.stringify(list)), [prefix + scope, ids]);
@@ -17,13 +20,18 @@ export async function checkSharedComparison({ page, browser, viewport, size, bas
   }
   try {
     await page.goto(favorites + "?q=2022&sort=year-asc");
+    if (size === "desktop") setState("partial");
     await seed(page, firstScope, ["100", "200", "300"]);
     // Chromium stops collecting LCP at the first keyboard input.
     await expect.poll(() => page.evaluate(() => globalThis.__catalogPerformance.lcp)).toBeGreaterThan(0);
     for (const id of senderIds) await page.getByRole("checkbox", { name: new RegExp("N° " + id + "$") }).press("Space");
+    if (size === "desktop") {
+      setState("healthy");
+      await recoverAfterConfirmation503(page);
+    }
     await page.getByRole("button", { name: "Comparer", exact: true }).press("Enter");
     const copy = page.getByRole("button", { name: "Copier le lien membre" });
-    await expect(page.getByRole("table")).toBeVisible();
+    await expect(page.getByRole("columnheader")).toHaveText(senderIds.map(id => new RegExp("N° " + id + "$")));
     if (size === "mobile") {
       await page.evaluate(() => Object.defineProperty(globalThis.navigator, "clipboard", { configurable: true,
         value: { writeText: () => Promise.reject(new Error("denied")) } }));
@@ -47,7 +55,7 @@ export async function checkSharedComparison({ page, browser, viewport, size, bas
     }
     assert.equal(address, favorites + "?comparer=" + senderIds.join(","));
     await inspect(page, "chromium-" + size + "-share");
-    items[0].price_amount_minor = 1234567;
+    changedItem.price_amount_minor = 1234567;
     await cookie("recipient");
     await recipient.addInitScript(observePerformance);
     const own = await recipient.newPage();
@@ -72,7 +80,7 @@ export async function checkSharedComparison({ page, browser, viewport, size, bas
     const table = tab.getByRole("table");
     await expect(tab.getByRole("heading", { name: "Comparaison reçue" })).toBeFocused();
     await expect(table.getByRole("columnheader")).toHaveText(senderIds.map(id => new RegExp("N° " + id + "$")));
-    await expect(table.locator("td[headers='ad-100 priceMinor']")).toHaveText(/12\s345,67\s€/);
+    await expect(table.locator(`td[headers='ad-${changedItem.source_listing_id} priceMinor']`)).toHaveText(/12\s345,67\s€/);
     assert.deepEqual(bodies, [{ scope: recipientScope, ids: senderIds, compare: true }, { scope: recipientScope, ids: [] }]);
     await inspect(tab, "chromium-" + size + "-received");
     if (size === "mobile") {
@@ -141,7 +149,7 @@ export async function checkSharedComparison({ page, browser, viewport, size, bas
     }
   } finally {
     await recipient.close();
-    items[0].price_amount_minor = currentPrice;
+    changedItem.price_amount_minor = currentPrice;
     setState("healthy");
   }
 }
