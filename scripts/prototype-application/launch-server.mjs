@@ -5,9 +5,12 @@ import { root } from "../data-infra/runtime.mjs";
 import { DEFAULT_PORT as APPLICATION_PORT } from "./runtime.mjs";
 
 // Child output is only interpreted against the readiness schema, never copied to evidence.
-export async function launchServer(state, { seed = false, web = false } = {}) {
+export async function launchServer(state, { seed = false, web = false, apiOnly = false } = {}) {
+  if (apiOnly && !web) throw new Error("api_only_requires_web_profile");
+  const entry = web ? "../prototype-web/server.mjs" : "./server.mjs";
   const child = spawn(process.execPath, ["--conditions=auto-world-prototype", "--conditions=auto-world-demo",
-    fileURLToPath(new URL(web ? "../prototype-web/server.mjs" : "./server.mjs", import.meta.url)), "--project", state.project, ...(seed ? ["--seed"] : [])],
+    fileURLToPath(new URL(entry, import.meta.url)), ...(apiOnly ? ["--api-only"] : []),
+    "--project", state.project, ...(seed ? ["--seed"] : [])],
   { cwd: root, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
   let ended;
   const closed = new Promise((resolve) => {
@@ -28,6 +31,9 @@ export async function launchServer(state, { seed = false, web = false } = {}) {
         let value;
         try { value = JSON.parse(line); } catch { continue; }
         if (value.event === "prototype_application_ready" && value.project === state.project && value.port === APPLICATION_PORT) {
+          if (apiOnly && Object.hasOwn(value, "webUrl")) {
+            clearTimeout(timer); reject(new Error("unexpected_web_url_in_api_readiness")); return;
+          }
           listenerReady = true;
         }
         if (value.event === "prototype_application_signal" && value.name === "application_health"

@@ -12,6 +12,8 @@ Le propriétaire a autorisé un accès nominatif au parcours recherche → fiche
 
 ## Vérifier avant d’annoncer l’adresse
 
+Pour répéter la lecture avec le paquet web dans un projet de développement isolé, [démarrer séparément l’API du profil web](../PROTOTYPE_WEB.md#répéter-la-recette-avec-un-frontal-séparé). Le paquet et le lanceur ont chacun leur cycle de vie. L’installation sur le VPS utilise le backend et l’espace réseau dédiés décrits ci-dessus.
+
 Sous l’identité autorisée à joindre le socket de recette, exécuter `sh infra/private-web/recette/check-candidate.sh`. Le contrôle lit la page et la recherche par le même socket que nginx. Il vérifie la présence du lien de déconnexion, le préfixe des assets, la version des fixtures et les deux premières cartes. Les vérifications du frontal et de la connexion ci-dessous portent sur la chaîne complète.
 
 | Vérification | Résultat attendu |

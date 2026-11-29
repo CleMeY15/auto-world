@@ -78,12 +78,19 @@ export async function startWebProcess({ signal, launch = spawn, fetcher = global
   }
 }
 
-export async function openWebApplication(state, options = {}, dependencies = {}) {
+export function assertWebStartupOptions(options) {
   if (options.port !== undefined && options.port !== 3211) throw new Error("prototype_web_fixed_port_required");
-  await (dependencies.assertWebPortAvailable ?? assertWebPortAvailable)();
+  if (options.apiOnly && options.consume === false) throw new Error("prototype_web_api_consumer_required");
+}
+
+export async function openWebApplication(state, options = {}, dependencies = {}) {
+  assertWebStartupOptions(options);
+  const { apiOnly = false, ...applicationOptions } = options;
+  if (!apiOnly) await (dependencies.assertWebPortAvailable ?? assertWebPortAvailable)();
   const application = await (dependencies.openApplication ?? openApplication)(state,
-    { ...options, port: 3211, projectionV2: WEB_PROJECTION,
+    { ...applicationOptions, port: 3211, projectionV2: WEB_PROJECTION,
       webSeed: { adapter: createWebSeedAdapter(), invocationKey: WEB_SEED_INVOCATION } });
+  if (apiOnly) return application;
   let web;
   try {
     web = await (dependencies.startWebProcess ?? startWebProcess)({ signal: options.signal });

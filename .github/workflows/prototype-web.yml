@@ -86,6 +86,8 @@ jobs:
         run: pnpm --workspace-concurrency=1 --filter @auto-world/search... build && pnpm --workspace-concurrency=1 --filter @auto-world/web... build
       - name: Validate the prototype composition contracts
         run: node --conditions=auto-world-prototype --conditions=auto-world-demo --test scripts/prototype-web/*.test.mjs
+      - name: Seed and restart the standalone web API with the frontend port occupied
+        run: node --conditions=auto-world-prototype --conditions=auto-world-demo scripts/prototype-web/api-only.integration.mjs
       - name: Recover the published index through ordinary web startup
         run: node --conditions=auto-world-prototype --conditions=auto-world-demo scripts/prototype-web/startup-recovery.integration.mjs
       - name: Install both existing browser engines

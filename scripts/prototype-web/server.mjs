@@ -1,15 +1,16 @@
 import { withCancellation } from "../data-infra/cancellation.mjs";
 import { parseArguments, runServer } from "../prototype-application/server.mjs";
-import { prepareWebApplication, openWebApplication, WEB_PROCESS_LOST } from "./runtime.mjs";
+import { assertWebStartupOptions, prepareWebApplication, openWebApplication, WEB_PROCESS_LOST } from "./runtime.mjs";
 
 try {
-  const args = process.argv.slice(2);
-  if (parseArguments(args).port !== 3211) throw new Error("prototype_web_fixed_port_required");
+  const apiOnly = process.argv[2] === "--api-only";
+  const args = process.argv.slice(apiOnly ? 3 : 2);
+  assertWebStartupOptions({ ...parseArguments(args), apiOnly });
   await withCancellation(() => runServer(args, {
     prepareApplication: prepareWebApplication,
-    openApplication: openWebApplication,
+    openApplication: (state, options) => openWebApplication(state, { ...options, apiOnly }),
     emit(value) {
-      console.log(JSON.stringify(value.event === "prototype_application_ready"
+      console.log(JSON.stringify(!apiOnly && value.event === "prototype_application_ready"
         ? { ...value, webUrl: "http://127.0.0.1:3111/demo" } : value));
     },
   }), { processExit: true });

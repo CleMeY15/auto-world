@@ -21,6 +21,8 @@ Direction du propriétaire, 18 novembre 2026 : jusqu’à quatre lots produit in
 
 ## Mesures et décision
 
+29 novembre 2026. [TASK-0201 — démarrage séparé de l’API du profil web](../../docs/validation/TASK-0201.md), CLI de développement et cycle de vie des ressources. Coordination, réalisation et revue indépendante Codex gpt-6.2-astra / ultra. Coûts et temps humain inconnus.
+
 29 novembre 2026. [TASK-0200 — accès de recette privé](../../docs/validation/TASK-0200.md), coordination et mise en œuvre Codex gpt-6.2-astra / ultra. La revue couvre le build, la frontière de session et le chemin du catalogue membre. Coût et temps humain inconnus.
 
 Données détaillées dans chaque [validation](../../docs/validation/TEMPLATE.md), pas un deuxième journal. Mesurer délai jusqu'à acceptation, corrections après première présentation, défauts avant/après celle-ci, critères démontrés, temps humain et coût total observable. Des durées de contrôles individuels ne constituent pas un délai de livraison. Un RED attendu n'est pas un rejet de première présentation.
