@@ -44,6 +44,10 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0186 | Afficher les seuils exacts de kilométrage et de prix appliqués dans la démo | [PR 332](https://github.com/CleMeY15/auto-world/pull/332) |
 | TASK-0187 | Rétablir la projection de recherche manquante au redémarrage du prototype | [PR 334](https://github.com/CleMeY15/auto-world/pull/334) |
 | TASK-0188 | Ouvrir les filtres dès le retour d’une fiche du catalogue membre | [PR 333](https://github.com/CleMeY15/auto-world/pull/333) |
+| TASK-0189 | Lire les instants UTC des observations de prix et de kilométrage dans le comparateur | [PR 335](https://github.com/CleMeY15/auto-world/pull/335) |
+| TASK-0190 | Retrouver les favoris sélectionnés après un échec temporaire de lecture | [PR 336](https://github.com/CleMeY15/auto-world/pull/336) |
+| TASK-0191 | Conserver les ajouts successifs de favoris depuis deux onglets de démonstration | [PR 337](https://github.com/CleMeY15/auto-world/pull/337) |
+| TASK-0192 | Conserver les favoris de session après une écriture dans un autre onglet | [PR 338](https://github.com/CleMeY15/auto-world/pull/338) · en revue |
 
 Le 28 novembre, TASK-0155 a été acceptée sur `main@54a88547` après les [40 inspections du catalogue privé](https://github.com/CleMeY15/auto-world/actions/runs/46171076058) et le [parcours persistant](https://github.com/CleMeY15/auto-world/actions/runs/46171076065). TASK-0153 a ensuite été acceptée sur `main@dc7eb79e` avec 706 tests navigateur réussis, dix exclusions existantes et les dix phases du prototype persistant réussies. [Bilan du partage de recherche](https://github.com/CleMeY15/auto-world/pull/300).
 
