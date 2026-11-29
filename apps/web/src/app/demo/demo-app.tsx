@@ -49,6 +49,7 @@ import { ComparisonScreen } from "./comparison-components";
 import { ComparisonLinkReview, type ComparisonLinkLoadState, type ComparisonLinkSlotState } from "./comparison-link-components";
 import { DetailSnapshot } from "./history-components";
 import { SaveComparisonControl, SavedComparisonsSection, type SaveComparisonResult } from "./saved-comparison-components";
+import { FavoritePriceWatch, useFavoritePriceWatches } from "./favorite-price-watch";
 import { SavedSearchesSection } from "./saved-search-components";
 import { reportFixtureVersion } from "../../demo/vehicle-reports";
 import { VehicleReports } from "./vehicle-reports";
@@ -223,6 +224,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
   const decodedComparisonLink = decodeComparisonLinkFragment(hash);
   const [favorites] = useState(() => createFavoritesStore({ namespace: storageNamespace }));
   const [savedReader] = useState(() => createSavedDetailReader(client));
+  const priceWatches = useFavoritePriceWatches(favorites);
   const [savedSearches] = useState(() => createSavedSearchStore({ namespace: storageNamespace }));
   const [savedComparisons] = useState(() => createSavedComparisonStore({ namespace: storageNamespace }));
   const [pagination] = useState(() => createSearchPaginationV2());
@@ -1837,7 +1839,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
 
       {screen === "saved" ? (
         <section aria-labelledby="demo-screen-title">
-          <ScreenHeader title="Mes listes" description="Recherches, comparaisons et favoris conservés uniquement dans ce navigateur. Aucun compte ni alerte n’est créé." action={enabled ? <Button variant="secondary" onClick={() => navigate(response ? "results" : "search")}>Retour à la recherche</Button> : undefined} />
+          <ScreenHeader title="Mes listes" description="Recherches, comparaisons et favoris conservés uniquement dans ce navigateur. Les veilles de prix restent dans cet onglet." action={enabled ? <Button variant="secondary" onClick={() => navigate(response ? "results" : "search")}>Retour à la recherche</Button> : undefined} />
           {!enabled ? <Banner role="note" tone="warning">La recherche et le détail sont désactivés. Aucun appel réseau n’est effectué depuis cet écran.</Banner> : null}
           {!online && enabled ? <Banner role="note" tone="warning">Vous êtes hors connexion. Les listes restent gérables, mais les détails des favoris et des comparaisons ne sont pas chargés.</Banner> : null}
           {savedSearchStorageMessage ? <Banner role="note" tone="warning">{savedSearchStorageMessage}</Banner> : null}
@@ -1872,6 +1874,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
           {favoriteSnapshot.listingIds.length === 0 ? (showAuthoritativeSavedEmpty ? null : favoriteEmptyCopy ? <p className="demo-section-empty">{favoriteEmptyCopy}</p> : null) : (
             <ol className="demo-saved-list">
               {favoriteSnapshot.listingIds.map((listingId, index) => {
+                const removeButtonId = `demo-saved-remove-${index}`;
                 const read = savedDetails.get(listingId);
                 const readable = enabled && online;
                 const retrying = read instanceof AbortController;
@@ -1893,8 +1896,9 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
                         {result ? "Voir le détail" : retrying ? "Lecture en cours…" : "Réessayer la lecture"}
                       </Button>
                     ) : null}
-                    <Button id={`demo-saved-remove-${index}`} variant="secondary" onClick={() => toggleSaved(listingId, "saved")}>Retirer</Button>
+                    <Button id={removeButtonId} variant="secondary" onClick={() => toggleSaved(listingId, "saved")}>Retirer</Button>
                   </div>
+                  <FavoritePriceWatch removeButtonId={removeButtonId} result={result} readState={result && outcome?.ok ? outcome.data.state : undefined} watch={priceWatches.watches.get(listingId)} onChange={(watch) => priceWatches.update(listingId, watch)} />
                 </Card></li>;
               })}
             </ol>

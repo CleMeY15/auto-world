@@ -9,16 +9,15 @@ export interface ObservationHistory {
   readonly sameInstant: boolean;
 }
 
+export function priceFractionDigits(currency: DemoPriceValue["currency"]) {
+  return new Intl.NumberFormat("fr-FR", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+}
+
 export function formatObservedPrice(
   value: DemoPriceValue,
   currencyDisplay: "symbol" | "code" = "symbol",
 ): string {
-  const resolved = new Intl.NumberFormat("fr-FR", {
-    style: "currency",
-    currency: value.currency,
-    currencyDisplay,
-  }).resolvedOptions();
-  const digits = resolved.maximumFractionDigits ?? 2;
+  const digits = priceFractionDigits(value.currency);
   const scale = 10n ** BigInt(digits);
   const exact = BigInt(value.amountMinor);
   const whole = exact / scale;
