@@ -3,6 +3,8 @@
 import { useEffect, type MouseEvent } from "react";
 
 const listingMarker = "#depuis-annonce";
+// The Pages Router replaces history.state during hydration, including on reload.
+const restoredListingTab = typeof window !== "undefined" && window.history.state?.awReportFromListing === true;
 
 function isListingTabClick(event: MouseEvent<HTMLAnchorElement>) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
@@ -36,9 +38,17 @@ export function OtherReportLink({ href, provider }: { readonly href: string; rea
   );
 }
 
+export function RetryReport() {
+  return <a className="aw-button site-search-link" href="" onClick={event => {
+    if (!isListingTabClick(event)) return;
+    event.preventDefault();
+    window.location.reload();
+  }}>Réessayer</a>;
+}
+
 export function ReturnToListing({ listingId }: { readonly listingId: string }) {
   useEffect(() => {
-    if (window.location.hash !== listingMarker) return;
+    if (!restoredListingTab && window.location.hash !== listingMarker) return;
     // Keep the return behavior with this history entry when someone copies the address.
     const state = { ...window.history.state, awReportFromListing: window.history.length === 1 };
     window.history.replaceState(state, "", window.location.pathname + window.location.search);
