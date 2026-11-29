@@ -102,6 +102,8 @@ export function createDemoClientV2(options: { readonly fetchImpl?: typeof fetch;
 
 export interface SavedDetailResult { readonly listingId: ListingId; readonly outcome: DemoClientOutcome }
 
+const maxConcurrentSavedReads = 4;
+
 export async function loadSavedDetails(client: DemoClient, listingIds: readonly ListingId[], options: { readonly signal?: AbortSignal; readonly onItem?: (item: SavedDetailResult, index: number) => void } = {}): Promise<readonly SavedDetailResult[]> {
   const results = new Array<SavedDetailResult>(listingIds.length);
   let next = 0;
@@ -118,13 +120,51 @@ export async function loadSavedDetails(client: DemoClient, listingIds: readonly 
       options.onItem?.(item, index);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(4, listingIds.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(maxConcurrentSavedReads, listingIds.length) }, worker));
   return Object.freeze(results.filter((item): item is SavedDetailResult => item !== undefined));
 }
 
 export interface SavedDetailResultV2 { readonly listingId: ListingId; readonly outcome: DemoClientOutcomeV2 }
 
-export async function loadSavedDetailsV2(client: DemoClientV2, listingIds: readonly ListingId[], options: { readonly signal?: AbortSignal; readonly onItem?: (item: SavedDetailResultV2, index: number) => void } = {}): Promise<readonly SavedDetailResultV2[]> {
+type ListingReaderV2 = Pick<DemoClientV2, "listing">;
+
+// Initial reads and per-card retries on the Saved screen share these slots.
+export function createSavedDetailReader(client: ListingReaderV2): ListingReaderV2 {
+  let active = 0;
+  const waiting = new Set<() => void>();
+  return {
+    listing(id, options = {}) {
+      const { signal } = options;
+      return new Promise<DemoClientOutcomeV2>((resolve, reject) => {
+        function cancel() {
+          waiting.delete(start);
+          resolve({ ok: false, code: "cancelled" });
+        }
+        async function start() {
+          waiting.delete(start);
+          signal?.removeEventListener("abort", cancel);
+          active += 1;
+          try {
+            resolve(await client.listing(id, options));
+          } catch (error) {
+            reject(error);
+          } finally {
+            active -= 1;
+            waiting.values().next().value?.();
+          }
+        }
+        if (signal?.aborted) cancel();
+        else if (active < maxConcurrentSavedReads) void start();
+        else {
+          waiting.add(start);
+          signal?.addEventListener("abort", cancel, { once: true });
+        }
+      });
+    },
+  };
+}
+
+export async function loadSavedDetailsV2(client: ListingReaderV2, listingIds: readonly ListingId[], options: { readonly signal?: AbortSignal; readonly onItem?: (item: SavedDetailResultV2, index: number) => void } = {}): Promise<readonly SavedDetailResultV2[]> {
   const results = new Array<SavedDetailResultV2>(listingIds.length);
   let next = 0;
   const worker = async (): Promise<void> => {
@@ -140,7 +180,7 @@ export async function loadSavedDetailsV2(client: DemoClientV2, listingIds: reado
       options.onItem?.(item, index);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(4, listingIds.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(maxConcurrentSavedReads, listingIds.length) }, worker));
   return Object.freeze(results.filter((item): item is SavedDetailResultV2 => item !== undefined));
 }
 

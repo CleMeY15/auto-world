@@ -1,6 +1,6 @@
 # TASK-0182 — Valider la marque et le modèle avant la recherche persistante
 
-P1 · Implémentation validée localement · Revue indépendante favorable · Contrôles GitHub et intégration en cours. Codex gpt-6.2-astra / ultra, branche `t3/persistent-catalog-identity-filters`, base `179c386a94439e5b9ac06ba17eb8395bf0e70d2c`.
+P1 · Implémentation validée localement · Revue indépendante favorable · Neuf jobs réussis sur la source `d25dc8fd` · Intégration en cours. Codex gpt-6.2-astra / ultra, branche `t3/persistent-catalog-identity-filters`, base `179c386a94439e5b9ac06ba17eb8395bf0e70d2c`.
 
 Le prototype persistant utilise le catalogue de la projection V2 pour les deux ports. Le contrat V2 définit la validité de la paire marque/modèle et V3 y ajoute la recherche par mots. [Projection](../../docs/decisions/ADR-0030-prototype-search-projection.md) · [Contrat V2](../../docs/decisions/ADR-0020-synthetic-listing-description-v2.md) · [Contrat V3](../../docs/decisions/ADR-0033-keyword-search.md)
 
@@ -22,3 +22,9 @@ Node 22.23.2, pnpm 10.15.0. Le test étend la fixture de taxonomie avec une marq
 ## Impact et retour arrière
 
 Les refus passent par la télémétrie HTTP existante avec le code fermé `invalid_query`. La validation utilise uniquement la taxonomie synthétique déjà chargée et précède les accès PostgreSQL et OpenSearch. Le lot porte sur le port de lecture et ses tests. Revenir sur le commit du lot suffit, sans migration ni réindexation. Validation locale avec transport injecté, sans navigateur, pile de services ni déploiement.
+
+## Qualification de la branche
+
+Le job `checks` a exercé quatre rejets HTTP 400 par route. Pour ces huit refus, les compteurs de lecture de publication et de recherche dans l’index sont restés à zéro. Les cinq recherches valides ont renvoyé HTTP 200 avec un résultat vide et un appel à l’index chacune. Ce scénario utilise Fastify avec des transports injectés. [Journal du job](https://github.com/CleMeY15/auto-world/actions/runs/46203871429/job/141161944888).
+
+Sur la base intégrée `29222299`, les dix tests et sous-tests HTTP ciblés ont réussi après la compilation de l’API et de la recherche. La CI vérifie la nouvelle tête de branche avant fusion.
