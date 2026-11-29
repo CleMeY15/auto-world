@@ -26,6 +26,12 @@ export function invalidQueryFailure(input: unknown): DemoReadOutcomeV2 {
   return readFailure("invalid_query");
 }
 
+export function matchesCatalogIdentity(release: DemoCatalogResponseV2["taxonomyRelease"],
+  { makeId, modelId }: Pick<DemoSearchQueryV2, "makeId" | "modelId">): boolean {
+  if (modelId !== undefined) return release.models.some((model) => model.modelId === modelId && model.makeId === makeId);
+  return makeId === undefined || release.makes.some((make) => make.makeId === makeId);
+}
+
 export function validV2Publication(publication: Publication, catalog: DemoCatalogResponseV2): boolean {
   const snapshot = publication.snapshot;
   const catalogReference = { catalogId: catalog.taxonomyRelease.catalogId, releaseId: catalog.taxonomyRelease.releaseId,
