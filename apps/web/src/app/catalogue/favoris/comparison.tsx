@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Banner, Skeleton } from "@auto-world/design-system";
 import type { ComparedFavorite } from "../../../catalogue/favorites";
+import { MemberLink } from "../member-link";
 import { formatKm } from "../format";
 import "./comparison.css";
 
@@ -66,7 +67,7 @@ function AdmittedRows({ ids, scope }: { ids: string[]; scope: string }) {
         if (!controller.signal.aborted) setError(cause instanceof Error && cause.message === "scope"
           ? "Votre session a changé. Rouvrez vos favoris pour continuer."
           : cause instanceof Error && cause.message === "revoked"
-            ? "Une annonce n’est plus disponible. Rouvrez vos favoris pour ajuster la sélection."
+            ? "Une annonce n’est plus disponible. Revenez aux favoris pour choisir d’autres annonces."
             : "La comparaison ne peut pas être chargée. Vérifiez votre connexion, puis rouvrez vos favoris.");
       }
     }
@@ -74,16 +75,27 @@ function AdmittedRows({ ids, scope }: { ids: string[]; scope: string }) {
     return () => { controller.abort(); document.removeEventListener("visibilitychange", suspend); };
   }, [ids, scope]);
   if (error) return <Banner tone="warning"><p role="alert">{error}</p></Banner>;
-  if (items) return <ComparisonTable items={items} />;
-  return <div role="status"><p>Vérification des annonces…</p><Skeleton className="catalogue-loading-tools" /></div>;
+  if (items) return <>
+    <div className="catalogue-favorite-actions">
+      <MemberLink path={`/catalogue/favoris?comparer=${ids.join(",")}`} subject="la comparaison" />
+    </div>
+    <ComparisonTable items={items} />
+  </>;
+  return <>
+    <div className="favorite-comparison-loading" role="status"><p>Vérification des annonces…</p><Skeleton className="catalogue-loading-tools" /></div>
+    <div className="favorite-comparison-requires-scripts">
+      <p>Activez JavaScript pour afficher le tableau de comparaison.</p>
+      <a className="site-nav" href="/catalogue?html=1">Consulter les annonces sans JavaScript</a>
+    </div>
+  </>;
 }
 
-export function Comparison({ ids, scope, favoritesHref }: { ids: string[]; scope: string; favoritesHref: string }) {
+export function Comparison({ ids, scope, favoritesHref, received = false }: { ids: string[]; scope: string; favoritesHref: string; received?: boolean }) {
   const [leaving, setLeaving] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
   return <section className="favorite-collection" aria-labelledby="favorite-comparison-title">
-    <header className="catalogue-intro"><h1 ref={heading} tabIndex={-1} id="favorite-comparison-title">Comparaison des favoris</h1></header>
+    <header className="catalogue-intro"><h1 ref={heading} tabIndex={-1} id="favorite-comparison-title">{received ? "Comparaison reçue" : "Comparaison des favoris"}</h1></header>
     <a className="site-nav catalogue-back" href={favoritesHref} onClick={event => {
       if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) setLeaving(true);
     }}>Retour aux favoris</a>

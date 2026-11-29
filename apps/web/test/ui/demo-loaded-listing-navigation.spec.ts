@@ -171,10 +171,10 @@ test("a delayed detail cannot populate a newer destination", async ({ page }) =>
   await expect(navigation(page)).toContainText("Annonce 1 sur 2");
 });
 
-async function capture(page: Page, testInfo: TestInfo, name: string) {
+async function capture(page: Page, testInfo: TestInfo, name: string, fullPage = true) {
   const file = process.env.AW_SCREENSHOT_DIR ? path.join(process.env.AW_SCREENSHOT_DIR, name) : testInfo.outputPath(name);
   if (process.env.AW_SCREENSHOT_DIR) await mkdir(process.env.AW_SCREENSHOT_DIR, { recursive: true });
-  await page.screenshot({ path: file, fullPage: true, scale: "css" });
+  await page.screenshot({ path: file, fullPage, scale: "css" });
   await testInfo.attach(name, { path: file, contentType: "image/png" });
 }
 
@@ -295,4 +295,99 @@ test("legacy fragment history keeps traversal while a standalone detail has no r
   await page.evaluate((id) => { window.location.hash = `#detail/${id}`; }, ids[1]);
   await expect(page.locator(".demo-detail")).toBeVisible();
   await expect(navigation(page)).toHaveCount(0);
+});
+
+for (const withResults of [false, true]) {
+  test(`favorite detail returns to its card ${withResults ? "with" : "without"} prior results`, async ({ page, context, browserName }, testInfo) => {
+    const viewport = withResults ? { width: 1440, height: 900 } : { width: 390, height: 844 };
+    await page.setViewportSize(viewport);
+    await page.addInitScript(({ favorites, legacy }) => {
+      localStorage.setItem("auto-world.demo.favorites.v1", JSON.stringify({ schemaVersion: 1, listingIds: favorites }));
+      if (legacy) Object.defineProperty(window, "navigation", { value: undefined });
+    }, { favorites: ids.slice(0, 2), legacy: !withResults });
+    const { searches } = await installFixtures(page);
+    if (withResults) {
+      await search(page);
+      await page.getByRole("button", { name: "Enregistrés", exact: true }).click();
+    } else {
+      await page.goto("/demo#saved");
+    }
+
+    const card = page.getByRole("listitem").filter({ hasText: "Favori synthétique 2" });
+    const open = card.getByRole("button", { name: "Voir le détail" });
+    const back = page.getByRole("button", { name: "Retour à mes listes" });
+    await open.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`#detail/${ids[1]}$`, "u"));
+    await expect(page.locator(".demo-detail")).toBeVisible();
+    await expect(navigation(page)).toHaveCount(0);
+    await back.focus();
+    await capture(page, testInfo, `favorite-detail-${viewport.width}-${browserName}.png`, false);
+    await page.keyboard.press("Enter");
+    await expect(open).toBeFocused();
+    await expect(open).toBeInViewport();
+    await capture(page, testInfo, `favorite-return-${viewport.width}-${browserName}.png`, false);
+
+    await page.keyboard.press("Tab");
+    await expect(card.getByRole("button", { name: "Retirer" })).toBeFocused();
+    await page.goBack();
+    await expect(back).toBeVisible();
+    await page.goForward();
+    await expect(open).toBeFocused();
+    await open.click();
+    await page.getByRole("button", { name: "Retirer des favoris" }).click();
+    await back.click();
+    await expect(page.getByRole("heading", { name: "Favoris synthétiques" })).toBeFocused();
+    await expect(page.getByRole("listitem").filter({ hasText: "Favori synthétique" })).toHaveCount(1);
+    if (withResults) {
+      await page.getByRole("button", { name: "Retour à la recherche" }).click();
+      await expect(page.getByLabel("Trier ces résultats")).toHaveValue("price_desc");
+      expect(searches).toEqual([query]);
+    } else {
+      expect(searches).toEqual([]);
+    }
+    await page.evaluate((listingId) => { window.location.hash = `#detail/${listingId}`; }, ids[1]);
+    await expect(page.getByRole("button", { name: withResults ? "Retour aux résultats" : "Retour à la recherche" })).toBeVisible();
+    await expect(navigation(page)).toHaveCount(0);
+
+    const direct = await context.newPage();
+    await installFixtures(direct);
+    await direct.goto(`/demo#detail/${ids[1]}`);
+    await expect(direct.getByRole("button", { name: "Retour à la recherche" })).toBeVisible();
+    await direct.close();
+  });
+}
+
+test("favorite detail keeps its return during loading, failure and offline recovery", async ({ page, context }) => {
+  await installFixtures(page);
+  await page.goto(`/demo#detail/${ids[0]}`);
+  await page.getByRole("button", { name: "Ajouter aux favoris" }).click();
+  await page.getByRole("button", { name: "Enregistrés", exact: true }).click();
+  const open = page.getByRole("button", { name: "Voir le détail" });
+  await expect(open).toBeVisible();
+  const path = `**/api/demo/v2/listings/${ids[0]}`;
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(path, async (route) => {
+    await hold;
+    await fulfillJson(route, v2Error("not_found"), 404);
+  }, { times: 1 });
+  const back = page.getByRole("button", { name: "Retour à mes listes" });
+  try {
+    await open.click();
+    await expect(page.getByText("Chargement du détail synthétique…", { exact: true })).toBeVisible();
+    await expect(back).toBeEnabled();
+  } finally {
+    release();
+  }
+  await expect(page.getByText("Publication non disponible", { exact: true })).toBeVisible();
+  await expect(back).toBeEnabled();
+  await page.route(path, (route) => route.abort("internetdisconnected"), { times: 1 });
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Réessayer", exact: true }).click();
+  await expect(page.getByText(/Reconnectez-vous pour charger ce détail/)).toBeVisible();
+  await back.click();
+  const card = page.getByRole("listitem").filter({ hasText: "Favori synthétique 1" });
+  await expect(card).toBeFocused();
+  await expect(card.getByText("Détail non chargé dans cet état.")).toBeVisible();
 });

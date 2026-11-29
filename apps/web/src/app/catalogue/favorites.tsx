@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BookmarkIcon, Button } from "@auto-world/design-system";
 import { sessionMatches } from "../../catalogue/session-receipt";
-import { favoriteIds, favoritesPrefix, maxFavorites } from "../../catalogue/favorites";
+import { favoriteIds, favoritesPrefix, maxFavorites, selectionKey } from "../../catalogue/favorites";
 
 type Collection = { ids: string[]; error?: string };
 const unreadable = "Impossible de lire les favoris de cet onglet.";
@@ -38,7 +38,7 @@ function createStore(scope: string | null) {
     if (scope && !snapshot.collection) {
       try {
         for (const old of Object.keys(sessionStorage)) {
-          if (old.startsWith(favoritesPrefix) && old !== key) sessionStorage.removeItem(old);
+          if (old.startsWith(favoritesPrefix) && old !== key && old !== selectionKey(scope)) sessionStorage.removeItem(old);
         }
         publish(read(key));
       } catch { publish({ ids: [], error: unreadable }); }

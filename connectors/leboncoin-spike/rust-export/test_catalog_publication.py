@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 from unittest.mock import patch
+from urllib.parse import urlencode
 
 import test_native_migration as fixtures
 
@@ -104,6 +105,14 @@ class CatalogPublicationTests(fixtures.NativeMigrationTests):
 
                 self.assertEqual(set(page()), {"100", "300", "400", "700"})
                 self.assertEqual(set(page("q=Clio")), {"100", "400", "700"})
+                for text in ("2021 Clio", "Clio 2021", "Renault 2021", "CLÏÖ—2021/Clio", "10"):
+                    with self.subTest(q=text):
+                        self.assertEqual(list(page(urlencode({"q": text}))), ["100"])
+                for text in ("Clio 2023", "Clio Diesel", "%_?", "Clio 200"):
+                    with self.subTest(q=text):
+                        self.assertEqual(page(urlencode({"q": text})), {})
+                self.assertEqual(page("q=+++"), page("q="))
+                self.assertEqual(page("q="), page())
                 self.assertEqual(page("q=" + vin), {})
                 self.assertEqual(set(page("brand=Audi&limit=1")), {"300"})
                 self.assertEqual(set(page("q=Clio&brand=audi")), set())
@@ -141,6 +150,13 @@ class CatalogPublicationTests(fixtures.NativeMigrationTests):
                 self.assertEqual(set(page("kmMin=50001")), set())
                 self.assertEqual(set(page("kmMin=0")), {"100"})
                 self.assertEqual(set(page("brand=Renault&q=Clio&yearMin=2021&yearMax=2021&kmMax=50000&priceMin=10000&priceMax=15000")), {"100"})
+                natural = "q=2020+Clio&sort=price-desc&limit=1"
+                first = reader.read(reader.LIST, natural)[1]
+                self.assertEqual([r["source_listing_id"] for r in first["items"]], ["700"])
+                self.assertEqual(first["next_cursor"], "price-desc~1500000~700")
+                tail = reader.read(reader.LIST, natural + "&after=" + first["next_cursor"])[1]
+                self.assertEqual([r["source_listing_id"] for r in tail["items"]], ["400"])
+                self.assertIsNone(tail["next_cursor"])
                 first = reader.read(reader.LIST, "yearMax=2020&limit=1")[1]
                 self.assertEqual([r["source_listing_id"] for r in first["items"]], ["400"])
                 self.assertEqual(first["next_cursor"], "400")
@@ -223,7 +239,9 @@ class CatalogPublicationTests(fixtures.NativeMigrationTests):
                 bulk = export([(str(40000 + i), gallery, None) for i in range(1000)], observation)
                 grant["export_ids"].append(bulk)
                 self.assertEqual(set(page("fuel=Diesel&gearbox=Automatique&hasPhotos=1&limit=1")), {"700"})
+                self.assertEqual(list(page("q=2020+Clio+40099&limit=1")), ["40099"])
                 grant["export_ids"].remove(bulk)
+                self.assertEqual(page("q=2020+Clio+40099&limit=1"), {})
                 cur.execute(f"DELETE FROM {fixtures.TABLE} WHERE export_sha256 = %s", (bulk,))
                 cur.execute(f"DROP VIEW {schema}.catalog_rust_provenance")
                 cur.execute(f"ALTER VIEW {schema}.rust_provenance_fixture RENAME TO catalog_rust_provenance")
@@ -235,7 +253,17 @@ class CatalogPublicationTests(fixtures.NativeMigrationTests):
                 self.assertNotIn("400", page("hasPhotos=1"))
                 dom("100", private_dom, status="not_available", at=observation + 2*hour)
                 self.assertEqual(detail("100")[0], "404 Not Found")
+                dom("991", admitted_dom, brand="Peugeot", model="208")
+                dom("992", admitted_dom, brand="Peugeot", model="e-208")
+                for text in ("e-208", "2021 E‑208"):
+                    self.assertEqual(set(page(urlencode({"q": text}))), {"992"})
+                for text in ("Peugeot 208", "Peugeot-208"):
+                    self.assertEqual(set(page(urlencode({"q": text}))), {"991", "992"})
+                dom("990", admitted_dom, brand="Citroën", model="C3")
+                for text in ("Citroen", "C3 CITROËN", "citroe\u0308n"):
+                    self.assertEqual(list(page(urlencode({"q": text}))), ["990"])
                 grant.update(export_ids=[], dom_batch_ids=[])
+                self.assertEqual(page("q=Citroen"), {})
                 self.assertEqual(page(), {})
         cur.execute((migrations / "0004-catalog-provenance.down.sql").read_text())
         cur.execute(f"SELECT count(*) FROM {fixtures.VIEW}")

@@ -1,6 +1,7 @@
 import type {
   DemoCatalogResponseV2,
   DemoDescriptionValueV2,
+  DemoPriceValue,
   DemoResultV2,
   DemoSearchResponseV2,
 } from "@auto-world/demo-search-contract";
@@ -14,6 +15,7 @@ export interface ComparisonEntry {
 }
 
 export type ComparisonRow = {
+  readonly priceGap?: DemoPriceValue;
   readonly field: "availability" | "make" | "model" | "firstRegistrationYear" | "price" | "mileage";
   readonly status: "same" | "different" | "incomplete" | "incompatible" | "insufficient";
 };
@@ -78,14 +80,15 @@ function measuredStatus<T extends { readonly unit: string; readonly amount: numb
   return known.every((value) => value.amount === first.amount) ? "same" : "different";
 }
 
-function priceStatus(entries: readonly ComparisonEntry[]): ComparisonRow["status"] {
-  if (entries.length < 2) return "insufficient";
-  const values = entries.map(({ result }) => result.price.status === "observed" ? result.price.value : undefined);
-  if (values.some((value) => value === undefined)) return "incomplete";
-  const known = values as { readonly currency: string; readonly amountMinor: number }[];
-  const first = known[0]!;
-  if (known.some((value) => value.currency !== first.currency)) return "incompatible";
-  return known.every((value) => value.amountMinor === first.amountMinor) ? "same" : "different";
+function priceRow(entries: readonly ComparisonEntry[]): ComparisonRow {
+  if (entries.length < 2) return { field: "price", status: "insufficient" };
+  const prices = entries.flatMap(({ result }) => result.price.status === "observed" ? [result.price.value] : []);
+  if (prices.length !== entries.length) return { field: "price", status: "incomplete" };
+  const { currency } = prices[0]!;
+  if (prices.some((price) => price.currency !== currency)) return { field: "price", status: "incompatible" };
+  const amounts = prices.map((price) => price.amountMinor);
+  const amountMinor = Math.max(...amounts) - Math.min(...amounts);
+  return { field: "price", status: amountMinor === 0 ? "same" : "different", priceGap: { amountMinor, currency } };
 }
 
 export function comparisonRows(
@@ -95,7 +98,7 @@ export function comparisonRows(
   const descriptions = knownDescriptions(entries, catalog);
   const rows: ComparisonRow[] = [
     { field: "availability", status: exactStatus(entries.map(({ result }) => result.availability)) },
-    { field: "price", status: priceStatus(entries) },
+    priceRow(entries),
     {
       field: "mileage",
       status: measuredStatus(entries.map(({ result }) => result.mileage.status === "observed" ? result.mileage.value : undefined)),
