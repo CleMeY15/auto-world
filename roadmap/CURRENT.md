@@ -8,6 +8,9 @@ Pour les branches coordonnées en parallèle, le responsable a demandé le 28 no
 
 **À reprendre pour l’essai depuis un appareil** — [TASK-0200](tasks/TASK-0200-recette-privee.md) a livré le build et le routage privés sur `main@7f41d064`. Le paquet web a été restauré et vérifié sur un socket privé du VPS. Le publisher du VPS exige une transaction administrée vers une seconde destination. [Mise en service et reprise](../docs/operations/PRIVATE_RECETTE.md) · [État de la qualification](../docs/validation/TASK-0200.md).
 
+Dans la voie de développement isolée, [TASK-0201](tasks/TASK-0201-api-profil-web.md) permet de répéter le parcours avec le serveur des données fictives et le paquet web démarrés séparément. [Validation](../docs/validation/TASK-0201.md).
+
+
 
 TASK-0152 est acceptée sur fixtures sur main `7c7874e9a595665a7455f02837841ff89c022c61` selon le [checkpoint final de PR298](https://github.com/CleMeY15/auto-world/pull/298). Les quatre jobs du push ont réussi au premier essai, avec 706 parcours navigateur réussis et dix exclusions existantes. La recette hébergée reste en attente.
 

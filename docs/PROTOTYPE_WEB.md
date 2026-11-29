@@ -45,6 +45,20 @@ After Docker reports the containers healthy, the web controller waits up to 120 
 
 Do not pass `--no-consume`: the user-facing prototype requires the consumer to publish committed canonical state. Do not pass `--port`; TASK-0119 deliberately fixes the API at 3211.
 
+## Répéter la recette avec un frontal séparé
+
+Pour lancer uniquement la recherche du profil web dans un projet synthétique neuf, utiliser cette commande depuis la racine du dépôt :
+
+```sh
+pnpm prototype:web:api:start --seed
+```
+
+Le contrôleur prépare le stockage du projet et ouvre l’API sur `127.0.0.1:3211`. Le port 3111 reste disponible pour le frontal de l’opérateur. Le message `prototype_application_project` donne le nom à conserver. `prototype_application_ready` indique que l’API écoute ; la première publication des 1 000 annonces peut encore être en cours. Pour la recette, attendre que la recherche V2 renvoie les publications du guide. Le consommateur reste actif pendant l’essai.
+
+Arrêter avec Ctrl+C. Pour reprendre avec les mêmes volumes, relancer `pnpm prototype:web:api:start --project aw-test-UUID` en remplaçant `aw-test-UUID` par le nom exact affiché. La reprise utilise les publications conservées. Pour retrouver l’interface locale incluse, arrêter d’abord le contrôleur puis reprendre ce projet avec `pnpm prototype:web:start --project aw-test-UUID`.
+
+Cette commande utilise la pile de développement isolée. L’installation du backend de recette derrière la connexion du domaine suit le [dossier de mise en service](operations/PRIVATE_RECETTE.md).
+
 ## Stop without losing data
 
 In the terminal running the prototype, press `Ctrl+C` once. The controller closes the owned Next.js process, API, consumer and database clients, then stops the project's services. It preserves PostgreSQL, OpenSearch, object-store and Redis volumes together with the private project state required for restart.

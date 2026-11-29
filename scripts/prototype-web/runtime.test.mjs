@@ -21,6 +21,36 @@ test("web composition uses fixed local mode and closes only owned web then API r
   assert.deepEqual(calls, ["port", "api", "web", "web:close", "api:close"]);
 });
 
+test("API-only mode opens the web fixture profile and returns its own lifecycle", async () => {
+  const state = { project: "test" };
+  const signal = new globalThis.AbortController().signal;
+  const api = { port: 3211, close: async () => {} };
+  const application = await openWebApplication(state, { apiOnly: true, seed: true, signal, consume: true }, {
+    assertWebPortAvailable: () => assert.fail("unexpected probe of the web port"),
+    startWebProcess: () => assert.fail("unexpected Next process"),
+    openApplication: async (project, options) => {
+      assert.equal(project, state);
+      assert.equal(options.signal, signal);
+      assert.equal(options.port, 3211);
+      assert.equal(options.seed, true);
+      assert.equal(options.consume, true);
+      assert.equal(options.projectionV2, WEB_PROJECTION);
+      assert.equal(options.webSeed.invocationKey, WEB_SEED_INVOCATION);
+      return api;
+    },
+  });
+  assert.equal(application, api);
+});
+
+test("API-only mode requires the fixed port and an active publication consumer", async () => {
+  const unexpected = () => assert.fail("invalid options started a resource");
+  const dependencies = { assertWebPortAvailable: unexpected, openApplication: unexpected, startWebProcess: unexpected };
+  await assert.rejects(openWebApplication({}, { apiOnly: true, port: 3212 }, dependencies),
+    { message: "prototype_web_fixed_port_required" });
+  await assert.rejects(openWebApplication({}, { apiOnly: true, consume: false }, dependencies),
+    { message: "prototype_web_api_consumer_required" });
+});
+
 test("occupied web port fails before opening or seeding API; wrong fixed port is rejected", async () => {
   let opened = false;
   await assert.rejects(openWebApplication({}, {}, {
