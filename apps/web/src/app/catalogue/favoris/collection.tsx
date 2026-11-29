@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Banner, Button, Skeleton } from "@auto-world/design-system";
 import type { FavoriteRow } from "../../../catalogue/favorites";
+import { sessionMatches } from "../../../catalogue/session-receipt";
 import { FavoriteNotice, useFavorites } from "../favorites";
 import { Comparison } from "./comparison";
 
@@ -20,6 +21,10 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
   const [sessionChanged, setSessionChanged] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
+    function suspend() {
+      if (document.hidden) controller.abort();
+    }
+    document.addEventListener("visibilitychange", suspend);
     async function load() {
       try {
         const result = await fetch("/catalogue/favoris/lecture", {
@@ -33,13 +38,23 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
         if (!result.ok) throw new Error("lookup_failed");
         const items: FavoriteRow[] = await result.json();
         if (!Array.isArray(items) || items.length !== ids.length) throw new Error("lookup_failed");
-        if (!controller.signal.aborted) setRows(items);
+        if (controller.signal.aborted) return;
+        if (attempt > 0) {
+          const admitted = await sessionMatches(scope);
+          if (controller.signal.aborted) return;
+          if (!admitted) { setSessionChanged(true); return; }
+          setSelected(current => current.filter(id => items[ids.indexOf(id)]?.status === "available"));
+        }
+        setRows(items);
       } catch {
-        if (!controller.signal.aborted) setRows(ids.map(() => ({ status: "failed" })));
+        if (!controller.signal.aborted) {
+          setSelected([]);
+          setRows(ids.map(() => ({ status: "failed" })));
+        }
       }
     }
     void load();
-    return () => controller.abort();
+    return () => { controller.abort(); document.removeEventListener("visibilitychange", suspend); };
   }, [attempt, ids, scope]);
   if (sessionChanged) return <Banner tone="warning"><p>Votre session a changé. Rouvrez vos favoris pour continuer.</p>
     <a className="site-nav" href={"/catalogue/favoris" + (query ? "?" + query : "")}>Rouvrir les favoris</a></Banner>;
@@ -49,7 +64,7 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
   return <>
     {failed && <Banner tone="warning"><p>{rows.every(row => row.status === "failed")
       ? "Vos favoris ne peuvent pas être chargés." : "Certains favoris ne peuvent pas être chargés."} Vérifiez votre connexion ou reconnectez-vous.</p>
-      <Button variant="secondary" onClick={() => { setSelected([]); setRows(null); setAttempt(value => value + 1); }}>Réessayer</Button></Banner>}
+      <Button variant="secondary" onClick={() => { setRows(null); setAttempt(value => value + 1); }}>Réessayer</Button></Banner>}
     {canCompare && <div className="favorite-selection">
       <p role="status">Sélectionnez 2 ou 3 annonces · {selected.length} sur 3</p>
       <Button disabled={selected.length < 2 || pending} onClick={() => onCompare(selected)}>Comparer</Button>
