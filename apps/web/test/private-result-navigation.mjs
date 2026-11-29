@@ -22,9 +22,32 @@ export async function checkResultNavigation({ page, base, mode, reads, inspect, 
   await first.press("Enter");
   await expect(nav).toContainText("Annonce 1 sur 2");
   await expect(previous).toHaveCount(0);
-  // The first interaction in the detail document ends Chromium's LCP collection.
+  let detailSample;
   if (page.context().browser().browserType().name() === "chromium") {
-    await expect.poll(() => page.evaluate(() => globalThis.__catalogPerformance.lcp)).toBeGreaterThan(0);
+    const detailUrl = base + "/catalogue/300" + new URL(initial).search + "&parcours=300,100#catalogue";
+    await expect(page).toHaveURL(detailUrl);
+    // Pin the observer sample to the document opened by Enter, through inspection.
+    detailSample = await page.evaluateHandle(() => globalThis.__catalogPerformance);
+    try {
+      await expect.poll(() => page.evaluate(sample => sample.lcp, detailSample)).toBeGreaterThan(0);
+    } catch (cause) {
+      const diagnostic = await page.evaluate(() => {
+        const { document, location, performance } = globalThis;
+        const entries = type => performance.getEntriesByType(type).map(({ name, startTime }) => ({ name, startTime }));
+        const observer = new globalThis.PerformanceObserver(() => {});
+        observer.observe({ type: "largest-contentful-paint", buffered: true });
+        const bufferedLcp = observer.takeRecords().map(entry => entry.startTime);
+        observer.disconnect();
+        return {
+          url: location.href, timeOrigin: performance.timeOrigin, navigation: entries("navigation"),
+          readyState: document.readyState, visibility: document.visibilityState,
+          visibilityChanges: entries("visibility-state"), paints: entries("paint"), firstInput: entries("first-input"),
+          bufferedLcp, observed: globalThis.__catalogPerformance,
+        };
+      });
+      throw new Error("Result navigation LCP before Mes recherches: " +
+        JSON.stringify({ from: firstPage, expected: detailUrl, viewport: page.viewportSize(), ...diagnostic }), { cause });
+    }
   }
   const savedSearches = page.getByRole("dialog", { name: "Mes recherches" });
   await page.getByRole("button", { name: "Mes recherches" }).click();
@@ -32,7 +55,8 @@ export async function checkResultNavigation({ page, base, mode, reads, inspect, 
   await savedSearches.press("Escape");
   await expect(savedSearches).toBeHidden();
   await next.focus();
-  await inspect();
+  await inspect(detailSample);
+  await detailSample?.dispose();
   await next.press("Enter");
   await expect(nav).toContainText("Annonce 2 sur 2");
   await expect(next).toHaveCount(0);

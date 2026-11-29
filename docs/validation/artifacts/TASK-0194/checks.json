@@ -1,0 +1,22 @@
+{
+  "checks": [
+    "chromium-mobile-result-navigation",
+    "chromium-desktop-result-navigation"
+  ],
+  "performanceSamples": [
+    {
+      "name": "chromium-mobile-result-navigation",
+      "lcp": 80,
+      "cls": 0.032319233965648016,
+      "url": "http://127.0.0.1:43325/catalogue/300?yearMin=2022&limit=2&q=%32%30%32%32&sort=price-asc&parcours=300,100#catalogue",
+      "timeOrigin": 1795915748338.4
+    },
+    {
+      "name": "chromium-desktop-result-navigation",
+      "lcp": 84,
+      "cls": 0,
+      "url": "http://127.0.0.1:43325/catalogue/300?yearMin=2022&limit=2&q=%32%30%32%32&sort=price-asc&parcours=300,100#catalogue",
+      "timeOrigin": 1795915754025.7
+    }
+  ]
+}

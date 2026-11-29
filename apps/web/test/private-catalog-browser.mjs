@@ -152,14 +152,18 @@ async function verifyLoadedPhoto(locator, expectedUrl) {
   assert.equal(await locator.getAttribute("src"), expectedUrl);
 }
 
-async function inspect(page, name) {
+async function inspect(page, name, detailSample) {
   assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth), true);
   const axe = await new AxeBuilder({ page }).exclude("nextjs-portal").withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   assert.deepEqual(axe.violations.map(v => v.id), []);
   const target = name.endsWith("-gallery") ? page.locator(".catalogue-gallery figure") : page;
   await target.screenshot({ style: "nextjs-portal { display: none !important; }", path: new URL(name + ".png", directory).pathname });
   if (name.startsWith("chromium") && !name.endsWith("gallery")) {
-    const metrics = await page.evaluate(() => globalThis.__catalogPerformance);
+    const metrics = detailSample
+      ? await page.evaluate(sample => ({
+        ...sample, url: globalThis.location.href, timeOrigin: globalThis.performance.timeOrigin,
+      }), detailSample)
+      : await page.evaluate(() => globalThis.__catalogPerformance);
     assert(metrics.lcp > 0 && metrics.lcp < 2500, JSON.stringify(metrics));
     assert(metrics.cls <= 0.1, JSON.stringify(metrics));
     performanceSamples.push({ name, ...metrics });
@@ -202,7 +206,7 @@ try {
           await navigationPage.route("https://**/*", route => [photo, secondPhoto, peugeotPhoto].includes(route.request().url())
             ? route.fulfill({ contentType: "image/png", body: Buffer.from(fixtureImage, "base64") }) : route.abort());
           await checkResultNavigation({ page: navigationPage, base, checkHtml: engine === "chromium" && size === "mobile", reads: readerCalls, mode: value => { state = value; },
-            inspect: () => inspect(navigationPage, engine + "-" + size + "-result-navigation") });
+            inspect: sample => inspect(navigationPage, engine + "-" + size + "-result-navigation", sample) });
           await navigationPage.close();
           if (navigationOnly) { await context.close(); continue; }
         }
