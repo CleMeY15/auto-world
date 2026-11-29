@@ -51,3 +51,7 @@ Dans la fixture de recherche, le délai par effet était de 1 s, minimum du dél
 Avec le SDK et le magasin en mémoire, un délai de 1,25 s imposé au premier commit de page a donné `mutation_indeterminate` en phase `commit` sous l’ancien réglage. Le même scénario a terminé sous le nouveau. Cette expérience ne détermine pas la cause exacte de l’échec hébergé initial.
 
 Sur le checkout corrigé, `pnpm prototype:search:test` a réussi ses 15 phases avec PostgreSQL et OpenSearch isolés, nettoyage compris. Le reçu local `a89b7494-75b2-4e47-9eae-7c135108d0be` mesure un p95 de 24,3 ms pour 50 recherches, sous le seuil de 500 ms. Le lint ciblé et le contrôle de syntaxe passent. Le retour arrière de cet ajustement se limite au scénario d’intégration.
+
+Sur le commit `62b48e0e`, les 15 phases du job GitHub de projection ont réussi, nettoyage compris. Le reçu confirme un délai effectif par opération de 10 s pour la préparation des 1 000 annonces et de 1 s pour le retrait ordinaire. Le p95 de l’API est de 15,77 ms sur 50 recherches. [Reçu GitHub Actions](https://github.com/CleMeY15/auto-world/actions/runs/46208531694/artifacts/15288603754)
+
+L’actualisation sur `main@3871f983` intègre la validation de marque et modèle V2/V3 de TASK-0182. Le consommateur, le transport OpenSearch et les scénarios d’intégration de reprise et de projection sont identiques à ceux de `62b48e0e`. La compilation TypeScript du prototype de recherche et les 54 tests et sous-tests ciblés du runtime, du transport et des ports de lecture passent sur cette base.
