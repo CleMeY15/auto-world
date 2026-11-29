@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Banner, Button, Skeleton } from "@auto-world/design-system";
-import type { FavoriteRow } from "../../../catalogue/favorites";
+import { favoriteIds, selectionKey, type FavoriteRow } from "../../../catalogue/favorites";
 import { sessionMatches } from "../../../catalogue/session-receipt";
 import { FavoriteNotice, useFavorites } from "../favorites";
 import { Comparison } from "./comparison";
@@ -19,6 +19,17 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
   const [rows, setRows] = useState<FavoriteRow[] | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [sessionChanged, setSessionChanged] = useState(false);
+  useLayoutEffect(() => {
+    if (sessionChanged || !rows || !selected.length ||
+      !selected.every(id => rows[ids.indexOf(id)]?.status === "available")) return;
+    // Preserve an unfinished choice across a document navigation in this tab.
+    // Opening our own comparison unmounts Entries before the document is left.
+    function rememberSelection() {
+      try { sessionStorage.setItem(selectionKey(scope), JSON.stringify(selected)); } catch { /* Keep the choice in the open page. */ }
+    }
+    window.addEventListener("pagehide", rememberSelection);
+    return () => window.removeEventListener("pagehide", rememberSelection);
+  }, [scope, ids, rows, selected, sessionChanged]);
   useEffect(() => {
     const controller = new AbortController();
     function suspend() {
@@ -39,11 +50,24 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
         const items: FavoriteRow[] = await result.json();
         if (!Array.isArray(items) || items.length !== ids.length) throw new Error("lookup_failed");
         if (controller.signal.aborted) return;
-        if (attempt > 0) {
-          const admitted = await sessionMatches(scope);
-          if (controller.signal.aborted) return;
-          if (!admitted) { setSessionChanged(true); return; }
-          setSelected(current => current.filter(id => items[ids.indexOf(id)]?.status === "available"));
+        const admitted = await sessionMatches(scope);
+        if (controller.signal.aborted) return;
+        if (!admitted) { setSessionChanged(true); return; }
+
+        const available = (id: string) => items[ids.indexOf(id)]?.status === "available";
+        if (attempt === 0) {
+          try {
+            const key = selectionKey(scope);
+            const raw = sessionStorage.getItem(key);
+            if (raw !== null) {
+              sessionStorage.removeItem(key);
+              // Three quoted 20-digit IDs, two commas and two brackets.
+              const saved: unknown = raw.length <= 70 ? JSON.parse(raw) : null;
+              if (favoriteIds(saved) && saved.length <= 3) setSelected(saved.filter(available));
+            }
+          } catch { /* Admission still succeeds with a missing or unreadable draft. */ }
+        } else {
+          setSelected(current => current.filter(available));
         }
         setRows(items);
       } catch {

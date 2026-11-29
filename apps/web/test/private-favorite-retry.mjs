@@ -1,5 +1,24 @@
 import { expect } from "@playwright/test";
 
+// The active favorite list starts with row 100 unavailable and 300,200 checked.
+export async function recoverAfterConfirmation503(page) {
+  const lecture = "**/catalogue/favoris/lecture";
+  const retry = page.getByRole("button", { name: "Réessayer" });
+  await page.route(lecture, route => route.request().postDataJSON().ids.length
+    ? route.continue()
+    : route.fulfill({ status: 503, body: "" }));
+  try {
+    await retry.click();
+    await expect(page.getByText(/Vos favoris ne peuvent pas être chargés/)).toBeVisible();
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Comparer", exact: true })).toHaveCount(0);
+  } finally { await page.unroute(lecture); }
+  await retry.click();
+  for (const id of ["300", "200"]) {
+    await expect(page.getByRole("checkbox", { name: new RegExp("N° " + id + "$") })).toBeChecked();
+  }
+}
+
 export async function checkFavoriteRetry({ page, base, firstScope, size, inspect, setState, setScope }) {
   const favorites = base + "/catalogue/favoris";
   const key = "autofindex.catalogue.favoris.v1." + firstScope;
@@ -36,17 +55,7 @@ export async function checkFavoriteRetry({ page, base, firstScope, size, inspect
 
     await selectPair();
     setState("healthy");
-    await page.route(lecture, route => route.request().postDataJSON().ids.length
-      ? route.continue()
-      : route.fulfill({ status: 503, body: "" }));
-    await retry.click();
-    await expect(page.getByText(/Vos favoris ne peuvent pas être chargés/)).toBeVisible();
-    await expect(checks).toHaveCount(0);
-    await expect(compare).toHaveCount(0);
-    await page.unroute(lecture);
-    await retry.click();
-    await expect(choice("300")).toBeChecked();
-    await expect(choice("200")).toBeChecked();
+    await recoverAfterConfirmation503(page);
     await compare.click();
     await expect(page.getByRole("columnheader")).toHaveText([/N° 300$/, /N° 200$/]);
 
