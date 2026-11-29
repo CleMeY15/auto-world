@@ -221,3 +221,33 @@ test("keyboard flow and the primary demo states pass WCAG 2.2 AA automation", as
   expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze()).violations).toEqual([]);
   await expect(page.getByRole("heading", { name: "Résultats de la démo" })).toBeFocused();
 });
+
+test("compare the three authored differences from the real demo search", async ({ page }) => {
+  await page.goto("/demo");
+  await expect(page.locator("main")).toHaveAttribute("data-demo-hydrated", "true");
+  await page.getByLabel("Recherche par mots").fill("B2");
+  await submitDefaultSearch(page);
+  const card = page.locator(".demo-result-card").filter({ hasText: "Première immatriculation fictive : 2022" });
+  const trigger = card.getByRole("button", { name: "Voir le détail" });
+  await trigger.click();
+  const section = page.getByRole("region", { name: "Déclarations synthétiques" });
+  const summary = section.locator("summary");
+  await expect(section.getByRole("table")).toHaveCount(0);
+  await summary.focus();
+  await summary.press("Enter");
+  const table = section.getByRole("table", { name: "3 différences" });
+  await expect(table.getByRole("row")).toHaveText([
+    "ChampDéclaration 1Description affichée",
+    "MarqueMarque A fictiveMarque B fictive",
+    "ModèleModèle A2 fictifModèle B2 fictif",
+    "Année de première immatriculation20212022",
+  ]);
+  await expect(section.locator("li time")).toHaveCount(2);
+  await expect(section.getByText(/Source fictive du catalogue/)).toHaveCount(2);
+  expect((await new AxeBuilder({ page }).include(".demo-description-history").analyze()).violations).toEqual([]);
+  await summary.press("Space");
+  await expect(table).toHaveCount(0);
+  await expect(summary).toBeFocused();
+  await page.getByRole("button", { name: "Retour aux résultats" }).click();
+  await expect(trigger).toBeFocused();
+});
