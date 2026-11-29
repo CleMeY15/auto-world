@@ -1,4 +1,9 @@
 .favorite-collection { min-block-size: calc(100svh - 9rem); }
+.favorite-comparison-requires-scripts { display: none; }
+@media (scripting: none) {
+  .favorite-comparison-loading { display: none; }
+  .favorite-comparison-requires-scripts { display: block; }
+}
 .favorite-selection {
   display: flex;
   flex-wrap: wrap;

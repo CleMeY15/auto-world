@@ -10,10 +10,9 @@ const onServer = () => false;
 
 type CopyState = { status: "idle" | "copying" | "copied" } | { status: "manual"; address: string };
 
-export function MemberLink({ id }: { readonly id: string }) {
+export function MemberLink({ path, subject }: { path: string; subject: "la fiche" | "la comparaison" }) {
   const ready = useSyncExternalStore(subscribe, onClient, onServer);
   const trigger = useRef<HTMLButtonElement | null>(null);
-  const path = `/catalogue/${id}`;
   const [state, setState] = useState<CopyState>({ status: "idle" });
   const field = useRef<HTMLInputElement>(null);
   const { status } = state;
@@ -42,10 +41,10 @@ export function MemberLink({ id }: { readonly id: string }) {
   return <>
     {ready ? <Button variant="secondary" aria-describedby="member-link-note"
       aria-disabled={status === "copying"} onClick={copy}>Copier le lien membre</Button>
-      : <a className="aw-button aw-button--secondary" href={path} aria-describedby="member-link-note">Lien membre de cette annonce</a>}
+      : <a className="aw-button aw-button--secondary" href={path} aria-describedby="member-link-note">{subject === "la fiche" ? "Lien membre de cette annonce" : "Lien membre de cette comparaison"}</a>}
     <div className={styles.feedback}>
       <p role="status" id="member-link-note">{status === "copied" ? "Lien copié. " : status === "copying" ? "Copie en cours… " : ""}
-        {status === "manual" ? "Copiez le lien dans le champ ci-dessous." : "Connexion membre requise pour ouvrir la fiche."}</p>
+        {status === "manual" ? "Copiez le lien dans le champ ci-dessous." : `Connexion membre requise pour ouvrir ${subject}.`}</p>
       {status === "manual" && <label className={styles.manual}>Lien membre
         <input className="aw-field__control" ref={field} value={state.address} readOnly dir="ltr" onFocus={event => event.currentTarget.select()} />
       </label>}

@@ -178,6 +178,71 @@ test("capacity, keyboard removal and below-minimum selection remain manageable",
   expect(source.calls()).toBe(1);
 });
 
+test("a comparison column opens its exact publication history and keeps keyboard focus on return", async ({ page, context, baseURL }, testInfo) => {
+  // publication-description-history in the local synthetic corpus.
+  const historyId = "lst_5696220ef97cf2af439e0279456ea36c70dd3df4e97b4455fc1577fa81aa8863";
+  const details: string[] = [];
+  context.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.includes("/api/demo/v2/listings/")) details.push(pathname);
+  });
+  await page.goto("/demo");
+  await page.getByLabel("Budget maximum (€)").fill("18000");
+  await page.getByRole("button", { name: "Afficher les critères avancés" }).click();
+  await page.getByLabel("Trier les résultats").selectOption("price_desc");
+  const [reply] = await Promise.all([
+    page.waitForResponse((res) => res.url().endsWith("/api/demo/v2/search")),
+    search(page),
+  ]);
+  const { data } = await reply.json() as { data: { results: { listingId: string }[] } };
+  const index = data.results.findIndex((result) => result.listingId === historyId);
+  expect(index).toBeGreaterThan(0);
+  await page.locator(`#demo-result-compare-${index}`).click();
+  await page.locator("#demo-result-compare-0").click();
+  await page.locator("#demo-comparison-open").click();
+  const filter = page.getByRole("checkbox", { name: "Différences uniquement" });
+  await filter.check();
+  const table = page.getByRole("table");
+  const label = `Publication ${String(index + 1).padStart(2, "0")}`;
+  const link = table.getByRole("columnheader", { name: label, exact: true })
+    .getByRole("link", { name: `Voir la fiche (nouvel onglet) — ${label}`, exact: true });
+  const destination = new URL(`/demo#detail/${historyId}`, baseURL).href;
+  const otherDestination = new URL(`/demo#detail/${data.results[0]!.listingId}`, baseURL).href;
+  const columnLinks = table.getByRole("link");
+  await expect(columnLinks).toHaveCount(2);
+  await expect(columnLinks.last()).toHaveAttribute("href", otherDestination);
+  await expect(link).toHaveAttribute("href", destination);
+  await page.locator(".demo-comparison-scroll").focus();
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toBeInViewport();
+    const bounds = await link.boundingBox();
+    expect(bounds?.height).toBeGreaterThanOrEqual(44);
+    expect(bounds?.width).toBeGreaterThanOrEqual(44);
+    if (process.env.AW_SCREENSHOT_DIR) {
+      await mkdir(process.env.AW_SCREENSHOT_DIR, { recursive: true });
+      await page.locator(".demo-comparison-scroll").screenshot({ path: path.join(process.env.AW_SCREENSHOT_DIR, `detail-${width}-${testInfo.project.name}.png`) });
+    }
+  }
+  expect(details).toEqual([]);
+  const [reader] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("Enter")]);
+  await expect(reader).toHaveURL(destination);
+  const prices = reader.locator('[data-history-field="price"]');
+  await prices.locator("summary").press("Enter");
+  await expect(prices.getByText(/16\s600,00\sEUR/)).toBeVisible();
+  await expect(prices.getByText(/16\s400,00\sEUR/)).toBeVisible();
+  expect(details).toEqual([`/api/demo/v2/listings/${historyId}`]);
+  await reader.close();
+  await expect(page).toHaveURL(/#compare$/);
+  await expect(link).toBeFocused();
+  await expect(filter).toBeChecked();
+  await expect(columnLinks).toHaveCount(2);
+  await expect(columnLinks.last()).toHaveAttribute("href", otherDestination);
+});
+
 test("unknown, incompatible, conflicting and offline observations are not invented", async ({ page, context }, testInfo) => {
   await fixture(page, { state: "stale", hostile: true });
   await openComparison(page, 3);
@@ -188,6 +253,7 @@ test("unknown, incompatible, conflicting and offline observations are not invent
   await expect(page.locator("main")).toContainText(/ancien/);
   await context.setOffline(true);
   await expect(page.locator("main")).toContainText(/hors connexion/i);
+  await expect(page.getByRole("table").getByRole("link")).toHaveCount(0);
   await capture(page, testInfo, `compare-hostile-${testInfo.project.name}.png`);
   await context.setOffline(false);
 });

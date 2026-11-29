@@ -1,0 +1,1 @@
+{"checks":["chromium-mobile-share","chromium-mobile-received","chromium-desktop-share","chromium-desktop-received"],"performanceSamples":[{"name":"chromium-mobile-share","lcp":72,"cls":0},{"name":"chromium-mobile-received","lcp":40,"cls":0.0021030697700134596},{"name":"chromium-desktop-share","lcp":40,"cls":0},{"name":"chromium-desktop-received","lcp":28,"cls":0.00105}]}

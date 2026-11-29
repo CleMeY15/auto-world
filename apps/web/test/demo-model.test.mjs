@@ -1,7 +1,7 @@
 /* global AbortController */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appendSearchPage, appendSearchPageV2, createSearchPagination, loadSavedDetails } from "../.test-dist/src/demo/client.js";
+import { appendSearchPage, appendSearchPageV2, createSearchPagination, createSearchPaginationV2, loadSavedDetails } from "../.test-dist/src/demo/client.js";
 import { parseFilterInput, parseFilterInputV2, parseFilterInputV3 } from "../.test-dist/src/demo/model.js";
 
 const NOW = "2026-10-12T08:00:00.000Z";
@@ -93,17 +93,37 @@ test("pagination state can only remain stable or degrade monotonically to stale"
   assert.equal(stillStale.data.state, "stale");
 });
 
+const release = { catalogId: "taxcat_fixture", releaseId: "taxrel_fixture", revision: 1 };
+const v2Result = (index, descriptionEvidenceId) => ({
+  ...result(index),
+  description: { status: "unavailable" },
+  descriptionEvidence: descriptionEvidenceId === undefined ? [] : [{ evidenceId: descriptionEvidenceId, capturedAt: NOW, value: { release, makeId: "make_fixture", modelId: "model_fixture", firstRegistrationYear: 2022, attribution: { kind: "synthetic_fixture", fixtureRef: "fixture" } } }],
+});
+const v2Page = (results, overrides = {}) => ({ schemaVersion: 2, dataMode: "synthetic", fixtureVersion: "fixture-v2", taxonomyRelease: release, dataAsOf: NOW, state: "complete", results, totalCount: 2, ...overrides });
+
 test("V2 pagination binds taxonomy release and description evidence", () => {
-  const release = { catalogId: "taxcat_fixture", releaseId: "taxrel_fixture", revision: 1 };
-  const v2Result = (index, descriptionEvidenceId) => ({
-    ...result(index),
-    description: { status: "unavailable" },
-    descriptionEvidence: descriptionEvidenceId === undefined ? [] : [{ evidenceId: descriptionEvidenceId, capturedAt: NOW, value: { release, makeId: "make_fixture", modelId: "model_fixture", firstRegistrationYear: 2022, attribution: { kind: "synthetic_fixture", fixtureRef: "fixture" } } }],
-  });
-  const v2Page = (results, overrides = {}) => ({ schemaVersion: 2, dataMode: "synthetic", fixtureVersion: "fixture-v2", taxonomyRelease: release, dataAsOf: NOW, state: "complete", results, totalCount: 2, ...overrides });
   const first = v2Page([v2Result(1)], { nextCursor: cursor });
   assert.equal(appendSearchPageV2(first, v2Page([v2Result(2)])).ok, true);
   assert.deepEqual(appendSearchPageV2(first, v2Page([v2Result(2)], { taxonomyRelease: { ...release, revision: 2 } })), { ok: false, code: "changed_snapshot" });
   const descriptionEvidenceId = `de_${"d".repeat(64)}`;
   assert.deepEqual(appendSearchPageV2(v2Page([v2Result(1, descriptionEvidenceId)], { nextCursor: cursor }), v2Page([v2Result(2, descriptionEvidenceId)])), { ok: false, code: "duplicate_result" });
+});
+
+test("rejecting a V2 continuation preserves its accepted cards and scopes the refusal to that generation", () => {
+  const pagination = createSearchPaginationV2();
+  const first = v2Page([v2Result(1)], { nextCursor: cursor });
+  pagination.acceptFirst(pagination.beginSearch(), first);
+  const refused = pagination.beginNext();
+  pagination.rejectNext(refused);
+
+  assert.equal(pagination.getSnapshot().data, first);
+  assert.equal(pagination.getSnapshot().cursorRejected, true);
+  assert.equal(pagination.beginNext(), undefined);
+  assert.deepEqual(pagination.acceptNext(refused, v2Page([v2Result(2)])), { ok: false, code: "late_page" });
+
+  pagination.acceptFirst(pagination.beginSearch(), first);
+  pagination.rejectNext(refused);
+  const current = pagination.beginNext();
+  assert.equal(current.cursor, cursor);
+  assert.equal(pagination.acceptNext(current, v2Page([v2Result(2)])).ok, true);
 });

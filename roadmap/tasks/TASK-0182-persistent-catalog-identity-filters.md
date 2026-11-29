@@ -28,3 +28,7 @@ Les refus passent par la télémétrie HTTP existante avec le code fermé `inval
 Le job `checks` a exercé quatre rejets HTTP 400 par route. Pour ces huit refus, les compteurs de lecture de publication et de recherche dans l’index sont restés à zéro. Les cinq recherches valides ont renvoyé HTTP 200 avec un résultat vide et un appel à l’index chacune. Ce scénario utilise Fastify avec des transports injectés. [Journal du job](https://github.com/CleMeY15/auto-world/actions/runs/46203871429/job/141161944888).
 
 Sur la base intégrée `29222299`, les dix tests et sous-tests HTTP ciblés ont réussi après la compilation de l’API et de la recherche. La CI vérifie la nouvelle tête de branche avant fusion.
+
+## Qualification sur main
+
+Les cinq workflows du push sur `3871f983` ont réussi au premier essai, soit neuf jobs. Les deux routes Fastify ont refusé huit combinaisons invalides avant toute lecture de publication ou d’index. Les cinq recherches valides ont rendu HTTP 200 avec zéro résultat. [Preuve Fastify](https://github.com/CleMeY15/auto-world/actions/runs/46208722603/job/141177323763) · [Projection](https://github.com/CleMeY15/auto-world/actions/runs/46208722587) · [Prototype persistant](https://github.com/CleMeY15/auto-world/actions/runs/46208722749)

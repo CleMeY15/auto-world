@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { catalogMatchesResponse, modelsForMake, resolveDescription } from "../.test-dist/src/demo/catalog.js";
+import { descriptionHistory, descriptionDifferences } from "../.test-dist/src/demo/description-history.js";
 
 const releaseRef = { catalogId: "taxcat_fixture", releaseId: "taxrel_fixture", revision: 1 };
 const catalog = {
@@ -32,4 +33,49 @@ test("catalog matching binds fixture and release before label resolution", () =>
 test("model choices stay scoped to their parent make", () => {
   assert.deepEqual(modelsForMake(catalog, "make_fixture").map((model) => model.modelId), ["model_fixture"]);
   assert.deepEqual(modelsForMake(catalog, "make_unknown"), []);
+});
+
+const capturedAt = "2026-11-08T12:00:00.000Z";
+const original = { evidenceId: `de_${"1".repeat(64)}`, capturedAt, value: { ...value, firstRegistrationYear: 2016 } };
+const updated = { evidenceId: `de_${"2".repeat(64)}`, capturedAt, value: { ...value, firstRegistrationYear: 2024 } };
+const repeated = { ...updated, evidenceId: `de_${"3".repeat(64)}`, capturedAt: "2026-11-08T12:01:00.000Z" };
+const result = {
+  description: { status: "authored_synthetic", evidenceId: updated.evidenceId, value: updated.value },
+  descriptionEvidence: [original, updated, repeated],
+};
+
+test("comparison uses the declared evidence ID across tied dates and a later repeat", () => {
+  const { current, retained } = descriptionHistory(result, catalog);
+  assert.equal(current.evidence, updated);
+  assert.deepEqual(retained.map(({ evidence }) => evidence), [repeated, original]);
+  assert.deepEqual(descriptionDifferences(retained[0], current), []);
+  assert.deepEqual(descriptionDifferences(retained[1], current), [
+    { field: "Année de première immatriculation", chosen: 2016, current: 2024 },
+  ]);
+});
+
+test("omitting the current description leaves both authored years available", () => {
+  const { current, retained } = descriptionHistory({
+    description: { status: "unavailable" },
+    descriptionEvidence: [original, updated],
+  }, catalog);
+  assert.equal(current, undefined);
+  assert.deepEqual(retained.map(({ labels }) => labels.firstRegistrationYear), [2024, 2016]);
+});
+
+test("both sides of a comparison require release, attribution and model resolution", () => {
+  const { current } = descriptionHistory(result, catalog);
+  for (const [source, changes] of [
+    [undefined, {}],
+    [catalog, { release: { ...releaseRef, revision: 2 } }],
+    [catalog, { attribution: { ...value.attribution, fixtureRef: "unknown" } }],
+    [catalog, { modelId: "model_unknown" }],
+  ]) {
+    const { retained } = descriptionHistory({ ...result, descriptionEvidence: [
+      { ...original, value: { ...original.value, ...changes } }, updated,
+    ] }, source);
+    assert.equal(retained[0].labels, undefined);
+    assert.equal(descriptionDifferences(retained[0], current), undefined);
+    assert.equal(descriptionDifferences(current, retained[0]), undefined);
+  }
 });

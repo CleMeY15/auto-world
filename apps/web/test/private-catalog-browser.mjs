@@ -7,18 +7,29 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import next from "next";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { chromium, expect, webkit } from "@playwright/test";
+import { checkBrandForm } from "./catalogue-brand-browser.mjs";
 import AxeBuilder from "@axe-core/playwright";
 
+import { checkSharedComparison } from "./private-comparison-link.mjs";
+import { checkFavoriteRetry } from "./private-favorite-retry.mjs";
 import { checkComparison } from "./private-favorite-comparison.mjs";
 import { checkResultNavigation } from "./private-result-navigation.mjs";
 
 const comparisonOnly = process.argv.includes("--favorite-comparison");
 const navigationOnly = process.argv.includes("--result-navigation");
-assert.ok(!(comparisonOnly && navigationOnly), "Select only one targeted scenario");
-const targeted = comparisonOnly || navigationOnly;
+const brandOnly = process.argv.includes("--brand-only");
+const shareOnly = process.argv.includes("--comparison-link");
+const retryOnly = process.argv.includes("--favorite-retry");
+const selected = [comparisonOnly, navigationOnly, shareOnly, retryOnly, brandOnly].filter(Boolean);
+assert.ok(selected.length <= 1, "Select only one targeted scenario");
+const targeted = selected.length === 1;
+const chromiumOnly = targeted && !brandOnly;
 const readerCalls = [];
+const foldSearch = text => text.normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("‐", "-").toLowerCase();
+const vocabulary = JSON.parse(await readFile(new URL("../../../connectors/leboncoin-spike/rust-export/vehicle_labels_v2.json", import.meta.url), "utf8"));
+const modelTerms = new Set(Object.values(vocabulary).flat().flatMap(model => foldSearch(model).split(" ")).filter(word => word.includes("-")));
 const socketDir = await mkdtemp(join(tmpdir(), "catalogue-browser-"));
 const socket = join(socketDir, "reader.sock");
 process.env.NODE_ENV = "production";
@@ -54,6 +65,7 @@ const items = [
 }));
 
 let state = "healthy";
+let affectedId = "100";
 const firstScope = "a".repeat(64);
 let sessionScope = firstScope;
 let holdLookup;
@@ -64,7 +76,14 @@ const reader = http.createServer(async (req, res) => {
   let body;
   if (state === "unavailable") { res.writeHead(503).end(); return; }
   if (url.pathname === "/internal/catalog") {
-    const query = (url.searchParams.get("q") ?? "").toLowerCase();
+    const query = (url.searchParams.get("q") ?? "").trim();
+    const parts = foldSearch(query).match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu) ?? [];
+    const words = parts.flatMap(part => modelTerms.has(part) ? [part] : part.split("-"));
+    function matchesSearch(item) {
+      if (!query) return true;
+      const fields = foldSearch([item.brand, item.model, item.year, item.source_listing_id].join(" "));
+      return words.length > 0 && words.every(word => fields.includes(word));
+    }
     const values = url.searchParams;
     function inRange(value, min, max) {
       return (!url.searchParams.has(min) || value !== null && value >= Number(url.searchParams.get(min)))
@@ -82,7 +101,7 @@ const reader = http.createServer(async (req, res) => {
       && inRange(item.price_amount_minor === null ? null : item.price_amount_minor / 100, "priceMin", "priceMax")
       && inRange(item.year, "yearMin", "yearMax")
       && inRange(item.mileage_km, "kmMin", "kmMax")
-      && [item.brand, item.model, item.year, item.source_listing_id].join(" ").toLowerCase().includes(query));
+      && matchesSearch(item));
     const sort = values.get("sort") ?? "default";
     function key(item) {
       if (sort.startsWith("price-")) return item.price_amount_minor;
@@ -113,8 +132,8 @@ const reader = http.createServer(async (req, res) => {
     body = { dataset: "autoworld/leboncoin", brands: Object.keys(modelsByBrand), modelsByBrand, filterOptions,
       items: rows.slice(0, limit), next_cursor: rows.length > limit ? cursor(rows[limit - 1]) : null };
   } else {
-    if (state === "revoked" && url.pathname === "/internal/catalog/100") { res.writeHead(404).end(); return; }
-    if (state === "partial" && url.pathname.endsWith("/100")) { res.writeHead(503).end(); return; }
+    if (state === "revoked" && url.pathname === "/internal/catalog/" + affectedId) { res.writeHead(404).end(); return; }
+    if (state === "partial" && url.pathname === "/internal/catalog/" + affectedId) { res.writeHead(503).end(); return; }
     if (holdDetail && url.pathname === "/internal/catalog/100") {
       holdDetail.started = true;
       await holdDetail.release.promise;
@@ -135,7 +154,9 @@ await nextApp.prepare();
 const handle = nextApp.getRequestHandler();
 const web = http.createServer(async (req, res) => {
   delete req.headers["x-aw-favorites-scope"];
-  if (sessionScope) req.headers["x-aw-favorites-scope"] = sessionScope;
+  const scope = req.headers.cookie === "fixture=recipient" ? "b".repeat(64)
+    : req.headers.cookie === "fixture=expired" ? null : sessionScope;
+  if (scope) req.headers["x-aw-favorites-scope"] = scope;
   if (holdLookup && req.url === "/catalogue/favoris/lecture") await holdLookup.promise;
   await handle(req, res);
 });
@@ -152,14 +173,28 @@ async function verifyLoadedPhoto(locator, expectedUrl) {
   assert.equal(await locator.getAttribute("src"), expectedUrl);
 }
 
-async function inspect(page, name) {
+const observePerformance = () => {
+  const sample = globalThis.__catalogPerformance = { lcp: 0, cls: 0 };
+  new globalThis.PerformanceObserver(list => {
+    for (const entry of list.getEntries()) sample.lcp = entry.startTime;
+  }).observe({ type: "largest-contentful-paint", buffered: true });
+  new globalThis.PerformanceObserver(list => {
+    for (const entry of list.getEntries()) if (!entry.hadRecentInput) sample.cls += entry.value;
+  }).observe({ type: "layout-shift", buffered: true });
+};
+
+async function inspect(page, name, detailSample) {
   assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth), true);
   const axe = await new AxeBuilder({ page }).exclude("nextjs-portal").withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   assert.deepEqual(axe.violations.map(v => v.id), []);
   const target = name.endsWith("-gallery") ? page.locator(".catalogue-gallery figure") : page;
   await target.screenshot({ style: "nextjs-portal { display: none !important; }", path: new URL(name + ".png", directory).pathname });
   if (name.startsWith("chromium") && !name.endsWith("gallery")) {
-    const metrics = await page.evaluate(() => globalThis.__catalogPerformance);
+    const metrics = detailSample
+      ? await page.evaluate(sample => ({
+        ...sample, url: globalThis.location.href, timeOrigin: globalThis.performance.timeOrigin,
+      }), detailSample)
+      : await page.evaluate(() => globalThis.__catalogPerformance);
     assert(metrics.lcp > 0 && metrics.lcp < 2500, JSON.stringify(metrics));
     assert(metrics.cls <= 0.1, JSON.stringify(metrics));
     performanceSamples.push({ name, ...metrics });
@@ -168,21 +203,24 @@ async function inspect(page, name) {
 }
 try {
   for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
-    if (targeted && engine !== "chromium") continue;
+    if (chromiumOnly && engine !== "chromium") continue;
     const browser = await type.launch();
     try {
+      if (!chromiumOnly) {
+        await checkBrandForm(browser, base, directory, engine);
+        checks.push(engine + "-brand-form");
+        if (brandOnly) continue;
+      }
       for (const [size, viewport] of [["mobile", {width:390, height:844}], ["desktop", {width:1280, height:900}]]) {
         const context = await browser.newContext({ viewport, hasTouch: size === "mobile", locale: "fr-FR" });
-        if (engine === "chromium") await context.addInitScript(() => {
-          const sample = globalThis.__catalogPerformance = { lcp: 0, cls: 0 };
-          new globalThis.PerformanceObserver(list => {
-            for (const entry of list.getEntries()) sample.lcp = entry.startTime;
-          }).observe({ type: "largest-contentful-paint", buffered: true });
-          new globalThis.PerformanceObserver(list => {
-            for (const entry of list.getEntries()) if (!entry.hadRecentInput) sample.cls += entry.value;
-          }).observe({ type: "layout-shift", buffered: true });
-        });
+        if (engine === "chromium") await context.addInitScript(observePerformance);
         const page = await context.newPage();
+        if (shareOnly || (!targeted && engine === "chromium" && size === "mobile")) {
+          await checkSharedComparison({ page, browser, viewport, size, base, firstScope, items, inspect, observePerformance,
+            setState: value => { state = value; } });
+          if (shareOnly) { await context.close(); continue; }
+          await page.evaluate(() => globalThis.sessionStorage.clear());
+        }
         const external = [];
         const fixtureImage = await page.evaluate(() => {
           const canvas = globalThis.document.createElement("canvas");
@@ -197,12 +235,12 @@ try {
           brush.fillText("Photo de test", 240, 187);
           return canvas.toDataURL("image/png").split(",")[1];
         });
-        if (!comparisonOnly) {
+        if (!comparisonOnly && !retryOnly) {
           const navigationPage = await context.newPage();
           await navigationPage.route("https://**/*", route => [photo, secondPhoto, peugeotPhoto].includes(route.request().url())
             ? route.fulfill({ contentType: "image/png", body: Buffer.from(fixtureImage, "base64") }) : route.abort());
           await checkResultNavigation({ page: navigationPage, base, checkHtml: engine === "chromium" && size === "mobile", reads: readerCalls, mode: value => { state = value; },
-            inspect: () => inspect(navigationPage, engine + "-" + size + "-result-navigation") });
+            inspect: sample => inspect(navigationPage, engine + "-" + size + "-result-navigation", sample) });
           await navigationPage.close();
           if (navigationOnly) { await context.close(); continue; }
         }
@@ -224,6 +262,13 @@ try {
           if (outcome === "offline") return route.abort("internetdisconnected");
           return route.fulfill({ contentType: "image/png", headers: { "Cache-Control": "no-store" }, body: Buffer.from(fixtureImage, "base64") });
         });
+        if (retryOnly || (!targeted && engine === "chromium" && size === "mobile")) {
+          await checkFavoriteRetry({ page, base, firstScope, size,
+            inspect: () => inspect(page, engine + "-" + size + "-favorite-retry"),
+            setState: (value, id = "100") => { state = value; affectedId = id; },
+            setScope: value => { sessionScope = value; } });
+          if (retryOnly) { await context.close(); continue; }
+        }
         if (comparisonOnly || (engine === "chromium" && size === "mobile")) {
           await checkComparison({ page, base, inspect, name: engine + "-" + size + "-comparison",
             firstScope, setScope: value => { sessionScope = value; }, setState: value => { state = value; },
@@ -271,15 +316,15 @@ try {
         assert.equal(new URL(page.url()).searchParams.get("q"), "Voiture introuvable");
         await page.getByRole("link", {name:"Effacer la recherche"}).click();
         await page.getByRole("link", {name:/Peugeot 208/}).waitFor();
-        await field.fill("Clio");
+        await field.fill("2022 Clïo");
         await field.press("Enter");
-        await page.waitForURL(url => url.searchParams.get("q") === "Clio");
+        await page.waitForURL(url => url.searchParams.get("q") === "2022 Clïo");
         await page.getByRole("link", {name:/Renault Clio/}).waitFor();
         assert.equal(await page.getByRole("link", {name:/Peugeot 208/}).count(), 0);
         const shared = await context.newPage();
         await shared.goto(page.url());
         await shared.getByRole("link", {name:/Renault Clio/}).waitFor();
-        assert.equal(await shared.getByRole("searchbox").inputValue(), "Clio");
+        assert.equal(await shared.getByRole("searchbox").inputValue(), "2022 Clïo");
         await shared.close();
         await field.fill("2022");
         await submit.click();
@@ -802,7 +847,7 @@ try {
         assert.equal(await page.getByRole("button", {name:"Favori · Peugeot 208", pressed:true}).count(), 0);
         await context.close();
       }
-      if (targeted) continue;
+      if (chromiumOnly) continue;
       const plain = await browser.newPage({ javaScriptEnabled: false });
       await plain.route("https://**/*", route => route.abort());
       await plain.goto(base + "/catalogue?limit=1");

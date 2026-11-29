@@ -33,6 +33,7 @@ export default async function DemoPage() {
           <a className="site-nav" href="/carte-grise">Carte grise</a>
           <a className="site-nav" href="/historique-vehicule">Historique du véhicule</a>
           <a className="site-nav" href="/importation">Dossier d’importation</a>
+          {enabled && <a className="site-nav" href="/demo/mise-plafond">Mise plafond</a>}
         </nav>
       </footer>
     </>

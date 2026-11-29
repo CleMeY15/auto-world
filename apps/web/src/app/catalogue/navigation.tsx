@@ -9,7 +9,7 @@ export function CatalogueNav({ scope }: { scope: string | null }) {
   const criteria = new URLSearchParams(useSearchParams()?.toString());
   criteria.delete("depuis");
   criteria.delete("parcours");
-  const suffix = criteria.size ? "?" + criteria : "";
+  const suffix = criteria.size && !criteria.has("comparer") ? "?" + criteria : "";
   return <nav className="catalogue-nav" aria-label="Catalogue">
     <a className="catalogue-nav-link" href={"/catalogue" + suffix}
       aria-current={path === "/catalogue" ? "page" : undefined}>Annonces</a>
