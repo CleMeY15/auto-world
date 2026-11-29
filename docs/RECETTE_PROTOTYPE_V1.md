@@ -4,6 +4,8 @@ Vous cherchez deux publications fictives du même modèle. Pouvez-vous retrouver
 
 ## Ouvrir la démonstration
 
+Cette recette correspond à la révision `d7bec8ec` du prototype. Si vous utilisez le site hébergé, demandez à la personne qui organise l’essai de vous confirmer l’adresse de test et la version installée.
+
 Sur la machine où le prototype tourne, ouvrez la [démo locale](http://127.0.0.1:3111/demo). L’en-tête doit afficher **Prototype local persistant**. Les annonces et leurs observations sont fabriquées pour cet essai.
 
 Si vous préparez vous-même la démo, utilisez le checkout du projet et les prérequis du [guide de démarrage](PROTOTYPE_WEB.md#start-and-seed-a-distinct-project). Pour un projet neuf, lancez `pnpm prototype:web:start --seed`. Gardez le nom exact du projet affiché au démarrage. Ouvrez la page après le message `prototype_application_ready`. Un profil de navigateur dédié permet d’essayer les listes sans toucher aux favoris que vous avez déjà dans un autre profil.
