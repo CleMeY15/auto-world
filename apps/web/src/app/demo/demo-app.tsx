@@ -191,7 +191,7 @@ function storageCopy(status: FavoritesStorageStatus) {
   if (status === "quota") return "L’enregistrement local est plein. Les changements restent limités à cette session.";
   if (status === "denied") return "Le stockage local est inaccessible. Les changements restent limités à cette session.";
   if (status === "corrupt") return "Les favoris enregistrés sont illisibles. Vous pouvez les réinitialiser explicitement.";
-  if (status === "future") return "Ces favoris proviennent d’une version plus récente. Ils sont préservés et ne seront pas modifiés.";
+  if (status === "future") return "Les favoris enregistrés sont préservés. Leur format est trop volumineux ou provient d’une version plus récente. Vos changements restent limités à cette session.";
   return undefined;
 }
 
