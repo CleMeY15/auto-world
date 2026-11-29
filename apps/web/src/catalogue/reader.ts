@@ -2,27 +2,10 @@ import { isListingId } from "./listing-id.ts";
 export { isListingId } from "./listing-id.ts";
 import http from "node:http";
 import { privateCatalogEnabled } from "./mode.ts";
-import { sortLabels, type CatalogSort, flagKeys, numericFilterLimits, optionKeys, type FilterOptions, type FlagKey, type NumericFilter, type OptionKey } from "./filters.ts";
+import { optionKeys, type CatalogSort, type FilterOptions, type OptionKey } from "./filters.ts";
+import { isBrandLabel, isFilterLabel, validCursor, windowQuery, type PageWindow } from "./window.ts";
+export { maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, type PageWindow } from "./window.ts";
 
-type Query = Readonly<Record<string, string | string[] | undefined>>;
-const numericFilters = Object.keys(numericFilterLimits) as NumericFilter[];
-const textFilters = ["model", ...optionKeys] as const;
-export type PageWindow = {
-  readonly html?: 1;
-  readonly after?: string;
-  readonly trail?: readonly string[];
-  readonly sort?: CatalogSort;
-  readonly limit: number;
-  readonly q?: string;
-  readonly brand?: string;
-} & Readonly<Partial<Record<NumericFilter, number> & Record<FlagKey, 1> & Record<"model" | OptionKey, string>>>;
-
-function isBrandLabel(value: unknown): value is string {
-  return typeof value === "string" && /^[\p{L}\p{N}][\p{L}\p{N} .&-]{0,49}$/u.test(value);
-}
-function isFilterLabel(value: unknown): value is string {
-  return typeof value === "string" && /^[\p{L}\p{N}][\p{L}\p{N} .&!+’'(),/-]{0,49}$/u.test(value);
-}
 export interface Publication {
   id: string;
   label: string;
@@ -51,99 +34,6 @@ function isPhotoReference(value: unknown): value is string {
   const [path, query, extra] = value.slice(photoPrefix.length).split("?");
   if (!path || extra !== undefined || (query !== undefined && !/^rule=[A-Za-z0-9_-]{1,100}$/u.test(query))) return false;
   return hashPhoto.test(path) || prefixedPhoto.test(path) || uuidPhoto.test(path);
-}
-function validCursor(value: unknown, sort: CatalogSort): value is string {
-  if (sort === "default") return isListingId(value);
-  if (typeof value !== "string") return false;
-  const [mode, key, id, ...extra] = value.split("~");
-  return mode === sort && key !== undefined && /^(?:x|-?[0-9]{1,20})$/u.test(key)
-    && isListingId(id) && !extra.length;
-}
-const maxPreviousPages = 8;
-export function nextWindow(window: PageWindow, after: string): PageWindow {
-  const starts = [...(window.trail ?? []), window.after ?? "first"];
-  // A changed result set can revisit a cursor already present in the URL.
-  const trail = starts.slice(starts.lastIndexOf(after) + 1).slice(-maxPreviousPages);
-  return { ...window, after, trail };
-}
-export function previousWindow(window: PageWindow): PageWindow | null {
-  const previous = window.trail?.at(-1);
-  if (!previous) return null;
-  return { ...window, after: previous === "first" ? undefined : previous, trail: window.trail?.slice(0, -1) };
-}
-export const maxQueryLength = 80;
-export function pageWindow(query: Query): PageWindow | null {
-  const allowed = ["after", "trail", "html", "sort", "limit", "q", "brand", ...textFilters, ...flagKeys, ...numericFilters];
-  if (Object.keys(query).some(key => !allowed.includes(key))) return null;
-  if (query.html !== undefined && query.html !== "1") return null;
-  const after = query.after;
-  const limit = query.limit ?? "20";
-  const rawQuery = query.q ?? "";
-  if (typeof rawQuery !== "string" || [...rawQuery].length > maxQueryLength || /\p{Cc}/u.test(rawQuery)) return null;
-  const q = rawQuery.trim();
-  const sort = query.sort ?? "default";
-  if (typeof sort !== "string" || !Object.hasOwn(sortLabels, sort)) return null;
-  const order = sort as CatalogSort;
-  if (after !== undefined && !validCursor(after, order)) return null;
-  let trail: string[] | undefined;
-  if (query.trail !== undefined) {
-    if (!after || typeof query.trail !== "string" || query.trail.length > maxPreviousPages * 64) return null;
-    trail = query.trail.split(",");
-    if (trail.length > maxPreviousPages || new Set([...trail, after]).size !== trail.length + 1
-      || !trail.every((cursor, index) => index === 0 && cursor === "first" || validCursor(cursor, order))) return null;
-  }
-  if (typeof limit !== "string" || !/^(?:[1-9][0-9]?|100)$/u.test(limit)) return null;
-  const brand = query.brand;
-  if (brand !== undefined && brand !== "" && !isBrandLabel(brand)) return null;
-  const flags: Partial<Record<FlagKey, 1>> = {};
-  for (const key of flagKeys) {
-    const raw = query[key];
-    if (raw === undefined || raw === "") continue;
-    if (raw !== "1") return null;
-    flags[key] = 1;
-  }
-  const labels: Partial<Record<"model" | OptionKey, string>> = {};
-  for (const key of textFilters) {
-    const raw = query[key];
-    if (raw === undefined || raw === "") continue;
-    if (!isFilterLabel(raw)) return null;
-    if (key === "model" && !/^[\p{L}\p{N} .&!+-]+$/u.test(raw)) return null;
-    labels[key] = raw;
-  }
-  if (labels.model && !brand) return null;
-  const bounds: Partial<Record<NumericFilter, number>> = {};
-  for (const key of numericFilters) {
-    const raw = query[key];
-    if (raw === undefined || raw === "") continue;
-    if (typeof raw !== "string" || !/^[0-9]{1,16}$/u.test(raw)) return null;
-    const value = Number(raw);
-    const [min, max] = numericFilterLimits[key];
-    if (value < min || value > max) return null;
-    bounds[key] = value;
-  }
-  for (const [min, max] of [["priceMin","priceMax"], ["yearMin","yearMax"], ["kmMin","kmMax"], ["seatsMin","seatsMax"]] as const) {
-    const lower = bounds[min], upper = bounds[max];
-    if (lower !== undefined && upper !== undefined && lower > upper) return null;
-  }
-  return { after, ...(query.html ? { html: 1 } : {}), ...(trail ? { trail } : {}), ...(order === "default" ? {} : { sort: order }), limit: Number(limit), ...(q ? { q } : {}), ...(brand ? { brand } : {}), ...labels, ...flags, ...bounds };
-}
-function windowQuery(window: PageWindow) {
-  const query = new URLSearchParams();
-  if (window.sort && window.sort !== "default") query.set("sort", window.sort);
-  if (window.q) query.set("q", window.q);
-  if (window.after) query.set("after", window.after);
-  if (window.limit !== 20) query.set("limit", String(window.limit));
-  if (window.brand) query.set("brand", window.brand);
-  for (const key of [...textFilters, ...flagKeys, ...numericFilters]) {
-    if (window[key] !== undefined) query.set(key, String(window[key]));
-  }
-  return query;
-}
-export function windowPath(window: PageWindow, id?: string) {
-  const query = windowQuery(window);
-  if (window.html) query.set("html", "1");
-  if (window.after && window.trail?.length) query.set("trail", window.trail.join(","));
-  return `/catalogue${id ? `/${id}` : ""}${query.size ? `?${query}` : ""}`;
 }
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);

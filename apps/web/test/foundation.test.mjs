@@ -4,10 +4,13 @@ import path from "node:path";
 import { test } from "node:test";
 
 test("production traces exclude connectors, data authority and test fixtures", () => {
-  const traces = readdirSync(".next/server/app", { recursive: true }).filter((file) => file.endsWith(".nft.json"));
-  assert.ok(traces.length > 0, "a production trace must exist");
+  const traces = [".next/server/app", ".next/server/pages"].flatMap(directory => {
+    const entries = readdirSync(directory, { recursive: true }).filter(file => file.endsWith(".nft.json"));
+    assert.ok(entries.length > 0, "missing production traces in " + directory);
+    return entries.map(file => path.join(directory, file));
+  });
   for (const trace of traces) {
-    const files = JSON.parse(readFileSync(path.join(".next/server/app", trace), "utf8")).files;
+    const files = JSON.parse(readFileSync(trace, "utf8")).files;
     assert.ok(files.length > 0);
     for (const file of files) {
       const normalized = file.replaceAll("\\", "/");
