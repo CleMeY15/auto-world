@@ -1,6 +1,6 @@
 # TASK-0184 — Continuer les résultats après une actualisation indisponible
 
-P1 · Web · Validée localement sur fixtures, en attente de revue et d’intégration. Base intégrée `a2f73b3e`. Le parcours s’appuie sur la pagination V2/V3 et le tri de Résultats déjà présents sur cette base. [Contrat de recherche](../../docs/decisions/ADR-0013-demo-search-contract.md), [contrat des curseurs et erreurs HTTP](../../docs/decisions/ADR-0014-demo-search-api.md), [contrat du tri](TASK-0124-results-sort.md), [exigences UX](../../docs/PRODUCT_UX.md).
+P1 · Web · Revue et vérifications locales sur fixtures terminées. Intégration sur main en attente. Base intégrée `a2f73b3e`. Le parcours s’appuie sur la pagination V2/V3 et le tri de Résultats déjà présents sur cette base. [Contrat de recherche](../../docs/decisions/ADR-0013-demo-search-contract.md), [contrat des curseurs et erreurs HTTP](../../docs/decisions/ADR-0014-demo-search-api.md), [contrat du tri](TASK-0124-results-sort.md), [exigences UX](../../docs/PRODUCT_UX.md).
 
 ## Parcours et critères
 
@@ -32,3 +32,11 @@ Dans `DemoApp.runSearch`, seule la relecture de Résultats diffère `beginSearch
 La revue a identifié un second cas de reprise. Si le serveur refuse le curseur, le paginateur conserve les cartes et marque ce curseur refusé pour la génération courante. Au retour d’une relance interrompue, cette marque permet de retrouver « Recommencer la recherche ». Une ancienne réponse ne peut ni ajouter une page pour le curseur refusé ni bloquer une nouvelle génération qui réutilise sa valeur. Le test unitaire exerce ces deux cas. Après ce correctif, le build web, le lint ciblé, les deux tests unitaires de pagination V2 et les deux parcours Chromium à 390 px ont réussi.
 
 Le correctif réutilise les événements de recherche et de reprise existants. Il porte sur l’état en mémoire du client. Pour revenir au comportement précédent, révoquer ce commit et reconstruire le web. Aucune migration de stockage, de données ou de protocole.
+
+## Vérification avec Mes listes sur le main de TASK-0183
+
+Le commit `a0b10e88` intègre `main@46e2de32`, qui comprend la navigation de TASK-0181. Le build, le lint, le typage et les 232 tests unitaires du web ont réussi. Sur Chromium et WebKit, à 390 × 844 et 1440 × 900, six scénarios ont réussi dans chacune des quatre configurations dès le premier passage. Ils couvrent les deux issues de l’actualisation, les trois recherches interrompues par la navigation et la reprise d’une pagination interrompue par un lien partagé.
+
+Après le 503, Entrée sur « Charger plus » envoie les critères du budget de 37 500,50 € et le curseur A. La carte à 27 000 € suit celle à 26 000 € et son bouton de détail reçoit le focus. Après un remplacement réussi, la continuation envoie le curseur B. Son refus en HTTP 400 conserve la carte à 28 000 € et focalise « Recommencer la recherche ». Une relance avec les mêmes critères affiche la carte à 29 000 €. Les captures mobile et bureau montrent le budget, la carte conservée et le contour de focus sur l’action de reprise.
+
+Un parcours supplémentaire sur Chromium à 390 × 844 a vérifié l’aller-retour par « Mes listes » pendant l’actualisation de la page A. Seul le transport de cette actualisation était rendu non annulable. Après le départ de la page, son HTTP 200 a été livré et le client a lu le corps complet contenant la carte 03 et le curseur B. Le titre « Mes listes » a gardé le focus et l’historique ses quatre entrées. Précédent a restauré les résultats de A. Le troisième et dernier POST portait le curseur A, le tri initial et le budget de départ. La carte à 27 000 € a été ajoutée une seule fois. Ce parcours utilise le build Next.js et des réponses HTTP synthétiques locales.
