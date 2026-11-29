@@ -1,6 +1,6 @@
 # TASK-0200 — Ouvrir la recette synthétique depuis autofind.tech
 
-P1, en préparation. Le propriétaire a autorisé un accès de recette distinct sur autofind.tech, protégé par connexion, avec uniquement des annonces fictives. Base `d7bec8ec`. Responsable intégration Codex gpt-6.2-astra / ultra, revue indépendante en contexte distinct. [Recette acceptée](../../docs/RECETTE_PROTOTYPE_V1.md) · [Contrat du prototype](../../docs/decisions/ADR-0028-v1-prototype-functional-gate.md) · [Accès nominatif](../../docs/decisions/ADR-0035-private-synthetic-web.md).
+P1, en cours. Le build et le routage sont intégrés sur `main@7f41d064`. La mise en service sur le VPS reste ouverte. Le propriétaire a autorisé un accès de recette distinct sur autofind.tech, protégé par connexion, avec uniquement des annonces fictives. Base `d7bec8ec`. Responsable intégration Codex gpt-6.2-astra / ultra, revue indépendante en contexte distinct. [Recette acceptée](../../docs/RECETTE_PROTOTYPE_V1.md) · [Contrat du prototype](../../docs/decisions/ADR-0028-v1-prototype-functional-gate.md) · [Accès nominatif](../../docs/decisions/ADR-0035-private-synthetic-web.md).
 
 1. Préparer un build distinct avec le préfixe fixe `/recette` pour la page, les assets et les lectures synthétiques. Vérifier que le build standard conserve ses chemins.
 2. Qualifier sur loopback l’affichage du build et le routage. Fournir à l’administrateur les chemins à protéger, l’identification de la révision et le contrôle de reprise. Aucune modification du catalogue installé ni utilisation de son lecteur de données.

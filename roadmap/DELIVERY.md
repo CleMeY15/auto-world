@@ -1,5 +1,9 @@
 # Auto World delivery ledger
 
+## TASK-0200 — Préparation de la recette privée, 29 novembre 2026
+
+Le build et le routage privés sont intégrés sur `main@7f41d064`, source revue `d065ef10`, arbre identique `81405666`. Les cinq workflows du push ont réussi en première tentative. Les deux suites navigateur totalisent 782 succès et dix exclusions WebKit. Le paquet web a été restauré sur le VPS. Le backend dédié, la mise en service et l’essai sur l’appareil de l’utilisateur restent à vérifier. [Checkpoint de PR349](https://github.com/CleMeY15/auto-world/pull/349#issuecomment-7262516970) · [Validation et empreinte du paquet](../docs/validation/TASK-0200.md#paquet-web-préparé-sur-le-vps).
+
 ## TASK-0199 — Recette utilisateur du prototype persistant, 29 novembre 2026
 
 Le guide et ses captures sont livrés sur `main@d7bec8ec`, source revue `a6adeab9`, arbre identique `ee76461b`. Les deux workflows du push ont réussi au premier essai. L’utilisateur signale qu’il lui manque l’accès à la version concernée pour essayer le parcours. Le jalon d’utilisabilité reste ouvert. [Checkpoint de PR347](https://github.com/CleMeY15/auto-world/pull/347#issuecomment-7261533295) · [Validation](../docs/validation/TASK-0199.md).
