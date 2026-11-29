@@ -11,13 +11,16 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { chromium, expect, webkit } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+import { checkSharedComparison } from "./private-comparison-link.mjs";
 import { checkComparison } from "./private-favorite-comparison.mjs";
 import { checkResultNavigation } from "./private-result-navigation.mjs";
 
 const comparisonOnly = process.argv.includes("--favorite-comparison");
 const navigationOnly = process.argv.includes("--result-navigation");
-assert.ok(!(comparisonOnly && navigationOnly), "Select only one targeted scenario");
-const targeted = comparisonOnly || navigationOnly;
+const shareOnly = process.argv.includes("--comparison-link");
+const selected = [comparisonOnly, navigationOnly, shareOnly].filter(Boolean);
+assert.ok(selected.length <= 1, "Select only one targeted scenario");
+const targeted = selected.length === 1;
 const readerCalls = [];
 const socketDir = await mkdtemp(join(tmpdir(), "catalogue-browser-"));
 const socket = join(socketDir, "reader.sock");
@@ -135,7 +138,9 @@ await nextApp.prepare();
 const handle = nextApp.getRequestHandler();
 const web = http.createServer(async (req, res) => {
   delete req.headers["x-aw-favorites-scope"];
-  if (sessionScope) req.headers["x-aw-favorites-scope"] = sessionScope;
+  const scope = req.headers.cookie === "fixture=recipient" ? "b".repeat(64)
+    : req.headers.cookie === "fixture=expired" ? null : sessionScope;
+  if (scope) req.headers["x-aw-favorites-scope"] = scope;
   if (holdLookup && req.url === "/catalogue/favoris/lecture") await holdLookup.promise;
   await handle(req, res);
 });
@@ -151,6 +156,16 @@ async function verifyLoadedPhoto(locator, expectedUrl) {
   await locator.evaluate(image => image.decode());
   assert.equal(await locator.getAttribute("src"), expectedUrl);
 }
+
+const observePerformance = () => {
+  const sample = globalThis.__catalogPerformance = { lcp: 0, cls: 0 };
+  new globalThis.PerformanceObserver(list => {
+    for (const entry of list.getEntries()) sample.lcp = entry.startTime;
+  }).observe({ type: "largest-contentful-paint", buffered: true });
+  new globalThis.PerformanceObserver(list => {
+    for (const entry of list.getEntries()) if (!entry.hadRecentInput) sample.cls += entry.value;
+  }).observe({ type: "layout-shift", buffered: true });
+};
 
 async function inspect(page, name, detailSample) {
   assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth), true);
@@ -177,16 +192,14 @@ try {
     try {
       for (const [size, viewport] of [["mobile", {width:390, height:844}], ["desktop", {width:1280, height:900}]]) {
         const context = await browser.newContext({ viewport, hasTouch: size === "mobile", locale: "fr-FR" });
-        if (engine === "chromium") await context.addInitScript(() => {
-          const sample = globalThis.__catalogPerformance = { lcp: 0, cls: 0 };
-          new globalThis.PerformanceObserver(list => {
-            for (const entry of list.getEntries()) sample.lcp = entry.startTime;
-          }).observe({ type: "largest-contentful-paint", buffered: true });
-          new globalThis.PerformanceObserver(list => {
-            for (const entry of list.getEntries()) if (!entry.hadRecentInput) sample.cls += entry.value;
-          }).observe({ type: "layout-shift", buffered: true });
-        });
+        if (engine === "chromium") await context.addInitScript(observePerformance);
         const page = await context.newPage();
+        if (shareOnly || (!targeted && engine === "chromium" && size === "mobile")) {
+          await checkSharedComparison({ page, browser, viewport, size, base, firstScope, items, inspect, observePerformance,
+            setState: value => { state = value; } });
+          if (shareOnly) { await context.close(); continue; }
+          await page.evaluate(() => globalThis.sessionStorage.clear());
+        }
         const external = [];
         const fixtureImage = await page.evaluate(() => {
           const canvas = globalThis.document.createElement("canvas");
