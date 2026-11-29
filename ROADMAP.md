@@ -10,7 +10,6 @@ La priorité de la voie synthétique est [TASK-0200 — ouvrir la recette depuis
 
 [TASK-0201](roadmap/tasks/TASK-0201-api-profil-web.md) prépare le démarrage de la recherche persistante pour la répétition isolée avec le paquet web. Le test doit retrouver les données du guide après redémarrage, avec le port du frontal déjà occupé.
 
-
 TASK-0152 est acceptée sur fixtures sur main `7c7874e9a595665a7455f02837841ff89c022c61` selon le [checkpoint final de PR298](https://github.com/CleMeY15/auto-world/pull/298). Les quatre jobs du push ont réussi au premier essai, avec 706 parcours navigateur réussis et dix exclusions existantes. La recette hébergée reste en attente.
 
 Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la file des fusions et vérifie les résultats de chaque push sur main.

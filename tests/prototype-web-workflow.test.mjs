@@ -15,6 +15,9 @@ test("persistent web acceptance retains explicit guards, exact source and both b
   assert.match(workflow, /pnpm install --frozen-lockfile/u);
   assert.match(workflow, /node --conditions=auto-world-prototype --conditions=auto-world-demo --test scripts\/prototype-web\/\*\.test\.mjs/u);
   assert.match(workflow, /node --conditions=auto-world-prototype --conditions=auto-world-demo scripts\/prototype-web\/integration\.mjs/u);
+  for (const suite of ["api-only", "startup-recovery"]) {
+    assert.ok(workflow.includes(`run: node --conditions=auto-world-prototype --conditions=auto-world-demo scripts/prototype-web/${suite}.integration.mjs`));
+  }
 });
 
 test("persistent web recipes serialize the complete dependency closure without competing declaration writers", () => {

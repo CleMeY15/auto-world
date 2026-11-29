@@ -53,7 +53,7 @@ Pour lancer uniquement la recherche du profil web dans un projet synthétique ne
 pnpm prototype:web:api:start --seed
 ```
 
-Le contrôleur prépare le stockage du projet et ouvre l’API sur `127.0.0.1:3211`. Le port 3111 reste disponible pour le frontal de l’opérateur. Le message `prototype_application_project` donne le nom à conserver. `prototype_application_ready` indique que l’API écoute ; la première publication des 1 000 annonces peut encore être en cours. Pour la recette, attendre que la recherche V2 renvoie les publications du guide. Le consommateur reste actif pendant l’essai.
+Réserver un espace réseau où le port 3211 est libre. Le contrôleur prépare le stockage du projet et ouvre l’API sur `127.0.0.1:3211`. Le frontal peut déjà occuper le port 3111. Conserver le nom fourni par `prototype_application_project` pour la reprise. L’événement `prototype_application_ready` indique que l’API écoute. La première publication des 1 000 annonces peut encore être en cours. Pour la recette, attendre que la recherche V2 renvoie les publications du guide. Le consommateur reste actif pendant l’essai.
 
 Arrêter avec Ctrl+C. Pour reprendre avec les mêmes volumes, relancer `pnpm prototype:web:api:start --project aw-test-UUID` en remplaçant `aw-test-UUID` par le nom exact affiché. La reprise utilise les publications conservées. Pour retrouver l’interface locale incluse, arrêter d’abord le contrôleur puis reprendre ce projet avec `pnpm prototype:web:start --project aw-test-UUID`.
 
@@ -116,7 +116,7 @@ pnpm infra:reset -- --project aw-test-REPLACE-WITH-EXACT-UUID
 
 ### Port 3111 or 3211 is unavailable
 
-Run only one persistent web controller at a time. Stop the process that owns the conflicting loopback port, or cooperatively stop the known prototype controller. Do not move TASK-0119 to another port and do not stop the preview on 3100/3210 merely to make the prototype start.
+Both launchers require loopback port 3211 in the project's network namespace. Only the full web launcher also requires port 3111. Leave an independently running frontend on 3111 when using the API-only launcher. If a required port belongs to another project, use a separate network namespace. If your own controller holds it, stop that controller cooperatively. After a failed start, use the project name printed by the launcher to [check its services](#startup-reports-prototype_web_start_failed) and resume the same project.
 
 ### Startup reports `prototype_web_start_failed`
 
