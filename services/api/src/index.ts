@@ -231,7 +231,7 @@ export function createDemoApi(options: DemoApiOptions): FastifyInstance {
     if (request.raw.url?.includes("?")) return fail(request, reply, "invalid_request");
     const listing = parseListingId(request.params.listingId); if (!listing.success) return fail(request, reply, "invalid_request");
     const data = await callPort(request, reply, (context) => options.readPort.getListing(listing.data, context), parseDemoSearchResponse, (candidate) => {
-      if (candidate.results.length === 0) return { success: false, code: "not_found" };
+      if (candidate.results.length === 0 && candidate.state === "complete" && candidate.totalCount === 0) return { success: false, code: "not_found" };
       if (candidate.results.length !== 1 || candidate.nextCursor !== undefined || (candidate.state === "complete" && candidate.totalCount !== 1) || candidate.results[0]?.listingId !== listing.data || !parseDemoResult(candidate.results[0]).success) return { success: false, code: "read_unavailable" };
       return { success: true, data: candidate };
     }); if (data === undefined) return reply;
@@ -261,7 +261,7 @@ export function createDemoApi(options: DemoApiOptions): FastifyInstance {
       if (request.raw.url?.includes("?")) return fail(request, reply, "invalid_request");
       const listing = parseListingId(request.params.listingId); if (!listing.success) return fail(request, reply, "invalid_request");
       const data = await callPort(request, reply, (context) => readPortV2.getListing(listing.data, context), parseDemoSearchResponseV2, (candidate) => {
-        if (candidate.results.length === 0) return { success: false, code: "not_found" };
+        if (candidate.results.length === 0 && candidate.state === "complete" && candidate.totalCount === 0) return { success: false, code: "not_found" };
         if (candidate.results.length !== 1 || candidate.nextCursor !== undefined || (candidate.state === "complete" && candidate.totalCount !== 1) || candidate.results[0]?.listingId !== listing.data) return { success: false, code: "read_unavailable" };
         return { success: true, data: candidate };
       }, READ_FAILURES_V2);

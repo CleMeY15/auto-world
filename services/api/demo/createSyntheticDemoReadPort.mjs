@@ -510,6 +510,7 @@ export async function createSyntheticDemoReadPort(options = {}) {
       const captured = capture();
       const { inspection, at } = captured;
       const results = captured.results.filter((item) => item.listingId === listingId);
+      if (results.length === 0 && captured.inspection.state !== "complete") return failure("read_unavailable");
       const response = responseFor(inspection.state, inspection.selected.record.recordedAt,
         results, results.length, undefined);
       const parsed = parseDemoSearchResponse(response, new Date(at).toISOString());
@@ -788,6 +789,7 @@ async function createSyntheticDescriptionReadPort(options = {}, mode = "v2") {
       if (!parseListingId(listingId).success) return failure("read_unavailable");
       const captured = capture();
       const results = captured.results.filter((item) => item.listingId === listingId);
+      if (results.length === 0 && captured.inspection.state !== "complete") return failure("read_unavailable");
       validateDescriptionPage(results);
       const response = responseForV2(captured.inspection.state, captured.inspection.selected.record.recordedAt,
         results, results.length, undefined);
