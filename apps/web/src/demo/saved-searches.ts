@@ -180,7 +180,7 @@ function canonicalSavedSearchKey(input: unknown): string | undefined {
   return parsed !== undefined && getSavedSearchKey(parsed) === input ? input : undefined;
 }
 
-export function captureSavedSearchCriteria(query: DemoSearchQueryV2 | DemoSearchQueryV3, response: DemoSearchResponseV2, receivedAt: string = new Date().toISOString()): SavedSearchCriteria | undefined {
+export function captureSavedSearchCriteria(query: DemoSearchQueryV2 | DemoSearchQueryV3, response: DemoSearchResponseV2, receivedAt: string): SavedSearchCriteria | undefined {
   const parsedQuery = query.schemaVersion === 3 ? parseDemoSearchQueryV3(query) : parseDemoSearchQueryV2(query);
   const parsedResponse = parseDemoSearchResponseV2(response, receivedAt);
   if (!parsedQuery.success || !parsedResponse.success) return undefined;
