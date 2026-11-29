@@ -13,6 +13,7 @@ import { checkBrandForm } from "./catalogue-brand-browser.mjs";
 import AxeBuilder from "@axe-core/playwright";
 
 import { checkSharedComparison } from "./private-comparison-link.mjs";
+import { checkFavoriteRetry } from "./private-favorite-retry.mjs";
 import { checkComparison } from "./private-favorite-comparison.mjs";
 import { checkResultNavigation } from "./private-result-navigation.mjs";
 
@@ -20,7 +21,8 @@ const comparisonOnly = process.argv.includes("--favorite-comparison");
 const navigationOnly = process.argv.includes("--result-navigation");
 const brandOnly = process.argv.includes("--brand-only");
 const shareOnly = process.argv.includes("--comparison-link");
-const selected = [comparisonOnly, navigationOnly, shareOnly, brandOnly].filter(Boolean);
+const retryOnly = process.argv.includes("--favorite-retry");
+const selected = [comparisonOnly, navigationOnly, shareOnly, retryOnly, brandOnly].filter(Boolean);
 assert.ok(selected.length <= 1, "Select only one targeted scenario");
 const targeted = selected.length === 1;
 const chromiumOnly = targeted && !brandOnly;
@@ -60,6 +62,7 @@ const items = [
 }));
 
 let state = "healthy";
+let affectedId = "100";
 const firstScope = "a".repeat(64);
 let sessionScope = firstScope;
 let holdLookup;
@@ -119,8 +122,8 @@ const reader = http.createServer(async (req, res) => {
     body = { dataset: "autoworld/leboncoin", brands: Object.keys(modelsByBrand), modelsByBrand, filterOptions,
       items: rows.slice(0, limit), next_cursor: rows.length > limit ? cursor(rows[limit - 1]) : null };
   } else {
-    if (state === "revoked" && url.pathname === "/internal/catalog/100") { res.writeHead(404).end(); return; }
-    if (state === "partial" && url.pathname.endsWith("/100")) { res.writeHead(503).end(); return; }
+    if (state === "revoked" && url.pathname === "/internal/catalog/" + affectedId) { res.writeHead(404).end(); return; }
+    if (state === "partial" && url.pathname === "/internal/catalog/" + affectedId) { res.writeHead(503).end(); return; }
     if (holdDetail && url.pathname === "/internal/catalog/100") {
       holdDetail.started = true;
       await holdDetail.release.promise;
@@ -222,7 +225,7 @@ try {
           brush.fillText("Photo de test", 240, 187);
           return canvas.toDataURL("image/png").split(",")[1];
         });
-        if (!comparisonOnly) {
+        if (!comparisonOnly && !retryOnly) {
           const navigationPage = await context.newPage();
           await navigationPage.route("https://**/*", route => [photo, secondPhoto, peugeotPhoto].includes(route.request().url())
             ? route.fulfill({ contentType: "image/png", body: Buffer.from(fixtureImage, "base64") }) : route.abort());
@@ -249,6 +252,13 @@ try {
           if (outcome === "offline") return route.abort("internetdisconnected");
           return route.fulfill({ contentType: "image/png", headers: { "Cache-Control": "no-store" }, body: Buffer.from(fixtureImage, "base64") });
         });
+        if (retryOnly || (!targeted && engine === "chromium" && size === "mobile")) {
+          await checkFavoriteRetry({ page, base, firstScope, size,
+            inspect: () => inspect(page, engine + "-" + size + "-favorite-retry"),
+            setState: (value, id = "100") => { state = value; affectedId = id; },
+            setScope: value => { sessionScope = value; } });
+          if (retryOnly) { await context.close(); continue; }
+        }
         if (comparisonOnly || (engine === "chromium" && size === "mobile")) {
           await checkComparison({ page, base, inspect, name: engine + "-" + size + "-comparison",
             firstScope, setScope: value => { sessionScope = value; }, setState: value => { state = value; },

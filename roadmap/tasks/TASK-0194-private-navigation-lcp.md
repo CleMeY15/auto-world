@@ -1,6 +1,6 @@
 # TASK-0194 — Identifier le document mesuré sur le parcours clavier liste → fiche
 
-Lot CI catalogue privé, base `origin/main@d5242e56`. Responsable du harnais web sur fixtures. Validation locale ciblée effectuée, revue et qualification CI au coordinateur. Le contrat de navigation de [TASK-0161](TASK-0161-member-result-navigation.md), la [session membre](../../docs/decisions/ADR-0038-private-catalogue-favorites.md) et les [budgets UX](../../docs/PRODUCT_UX.md) s’appliquent.
+Lot CI catalogue privé, base `origin/main@d5242e56`. Responsable du harnais web sur fixtures. Acceptée sur fixtures synthétiques à `bbf55995`. Le contrat de navigation de [TASK-0161](TASK-0161-member-result-navigation.md), la [session membre](../../docs/decisions/ADR-0038-private-catalogue-favorites.md) et les [budgets UX](../../docs/PRODUCT_UX.md) s’appliquent.
 
 ## Incident et critère d’acceptation
 
@@ -37,3 +37,7 @@ Une sonde Chromium a affiché la bonne adresse et « Annonce 1 sur 2 » dans le 
 ## Reprise
 
 Un revert du commit du lot rétablit la collecte précédente. Le changement porte sur les tests et leurs preuves synthétiques. Aucune migration. La matrice hébergée et la décision d’intégration restent au coordinateur.
+
+## Qualification sur main
+
+Les quatre workflows du push ont réussi à la première tentative. Parmi les 45 inspections, la navigation vers la fiche a réussi sous Chromium et WebKit aux formats mobile et bureau. Le reçu Chromium rattache les échantillons à la fiche 300 ouverte au clavier et donne un LCP de 100 ms sur mobile et de 76 ms sur bureau, avec un CLS nul dans les deux cas. La CI compte 744 tests navigateur réussis et dix exclusions WebKit. [Reçu du catalogue](https://github.com/CleMeY15/auto-world/actions/runs/46229313531/artifacts/15297087658) · [CI](https://github.com/CleMeY15/auto-world/actions/runs/46229313529) · [Bilan des quatre workflows](https://github.com/CleMeY15/auto-world/pull/340)
