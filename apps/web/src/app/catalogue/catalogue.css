@@ -101,6 +101,7 @@ html:has(main#catalogue:target) { scroll-behavior: auto; }
 .catalogue-main :is(a,summary,button):focus-visible, .catalogue-nav-link:focus-visible { outline: 3px solid var(--aw-color-focus); outline-offset: 3px; }
 .catalogue-back { gap: .4rem; color: var(--aw-color-text-muted); margin-block-end: 1rem; }
 .catalogue-detail-grid { display: grid; align-items: start; gap: clamp(1.2rem, 3vw, 2rem); }
+.catalogue-detail-actions { display: grid; justify-items: start; gap: var(--aw-space-2); }
 .catalogue-detail-media { min-width: 0; }
 .catalogue-without-photo { border-radius: var(--aw-radius-card); }
 .catalogue-detail-summary { min-width: 0; background: var(--aw-color-surface); border: 1px solid var(--aw-color-border); border-radius: var(--aw-radius-card); padding: clamp(1.1rem, 3vw, 2rem); }

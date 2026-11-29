@@ -26,8 +26,8 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0167 | Lire l’écart entre les prix observés de la comparaison de démonstration | [PR 313](https://github.com/CleMeY15/auto-world/pull/313) |
 | TASK-0168 | Réessayer la lecture d’un favori de démonstration en erreur | [PR 314](https://github.com/CleMeY15/auto-world/pull/314) |
 | TASK-0169 | Revenir à la carte du favori depuis sa fiche de démonstration | [PR 315](https://github.com/CleMeY15/auto-world/pull/315) · acceptée sur le prototype à `a0e453ef` |
-| TASK-0170 | Changer de marque ou la retirer dans les filtres du catalogue sans JavaScript | [PR 316](https://github.com/CleMeY15/auto-world/pull/316) · fusionnée à `7c676ffb`, qualification du push en cours |
-| TASK-0171 | Retrouver une annonce par mots dans un ordre naturel | [PR 317](https://github.com/CleMeY15/auto-world/pull/317) |
+| TASK-0170 | Changer de marque ou la retirer dans les filtres du catalogue sans JavaScript | [PR 316](https://github.com/CleMeY15/auto-world/pull/316) · acceptée sur fixtures à `7c676ffb`, quatre workflows du push réussis · [reçu du catalogue](https://github.com/CleMeY15/auto-world/actions/runs/46234350890/artifacts/15298339827) |
+| TASK-0171 | Retrouver une annonce par mots dans un ordre naturel | [PR 317](https://github.com/CleMeY15/auto-world/pull/317) · acceptée sur fixtures à `72e9c9e6`, cinq workflows du push réussis · [contrat PostgreSQL](https://github.com/CleMeY15/auto-world/actions/runs/46237105359/job/141265458173) · [reçu du catalogue](https://github.com/CleMeY15/auto-world/actions/runs/46237105435/artifacts/15300144321) |
 | TASK-0172 | Accéder au guide d’historique depuis une fiche membre | [PR 318](https://github.com/CleMeY15/auto-world/pull/318) |
 | TASK-0173 | Mesurer le délai et le coût de Chromium et WebKit exécutés en parallèle dans la CI | [PR 319](https://github.com/CleMeY15/auto-world/pull/319) |
 | TASK-0174 | Repérer un passage sous le budget choisi pour un favori de démonstration | [PR 320](https://github.com/CleMeY15/auto-world/pull/320) |
