@@ -22,6 +22,10 @@ export async function checkResultNavigation({ page, base, mode, reads, inspect, 
   await first.press("Enter");
   await expect(nav).toContainText("Annonce 1 sur 2");
   await expect(previous).toHaveCount(0);
+  // The first interaction in the detail document ends Chromium's LCP collection.
+  if (page.context().browser().browserType().name() === "chromium") {
+    await expect.poll(() => page.evaluate(() => globalThis.__catalogPerformance.lcp)).toBeGreaterThan(0);
+  }
   const savedSearches = page.getByRole("dialog", { name: "Mes recherches" });
   await page.getByRole("button", { name: "Mes recherches" }).click();
   await expect(savedSearches.getByText("Aucune recherche enregistrée.")).toBeVisible();
