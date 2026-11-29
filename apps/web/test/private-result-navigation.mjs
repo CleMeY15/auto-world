@@ -19,15 +19,30 @@ export async function checkResultNavigation({ page, base, mode, reads, inspect, 
   await link("Aller au contenu").press("Enter");
   await expect(page).toHaveURL(firstPage);
   const before = reads.length;
+  const chromium = page.context().browser().browserType().name() === "chromium";
+  const listTimeOrigin = chromium ? await page.evaluate(() => globalThis.performance.timeOrigin) : undefined;
   await first.press("Enter");
   await expect(nav).toContainText("Annonce 1 sur 2");
   await expect(previous).toHaveCount(0);
   let detailSample;
-  if (page.context().browser().browserType().name() === "chromium") {
+  if (chromium) {
     const detailUrl = base + "/catalogue/300" + new URL(initial).search + "&parcours=300,100#catalogue";
     await expect(page).toHaveURL(detailUrl);
-    // Pin the observer sample to the document opened by Enter, through inspection.
-    detailSample = await page.evaluateHandle(() => globalThis.__catalogPerformance);
+    // A same-document URL change keeps the list's paint observer and navigation entry.
+    detailSample = await page.evaluateHandle(({ listTimeOrigin, detailUrl }) => {
+      const { performance } = globalThis;
+      const entry = performance.getEntriesByType("navigation")[0];
+      const expected = new URL(detailUrl);
+      expected.hash = "";
+      const loaded = entry && new URL(entry.name);
+      if (loaded) loaded.hash = "";
+      if (performance.timeOrigin === listTimeOrigin || loaded?.href !== expected.href) {
+        throw new Error("Result navigation did not load the detail document: " + JSON.stringify({
+          expected: expected.href, navigation: entry?.name, listTimeOrigin, timeOrigin: performance.timeOrigin,
+        }));
+      }
+      return globalThis.__catalogPerformance;
+    }, { listTimeOrigin, detailUrl });
     try {
       await expect.poll(() => page.evaluate(sample => sample.lcp, detailSample)).toBeGreaterThan(0);
     } catch (cause) {
