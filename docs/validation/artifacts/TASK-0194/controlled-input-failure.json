@@ -1,0 +1,40 @@
+{
+  "from": "http://127.0.0.1:41763/catalogue?yearMin=2022&limit=2&q=%32%30%32%32&sort=price-asc#catalogue",
+  "expected": "http://127.0.0.1:41763/catalogue/300?yearMin=2022&limit=2&q=%32%30%32%32&sort=price-asc&parcours=300,100#catalogue",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "url": "http://127.0.0.1:41763/catalogue/300?yearMin=2022&limit=2&q=%32%30%32%32&sort=price-asc&parcours=300,100#catalogue",
+  "timeOrigin": 1795915723311.2,
+  "navigation": [
+    {
+      "name": "http://127.0.0.1:41763/catalogue/300?yearMin=2022&limit=2&q=%32%30%32%32&sort=price-asc&parcours=300,100#catalogue",
+      "startTime": 0
+    }
+  ],
+  "readyState": "complete",
+  "visibility": "visible",
+  "visibilityChanges": [
+    {
+      "name": "visible",
+      "startTime": 0
+    }
+  ],
+  "paints": [
+    {
+      "name": "first-paint",
+      "startTime": 88
+    },
+    {
+      "name": "first-contentful-paint",
+      "startTime": 88
+    }
+  ],
+  "firstInput": [],
+  "bufferedLcp": [],
+  "observed": {
+    "lcp": 0,
+    "cls": 0
+  }
+}

@@ -1,6 +1,6 @@
 # TASK-0166 — Parcourir les rapports joints à une annonce
 
-Revue indépendante effectuée et correction vérifiée sur fixtures. Intégrée sur main, qualification du push en cours. Responsable web. Dépendance acceptée [TASK-0129](TASK-0129-histovec-message.md), contrat [ADR-0034](../../docs/decisions/ADR-0034-synthetic-listing-reports.md).
+Revue indépendante effectuée et correction vérifiée sur fixtures. Intégrée sur `main@a2f73b3e`. Les quatre parcours de rapports ont réussi sur ce push et sur `main@a705f5e6`, où la matrice du catalogue a aussi réussi après la correction de mesure. [Qualification](https://github.com/CleMeY15/auto-world/actions/runs/46204507095). Responsable web. Dépendance acceptée [TASK-0129](TASK-0129-histovec-message.md), contrat [ADR-0034](../../docs/decisions/ADR-0034-synthetic-listing-reports.md).
 
 Depuis la fiche B2, lire HistoVec, passer à carVertical dans le même lecteur, puis retrouver la fiche et sa recherche. Chaque ouverture passe par le lecteur serveur et son contrôle du corpus actif. Les liens proviennent de `reportsForListing`. B1 conserve son unique exemple CARFAX. Le retour arrière technique consiste à révoquer ce commit, sans migration.
 

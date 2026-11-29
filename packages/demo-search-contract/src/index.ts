@@ -16,6 +16,7 @@ export {
   parseDemoResultV2,
   parseDemoSearchQueryV2,
   parseDemoSearchResponseV2,
+  parseReceivedSearchPageV2,
 } from "./parsers-v2.js";
 export {
   normalizeDemoSearchText,

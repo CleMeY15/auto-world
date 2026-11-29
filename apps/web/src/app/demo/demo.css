@@ -183,7 +183,7 @@
 .demo-reset p { flex-basis: 100%; margin-bottom: 0; }
 .demo-footer { border-top: 1px solid var(--aw-color-border); color: var(--aw-color-text-muted); font-size: var(--aw-font-size-small); padding-block: var(--aw-space-6); }
 .demo-main .aw-banner { margin-block: var(--aw-space-3); }
-.demo-main button:focus-visible, .demo-main input:focus-visible, .demo-main select:focus-visible, .demo-main h1:focus-visible { outline: 3px solid var(--aw-color-focus); outline-offset: 2px; }
+.demo-main button:focus-visible, .demo-main input:focus-visible, .demo-main select:focus-visible, .demo-main h1:focus-visible, .demo-saved-list > li:focus-visible, #demo-favorites-title:focus-visible { outline: 3px solid var(--aw-color-focus); outline-offset: 2px; }
 
 @media (min-width: 48rem) {
   .demo-search-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

@@ -155,7 +155,10 @@ SELECT labelled.*,
        -- Keep historical ID ordering for existing links; ties in explicit sorts use numeric IDs.
        CASE WHEN %(sort_field)s = 'default' THEN 0 ELSE length(source_listing_id) END AS id_length
 FROM labelled
-WHERE (%(search)s = '' OR strpos(lower(concat_ws(' ', brand, model, year, source_listing_id)), lower(%(search)s)) > 0)
+-- The vocabulary's FR/DE diacritics decompose into the basic combining marks.
+WHERE (cardinality(%(search_patterns)s::text[]) = 0 OR
+       lower(regexp_replace(normalize(concat_ws(' ', brand, model, year, source_listing_id), NFKD),
+                            U&'[\0300-\036F]', '', 'g') COLLATE "C") LIKE ALL (%(search_patterns)s::text[]))
   AND (%(brand)s = '' OR lower(brand) = lower(%(brand)s))
   AND (%(model)s = '' OR lower(model) = lower(%(model)s))
   AND (NOT %(hasPrice)s OR price_amount_minor IS NOT NULL)
