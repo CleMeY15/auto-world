@@ -260,7 +260,7 @@ export function createOpenSearch(options: { readonly port: number }): OpenSearch
     const body = Buffer.concat(pieces, length).toString("utf8");
     let parsed: unknown;
     try {
-      parsed = body === "" ? {} : JSON.parse(body);
+      parsed = JSON.parse(body);
     } catch {
       reject();
     }
@@ -268,8 +268,7 @@ export function createOpenSearch(options: { readonly port: number }): OpenSearch
       if (response.status === 404
         && typeof parsed === "object"
         && parsed !== null
-        && typeof (parsed as { error?: unknown }).error === "object"
-        && (parsed as { error: { type?: unknown } }).error.type === "index_not_found_exception") {
+        && (parsed as { error?: { type?: unknown } | null }).error?.type === "index_not_found_exception") {
         throw new MissingIndex();
       }
       reject();
@@ -290,14 +289,15 @@ export function createOpenSearch(options: { readonly port: number }): OpenSearch
   }
 
   async function exactV2Mapping(indexName: string, profileFingerprint: string, signal: AbortSignal): Promise<boolean> {
-    const mapping = await request(`/${indexName}/_mapping?filter_path=*.mappings._meta`, signal);
+    // Read the named mapping so an absent _meta can be distinguished from an empty response.
+    const mapping = await request(`/${indexName}/_mapping`, signal);
     if (typeof mapping !== "object" || mapping === null || Array.isArray(mapping)) reject();
     const names = Object.keys(mapping);
-    if (names.length !== 1 || names[0] !== indexName) return false;
+    if (names.length !== 1 || names[0] !== indexName) reject();
     const entry = (mapping as Record<string, unknown>)[indexName];
-    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return false;
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) reject();
     const mappings = (entry as { mappings?: unknown }).mappings;
-    if (typeof mappings !== "object" || mappings === null || Array.isArray(mappings)) return false;
+    if (typeof mappings !== "object" || mappings === null || Array.isArray(mappings)) reject();
     const meta = (mappings as { _meta?: unknown })._meta;
     return stable(meta) === stable({ mappingVersion: 2, profileFingerprint, generation: indexName });
   }

@@ -82,3 +82,35 @@ test("V2 validates returned data and redacts faults; catalog errors have their o
   assert.equal(events[0].route, "/v2/demo/listings/:listingId");
   assert.doesNotMatch(JSON.stringify(events), /lst_http_fixture|lst_wrong|taxcat_/u);
 });
+
+test("V2 and V3 search use the read port call interval and preserve route refusals", async (t) => {
+  const limit = Date.parse(NOW) + 60_000;
+  let now;
+  let candidate;
+  const port = {
+    ...v2,
+    async search() { now = limit + 2; return { success: true, data: candidate }; },
+  };
+  const instance = createDemoApi({ readPort: v1, readPortV2: port, keywordReadPort: port, clock: () => new Date(now) });
+  t.after(() => instance.close());
+  await instance.ready();
+  for (const schemaVersion of [2, 3]) {
+    const request = { ...search, url: `/v${schemaVersion}/demo/search`, payload: { ...search.payload, schemaVersion } };
+    candidate = response;
+    now = limit;
+    const reply = await instance.inject(request);
+    assert.equal(reply.statusCode, 200);
+    const { totalCount, ...page } = response;
+    assert.equal(totalCount, 1);
+    assert.deepEqual(reply.json().data, { ...page, state: "stale", reason: "projection_stale" });
+    now = limit + 1;
+    assert.equal((await instance.inject(request)).statusCode, 503);
+    now = limit;
+    candidate = { ...response, results: [{ ...result, availability: "withdrawn" }] };
+    assert.equal((await instance.inject(request)).statusCode, 503);
+  }
+  now = limit;
+  candidate = { ...response, totalCount: 2 };
+  const detail = await instance.inject({ method: "GET", url: `/v2/demo/listings/${result.listingId}`, headers: { host: HOST } });
+  assert.equal(detail.statusCode, 503);
+});

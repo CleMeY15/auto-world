@@ -12,14 +12,18 @@ import { chromium, expect, webkit } from "@playwright/test";
 import { checkBrandForm } from "./catalogue-brand-browser.mjs";
 import AxeBuilder from "@axe-core/playwright";
 
+import { checkSharedComparison } from "./private-comparison-link.mjs";
 import { checkComparison } from "./private-favorite-comparison.mjs";
 import { checkResultNavigation } from "./private-result-navigation.mjs";
 
 const comparisonOnly = process.argv.includes("--favorite-comparison");
 const navigationOnly = process.argv.includes("--result-navigation");
 const brandOnly = process.argv.includes("--brand-only");
-assert.ok([comparisonOnly, navigationOnly, brandOnly].filter(Boolean).length <= 1, "Select only one targeted scenario");
-const chromiumOnly = comparisonOnly || navigationOnly;
+const shareOnly = process.argv.includes("--comparison-link");
+const selected = [comparisonOnly, navigationOnly, shareOnly, brandOnly].filter(Boolean);
+assert.ok(selected.length <= 1, "Select only one targeted scenario");
+const targeted = selected.length === 1;
+const chromiumOnly = targeted && !brandOnly;
 const readerCalls = [];
 const socketDir = await mkdtemp(join(tmpdir(), "catalogue-browser-"));
 const socket = join(socketDir, "reader.sock");
@@ -137,7 +141,9 @@ await nextApp.prepare();
 const handle = nextApp.getRequestHandler();
 const web = http.createServer(async (req, res) => {
   delete req.headers["x-aw-favorites-scope"];
-  if (sessionScope) req.headers["x-aw-favorites-scope"] = sessionScope;
+  const scope = req.headers.cookie === "fixture=recipient" ? "b".repeat(64)
+    : req.headers.cookie === "fixture=expired" ? null : sessionScope;
+  if (scope) req.headers["x-aw-favorites-scope"] = scope;
   if (holdLookup && req.url === "/catalogue/favoris/lecture") await holdLookup.promise;
   await handle(req, res);
 });
@@ -154,14 +160,28 @@ async function verifyLoadedPhoto(locator, expectedUrl) {
   assert.equal(await locator.getAttribute("src"), expectedUrl);
 }
 
-async function inspect(page, name) {
+const observePerformance = () => {
+  const sample = globalThis.__catalogPerformance = { lcp: 0, cls: 0 };
+  new globalThis.PerformanceObserver(list => {
+    for (const entry of list.getEntries()) sample.lcp = entry.startTime;
+  }).observe({ type: "largest-contentful-paint", buffered: true });
+  new globalThis.PerformanceObserver(list => {
+    for (const entry of list.getEntries()) if (!entry.hadRecentInput) sample.cls += entry.value;
+  }).observe({ type: "layout-shift", buffered: true });
+};
+
+async function inspect(page, name, detailSample) {
   assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth), true);
   const axe = await new AxeBuilder({ page }).exclude("nextjs-portal").withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   assert.deepEqual(axe.violations.map(v => v.id), []);
   const target = name.endsWith("-gallery") ? page.locator(".catalogue-gallery figure") : page;
   await target.screenshot({ style: "nextjs-portal { display: none !important; }", path: new URL(name + ".png", directory).pathname });
   if (name.startsWith("chromium") && !name.endsWith("gallery")) {
-    const metrics = await page.evaluate(() => globalThis.__catalogPerformance);
+    const metrics = detailSample
+      ? await page.evaluate(sample => ({
+        ...sample, url: globalThis.location.href, timeOrigin: globalThis.performance.timeOrigin,
+      }), detailSample)
+      : await page.evaluate(() => globalThis.__catalogPerformance);
     assert(metrics.lcp > 0 && metrics.lcp < 2500, JSON.stringify(metrics));
     assert(metrics.cls <= 0.1, JSON.stringify(metrics));
     performanceSamples.push({ name, ...metrics });
@@ -180,16 +200,14 @@ try {
       }
       for (const [size, viewport] of [["mobile", {width:390, height:844}], ["desktop", {width:1280, height:900}]]) {
         const context = await browser.newContext({ viewport, hasTouch: size === "mobile", locale: "fr-FR" });
-        if (engine === "chromium") await context.addInitScript(() => {
-          const sample = globalThis.__catalogPerformance = { lcp: 0, cls: 0 };
-          new globalThis.PerformanceObserver(list => {
-            for (const entry of list.getEntries()) sample.lcp = entry.startTime;
-          }).observe({ type: "largest-contentful-paint", buffered: true });
-          new globalThis.PerformanceObserver(list => {
-            for (const entry of list.getEntries()) if (!entry.hadRecentInput) sample.cls += entry.value;
-          }).observe({ type: "layout-shift", buffered: true });
-        });
+        if (engine === "chromium") await context.addInitScript(observePerformance);
         const page = await context.newPage();
+        if (shareOnly || (!targeted && engine === "chromium" && size === "mobile")) {
+          await checkSharedComparison({ page, browser, viewport, size, base, firstScope, items, inspect, observePerformance,
+            setState: value => { state = value; } });
+          if (shareOnly) { await context.close(); continue; }
+          await page.evaluate(() => globalThis.sessionStorage.clear());
+        }
         const external = [];
         const fixtureImage = await page.evaluate(() => {
           const canvas = globalThis.document.createElement("canvas");
@@ -209,7 +227,7 @@ try {
           await navigationPage.route("https://**/*", route => [photo, secondPhoto, peugeotPhoto].includes(route.request().url())
             ? route.fulfill({ contentType: "image/png", body: Buffer.from(fixtureImage, "base64") }) : route.abort());
           await checkResultNavigation({ page: navigationPage, base, checkHtml: engine === "chromium" && size === "mobile", reads: readerCalls, mode: value => { state = value; },
-            inspect: () => inspect(navigationPage, engine + "-" + size + "-result-navigation") });
+            inspect: sample => inspect(navigationPage, engine + "-" + size + "-result-navigation", sample) });
           await navigationPage.close();
           if (navigationOnly) { await context.close(); continue; }
         }
@@ -478,9 +496,34 @@ try {
         for (const [k,v] of Object.entries(combined)) {
           assert.equal(backPath.searchParams.get(k),v);
         }
-        await back.click();
-        assert.equal(await modelSelect.inputValue(), "C3");
-        await filters.click();
+        await expect(page.getByRole("button", { name: "Copier le lien membre" })).toBeVisible();
+        if (engine === "webkit" && size === "mobile") {
+          // Hold hydration across a single press so a late focus change would move the pointer off the summary.
+          scriptGate = Promise.withResolvers();
+          try {
+            await back.click({ noWaitAfter: true });
+            await page.waitForURL(url => url.hash.startsWith("#annonce-consultee-"), { waitUntil: "commit" });
+            await filters.scrollIntoViewIfNeeded();
+            const bounds = await filters.boundingBox();
+            assert.ok(bounds);
+            await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+            await page.mouse.down();
+            await expect(filters).toBeFocused();
+            scriptGate.resolve();
+            await expect(page).toHaveURL(backPath.href);
+            await page.mouse.up();
+            await expect(filters).toBeFocused();
+          } finally {
+            scriptGate.resolve();
+            scriptGate = undefined;
+          }
+        } else {
+          await back.click();
+          await expect(citroen).toBeFocused();
+          await filters.click();
+        }
+        await expect(modelSelect).toHaveValue("C3");
+        await expect(gearbox).toBeVisible();
         await gearbox.selectOption("Manuelle");
         await apply.click();
         await page.getByRole("heading", {name:"Aucune annonce pour cette recherche"}).waitFor();

@@ -1,0 +1,18 @@
+.form {
+  display: grid;
+  gap: var(--aw-space-3);
+  padding-block: var(--aw-space-2) var(--aw-space-4);
+}
+
+.form p { margin: 0; }
+
+.dates {
+  display: grid;
+  gap: var(--aw-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: start;
+}
+
+.dates input { min-width: 0; width: 100%; }
+
+.actions { display: flex; flex-wrap: wrap; gap: var(--aw-space-2); }

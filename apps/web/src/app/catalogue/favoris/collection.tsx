@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Banner, Button, Skeleton } from "@auto-world/design-system";
-import type { FavoriteRow } from "../../../catalogue/favorites";
+import { favoriteIds, selectionKey, type FavoriteRow } from "../../../catalogue/favorites";
 import { FavoriteNotice, useFavorites } from "../favorites";
 import { Comparison } from "./comparison";
 
@@ -19,6 +19,16 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
   const [attempt, setAttempt] = useState(0);
   const [sessionChanged, setSessionChanged] = useState(false);
   useEffect(() => {
+    if (!selected.length) return;
+    // Preserve an unfinished choice across a document navigation in this tab.
+    // Opening our own comparison unmounts Entries before the document is left.
+    function rememberSelection() {
+      try { sessionStorage.setItem(selectionKey(scope), JSON.stringify(selected)); } catch { /* Keep the choice in the open page. */ }
+    }
+    window.addEventListener("pagehide", rememberSelection);
+    return () => window.removeEventListener("pagehide", rememberSelection);
+  }, [scope, selected]);
+  useEffect(() => {
     const controller = new AbortController();
     async function load() {
       try {
@@ -33,7 +43,20 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
         if (!result.ok) throw new Error("lookup_failed");
         const items: FavoriteRow[] = await result.json();
         if (!Array.isArray(items) || items.length !== ids.length) throw new Error("lookup_failed");
-        if (!controller.signal.aborted) setRows(items);
+        if (controller.signal.aborted) return;
+        try {
+          const key = selectionKey(scope);
+          const raw = sessionStorage.getItem(key);
+          if (raw !== null) {
+            sessionStorage.removeItem(key);
+            // Three quoted 20-digit IDs, two commas and two brackets.
+            const saved: unknown = raw.length <= 70 ? JSON.parse(raw) : null;
+            if (favoriteIds(saved) && saved.length <= 3) {
+              setSelected(saved.filter(id => items[ids.indexOf(id)]?.status === "available"));
+            }
+          }
+        } catch { /* Admission still succeeds with a missing or unreadable draft. */ }
+        setRows(items);
       } catch {
         if (!controller.signal.aborted) setRows(ids.map(() => ({ status: "failed" })));
       }
