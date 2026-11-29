@@ -1,6 +1,6 @@
 # TASK-0195 — Préserver les favoris hors budget de lecture
 
-P1 · Responsable web démo · Validation locale ciblée, revue et intégration en attente. Base `d5242e56`, favoris de démo et espaces de stockage intégrés. Le [contrat des favoris](../../docs/decisions/ADR-0016-synthetic-web-flow.md) s’applique aux espaces offline et prototype.
+P1 · Responsable web démo · Acceptée sur le prototype V1 synthétique à `f94c3ad5`. Base `d5242e56`, favoris de démo et espaces de stockage intégrés. Le [contrat des favoris](../../docs/decisions/ADR-0016-synthetic-web-flow.md) s’applique aux espaces offline et prototype.
 
 ## Contrat
 
@@ -28,3 +28,7 @@ La revue de la lecture commune a identifié un cas supplémentaire. Avec `{"sche
 ## Jonction à l’intégration
 
 Les [écritures successives de #337](https://github.com/CleMeY15/auto-world/pull/337) et la [reprise de session de #338](https://github.com/CleMeY15/auto-world/pull/338) touchent le même store. À la reprise, appliquer la classification de `decode` à chaque relecture qu’elles introduisent et conserver le veto d’écriture et de reset pour le statut protégé. Rejouer les tests de frontières avec leurs suites de concurrence et de quota. Les index centraux, la surveillance, la revue indépendante et la fusion relèvent du coordinateur.
+
+## Qualification sur main
+
+Les quatre workflows du push ont réussi dès la première tentative. Les 16 combinaisons de taille, de version et de mode vérifient la conservation des octets à l’hydratation et après notification. Chromium et WebKit confirment que la réinitialisation explicite reste disponible pour la V1 corrompue et que la V2 est protégée. [Tests du stockage](https://github.com/CleMeY15/auto-world/actions/runs/46224574307/job/141226619252) · [CI navigateur](https://github.com/CleMeY15/auto-world/actions/runs/46224574307) · [Bilan des quatre workflows](https://github.com/CleMeY15/auto-world/pull/341)

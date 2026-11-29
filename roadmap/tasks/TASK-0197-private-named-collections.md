@@ -1,6 +1,6 @@
 # TASK-0197 — Conserver les modifications privées des collections nommées
 
-P1 · Démo synthétique · Implémentation Codex · Validation locale effectuée, revue indépendante et acceptation en attente. Base `origin/main@9efa8b25`.
+P1 · Démo synthétique · Implémentation Codex · Acceptée sur le prototype V1 synthétique à `9f425b6b`. Base `origin/main@9efa8b25`.
 
 ## Parcours et critères
 
@@ -32,3 +32,9 @@ Les six cas de régression, trois par collection, échouaient sur la version ini
 ## Retour arrière
 
 Revenir sur le commit de cette tâche, puis reconstruire le web. Les clés, formats et décodeurs existants permettent de relire directement les données durables. Aucune migration ou purge à exécuter. Le rechargement termine la session privée.
+
+## Qualification sur main
+
+Les 14 tests du stockage couvrent la liste privée des recherches et celle des comparaisons. L’écriture du second onglet conserve les modifications privées du premier, invalide sa confirmation et reste disponible après rechargement. Une variante locale en mémoire a aussi vérifié le refus d’écriture suivi d’une écriture distante valide. [Tests des collections](https://github.com/CleMeY15/auto-world/actions/runs/46226214254/job/141231757713)
+
+Sur Chromium et WebKit, le parcours des comparaisons sous quota vérifie ces étapes dans deux onglets. Pour les recherches, les scénarios navigateur exercent séparément le quota et la notification distante. La CI compte 744 tests navigateur réussis et dix exclusions WebKit. Les quatre workflows du push ont réussi à la première tentative. [Chromium](https://github.com/CleMeY15/auto-world/actions/runs/46226214254/job/141233105338) · [WebKit](https://github.com/CleMeY15/auto-world/actions/runs/46226214254/job/141233105457) · [Bilan du push](https://github.com/CleMeY15/auto-world/pull/343)
