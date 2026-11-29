@@ -290,12 +290,17 @@ export function createSearchPagination(): SearchPagination {
   } satisfies SearchPagination);
 }
 
-export interface SearchPaginationSnapshotV2 { readonly generation: number; readonly data?: DemoSearchResponseV2 }
+export interface SearchPaginationSnapshotV2 {
+  readonly generation: number;
+  readonly data?: DemoSearchResponseV2;
+  readonly cursorRejected?: true;
+}
 export type SearchPageAcceptanceV2 = SearchPageAppendResultV2 | { readonly ok: false; readonly code: "late_page" };
 export interface SearchPaginationV2 {
   beginSearch(): SearchPageToken;
   acceptFirst(token: SearchPageToken, page: DemoSearchResponseV2): SearchPageAcceptanceV2;
   beginNext(): SearchPageToken | undefined;
+  rejectNext(token: SearchPageToken): void;
   acceptNext(token: SearchPageToken, page: DemoSearchResponseV2): SearchPageAcceptanceV2;
   getSnapshot(): SearchPaginationSnapshotV2;
 }
@@ -324,11 +329,16 @@ export function createSearchPaginationV2(): SearchPaginationV2 {
       return { ok: true, data: page };
     },
     beginNext() {
-      const cursor = data?.nextCursor;
+      const cursor = snapshot.cursorRejected ? undefined : data?.nextCursor;
       return cursor === undefined ? undefined : Object.freeze({ generation, cursor });
     },
+    rejectNext(token) {
+      if (token.generation === generation && token.cursor !== undefined && token.cursor === data?.nextCursor) {
+        snapshot = Object.freeze({ ...snapshot, cursorRejected: true });
+      }
+    },
     acceptNext(token, page) {
-      if (token.generation !== generation || token.cursor === undefined || data?.nextCursor !== token.cursor) return { ok: false, code: "late_page" };
+      if (snapshot.cursorRejected || token.generation !== generation || token.cursor === undefined || data?.nextCursor !== token.cursor) return { ok: false, code: "late_page" };
       const accepted = appendSearchPageV2(data, page, knownTotal);
       if (accepted.ok) update(accepted.data);
       return accepted;
