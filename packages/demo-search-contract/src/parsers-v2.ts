@@ -8,7 +8,7 @@ import {
   type TaxonomyReleaseReferenceV1,
 } from "@auto-world/vehicle-taxonomy";
 import type { ValidationIssue, ValidationResult } from "@auto-world/vehicle-schema";
-import { DEMO_PAGE_SIZE, parseDemoResult, parseDemoSearchResponse } from "./parsers.js";
+import { DEMO_FRESHNESS_MS, DEMO_PAGE_SIZE, parseDemoResult, parseDemoSearchResponse } from "./parsers.js";
 import type {
   DemoCatalogResponseV2,
   DemoDescriptionAttributionV2,
@@ -346,7 +346,7 @@ function baseResult(result: DemoResultV2): DemoResultV1 {
   };
 }
 
-function parseResponseInternal(input: unknown, asOf: unknown): InternalResult<DemoSearchResponseV2> {
+function parseResponseInternal(input: unknown, asOf: unknown, readStartedAtMs?: number): InternalResult<DemoSearchResponseV2> {
   const object = inspectObject(
     input,
     ["schemaVersion", "dataMode", "fixtureVersion", "taxonomyRelease", "dataAsOf", "state", "results", "nextCursor", "totalCount", "reason"],
@@ -379,7 +379,25 @@ function parseResponseInternal(input: unknown, asOf: unknown): InternalResult<De
   for (const key of ["nextCursor", "totalCount", "reason"] as const) {
     if (Object.hasOwn(object.value, key)) baseResponseInput[key] = object.value[key];
   }
-  const base = parseDemoSearchResponse(baseResponseInput, asOf);
+  let validationTime = asOf;
+  let expiredInTransit = false;
+  if (readStartedAtMs !== undefined) {
+    const receipt = exactTimestamp(asOf, "$.asOf");
+    if (!receipt.ok) return receipt;
+    const receivedAtMs = Date.parse(receipt.value);
+    if (!Number.isSafeInteger(readStartedAtMs) || readStartedAtMs > receivedAtMs) return issue("invalid_value", "$.asOf");
+    if (baseResponseInput.state === "complete" || baseResponseInput.state === "partial") {
+      const watermark = exactTimestamp(baseResponseInput.dataAsOf, "$.dataAsOf");
+      if (!watermark.ok) return watermark;
+      const freshThrough = Date.parse(watermark.value) + DEMO_FRESHNESS_MS;
+      if (readStartedAtMs <= freshThrough && freshThrough < receivedAtMs) {
+        // Validate the original state, count, reason and cursor at the last fresh millisecond.
+        validationTime = new Date(freshThrough).toISOString();
+        expiredInTransit = true;
+      }
+    }
+  }
+  const base = parseDemoSearchResponse(baseResponseInput, validationTime);
   if (!base.success) return { ok: false, issue: base.issues[0]! };
 
   const pageEvidenceIds = new Set<string>();
@@ -421,10 +439,10 @@ function parseResponseInternal(input: unknown, asOf: unknown): InternalResult<De
     results: [...results],
     ...(base.data.nextCursor === undefined ? {} : { nextCursor: base.data.nextCursor }),
   };
-  if (base.data.state === "complete") {
+  if (!expiredInTransit && base.data.state === "complete") {
     return valid(deepFreeze({ ...common, state: "complete", totalCount: base.data.totalCount }));
   }
-  if (base.data.state === "partial") {
+  if (!expiredInTransit && base.data.state === "partial") {
     return valid(deepFreeze({ ...common, state: "partial", reason: "projection_incomplete" }));
   }
   return valid(deepFreeze({ ...common, state: "stale", reason: "projection_stale" }));
@@ -476,6 +494,13 @@ export function parseDemoSearchResponseV2(
   asOf: unknown,
 ): ValidationResult<DemoSearchResponseV2> {
   return publicResult(parseResponseInternal(input, asOf));
+}
+
+/** Only for search consumers that timed the upstream read on their own clock. */
+export function parseReceivedSearchPageV2(
+  input: unknown, receivedAt: string, readStartedAtMs: number,
+): ValidationResult<DemoSearchResponseV2> {
+  return publicResult(parseResponseInternal(input, receivedAt, readStartedAtMs));
 }
 
 export function parseDemoCatalogResponseV2(input: unknown): ValidationResult<DemoCatalogResponseV2> {

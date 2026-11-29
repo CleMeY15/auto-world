@@ -471,9 +471,34 @@ try {
         for (const [k,v] of Object.entries(combined)) {
           assert.equal(backPath.searchParams.get(k),v);
         }
-        await back.click();
-        assert.equal(await modelSelect.inputValue(), "C3");
-        await filters.click();
+        await expect(page.getByRole("button", { name: "Copier le lien membre" })).toBeVisible();
+        if (engine === "webkit" && size === "mobile") {
+          // Hold hydration across a single press so a late focus change would move the pointer off the summary.
+          scriptGate = Promise.withResolvers();
+          try {
+            await back.click({ noWaitAfter: true });
+            await page.waitForURL(url => url.hash.startsWith("#annonce-consultee-"), { waitUntil: "commit" });
+            await filters.scrollIntoViewIfNeeded();
+            const bounds = await filters.boundingBox();
+            assert.ok(bounds);
+            await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+            await page.mouse.down();
+            await expect(filters).toBeFocused();
+            scriptGate.resolve();
+            await expect(page).toHaveURL(backPath.href);
+            await page.mouse.up();
+            await expect(filters).toBeFocused();
+          } finally {
+            scriptGate.resolve();
+            scriptGate = undefined;
+          }
+        } else {
+          await back.click();
+          await expect(citroen).toBeFocused();
+          await filters.click();
+        }
+        await expect(modelSelect).toHaveValue("C3");
+        await expect(gearbox).toBeVisible();
         await gearbox.selectOption("Manuelle");
         await apply.click();
         await page.getByRole("heading", {name:"Aucune annonce pour cette recherche"}).waitFor();
