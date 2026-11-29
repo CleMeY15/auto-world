@@ -42,7 +42,7 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0183 | Distinguer une fiche absente d’une lecture incomplète | [PR 329](https://github.com/CleMeY15/auto-world/pull/329) |
 | TASK-0184 | Continuer la pagination après une actualisation en échec | [PR 330](https://github.com/CleMeY15/auto-world/pull/330) |
 | TASK-0185 | Réessayer un rapport de démonstration après une panne du lecteur | [PR 331](https://github.com/CleMeY15/auto-world/pull/331) |
-| TASK-0186 | Afficher les seuils exacts de kilométrage et de prix appliqués dans la démo | [PR 332](https://github.com/CleMeY15/auto-world/pull/332) |
+| TASK-0186 | Afficher les seuils exacts de kilométrage et de prix appliqués dans la démo | [PR 332](https://github.com/CleMeY15/auto-world/pull/332) · acceptée sur le prototype à `9efa8b25` |
 | TASK-0187 | Rétablir la projection de recherche manquante au redémarrage du prototype | [PR 334](https://github.com/CleMeY15/auto-world/pull/334) |
 | TASK-0188 | Ouvrir les filtres dès le retour d’une fiche du catalogue membre | [PR 333](https://github.com/CleMeY15/auto-world/pull/333) |
 
