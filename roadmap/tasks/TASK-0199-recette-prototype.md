@@ -1,6 +1,6 @@
 # TASK-0199 — Essayer le parcours de recherche et de comparaison du prototype
 
-P1 · En cours · Prototype V1 synthétique isolé. Responsable produit et documentation, Codex gpt-6.2-astra, effort ultra. Branche `docs/task-0199-recette-prototype` sur `05358d7c`. Le [jalon d’utilisabilité](../../docs/decisions/ADR-0028-v1-prototype-functional-gate.md#v1-milestone-and-return-to-security) demande une démonstration et un avis utilisateur. Le [guide opérateur](../../docs/PROTOTYPE_WEB.md) documente le démarrage et la reprise. Il manque les manipulations et les points de contrôle pour la personne qui essaie le site.
+P1 · [Livrable documentaire accepté sur `main@d7bec8ec`](https://github.com/CleMeY15/auto-world/pull/347#issuecomment-7261533295) · Prototype V1 synthétique isolé. Avis utilisateur en attente. Responsable produit et documentation, Codex gpt-6.2-astra, effort ultra. Branche `docs/task-0199-recette-prototype` sur `05358d7c`. Le [jalon d’utilisabilité](../../docs/decisions/ADR-0028-v1-prototype-functional-gate.md#v1-milestone-and-return-to-security) demande une démonstration et un avis utilisateur. Le [guide opérateur](../../docs/PROTOTYPE_WEB.md) documente le démarrage et la reprise. Il manque les manipulations et les points de contrôle pour la personne qui essaie le site.
 
 ## Dépendances et portée
 
