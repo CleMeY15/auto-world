@@ -1,7 +1,7 @@
 import type { Publication } from "../../../catalogue/reader";
 import { formatDate, formatKm, formatPrice } from "../format";
 import { FavoriteButton, FavoriteNotice } from "../favorites";
-import { MemberLink } from "./member-link";
+import { MemberLink } from "../member-link";
 import { PhotoGallery } from "./photo-gallery";
 
 export function PublicationDetail({ item }: { item: Publication }) {
@@ -12,7 +12,7 @@ export function PublicationDetail({ item }: { item: Publication }) {
         <p>Annonce Leboncoin <span>·</span> N° {item.id}</p>
         <div className="catalogue-favorite-actions">
           <FavoriteButton id={item.id} label={item.label} />
-          <MemberLink key={item.id} id={item.id} />
+          <MemberLink key={item.id} path={`/catalogue/${item.id}`} subject="la fiche" />
         </div>
         <FavoriteNotice />
       </header>
@@ -40,8 +40,13 @@ export function PublicationDetail({ item }: { item: Publication }) {
             <div><dt>{item.dateKind === "file_export" ? "Exportée le" : "Observée le"}</dt>
               <dd><time dateTime={item.observedAt}>{formatDate(item.observedAt)}</time></dd></div>
           </dl>
-          <a className="aw-button catalogue-source-link" href={item.sourceUrl}
-            referrerPolicy="no-referrer" rel="external noreferrer">Voir l’annonce sur Leboncoin</a>
+          <div className="catalogue-detail-actions">
+            <a className="aw-button catalogue-source-link" href={item.sourceUrl}
+              referrerPolicy="no-referrer" rel="external noreferrer">Voir l’annonce sur Leboncoin</a>
+            <a className="site-nav" href="/historique-vehicule" target="_blank" rel="noopener noreferrer">
+              Demander l’historique au vendeur · Guide HistoVec (nouvel onglet)
+            </a>
+          </div>
         </section>
       </div>
       {item.photos.length > 0 && <details className="catalogue-photos">

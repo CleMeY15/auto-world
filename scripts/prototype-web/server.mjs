@@ -1,6 +1,6 @@
 import { withCancellation } from "../data-infra/cancellation.mjs";
 import { parseArguments, runServer } from "../prototype-application/server.mjs";
-import { prepareWebApplication, openWebApplication } from "./runtime.mjs";
+import { prepareWebApplication, openWebApplication, WEB_PROCESS_LOST } from "./runtime.mjs";
 
 try {
   const args = process.argv.slice(2);
@@ -13,7 +13,8 @@ try {
         ? { ...value, webUrl: "http://127.0.0.1:3111/demo" } : value));
     },
   }), { processExit: true });
-} catch {
-  console.error(JSON.stringify({ event: "prototype_web_failed", code: "prototype_web_start_failed" }));
+} catch (error) {
+  const code = error?.message === WEB_PROCESS_LOST ? WEB_PROCESS_LOST : "prototype_web_start_failed";
+  console.error(JSON.stringify({ event: "prototype_web_failed", code }));
   if (!process.exitCode) process.exitCode = 1;
 }
