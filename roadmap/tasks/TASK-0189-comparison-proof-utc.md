@@ -25,3 +25,13 @@ Chromium et WebKit, sur fixtures V2 : quatre parcours paramétrés (390 px à L
 Les huit jobs de la source `75456cd8` ont réussi. Sur Chromium et WebKit, le scénario exercé à Los Angeles (390 px) et à Paris (1 440 px) ouvre une comparaison par sélection puis par lien et vérifie le texte UTC et le `datetime` de chaque observation. Les quatre passages ont réussi. Les deux suites comptent 730 réussites et 10 exclusions. L’arbre Git de la fusion de contrôle `adb4ad99` est identique à celui de la source. [Chromium](https://github.com/CleMeY15/auto-world/actions/runs/46206930012/job/141173256756) · [WebKit](https://github.com/CleMeY15/auto-world/actions/runs/46206930012/job/141173256708)
 
 L’actualisation sur `main@3871f983` conserve le composant du comparateur et son scénario navigateur à l’identique.
+
+## Vérification avec les liens de fiche sur main
+
+Les essais locaux portent sur `84c71569`, qui intègre `main@acd1d777` et les liens de fiche de TASK-0179. Le build web, le typage, le lint et les 232 tests unitaires web réussissent. Les 16 exécutions Playwright ciblées passent dès le premier essai, huit sur Chromium et huit sur WebKit.
+
+À Los Angeles (390 × 900) et à Paris (1 440 × 900), chaque moteur affiche les mêmes heures UTC par sélection et par lien reçu. Le prix porte `00:00:01,400 UTC`, le kilométrage `00:00:01,700 UTC`, la déclaration `00:00:00,125 UTC` et la lecture `00:00:03 UTC`. Les attributs `datetime` correspondent aux quatre valeurs de la fixture V2. Sur les captures Chromium inspectées, les millisecondes restent lisibles dans la colonne mobile après défilement horizontal et les deux colonnes sont lisibles ensemble sur bureau. Le prix absent de la seconde publication reste « Prix non disponible », sans date.
+
+Sur l’API locale de démonstration, chaque moteur a ouvert la fiche exacte de la colonne au clavier. Une seule lecture a chargé son historique de 16 600 puis 16 400 EUR. À la fermeture, le lien retrouve le focus et « Différences uniquement » reste coché. Le serveur Next.js et l’API ont utilisé un loopback dédié au test.
+
+Un parcours complémentaire sur fixtures V2 a combiné les deux comportements sur Chromium mobile (390 × 844, Los Angeles). Entrée sur le lien de Publication 01 a ouvert `/demo#detail/lst_compare-1` et déclenché l’unique lecture de fiche. L’historique déplié affichait 32 000,01 EUR. Après fermeture, le focus est revenu au lien de Publication 01 sur `#compare`. Le texte et les attributs `datetime` du prix et du kilométrage correspondaient exactement à ceux d’avant ouverture. La cellule de prix absent de Publication 02 contenait toujours zéro élément `time`.
