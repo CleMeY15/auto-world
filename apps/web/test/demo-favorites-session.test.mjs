@@ -20,7 +20,7 @@ function tabs(initialIds = [], namespace = "offline") {
     store.hydrate();
     return {
       store,
-      notify() { store.reconcileStorageEvent({ key: store.storageKey, newValue: bytes, storageArea: storage }); },
+      notify(value = bytes) { store.reconcileStorageEvent({ key: store.storageKey, newValue: value, storageArea: storage }); },
       writes: () => writeAttempts,
       allowWrites() { rejectWrite = false; },
     };
@@ -80,6 +80,35 @@ test("undo after a failed removal restores its position and preserves a peer add
   assert.equal(a.store.undo(), true);
   assert.deepEqual(saved(), ["lst_first", "lst_last", "lst_peer"]);
 });
+
+for (const undoBeforeRecovery of [false, true]) {
+  test(`undo restores the last slot across a delayed peer addition (undo before recovery: ${undoBeforeRecovery})`, () => {
+    const { open, saved } = tabs(["lst_first", "lst_last"]);
+    const a = open(true);
+    const b = open();
+    a.store.remove("lst_last");
+    b.store.remove("lst_last");
+    if (undoBeforeRecovery) assert.equal(a.store.undo(), true);
+    a.notify();
+    b.store.add("lst_peer");
+    const delayed = JSON.stringify({ schemaVersion: 1, listingIds: saved() });
+    a.allowWrites();
+    const expected = ["lst_first", "lst_last", "lst_peer"];
+    if (undoBeforeRecovery) {
+      assert.equal(a.store.add("lst_recovered"), true);
+      expected.push("lst_recovered");
+    } else {
+      assert.equal(a.store.undo(), true);
+    }
+    assert.deepEqual(saved(), expected);
+    const writes = a.writes();
+    a.notify(delayed);
+    assert.deepEqual(a.store.getSnapshot(), { listingIds: expected, storageStatus: "persisted", canUndo: false });
+    assert.equal(a.writes(), writes);
+    assert.equal(a.store.add("lst_next"), true);
+    assert.deepEqual(saved(), [...expected, "lst_next"]);
+  });
+}
 
 test("recovery at capacity keeps the local edit private until the merged write fits", () => {
   const initial = Array.from({ length: 98 }, (_, index) => `lst_${index}`);

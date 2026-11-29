@@ -57,13 +57,20 @@ function failureStatus(error: unknown): FavoritesStorageStatus {
   return typeof error === "object" && error !== null && (error as { name?: unknown }).name === "QuotaExceededError" ? "quota" : "denied";
 }
 
-function mergeSessionEdits(current: readonly ListingId[], local: readonly ListingId[], edited: ReadonlySet<ListingId>): ListingId[] {
+type FavoriteEdit = "append" | "remove" | "restore";
+
+function mergeSessionEdits(current: readonly ListingId[], local: readonly ListingId[], edited: ReadonlyMap<ListingId, FavoriteEdit>): ListingId[] {
   const merged = current.filter((id) => !edited.has(id));
-  // Walk backwards so undo can restore an ID before its next surviving neighbour.
+  // Undo restores a slot even when the peer appended a new, as-yet unseen last item.
+  const positioned = local.filter((id) => edited.get(id) !== "append");
+  for (const [index, id] of positioned.entries()) {
+    if (edited.get(id) === "restore") merged.splice(index, 0, id);
+  }
+  // Insert private additions in click order before their next surviving neighbour, or at the end.
   let position = merged.length;
   for (let index = local.length - 1; index >= 0; index--) {
     const id = local[index]!;
-    if (edited.has(id)) merged.splice(position, 0, id);
+    if (edited.get(id) === "append") merged.splice(position, 0, id);
     else {
       const anchor = merged.indexOf(id);
       if (anchor >= 0) position = anchor;
@@ -82,8 +89,7 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
   let storage: FavoritesStorage | null | undefined;
   let observedBytes: string | null | undefined;
   let storageAuthority = false;
-  // Membership in the private copy determines the last add/remove for each edited ID.
-  let sessionEdits: Set<ListingId> | undefined;
+  let sessionEdits: Map<ListingId, FavoriteEdit> | undefined;
   const listeners = new Set<() => void>();
   const update = (nextIds: readonly ListingId[], nextStatus: FavoritesStorageStatus, nextRemoval: typeof removal): void => {
     ids = Object.freeze([...nextIds]);
@@ -121,8 +127,8 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
     // Recovery from a failed write rebases the pending edits in commitEdit.
     if (storageStatus === "persisted" && storage) readCurrent(storage);
   };
-  const commitEdit = (next: readonly ListingId[], edited: ListingId, nextRemoval: typeof removal): void => {
-    sessionEdits?.add(edited);
+  const commitEdit = (next: readonly ListingId[], edited: ListingId, edit: FavoriteEdit, nextRemoval: typeof removal): void => {
+    sessionEdits?.set(edited, edit);
     if (!storageAuthority) {
       update(next, storageStatus === "future" || storageStatus === "corrupt" ? storageStatus : "session", nextRemoval);
       return;
@@ -144,14 +150,14 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
       }
       const value = candidate.length <= itemLimit ? encode(candidate) : undefined;
       if (value === undefined) {
-        sessionEdits ??= new Set([edited]);
+        sessionEdits ??= new Map([[edited, edit]]);
         update(next, "quota", nextRemoval);
         return;
       }
       target.setItem(storageKey, value);
       observedBytes = value;
     } catch (error) {
-      sessionEdits ??= new Set([edited]);
+      sessionEdits ??= new Map([[edited, edit]]);
       storageAuthority = false;
       update(next, failureStatus(error), nextRemoval);
       return;
@@ -183,7 +189,7 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
       refreshForMutation();
       if (ids.includes(parsed.data) || ids.length >= itemLimit) return false;
       const next = [...ids, parsed.data];
-      commitEdit(next, parsed.data, removal);
+      commitEdit(next, parsed.data, "append", removal);
       return true;
     },
     remove(input: unknown) {
@@ -193,7 +199,7 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
       const index = ids.indexOf(parsed.data);
       if (index < 0) return false;
       const next = ids.filter((id) => id !== parsed.data);
-      commitEdit(next, parsed.data, { id: parsed.data, index });
+      commitEdit(next, parsed.data, "remove", { id: parsed.data, index });
       return true;
     },
     undo() {
@@ -201,7 +207,7 @@ export function createFavoritesStore(options: { readonly storageProvider?: () =>
       if (removal === undefined) return false;
       const next = [...ids];
       next.splice(Math.min(removal.index, next.length), 0, removal.id);
-      commitEdit(next, removal.id, undefined);
+      commitEdit(next, removal.id, "restore", undefined);
       return true;
     },
     reset() {
