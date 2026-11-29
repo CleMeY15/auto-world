@@ -64,6 +64,20 @@ export function parseArguments(args) {
   return Object.freeze(options);
 }
 
+// API-only applications run until cancellation. A supervised application can also
+// resolve termination with the failure that should survive protected recovery.
+async function waitForShutdown(signal, termination) {
+  if (signal.aborted) return;
+  const { promise: cancelled, resolve: onAbort } = Promise.withResolvers();
+  signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    const failure = await (termination ? Promise.race([cancelled, termination]) : cancelled);
+    if (!signal.aborted && failure) throw failure;
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
 export async function runServer(args, dependencies = {}) {
   const selected = parseArguments(args);
   (dependencies.assertPrototypeExecution ?? assertPrototypeExecution)(dependencies);
@@ -89,7 +103,7 @@ export async function runServer(args, dependencies = {}) {
     application = await open(state, { port: selected.port, seed: selected.seed, consume: selected.consume, onEvent, signal });
     if (signal.aborted) throw new Error("prototype_application_cancelled");
     emit({ event: "prototype_application_ready", project: state.project, port: application.port });
-    if (!signal.aborted) await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
+    await waitForShutdown(signal, application.termination);
   } catch (error) {
     failure = error;
   }

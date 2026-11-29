@@ -47,6 +47,8 @@ In the terminal running the prototype, press `Ctrl+C` once. The controller close
 
 An exit code of 130 after `SIGINT`, or 143 after `SIGTERM`, records cooperative shutdown and is not by itself evidence of lost data. A hard kill cannot guarantee orderly client cleanup; keep the printed project name and use the restart procedure below.
 
+If the owned Next.js process exits after `prototype_application_ready`, the controller closes the API and clients, stops the project, and reports `prototype_web_unexpected_exit` with exit code 1. Restart the printed project with `--project` and omit `--seed`. A cooperative signal received during shutdown retains its usual exit code.
+
 If a crashed controller left services running, stop only that exact owned project after confirming no controller still owns it:
 
 ```sh
