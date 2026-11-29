@@ -359,42 +359,52 @@ test("favorites explain corrupt, future and denied storage without overwriting i
   await expect(denied.getByRole("button", { name: "Retirer", exact: true })).toBeFocused();
 });
 
-test("a quota-limited tab keeps its favorite and session warning after a peer saves", async ({ page, context }) => {
-  const at = new Date().toISOString();
-  const listings = [listing(1, at), listing(2, at)];
-  await context.route("**/api/demo/v2/search", (route) => fulfill(route, response(listings)));
-  await context.route("**/api/demo/v2/listings/*", (route) => {
-    const result = listings.find((item) => route.request().url().endsWith(item.listingId));
-    return fulfill(route, response(result ? [result] : []));
+for (const finish of ["reloads", "resets"]) {
+  test(`a quota-limited tab keeps its favorite and session warning after a peer saves, then ${finish}`, async ({ page, context }) => {
+    const at = new Date().toISOString();
+    const listings = [listing(1, at), listing(2, at)];
+    await context.route("**/api/demo/v2/search", (route) => fulfill(route, response(listings)));
+    await context.route("**/api/demo/v2/listings/*", (route) => {
+      const result = listings.find((item) => route.request().url().endsWith(item.listingId));
+      return fulfill(route, response(result ? [result] : []));
+    });
+    await page.addInitScript((key) => {
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (name, value) {
+        if (this === localStorage && name === key) throw new DOMException("quota", "QuotaExceededError");
+        return setItem.call(this, name, value);
+      };
+    }, favoriteKey);
+    const peer = await context.newPage();
+    const buttons = (tab: Page) => tab.locator(".demo-result-card").getByRole("button", { name: /^(Ajouter aux|Retirer des) favoris$/ });
+    for (const tab of [page, peer]) {
+      await ready(tab);
+      await search(tab);
+    }
+    await buttons(page).first().click();
+    await page.getByRole("button", { name: "Enregistrés", exact: true }).click();
+    await expect(page.getByText("L’enregistrement local est plein. Les changements restent limités à cette session.")).toBeVisible();
+
+    await buttons(peer).nth(1).click();
+    await expect(page.getByText("Les favoris restent disponibles dans cette session, mais ils ne sont pas enregistrés sur cet appareil.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retirer", exact: true })).toHaveCount(2);
+    await expect(buttons(peer).first()).toHaveAttribute("aria-pressed", "false");
+    await expect(buttons(peer).nth(1)).toHaveAttribute("aria-pressed", "true");
+    expect(await peer.evaluate((key) => JSON.parse(localStorage.getItem(key)!).listingIds, favoriteKey)).toEqual([listings[1]!.listingId]);
+
+    if (finish === "resets") {
+      await page.getByRole("button", { name: "Réinitialiser les favoris" }).press("Enter");
+      await expect(page.getByText(/Abandonner les modifications de cette session/)).toBeVisible();
+      await page.getByRole("button", { name: "Confirmer la réinitialisation" }).press("Enter");
+      await expect(page.locator(".demo-announcement")).toHaveText(/modifications de favoris de cette session ont été effacées/);
+      expect(await peer.evaluate((key) => JSON.parse(localStorage.getItem(key)!).listingIds, favoriteKey)).toEqual([listings[1]!.listingId]);
+    } else {
+      await page.reload();
+    }
+    await expect(page.getByRole("button", { name: "Retirer", exact: true })).toHaveCount(1);
+    await expect(page.getByText(/ne sont pas enregistrés sur cet appareil/)).toHaveCount(0);
   });
-  await page.addInitScript((key) => {
-    const setItem = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (name, value) {
-      if (this === localStorage && name === key) throw new DOMException("quota", "QuotaExceededError");
-      return setItem.call(this, name, value);
-    };
-  }, favoriteKey);
-  const peer = await context.newPage();
-  const buttons = (tab: Page) => tab.locator(".demo-result-card").getByRole("button", { name: /^(Ajouter aux|Retirer des) favoris$/ });
-  for (const tab of [page, peer]) {
-    await ready(tab);
-    await search(tab);
-  }
-  await buttons(page).first().click();
-  await page.getByRole("button", { name: "Enregistrés", exact: true }).click();
-  await expect(page.getByText("L’enregistrement local est plein. Les changements restent limités à cette session.")).toBeVisible();
-
-  await buttons(peer).nth(1).click();
-  await expect(page.getByText("Les favoris restent disponibles dans cette session, mais ils ne sont pas enregistrés sur cet appareil.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Retirer", exact: true })).toHaveCount(2);
-  await expect(buttons(peer).first()).toHaveAttribute("aria-pressed", "false");
-  await expect(buttons(peer).nth(1)).toHaveAttribute("aria-pressed", "true");
-  expect(await peer.evaluate((key) => JSON.parse(localStorage.getItem(key)!).listingIds, favoriteKey)).toEqual([listings[1]!.listingId]);
-
-  await page.reload();
-  await expect(page.getByRole("button", { name: "Retirer", exact: true })).toHaveCount(1);
-  await expect(page.getByText(/ne sont pas enregistrés sur cet appareil/)).toHaveCount(0);
-});
+}
 
 test("successive favorites survive a delayed notification, quota failure and recovery", async ({ page, context }) => {
   const listings = [1, 2, 3].map((index) => listing(index, new Date().toISOString()));
@@ -489,6 +499,85 @@ test("cross-tab reconciliation, removal, undo and confirmed reset preserve favor
   expect(await page.evaluate((key) => localStorage.getItem(key), favoriteKey)).toBeNull();
   await expect(page.getByRole("heading", { name: "Mes listes" })).toBeFocused();
 });
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test(`favorite reset needs a fresh confirmation after a peer edit at ${viewport.width}px`, async ({ page, context }, testInfo) => {
+    const at = new Date().toISOString();
+    const listings = [listing(1, at), listing(2, at)];
+    const ids = listings.map((item) => item.listingId);
+    const bytes = (listingIds: string[]) => JSON.stringify({ schemaVersion: 1, listingIds });
+    const peer = await context.newPage();
+    await mockDemoCatalog(peer);
+    await peer.goto("/demo");
+    const replace = (value: string) => peer.evaluate(({ key, value }) => localStorage.setItem(key, value), { key: favoriteKey, value });
+    const stored = () => peer.evaluate((key) => localStorage.getItem(key), favoriteKey);
+    await replace(bytes(ids.slice(0, 1)));
+    await page.setViewportSize(viewport);
+    await mockDemoCatalog(page);
+    await page.route("**/api/demo/v2/listings/*", (route) =>
+      fulfill(route, response(listings.filter((item) => route.request().url().endsWith(item.listingId)), { dataAsOf: at })));
+    await page.goto("/demo#saved");
+    await page.bringToFront();
+    const reset = page.getByRole("button", { name: "Réinitialiser les favoris" });
+    const confirm = page.getByRole("button", { name: "Confirmer la réinitialisation" });
+    const notice = page.locator("#demo-favorite-reset-notice");
+    const cards = page.locator(".demo-saved-list > li");
+    const heading = page.getByRole("heading", { name: "Mes listes" });
+    const capture = async (name: string) => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await testInfo.attach(name, { body: await page.screenshot({ scale: "css", animations: "disabled" }), contentType: "image/png" });
+    };
+    await expect(cards).toHaveCount(1);
+    await reset.press("Enter");
+    await expect(confirm).toBeFocused();
+    await expect(confirm).toBeInViewport({ ratio: 1 });
+    await capture("confirmation");
+    await replace(bytes(ids));
+    await expect(confirm).toHaveCount(0);
+    await expect(notice).toBeFocused();
+    await expect(cards).toHaveCount(2);
+    await expect(page.locator(".demo-announcement")).toHaveText(/annul|chang/iu);
+    await expect(notice).toHaveText("L’effacement a été annulé. Vérifiez la liste des favoris.");
+    expect(await stored()).toBe(bytes(ids));
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await capture("favoris-actualises");
+
+    // A same-document write changes the shared bytes without notifying this page.
+    await reset.press("Enter");
+    await expect(confirm).toBeFocused();
+    const lastFavorite = bytes(ids.slice(1));
+    await page.evaluate(({ key, value }) => localStorage.setItem(key, value), { key: favoriteKey, value: lastFavorite });
+    await page.keyboard.press("Enter");
+    await expect(notice).toBeFocused();
+    await expect(cards).toHaveCount(1);
+    expect(await stored()).toBe(lastFavorite);
+
+    // Tab through the updated favorite to reach a fresh confirmation.
+    for (let steps = 0; steps < 12 && !(await reset.evaluate((button) => document.activeElement === button)); steps++) {
+      await page.keyboard.press("Tab");
+    }
+    await expect(reset).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("status").filter({ hasText: "Aucun élément enregistré" })).toBeVisible();
+    await expect(heading).toBeFocused();
+    expect(await stored()).toBeNull();
+
+    // A future envelope also withdraws consent, even though no reset button remains.
+    await replace(bytes(ids));
+    await expect(cards).toHaveCount(2);
+    await reset.press("Enter");
+    await expect(confirm).toBeFocused();
+    const future = JSON.stringify({ schemaVersion: 2, listingIds: ids });
+    await replace(future);
+    await expect(page.getByText(/version plus récente/)).toBeVisible();
+    await expect(confirm).toHaveCount(0);
+    await expect(reset).toHaveCount(0);
+    await expect(notice).toBeFocused();
+    expect(await stored()).toBe(future);
+  });
+}
 
 test("direct Saved navigation bootstraps the catalog before exposing synthetic labels", async ({ page }) => {
   const at = new Date().toISOString();

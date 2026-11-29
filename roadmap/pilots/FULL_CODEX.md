@@ -90,3 +90,5 @@ pending, cost/tokens/human effort unknown.
 28 novembre 2026. [TASK-0151, favoris du catalogue membre](../../docs/validation/TASK-0151.md) : présentation locale sur aa5a3f94 à 13:44 UTC après vérification de la frontière de session et des pixels mobile/bureau. Réalisation Codex gpt-6.2-astra / ultra, revue indépendante attribuée au coordinateur. Acceptations source/main attendues.
 
 28 novembre 2026. [TASK-0152, pagination membre](../../docs/validation/TASK-0152.md), Codex gpt-6.2-astra / ultra. La recette privée sur 1c7ad839 a révélé le besoin d’un rendu HTML explicite sans JavaScript. Après correction, quatre configurations et les deux parcours sans JavaScript passent. Revue et décision de livraison attribuées au coordinateur. Coûts inconnus.
+
+29 novembre 2026. [TASK-0198, confirmation des favoris entre onglets](../../docs/validation/TASK-0198.md). Codex gpt-6.2-astra / ultra. Mesures et décision de livraison dans la validation.
