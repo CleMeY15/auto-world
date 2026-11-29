@@ -132,7 +132,7 @@ test("opening a local comparison does not repeat date formatting for unrelated e
     // Count actual production formatting work without React internals or timing assumptions.
     Intl.DateTimeFormat = new Proxy(Intl.DateTimeFormat, {
       construct(target, args, newTarget) {
-        if (args[0] === "fr-FR" && args[1]?.dateStyle === "medium" && args[1]?.timeStyle === "short") state.calls += 1;
+        if (args[0] === "fr-FR" && args[1]?.timeZone === "UTC" && args[1]?.second === "2-digit") state.calls += 1;
         return Reflect.construct(target, args, newTarget);
       },
     });
@@ -445,3 +445,57 @@ test("comparison viewport matrix, keyboard scroll and enlarged text remain acces
     }
   }
 });
+
+for (const [timezoneId, width] of [["America/Los_Angeles", 390], ["Europe/Paris", 1440]] as const) {
+  test.describe(timezoneId, () => {
+    test.use({ timezoneId, viewport: { width, height: 900 } });
+
+    test("selected and linked comparisons show the exact UTC evidence instants", async ({ page }, testInfo) => {
+      const priceAt = "2026-11-20T00:00:01.400Z";
+      const mileageAt = "2026-11-20T00:00:01.700Z";
+      const capturedAt = "2026-11-20T00:00:00.125Z";
+      const dataAsOf = "2026-11-20T00:00:03.000Z";
+      await page.clock.setFixedTime(new Date(dataAsOf));
+      const item = publication(1, priceAt, { conflict: true });
+      const results = [{
+        ...item,
+        evidence: item.evidence.map((row) => row.field === "mileage" ? { ...row, observedAt: mileageAt } : row),
+        descriptionEvidence: item.descriptionEvidence.map((row) => row.evidenceId === item.description.evidenceId ? { ...row, capturedAt } : row),
+      }, publication(2, mileageAt, { missing: true })];
+      await mockDemoCatalog(page);
+      await page.route("**/api/demo/v2/search", (route) => fulfillJson(route, v2Envelope(v2Response(results, { dataAsOf }))));
+      for (const result of results) {
+        await page.route(`**/api/demo/v2/listings/${result.listingId}`, (route) => fulfillJson(route, v2Envelope(v2Response([result], { dataAsOf }))));
+      }
+      await page.goto("/demo");
+      await search(page);
+      await openComparison(page);
+      for (const mode of ["selection", "link"]) {
+        if (mode === "link") {
+          await page.locator("#demo-comparison-link-start").click();
+          await page.goto(await page.locator("#demo-comparison-link-url").inputValue());
+          await page.locator("#demo-comparison-link-load").click();
+        }
+        for (const [field, instant, expected] of [
+          ["price", priceAt, /20 nov\. 2026.*00:00:01,400 UTC/],
+          ["mileage", mileageAt, /20 nov\. 2026.*00:00:01,700 UTC/],
+          ["firstRegistrationYear", capturedAt, /20 nov\. 2026.*00:00:00,125 UTC/],
+        ] as const) {
+          const time = page.locator(`[data-comparison-field="${field}"] td`).first().locator("time");
+          await expect(time).toHaveAttribute("datetime", instant);
+          await expect(time).toHaveText(expected);
+        }
+        const missingPrice = page.locator('[data-comparison-field="price"] td').nth(1);
+        await expect(missingPrice).toHaveText("Prix non disponible");
+        await expect(missingPrice.locator("time")).toHaveCount(0);
+        const snapshot = page.locator(`time[datetime="${dataAsOf}"]`);
+        await expect(snapshot).toHaveCount(mode === "selection" ? 1 : 2);
+        await expect(snapshot.first()).toHaveText(/20 nov\. 2026.*00:00:03 UTC/);
+        const priceCell = page.locator('[data-comparison-field="price"] td').first();
+        await priceCell.evaluate((cell) => cell.scrollIntoView({ inline: "center", block: "center" }));
+        await expect(priceCell).toBeInViewport({ ratio: 1 });
+        await capture(page, testInfo, `comparison-proof-${width}-${mode}-${testInfo.project.name}.png`);
+      }
+    });
+  });
+}

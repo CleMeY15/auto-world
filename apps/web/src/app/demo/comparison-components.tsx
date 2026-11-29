@@ -30,10 +30,6 @@ const statusLabels: Record<ComparisonStatus, string> = {
   insufficient: "Incomplet",
 };
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
-}
-
 function selectedObservation(result: DemoResultV2, field: "price" | "mileage"): DemoEvidence | undefined {
   const selected = result[field];
   if (selected.status === "unavailable") return undefined;
@@ -56,7 +52,7 @@ function ObservationMetadata({ result, field }: { readonly result: DemoResultV2;
   if (observation === undefined) return <span className="demo-comparison-meta">Observation liée indisponible.</span>;
   return (
     <span className="demo-comparison-meta">
-      Observé le <time dateTime={observation.observedAt}>{formatDate(observation.observedAt)}</time>
+      Observé le <time dateTime={observation.observedAt}>{formatObservationTimestamp(observation.observedAt)}</time>
       {" · "}Confiance {formatObservationConfidence(observation.confidenceBps)}
     </span>
   );
@@ -67,7 +63,7 @@ function AuthoredMetadata({ result }: { readonly result: DemoResultV2 }) {
   if (evidence === undefined) return <span className="demo-comparison-meta">Déclaration synthétique non disponible.</span>;
   return (
     <span className="demo-comparison-meta">
-      Marque, modèle et année : déclaration issue d’une fixture synthétique, non vérifiée. Déclaré le <time dateTime={evidence.capturedAt}>{formatDate(evidence.capturedAt)}</time>.
+      Marque, modèle et année : déclaration issue d’une fixture synthétique, non vérifiée. Déclaré le <time dateTime={evidence.capturedAt}>{formatObservationTimestamp(evidence.capturedAt)}</time>.
     </span>
   );
 }
@@ -221,7 +217,7 @@ export function ComparisonScreen({ entries, response, catalog, online, refreshEr
         <>
           <div className="demo-comparison-snapshot">
             <p>Valeurs de cette recherche, non actualisées automatiquement.</p>
-            <p>Données arrêtées au <time dateTime={response.dataAsOf}>{formatDate(response.dataAsOf)}</time>.</p>
+            <p>Données arrêtées au <time dateTime={response.dataAsOf}>{formatObservationTimestamp(response.dataAsOf)}</time>.</p>
           </div>
           {entries.length >= 2 ? <div className="demo-comparison-persistence-actions"><ComparisonLinkCreator listingIds={entries.map((entry) => entry.result.listingId)} />{saveControl}</div> : null}
           {response.state === "partial" ? <Banner role="note" tone="warning">La projection est partielle : la comparaison porte uniquement sur les publications affichées.</Banner> : null}
