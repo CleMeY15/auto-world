@@ -1,5 +1,5 @@
 import { parseListingId, type ListingId } from "@auto-world/vehicle-schema";
-import { parseStrictJson } from "./strict-json.ts";
+import { readStoredEnvelope } from "./stored-envelope.ts";
 import { demoStorageKeys, type DemoStorageNamespace } from "./storage-namespace.ts";
 
 export const DEMO_FAVORITES_KEY = demoStorageKeys("offline").favorites;
@@ -30,12 +30,10 @@ const serverSnapshot: FavoritesSnapshot = Object.freeze({ listingIds: Object.fre
 
 function decode(source: string | null): Decoded {
   if (source === null) return { kind: "valid", ids: [] };
-  if (new TextEncoder().encode(source).byteLength > byteLimit) return { kind: "corrupt" };
-  let input: unknown;
-  try { input = parseStrictJson(source); } catch { return { kind: "corrupt" }; }
-  if (typeof input !== "object" || input === null || Array.isArray(input)) return { kind: "corrupt" };
-  const value = input as Record<string, unknown>;
-  if (value.schemaVersion !== 1) return typeof value.schemaVersion === "number" && value.schemaVersion > 1 ? { kind: "future" } : { kind: "corrupt" };
+  const envelope = readStoredEnvelope(source, 1, byteLimit, byteLimit);
+  if (envelope.kind !== "object") return envelope;
+  const value = envelope.value;
+  if (value.schemaVersion !== 1) return { kind: "corrupt" };
   if (Object.keys(value).sort().join() !== "listingIds,schemaVersion" || !Array.isArray(value.listingIds) || value.listingIds.length > itemLimit) return { kind: "corrupt" };
   const ids: ListingId[] = [];
   const seen = new Set<string>();
@@ -46,6 +44,7 @@ function decode(source: string | null): Decoded {
     seen.add(parsed.data);
     ids.push(parsed.data);
   }
+  // Exact V1 round-trip also rejects duplicate members and noncanonical JSON.
   if (encode(ids) !== source) return { kind: "corrupt" };
   return { kind: "valid", ids: Object.freeze(ids) };
 }

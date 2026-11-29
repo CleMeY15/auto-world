@@ -191,7 +191,7 @@ function storageCopy(status: FavoritesStorageStatus) {
   if (status === "quota") return "L’enregistrement local est plein. Les changements restent limités à cette session.";
   if (status === "denied") return "Le stockage local est inaccessible. Les changements restent limités à cette session.";
   if (status === "corrupt") return "Les favoris enregistrés sont illisibles. Vous pouvez les réinitialiser explicitement.";
-  if (status === "future") return "Ces favoris proviennent d’une version plus récente. Ils sont préservés et ne seront pas modifiés.";
+  if (status === "future") return "Les favoris enregistrés sont préservés. Leur format est trop volumineux ou provient d’une version plus récente. Vos changements restent limités à cette session.";
   return undefined;
 }
 
@@ -200,7 +200,7 @@ function savedSearchStorageCopy(status: SavedSearchStorageStatus) {
   if (status === "quota") return "L’enregistrement local est plein. Les modifications des recherches restent limitées à cette session.";
   if (status === "denied") return "Le stockage local est inaccessible. Les modifications des recherches restent limitées à cette session.";
   if (status === "corrupt") return "Les recherches enregistrées sont illisibles. Vous pouvez les réinitialiser explicitement.";
-  if (status === "future") return "Ces recherches enregistrées proviennent d’une version plus récente. Elles sont préservées et ne seront pas modifiées.";
+  if (status === "future") return "Ces recherches enregistrées sont préservées en lecture seule (version plus récente ou inconnue).";
   return undefined;
 }
 
@@ -209,7 +209,7 @@ function savedComparisonStorageCopy(status: SavedComparisonStorageStatus) {
   if (status === "quota") return "L’enregistrement local est plein. Les modifications des comparaisons restent limitées à cette session.";
   if (status === "denied") return "Le stockage local est inaccessible. Les modifications des comparaisons restent limitées à cette session.";
   if (status === "corrupt") return "Les comparaisons enregistrées sont illisibles. Vous pouvez les réinitialiser explicitement.";
-  if (status === "future") return "Ces comparaisons proviennent d’une version plus récente ou d’un format non pris en charge. Elles sont préservées et ne seront pas modifiées.";
+  if (status === "future") return "Ces comparaisons sont préservées en lecture seule (version plus récente ou inconnue).";
   return undefined;
 }
 
