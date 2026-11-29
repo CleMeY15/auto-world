@@ -1,4 +1,5 @@
 import { parseListingId, type ListingId } from "@auto-world/vehicle-schema";
+import { readStoredEnvelope } from "./stored-envelope.ts";
 import { demoStorageKeys, type DemoStorageNamespace } from "./storage-namespace.ts";
 
 export const DEMO_FAVORITES_KEY = demoStorageKeys("offline").favorites;
@@ -27,45 +28,23 @@ export interface FavoritesStore {
 type Decoded = { readonly kind: "valid"; readonly ids: readonly ListingId[] } | { readonly kind: "corrupt" } | { readonly kind: "future" };
 const serverSnapshot: FavoritesSnapshot = Object.freeze({ listingIds: Object.freeze([]), storageStatus: "unhydrated", canUndo: false });
 
-// A bounded, well-formed object that failed V1 validation may still declare a newer
-// version before a duplicate key. JSON.parse retains only its last declaration.
-function classifyInvalidObject(source: string): Decoded {
-  const stringsAndDelimiters = /"(?:[^"\\]|\\.)*"|[{}[\]]/gu;
-  const numericMember = /\s*:\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/uy;
-  let depth = 0;
-  for (const token of source.matchAll(stringsAndDelimiters)) {
-    const text = token[0];
-    if (text === "{" || text === "[") depth++;
-    else if (text === "}" || text === "]") depth--;
-    else if (depth === 1) {
-      numericMember.lastIndex = token.index + text.length;
-      const member = numericMember.exec(source);
-      if (member && Number(member[1]) > 1 && JSON.parse(text) === "schemaVersion") return { kind: "future" };
-    }
-  }
-  return { kind: "corrupt" };
-}
-
 function decode(source: string): Decoded {
-  // Beyond the inspection budget, the version is unknown. Keep the same write/reset protection as a future version.
-  if (source.length > byteLimit || new TextEncoder().encode(source).byteLength > byteLimit) return { kind: "future" };
-  let input: unknown;
-  try { input = JSON.parse(source); } catch { return { kind: "corrupt" }; }
-  if (typeof input !== "object" || input === null || Array.isArray(input)) return { kind: "corrupt" };
-  const value = input as Record<string, unknown>;
-  if (value.schemaVersion !== 1) return typeof value.schemaVersion === "number" && value.schemaVersion > 1 ? { kind: "future" } : classifyInvalidObject(source);
-  if (Object.keys(value).sort().join() !== "listingIds,schemaVersion" || !Array.isArray(value.listingIds) || value.listingIds.length > itemLimit) return classifyInvalidObject(source);
+  const envelope = readStoredEnvelope(source, 1, byteLimit, byteLimit);
+  if (envelope.kind !== "object") return envelope;
+  const value = envelope.value;
+  if (value.schemaVersion !== 1) return { kind: "corrupt" };
+  if (Object.keys(value).sort().join() !== "listingIds,schemaVersion" || !Array.isArray(value.listingIds) || value.listingIds.length > itemLimit) return { kind: "corrupt" };
   const ids: ListingId[] = [];
   const seen = new Set<string>();
   for (let index = 0; index < value.listingIds.length; index += 1) {
-    if (!(index in value.listingIds)) return classifyInvalidObject(source);
+    if (!(index in value.listingIds)) return { kind: "corrupt" };
     const parsed = parseListingId(value.listingIds[index]);
-    if (!parsed.success || seen.has(parsed.data)) return classifyInvalidObject(source);
+    if (!parsed.success || seen.has(parsed.data)) return { kind: "corrupt" };
     seen.add(parsed.data);
     ids.push(parsed.data);
   }
   // Exact V1 round-trip also rejects duplicate members and noncanonical JSON.
-  if (encode(ids) !== source) return classifyInvalidObject(source);
+  if (encode(ids) !== source) return { kind: "corrupt" };
   return { kind: "valid", ids: Object.freeze(ids) };
 }
 function encode(ids: readonly ListingId[]): string | undefined {

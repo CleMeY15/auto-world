@@ -73,6 +73,8 @@ test("duplicate V1 members still require explicit recovery", () => {
 
 test("a future top-level version protects duplicate markers in either order", () => {
   for (const [source, expected] of [
+    ['{"schemaVersion":1.0000000000000001,"listingIds":[]}', "future"],
+    ['{"schemaVersion":10000000000000001e-16,"schemaVersion":1,"listingIds":[]}', "future"],
     ['{"schemaVersion":2,"schemaVersion":1,"listingIds":[]}', "future"],
     ['{"schemaVersion":1,"schemaVersion":2,"listingIds":[]}', "future"],
     [String.raw`{"schema\u0056ersion":2e0,"schemaVersion":1,"listingIds":[]}`, "future"],

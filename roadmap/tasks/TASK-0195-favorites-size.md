@@ -21,6 +21,10 @@ La première revue a reproduit la suppression après lecture d’un objet conten
 
 Le test de régression échoue sur la première révision. Après correction, deux déclarations contradictoires sont préservées dans les deux ordres, à l’hydratation comme après notification. Le double marqueur V1 reste récupérable sur demande. Le test couvre aussi un nom de champ échappé, la notation exponentielle et une seconde déclaration nulle. Les 25 tests ciblés du store et de ses frontières de taille réussissent.
 
+## Déclaration numérique au-delà de la précision de JavaScript
+
+La revue de la lecture commune a identifié un cas supplémentaire. Avec `{"schemaVersion":1.0000000000000001,"listingIds":[]}`, la première version du correctif rendait encore `corrupt` et le reset effaçait la clé. Favoris reprend le lecteur partagé de TASK-0196 avec son propre plafond de 8 192 octets pour l’admission et l’inspection. Le test vérifie cette fraction et sa forme exponentielle avant un second marqueur V1, à l’hydratation et après notification. Le test échouait sur la tête précédente. Après intégration de TASK-0196, les 33 tests ciblés de favoris, de frontières de taille et de lecture des versions réussissent, ainsi que le lint, la compilation TypeScript des tests et le build web. La lecture des identifiants, la resérialisation exacte de la V1 et les opérations de session restent propres aux favoris. [Lecteur partagé](../../apps/web/src/demo/stored-envelope.ts)
+
 ## Jonction à l’intégration
 
 Les [écritures successives de #337](https://github.com/CleMeY15/auto-world/pull/337) et la [reprise de session de #338](https://github.com/CleMeY15/auto-world/pull/338) touchent le même store. À la reprise, appliquer la classification de `decode` à chaque relecture qu’elles introduisent et conserver le veto d’écriture et de reset pour le statut protégé. Rejouer les tests de frontières avec leurs suites de concurrence et de quota. Les index centraux, la surveillance, la revue indépendante et la fusion relèvent du coordinateur.
