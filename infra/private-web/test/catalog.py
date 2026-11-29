@@ -80,7 +80,7 @@ class Gateway(unittest.TestCase):
         for path in ("/", "/demo", "/catalogue", target, "/icon.svg", "/_next/static/chunks/main.js"):
             with self.subTest(path=path):
                 self.assertEqual(self.check(client, path), 204)
-        for path in ("/api/demo/v2/catalog", "/demo/rapports/123/a", "/internal/catalog", "/_next/data/build/catalogue/42.json", "/catalogue/01",
+        for path in ("/api/demo/v2/catalog", "/demo/mise-plafond", "/demo/rapports/123/a", "/internal/catalog", "/_next/data/build/catalogue/42.json", "/catalogue/01",
                      "/catalogue/%2f", "/catalogue/123/extra", "//example.org", "/catalogue/"):
             with self.subTest(path=path):
                 self.assertEqual(self.check(client, path), 403)
@@ -102,6 +102,7 @@ class Gateway(unittest.TestCase):
         self.assertEqual(self.check(client, "/catalogue/42"), 403)
         self.assertEqual(self.check(client, "/api/demo/v2/catalog"), 204)
         self.assertEqual(self.check(client, "/demo/rapports/123/a"), 204)
+        self.assertEqual(self.check(client, "/demo/mise-plafond"), 204)
 
 
 class Preflight(unittest.TestCase):

@@ -7,6 +7,7 @@ import { compose, initProject, InfraError, loadProject, reset, root, run, servic
 import { migration, migrationChecksum, migrationSql, sqlText } from "./migrations.mjs";
 import { fixtureTransaction, syntheticFixture } from "./fixtures.mjs";
 import { prepareTools, redis, s3, search, serviceHealth, writeRaw } from "./probes.mjs";
+import { phaseFailureRecord } from "./integration-receipt.mjs";
 import { digestBytes } from "./raw-protocol.mjs";
 import { discardTestProject } from "./ephemeral.mjs";
 import { protectedRecovery, withCancellation } from "./cancellation.mjs";
@@ -27,16 +28,7 @@ async function phase(name, fn) {
     console.log(JSON.stringify(records.at(-1)));
     return result;
   } catch (error) {
-    const sqlError = error instanceof InfraError ? error : error?.actual instanceof InfraError ? error.actual : undefined;
-    const sqlstate = sqlError?.code === "infra_sql_failed" ? sqlError.stderr?.match(/ERROR:\s+([A-Z0-9]{5})/u)?.[1] : undefined;
-    const checkLine = error?.stack?.match(/\/integration\.mjs:(\d{1,5}):\d+/u)?.[1];
-    const s3Failure = error instanceof InfraError && error.code === "infra_s3_request_failed" ? [
-      ["access_denied", /\(AccessDenied\)|\(403\)/u], ["invalid_key", /\(InvalidAccessKeyId\)/u],
-      ["signature_mismatch", /\(SignatureDoesNotMatch\)/u], ["permission_denied", /Permission denied/iu],
-      ["endpoint_unavailable", /Could not connect to the endpoint|Connect timeout|Read timeout/iu],
-      ["invalid_cli_option", /Unknown options|Invalid choice/u],
-    ].filter(([, pattern]) => pattern.test(error.stderr ?? "")).map(([code]) => code) : undefined;
-    records.push({ phase: name, status: "failed", code: error instanceof InfraError ? error.code : "assertion_failed", ...(sqlstate ? { sqlstate } : {}), ...(checkLine ? { checkLine: Number(checkLine) } : {}), ...(s3Failure ? { s3Failure } : {}), durationMs: Date.now() - started });
+    records.push(phaseFailureRecord(name, error, Date.now() - started));
     throw error;
   }
 }
