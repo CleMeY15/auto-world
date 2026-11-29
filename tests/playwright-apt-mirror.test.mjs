@@ -36,7 +36,7 @@ test("both hosted install steps prepare the archive before installing the browse
     assert.ok(workflow.includes([
       "        run: |",
       `          sudo /usr/bin/python3.12 -I -S ${helper} /etc/apt/apt-mirrors.txt`,
-      "          pnpm --filter @auto-world/web exec playwright install --with-deps chromium webkit",
+      `          pnpm --filter @auto-world/web exec playwright install --with-deps ${name === "ci" ? '"$PROJECT"' : "chromium webkit"}`,
     ].join("\n")));
     if (name === "prototype-web") {
       for (const section of [workflow.split("  pull_request:\n")[1].split("  push:\n")[0],

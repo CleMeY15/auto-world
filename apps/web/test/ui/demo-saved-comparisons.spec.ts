@@ -639,8 +639,13 @@ test("200 percent platform and Verdana text with reduced motion keep the flow op
     await page.goto("/demo");
     await page.evaluate((key) => localStorage.removeItem(key), savedComparisonsKey);
     await openAcceptedComparison(page);
-    if (font === "verdana") await page.addStyleTag({ content: ":root { --aw-font-family: Verdana, sans-serif; }" });
-    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    await page.evaluate((family) => {
+      const style = document.documentElement.style;
+      style.fontSize = "200%";
+      if (family === "verdana") style.setProperty("--aw-font-family", "Verdana, sans-serif");
+    }, font);
+    await expect(page.locator("html")).toHaveCSS("font-size", "32px");
+    if (font === "verdana") await expect(page.locator("body")).toHaveCSS("font-family", /^Verdana,/i);
     if (await page.locator(".demo-save-comparison-form").count() === 0) await page.locator("#demo-save-comparison-start").click();
     await expect(page.getByLabel("Nom de la comparaison")).toBeFocused();
     await expectNoPageOverflow(page);
