@@ -65,16 +65,17 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
   criteria: PageWindow; brands: readonly string[]; modelsByBrand: Readonly<Record<string, readonly string[]>>;
   filterOptions: FilterOptions; active: number;
 }) {
-  const [brand, setBrand] = useState(() => matchingLabel(brands, criteria.brand));
+  const appliedBrand = matchingLabel(brands, criteria.brand);
+  const [brand, setBrand] = useState(appliedBrand);
   const models = Object.hasOwn(modelsByBrand, brand) ? modelsByBrand[brand] ?? [] : [];
   const [model, setModel] = useState(() => matchingLabel(models, criteria.model));
-  const [enhanced, setEnhanced] = useState(false);
-  const enableCombinedForm = useCallback((group: HTMLDivElement | null) => {
-    if (!group) return;
-    const select = group.querySelector("select");
-    // A native choice started before hydration keeps its submit button and focus.
-    if (!group.contains(document.activeElement) && select?.value === brand) setEnhanced(true);
-  }, [brand]);
+  const readNativeChoice = useCallback((select: HTMLSelectElement | null) => {
+    // The member may already have changed the native select while scripts were loading.
+    if (select && select.value !== appliedBrand) {
+      setBrand(select.value);
+      setModel("");
+    }
+  }, [appliedBrand]);
 
   const filters = <form action="/catalogue" method="get" aria-label="Filtrer les annonces" className="catalogue-filter-form"
     onInvalidCapture={event => {
@@ -95,19 +96,19 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
     {criteria.q && <input type="hidden" name="q" value={criteria.q} />}
     {criteria.limit !== 20 && <input type="hidden" name="limit" value={criteria.limit} />}
     <div className="catalogue-primary-filters">
-      <div className="catalogue-select-label" ref={enableCombinedForm}>
+      <div className="catalogue-select-label">
         <label htmlFor="catalogue-brand">Marque</label>
         <div className="catalogue-brand-choice">
-          <select id="catalogue-brand" className="site-select" name="brand" defaultValue={brand}
-            form={enhanced ? undefined : brandFormId}
-            onChange={enhanced ? event => { setBrand(event.currentTarget.value); setModel(""); } : undefined}>
+          <select id="catalogue-brand" className="site-select" name="brand" defaultValue={appliedBrand}
+            form={brandFormId} ref={readNativeChoice}
+            onChange={event => { setBrand(event.currentTarget.value); setModel(""); }}>
             <option value="">Toutes les marques</option>
             {brand && !brands.includes(brand) && <option>{brand}</option>}
             {brands.map(option => <option key={option}>{option}</option>)}
           </select>
-          {!enhanced && <Button form={brandFormId} type="submit" variant="secondary">Appliquer la marque</Button>}
+          <Button form={brandFormId} type="submit" variant="secondary">Appliquer la marque</Button>
         </div>
-        {!enhanced && <input type="hidden" name="brand" value={brand} />}
+        <input type="hidden" name="brand" value={brand} />
       </div>
       <div className="catalogue-select-label">
         <label htmlFor="catalogue-model">Modèle</label>
@@ -177,7 +178,7 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
   </form>;
 
   return <>
-    {!enhanced && <NativeBrandForm criteria={criteria} />}
+    <NativeBrandForm criteria={criteria} />
     {filters}
   </>;
 }

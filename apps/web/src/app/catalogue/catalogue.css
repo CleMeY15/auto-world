@@ -171,4 +171,4 @@
 .catalogue-detail-navigation a { min-height: var(--aw-size-touch); }
 
 .catalogue-brand-choice { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
-.catalogue-brand-choice .site-select { flex: 1 1 7rem; }
+.catalogue-brand-choice .site-select { flex: 1 1 auto; width: auto; }

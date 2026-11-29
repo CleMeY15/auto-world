@@ -2,6 +2,39 @@ import assert from "node:assert/strict";
 import { URLSearchParams } from "node:url";
 import { expect } from "@playwright/test";
 
+async function checkFilterPressDuringHydration(browser, base) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 844 }, hasTouch: true, locale: "fr-FR" });
+  const scripts = Promise.withResolvers();
+  try {
+    await page.route("**/*", async route => {
+      const request = route.request();
+      if (!request.url().startsWith(base + "/")) return route.abort();
+      if (request.resourceType() === "script") await scripts.promise;
+      return route.continue();
+    });
+    const results = base + "/catalogue?" + new URLSearchParams({ q: "2022", brand: "Citroën", model: "C3" });
+    await page.goto(results + "#annonce-consultee-300", { waitUntil: "commit" });
+    const filters = page.locator(".catalogue-filters > summary");
+    const gearbox = page.getByRole("combobox", { name: "Boîte de vitesses", exact: true });
+    await filters.scrollIntoViewIfNeeded();
+    await expect(gearbox).toBeHidden();
+    const bounds = await filters.boundingBox();
+    assert.ok(bounds);
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await page.mouse.down();
+    await expect(filters).toBeFocused();
+    scripts.resolve();
+    await expect(page).toHaveURL(results);
+    await expect(page.getByRole("button", { name: "Copier le lien de recherche" })).toBeVisible();
+    await page.mouse.up();
+    await expect(filters).toBeFocused();
+    await expect(gearbox).toBeVisible();
+  } finally {
+    scripts.resolve();
+    await page.close();
+  }
+}
+
 export async function checkBrandForm(browser, base, directory, engine) {
   const preserved = { html: "1", q: "2022", yearMin: "2020", sort: "year-desc", limit: "1" };
   const initial = new URLSearchParams({ ...preserved, brand: "Peugeot", model: "208",
@@ -95,6 +128,8 @@ export async function checkBrandForm(browser, base, directory, engine) {
     }
   }
 
+  if (engine === "webkit") await checkFilterPressDuringHydration(browser, base);
+
   const hydrated = await browser.newPage();
   try {
     await hydrated.route("**/*", route => route.request().url().startsWith(base + "/") ? route.continue() : route.abort());
@@ -109,8 +144,18 @@ export async function checkBrandForm(browser, base, directory, engine) {
     await expect(hydrated.getByRole("link", { name: "Retirer le filtre Clio" })).toBeVisible();
     const query = new URL(hydrated.url()).searchParams;
     for (const [key, value] of Object.entries(preserved)) assert.equal(query.get(key), value);
-    assert.equal(query.get("brand"), "Renault");
-    assert.equal(query.get("model"), "Clio");
+    assert.deepEqual(query.getAll("brand"), ["Renault"]);
+    assert.deepEqual(query.getAll("model"), ["Clio"]);
     assert.ok(!query.has("after") && !query.has("trail"));
+
+    await hydrated.getByRole("button", { name: "Copier le lien de recherche" }).waitFor();
+    await brand.press("p");
+    const [response] = await Promise.all([
+      hydrated.waitForNavigation(),
+      hydrated.getByRole("button", { name: "Appliquer la marque" }).press("Enter"),
+    ]);
+    assert.equal(response.status(), 200);
+    const onlyBrand = new URL(hydrated.url()).searchParams;
+    assert.deepEqual([...onlyBrand].sort(), Object.entries({ ...preserved, brand: "Peugeot" }).sort());
   } finally { await hydrated.close(); }
 }
