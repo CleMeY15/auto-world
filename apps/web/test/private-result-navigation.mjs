@@ -72,6 +72,7 @@ export async function checkResultNavigation({ page, base, mode, reads, inspect, 
   await next.focus();
   await inspect(detailSample);
   await detailSample?.dispose();
+  await expect(page.locator("html")).toHaveCSS("scroll-behavior", "auto");
   await next.press("Enter");
   await expect(nav).toContainText("Annonce 2 sur 2");
   await expect(next).toHaveCount(0);

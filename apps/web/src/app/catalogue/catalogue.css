@@ -1,4 +1,6 @@
 .catalogue-width, .catalogue-width ~ .private-session-footer { max-width: 78rem; }
+/* Land directly on the main content when a catalogue link carries its skip target. */
+html:has(main#catalogue:target) { scroll-behavior: auto; }
 .catalogue-main { padding-block: clamp(1.5rem, 5vw, 4rem) 3rem; overflow-wrap: anywhere; }
 .site-header.catalogue-width { border-bottom: 1px solid var(--aw-color-border); }
 .catalogue-nav { display: flex; flex-wrap: wrap; gap: 1rem; }
