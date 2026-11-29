@@ -26,7 +26,7 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0167 | Lire l’écart entre les prix observés de la comparaison de démonstration | [PR 313](https://github.com/CleMeY15/auto-world/pull/313) |
 | TASK-0168 | Réessayer la lecture d’un favori de démonstration en erreur | [PR 314](https://github.com/CleMeY15/auto-world/pull/314) |
 | TASK-0169 | Revenir à la carte du favori depuis sa fiche de démonstration | [PR 315](https://github.com/CleMeY15/auto-world/pull/315) · acceptée sur le prototype à `a0e453ef` |
-| TASK-0170 | Changer de marque ou la retirer dans les filtres du catalogue sans JavaScript | [PR 316](https://github.com/CleMeY15/auto-world/pull/316) |
+| TASK-0170 | Changer de marque ou la retirer dans les filtres du catalogue sans JavaScript | [PR 316](https://github.com/CleMeY15/auto-world/pull/316) · fusionnée à `7c676ffb`, qualification du push en cours |
 | TASK-0171 | Retrouver une annonce par mots dans un ordre naturel | [PR 317](https://github.com/CleMeY15/auto-world/pull/317) |
 | TASK-0172 | Accéder au guide d’historique depuis une fiche membre | [PR 318](https://github.com/CleMeY15/auto-world/pull/318) |
 | TASK-0173 | Mesurer le délai et le coût de Chromium et WebKit exécutés en parallèle dans la CI | [PR 319](https://github.com/CleMeY15/auto-world/pull/319) |
@@ -46,7 +46,7 @@ Les branches suivantes prolongent ce checkpoint. Le coordinateur conserve la fil
 | TASK-0187 | Rétablir la projection de recherche manquante au redémarrage du prototype | [PR 334](https://github.com/CleMeY15/auto-world/pull/334) · acceptée sur le prototype à `b1780dab` |
 | TASK-0188 | Ouvrir les filtres dès le retour d’une fiche du catalogue membre | [PR 333](https://github.com/CleMeY15/auto-world/pull/333) · acceptée sur le prototype à `d5242e56` |
 | TASK-0189 | Lire les instants UTC des observations de prix et de kilométrage dans le comparateur | [PR 335](https://github.com/CleMeY15/auto-world/pull/335) |
-| TASK-0190 | Retrouver les favoris sélectionnés après un échec temporaire de lecture | [PR 336](https://github.com/CleMeY15/auto-world/pull/336) · fusionnée à `135c6280`, qualification du push en cours |
+| TASK-0190 | Retrouver les favoris sélectionnés après un échec temporaire de lecture | [PR 336](https://github.com/CleMeY15/auto-world/pull/336) · acceptée sur fixtures à `135c6280`, quatre workflows du push réussis · [reçu du réessai](https://github.com/CleMeY15/auto-world/actions/runs/46232671578/artifacts/15299270104) |
 | TASK-0191 | Conserver les ajouts successifs de favoris depuis deux onglets de démonstration | [PR 337](https://github.com/CleMeY15/auto-world/pull/337) · acceptée sur le prototype à `69a731e5`, quatre workflows du push réussis |
 | TASK-0192 | Conserver les favoris de session après une écriture dans un autre onglet | [PR 338](https://github.com/CleMeY15/auto-world/pull/338) · acceptée sur le prototype à `7ab52406`, quatre workflows du push réussis |
 | TASK-0193 | Conserver les résultats de recherche qui deviennent périmés pendant la lecture | [PR 339](https://github.com/CleMeY15/auto-world/pull/339) · acceptée sur le prototype à `c4d6d0cf`, six workflows du push réussis |
