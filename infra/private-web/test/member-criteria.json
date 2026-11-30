@@ -1,0 +1,11 @@
+{
+  "criteria": [
+    ["q=Citro%C3%ABn+%F0%9F%9A%97", true], ["q=Test*%7E", true],
+    ["sort=km-desc&brand=Citro%C3%ABn&model=C3&fuel=Diesel&firstOwner=1&priceMin=0&kmMax=9007199254740991", true],
+    ["sort=default", false], ["priceMax=90071992547410", false], ["yearMin=1885", false],
+    ["brand=A&model=C%2F3", false], ["model=C3", false], ["brand=X&after=42", false],
+    ["q=x&limit=2", false], ["q=x&q=y", false], ["doors=01", false], ["seatsMin=5&seatsMax=4", false],
+    ["kmMax=10&brand=X", false], ["q=x%20y", false], ["q=%0Ax", false], ["x=1", false]
+  ],
+  "names": [["\ud800", true], ["Été 🚗", true], ["", false], [" Test", false], ["a\u200db", false], ["🚗🚗🚗🚗🚗🚗🚗🚗🚗🚗🚗🚗🚗🚗🚗🚗🚗🚗🚗🚗🚗", false]]
+}

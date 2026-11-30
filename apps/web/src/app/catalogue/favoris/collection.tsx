@@ -5,6 +5,8 @@ import { Banner, Button, Skeleton } from "@auto-world/design-system";
 import { favoriteIds, selectionKey, type FavoriteRow } from "../../../catalogue/favorites";
 import { sessionMatches } from "../../../catalogue/session-receipt";
 import { FavoriteNotice, useFavorites } from "../favorites";
+import { useMemberLibrary } from "../member-library";
+import { Transfer } from "../member-transfer";
 import { Comparison } from "./comparison";
 
 function Loading() {
@@ -112,6 +114,7 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
 }
 
 export function SavedCollection({ query, back }: { query: string; back: string }) {
+  const member = useMemberLibrary();
   const { scope, collection, toggle } = useFavorites();
   const [comparison, setComparison] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -120,9 +123,10 @@ export function SavedCollection({ query, back }: { query: string; back: string }
     favoritesHref={"/catalogue/favoris" + (query ? "?" + query : "")} />;
   return <div className="favorite-collection">
     <header className="catalogue-intro"><h1 tabIndex={-1} ref={heading}>Favoris</h1>
-      <p>Jusqu’à 12 annonces, conservées dans cet onglet pendant votre session.</p></header>
+      <p>{member ? "Jusqu’à 12 annonces dans votre compte, sans notification." : "Jusqu’à 12 annonces, conservées dans cet onglet pendant votre session."}</p></header>
     <a className="site-nav catalogue-back" href={back}>Retour aux annonces</a>
     <FavoriteNotice />
+    {member && scope && <Transfer scope={scope} kind="favorites" />}
     {error && <p role="status">{error}</p>}
     {scope && (!collection ? <Loading /> : !collection.error && (collection.ids.length
       ? <Entries key={collection.ids.join(",")} onCompare={setComparison} ids={collection.ids} scope={scope} query={query}

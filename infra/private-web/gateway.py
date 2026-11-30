@@ -11,6 +11,8 @@ from django.shortcuts import render
 from django.urls import path, re_path
 from django.views.decorators.http import require_http_methods
 
+from member_library.views import collection, reply
+
 PAGES = {"/", "/demo", "/carte-grise", "/historique-vehicule", "/importation"}
 REPORT = re.compile(r"/demo/rapports/[\w-]+/[\w-]+", re.ASCII)
 STATIC = re.compile(r"/_next/static/(?:[\w.@~-]+/)*[\w.@~-]+", re.ASCII)
@@ -25,6 +27,14 @@ RECETTE_STATIC = re.compile(
 
 def catalog_enabled():
     return os.environ.get("AUTOFIND_PRIVATE_CATALOG") == "1"
+
+
+def library_enabled():
+    return catalog_enabled() and os.environ.get("AUTOFIND_MEMBER_LIBRARY") == "1"
+
+
+def session_scope(request):
+    return salted_hmac("aw.catalogue.favorites.v1", request.session.session_key, algorithm="sha256").hexdigest()
 
 
 def recette_enabled():
@@ -70,9 +80,9 @@ def check(request):
     lookup = catalog_enabled() and pathname == "/catalogue/favoris/lecture"
     response = HttpResponse(status=204 if permitted or lookup else 403)
     if catalog_enabled() and (CATALOG.fullmatch(pathname) or lookup) and response.status_code == 204:
-        response["X-Aw-Favorites-Scope"] = salted_hmac(
-            "aw.catalogue.favorites.v1", request.session.session_key, algorithm="sha256"
-        ).hexdigest()
+        response["X-Aw-Favorites-Scope"] = session_scope(request)
+        if library_enabled():
+            response["X-Aw-Member-Library"] = "1"
     return response
 
 
@@ -106,6 +116,8 @@ def leave(request):
 
 
 def csrf_error(request, reason=""):
+    if request.path in {"/acces/collection", "/acces/collection/modifier"}:
+        return reply(403)
     return render(request, "access.html", {"expired": True}, status=403)
 
 
@@ -124,6 +136,8 @@ def fragment(request):
 
 
 urlpatterns = [
+    path("acces/collection", collection),
+    path("acces/collection/modifier", collection, {"modify": True}),
     path("session-check", check),
     path("acces/launch.webp", launch_asset, {"filename": "launch.webp", "media_type": "image/webp"}),
     path("acces/launch.js", launch_asset, {"filename": "launch.js", "media_type": "application/javascript"}),

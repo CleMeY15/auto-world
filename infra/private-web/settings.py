@@ -7,9 +7,10 @@ SECRET_KEY = (STATE / "key").read_text().strip()
 DEBUG = False
 ALLOWED_HOSTS = ["autofind.tech"]
 ROOT_URLCONF = "gateway"
-INSTALLED_APPS = ["django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions"]
+INSTALLED_APPS = ["django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions", "member_library"]
 DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": STATE / "auth.sqlite3"}}
 MIDDLEWARE = [
+    "member_library.middleware.api_response",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",

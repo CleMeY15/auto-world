@@ -14,3 +14,10 @@
 .saved-search-dialog li { list-style: none; padding-block: .875rem; display: grid; gap: .5rem; border-bottom: 1px solid var(--aw-color-border); }
 .saved-search-dialog :focus-visible { outline: 3px solid var(--aw-color-focus); outline-offset: 2px; }
 .saved-search-current { font-size: var(--aw-font-size-small); color: var(--aw-color-text-muted); }
+@media (max-width: 360px) {
+  .saved-search-dialog[data-member] {
+    width: calc(100% - var(--aw-space-2));
+    max-width: 100%;
+    padding: min(var(--aw-space-4), 4vw);
+  }
+}
