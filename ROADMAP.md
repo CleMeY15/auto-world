@@ -12,6 +12,10 @@ Référence de présentation ajoutée à la demande du propriétaire : [SalvageA
 
 Les [anciens checkpoints et la roadmap précédente](roadmap/history/ROADMAP-2026-11-30.md) sont conservés comme historique. L'état opérationnel actuel est dans [CURRENT](roadmap/CURRENT.md) ; les preuves de livraison restent dans les fiches et [DELIVERY](roadmap/DELIVERY.md). Cette révision ne marque aucune nouvelle fonctionnalité Done.
 
+## Développement autorisé — 30 novembre 2026
+
+Le propriétaire demande maintenant la réalisation autonome des propositions. Le [registre de développement](docs/product/BUYER_IMPLEMENTATION_2026-11-30.md) conserve les lots et leurs dépendances. Les premières tranches isolées prêtes sont [0205, fiche et budget](roadmap/tasks/TASK-0205-decision-budget.md) et [0206, comparaison directe](roadmap/tasks/TASK-0206-direct-comparison.md), sur les publications déjà admises. Le diagnostic 0204, l’historique, la persistance et le suivi restent dans le programme. Aucun nouveau résultat, calcul fiscal, marché ou déploiement n’est encore validé par ces briefs.
+
 ## État de départ et travail actif
 
 | Périmètre | Acquis documenté | Ce qui reste à prouver ou développer |

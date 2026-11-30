@@ -1,5 +1,9 @@
 # Passation courante
 
+## Développement autonome — 30 novembre 2026
+
+Instruction du propriétaire : développer les propositions approuvées. [Registre actif](../docs/product/BUYER_IMPLEMENTATION_2026-11-30.md), [contrat des premières tranches](../docs/decisions/ADR-0040-buyer-decision-first-slice.md). 0205/0206 sont prêts pour implémentation en checkouts isolés ; aucune nouvelle fonctionnalité n’est encore acceptée. Historique, sauvegarde durable, suivi, recherche/import et clôtures de recette restent à traiter selon leurs dépendances.
+
 ## Priorité produit — révision du 30 novembre 2026
 
 La [roadmap révisée](../ROADMAP.md) conserve meilleur achat, coût total d'import et couverture mondiale. L'[EPIC-001](epics/EPIC-001-buyer-decision.md) ordonne les jalons acheteur ; les nouveaux lots restent à cadrer, pas automatiquement READY. [TASK-0204](tasks/TASK-0204-useful-inventory-baseline.md) prépare la référence de stock utile, en DRAFT.
