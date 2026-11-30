@@ -68,6 +68,9 @@ Le frontal, la passerelle Django et le web forment une seule révision pour cett
 
 La recette doit confirmer le refus anonyme de la page et de la lecture, y compris avec un en-tête client forgé, puis la séparation entre deux sessions sur le même navigateur, le nettoyage à la déconnexion et la relecture d’une référence retirée. Les journaux ne doivent contenir ni portée, ni identifiants, ni critères. Revenir au trio précédent dans la transaction de restauration documentée ci-dessus. Les clés locales versionnées deviennent inertes.
 
+Pour qualifier le premier frontal qui transmet la portée des favoris, utiliser un profil navigateur vierge dans la session de test. Depuis une recherche filtrée, ajouter une annonce au clavier, ouvrir Favoris et vérifier que la relecture aboutit et que le lien affiché renvoie à la même fiche. Répéter sur la pile isolée en supprimant la transmission de la portée. La recherche doit rester lisible et la sonde doit échouer sur le favori. Exiger le succès de ce parcours dans les reçus de préparation et de bascule de la version concernée. La restauration applique les contrôles associés à la version restaurée. Le reçu conserve le verdict du parcours. [Répétition du 30 novembre](../validation/catalogue-c1602aab.md).
+
+
 ## Page précédente du catalogue membre
 
 Sur une recherche filtrée et triée, suivre deux pages, ouvrir une fiche, revenir aux résultats puis remonter deux pages au clavier. Contrôler le retour depuis une dernière page devenue vide. Sans JavaScript, le lien du squelette ouvre la version HTML complète. La page précédente est disponible dans la limite des huit derniers départs portés par l’URL. Les anciens liens directs permettent de revenir au début. Le lecteur reçoit uniquement la fenêtre active et revérifie les lots à chaque lecture.

@@ -1,5 +1,7 @@
 # ROADMAP MASTER — Auto World Search
 
+Le 30 novembre, la répétition du catalogue membre à `c1602aab` a vérifié les favoris en session, le retrait d’un lot fictif et la restauration. Le site sert toujours `815934c0`. [État de la publication](docs/validation/catalogue-c1602aab.md).
+
 Lot P1 accepté sur le prototype synthétique à `18f6ccd8` : [TASK-0198 — préserver les favoris modifiés pendant une confirmation](roadmap/tasks/TASK-0198-confirmation-favoris.md). Les quatre workflows du push ont réussi dès la première tentative, avec 782 tests navigateur réussis et dix exclusions WebKit. [Checkpoint de livraison](https://github.com/CleMeY15/auto-world/pull/345#issuecomment-7260596561).
 
 Livraison documentaire acceptée sur `main@d7bec8ec` : [TASK-0199 — essayer le parcours persistant](roadmap/tasks/TASK-0199-recette-prototype.md). La [recette utilisateur](docs/RECETTE_PROTOTYPE_V1.md) est disponible. L’essai utilisateur attend un accès à la révision du prototype qui accompagne le guide. [Checkpoint de livraison](https://github.com/CleMeY15/auto-world/pull/347#issuecomment-7261533295).
