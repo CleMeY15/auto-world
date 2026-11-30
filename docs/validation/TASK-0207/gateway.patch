@@ -1,0 +1,38 @@
+--- a/infra/private-web/gateway.py
++++ b/infra/private-web/gateway.py
+@@ -77,7 +77,7 @@
+                  or (STATIC.fullmatch(pathname) and ".." not in pathname and "/./" not in pathname))
+     if recette_enabled() and pathname.startswith("/recette/"):
+         permitted = permitted or RECETTE_API.fullmatch(pathname) or RECETTE_STATIC.fullmatch(pathname) or pathname == "/recette/icon.svg"
+-    lookup = catalog_enabled() and pathname == "/catalogue/favoris/lecture"
++    lookup = catalog_enabled() and pathname in ("/catalogue/favoris/lecture", "/catalogue/historique/lecture")
+     response = HttpResponse(status=204 if permitted or lookup else 403)
+     if catalog_enabled() and (CATALOG.fullmatch(pathname) or lookup) and response.status_code == 204:
+         response["X-Aw-Favorites-Scope"] = session_scope(request)
+--- a/infra/private-web/test/catalog.py
++++ b/infra/private-web/test/catalog.py
+@@ -48,14 +48,14 @@
+         client = Client()
+         def probe(path):
+             return client.get("/session-check", HTTP_X_ORIGINAL_URI=path, HTTP_X_AW_FAVORITES_SCOPE="spoofed")
+-        for path in ("/catalogue/favoris", "/catalogue/favoris/lecture"):
++        for path in ("/catalogue/favoris", "/catalogue/favoris/lecture", "/catalogue/historique/lecture"):
+             response = probe(path)
+             self.assertEqual(response.status_code, 401)
+             self.assertNotIn("X-Aw-Favorites-Scope", response)
+         client.force_login(self.account)
+         scope = probe("/catalogue/favoris")["X-Aw-Favorites-Scope"]
+         self.assertRegex(scope, r"^[0-9a-f]{64}$")
+-        for path in ("/catalogue", "/catalogue/42", "/catalogue/favoris/lecture"):
++        for path in ("/catalogue", "/catalogue/42", "/catalogue/favoris/lecture", "/catalogue/historique/lecture"):
+             self.assertEqual(probe(path)["X-Aw-Favorites-Scope"], scope)
+         for path in ("/", "/api/demo/v2/catalog", "/catalogue/favoris/extra"):
+             self.assertNotIn("X-Aw-Favorites-Scope", probe(path))
+@@ -65,6 +65,7 @@
+         with patch.dict(os.environ, {"AUTOFIND_PRIVATE_CATALOG": "0"}):
+             self.assertEqual(probe("/catalogue/favoris").status_code, 403)
+             self.assertEqual(probe("/catalogue/favoris/lecture").status_code, 403)
++            self.assertEqual(probe("/catalogue/historique/lecture").status_code, 403)
+
+     @patch.dict(os.environ, {"AUTOFIND_PRIVATE_CATALOG": "1"})
+     def test_authenticated_catalogue_without_fixture_or_internal_endpoints(self):

@@ -1,0 +1,6 @@
+.offer-history ol { list-style: none; padding: 0; margin: 0; }
+.offer-history li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding-block: .75rem; border-top: 1px solid var(--aw-color-border); }
+.offer-history strong { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.offer-history .history-loading::after { content: ""; display: block; width: min(16rem, 75%); height: .75rem; margin-block: .75rem; background: var(--aw-color-border); border-radius: .25rem; }
+.offer-history p { color: var(--aw-color-text-muted); margin-block: .5rem 1rem; }
+@media (scripting: none) { .offer-history { display: none; } }

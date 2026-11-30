@@ -1,3 +1,4 @@
+import { readOfferHistory } from "./offer-price-history.ts";
 import { isListingId } from "./listing-id.ts";
 export { isListingId } from "./listing-id.ts";
 import http from "node:http";
@@ -7,6 +8,7 @@ import { isBrandLabel, isFilterLabel, validCursor, windowQuery, type PageWindow 
 export { maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, type PageWindow } from "./window.ts";
 
 export interface Publication {
+  offerPriceHistory?: true;
   id: string;
   label: string;
   sourceUrl: string;
@@ -77,7 +79,7 @@ export function readPublication(value: unknown): Publication {
     || !value.images.every(isPhotoReference)) {
     throw new Error("catalog_publication_invalid");
   }
-  return { id: value.source_listing_id, label: [value.brand, value.model].filter(Boolean).join(" ") || `Annonce ${value.source_listing_id}`,
+  return { ...(value.offer_price_history === true ? { offerPriceHistory: true as const } : {}), id: value.source_listing_id, label: [value.brand, value.model].filter(Boolean).join(" ") || `Annonce ${value.source_listing_id}`,
     sourceUrl: value.source_url, observedAt: value.observed_at, dateKind: value.observed_at_kind ?? "source_capture",
     year: value.year, price: value.price_amount_minor,
     km: value.mileage_km, photos: value.images, features: featureLabels(value),
@@ -163,4 +165,10 @@ export async function fetchDetail(id: string) {
   const item = readPublication(payload);
   if (item.id !== id) throw new Error("catalog_id_mismatch");
   return item;
+}
+
+export async function fetchOfferHistory(id: string) {
+  if (!isListingId(id)) throw new Error("catalog_id_invalid");
+  const payload = await fetchReader(`/internal/catalog/${id}/price-history`);
+  return payload === undefined ? null : readOfferHistory(payload, id);
 }

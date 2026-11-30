@@ -1,0 +1,33 @@
+import { isListingId } from "./listing-id.ts";
+
+export type PriceRecord = { at: string; dateKind: "source_capture" | "file_export"; cents: number | null };
+export type OfferHistory = { id: string; expiresAt: string; truncated: boolean; records: PriceRecord[] };
+
+function fields(value: unknown, keys: string[]): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && Object.keys(value).length === keys.length
+    && keys.every(key => Object.hasOwn(value, key));
+}
+
+function utc(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/u.test(value)
+    && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 23) === value.slice(0, 23);
+}
+
+export function readOfferHistory(value: unknown, id: string, now = Date.now()): OfferHistory {
+  if (!fields(value, ["id", "expiresAt", "truncated", "records"]) || !isListingId(id) || value.id !== id
+    || !utc(value.expiresAt) || Date.parse(value.expiresAt) <= now || typeof value.truncated !== "boolean"
+    || !Array.isArray(value.records) || value.records.length > 50 || (value.truncated && value.records.length !== 50)) {
+    throw new Error("invalid_offer_history");
+  }
+  let previous = "";
+  const records = value.records.map((row: unknown): PriceRecord => {
+    if (!fields(row, ["at", "dateKind", "cents"]) || !utc(row.at) || Date.parse(row.at) > now
+      || (previous && row.at > previous) || (row.dateKind !== "file_export" && row.dateKind !== "source_capture")
+      || !(row.cents === null || typeof row.cents === "number" && Number.isSafeInteger(row.cents) && row.cents >= 0)) {
+      throw new Error("invalid_price_record");
+    }
+    previous = row.at;
+    return { at: row.at, dateKind: row.dateKind, cents: row.cents };
+  });
+  return { id, expiresAt: value.expiresAt, truncated: value.truncated, records };
+}

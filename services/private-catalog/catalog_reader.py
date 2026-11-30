@@ -215,7 +215,47 @@ def search_patterns(search):
     return [f"%{word}%" for word in dict.fromkeys(words)] or None
 
 
-def query_listings(grant, listing_id, count, search, filters):
+HISTORY = PROJECTION.with_name("catalog_history.sql")
+
+
+def history_enabled():
+    return os.environ.get("AUTOFIND_OFFER_PRICE_HISTORY") == "1" and HISTORY.is_file()
+
+
+def history_ready(cursor):
+    cursor.execute("""SELECT count(*) = 2 AND bool_and(has_table_privilege(oid, 'SELECT')
+                         AND obj_description(oid, 'pg_class') IS NOT DISTINCT FROM 'autofind-offer-price-history/v1') AS ready
+                      FROM pg_class WHERE relnamespace = 'aw_acquisition_trial'::regnamespace
+                        AND relkind = 'v' AND relname IN ('catalog_dom_price_history', 'catalog_rust_price_history')""")
+    return cursor.fetchone()["ready"] is True
+
+
+def control_version():
+    # The protected control files are published by atomic rename. Detect a changed
+    # revision even when two revisions yield the same lots and time bounds.
+    try:
+        paths = (os.environ["AUTOFIND_SOURCE_REGISTRY"], "/etc/aw-private-web/catalog-admission.json",
+                 os.environ["AUTOFIND_CATALOG_EVIDENCE"])
+        return tuple((st.st_dev, st.st_ino, st.st_ctime_ns) for st in map(os.stat, paths))
+    except (OSError, KeyError):
+        raise CatalogUnavailable("history_controls_unavailable") from None
+
+
+def read_history(cursor, grant, primary):
+    cursor.execute(HISTORY.read_text(encoding="utf-8"), {**grant, "listing_id": primary["source_listing_id"],
+                   "primary_at": primary["record_at"], "primary_kind": primary["record_time_kind"]})
+    rows = cursor.fetchall()
+    if not rows or rows[0]["primary_deadline"] is None:
+        raise CatalogUnavailable("history_primary_unconfirmed")
+    deadline = min(rows[0]["primary_deadline"], *(row["deadline"] for row in rows))
+    def utc(value):
+        return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+    return {"id": primary["source_listing_id"], "expiresAt": utc(deadline), "truncated": len(rows) > 50,
+            "records": [{"at": utc(row["record_at"]), "dateKind": row["kind"], "cents": row["cents"]}
+                        for row in rows[:50]]}
+
+
+def query_listings(grant, listing_id, count, search, filters, *, history=False):
     try:
         with closing(psycopg2.connect(service=SERVICE, connect_timeout=3,
                                       application_name="autofind-private-catalog")) as connection:
@@ -230,8 +270,13 @@ def query_listings(grant, listing_id, count, search, filters):
                     raise CatalogUnavailable("unexpected_database_identity")
                 cursor.execute(QUERY, {**grant, **filters, **FEATURE_VOCABULARY, "listing_id": listing_id, "page_size": count,
                                        "search_patterns": search_patterns(search), "vehicle_vocabulary": VEHICLE_VOCABULARY})
-                return [listing(row) for row in cursor.fetchall()]
-    except psycopg2.Error:
+                rows = cursor.fetchall()
+                if listing_id and rows and history_enabled() and history_ready(cursor):
+                    if history:
+                        return [read_history(cursor, grant, rows[0])]
+                    return [{**listing(rows[0]), "offer_price_history": True}]
+                return [] if history else [listing(row) for row in rows]
+    except (psycopg2.Error, OSError):
         raise CatalogUnavailable("postgres_unavailable") from None
 
 
@@ -240,6 +285,11 @@ def read(path, query):
     limit = 20
     search = ""
     params = {}
+    history = path.endswith("/price-history")
+    if history:
+        path = path.removesuffix("/price-history")
+        if not history_enabled() or not path.startswith(LIST + "/"):
+            return "404 Not Found", {"error": "not_found"}
     if path == LIST:
         try:
             pairs = parse_qsl(query, strict_parsing=True, max_num_fields=len(LIST_PARAMS), keep_blank_values=True)
@@ -265,6 +315,15 @@ def read(path, query):
         filters = filter_params(params)
     except ValueError:
         return "400 Bad Request", {"error": "invalid_query"}
+    if history:
+        version = control_version()
+        grant = publication_grant()
+        rows = query_listings(grant, listing_id, 1, "", filters, history=True)
+        if publication_grant() != grant or control_version() != version:
+            raise CatalogUnavailable("history_grant_changed")
+        if rows and datetime.fromisoformat(rows[0]["expiresAt"]) <= datetime.now(timezone.utc):
+            raise CatalogUnavailable("history_expired")
+        return ("200 OK", rows[0]) if rows else ("404 Not Found", {"error": "not_found"})
     grant = publication_grant()
     rows = query_listings(grant, listing_id, 1 if listing_id else limit + 1, search, filters)
     if listing_id:

@@ -1,0 +1,11 @@
+# ADR-0042 — Historique des prix d’une offre admise
+
+La fiche Leboncoin conserve le prix principal choisi par la projection ADR-0037. Son historique rapproche exclusivement les enregistrements de la même source et du même numéro d’annonce. Le lecteur exécute la projection courante puis la requête historique dans une transaction REPEATABLE READ en lecture seule. Une fiche absente ferme l’accès à toutes ses preuves. Il contrôle de nouveau le registre et l’admission ainsi que les échéances avant de répondre.
+
+Les vues additives limitent la projection aux captures DOM immuables et aux lignes structurées des exports Rust retenus. Les empreintes restent dans SQL. Un seul enregistrement représente une capture associée à plusieurs lots admis. Deux preuves contradictoires simultanées restent distinctes. Les lots, les suppressions monotones Rust, les dates de validité, la rétention normalisée et celle de l’export s’appliquent à chaque preuve. Seuls les centimes EUR entiers sûrs, zéro compris, sont publiables. Tout autre prix reste inconnu.
+
+La réponse spécifique contient au plus 50 lignes ordonnées de la plus récente à la plus ancienne et un indicateur établi avec une 51e ligne. Chaque ligne indique le montant nullable, une date UTC et sa nature. « Observé le » désigne la capture DOM et « Exporté le » le fichier Rust. Ces dates ne prouvent ni première publication, ni vente, ni retrait commercial. Une galerie retirée, un export partiel ou une panne ne modifient pas cette interprétation.
+
+La capacité du lecteur est désactivée par défaut. La fiche annonce sa disponibilité seulement si le lecteur reconnaît la migration et ses droits. Le web privé relit à l’ouverture via un POST borné, avec portée de session opaque et reçu final avant affichage. La sortie de fenêtre invalide les réponses en vol et masque immédiatement la liste. Une reprise dans la même session préserve le reste de la fiche. Aucune persistance, notification ou collecte.
+
+Le publisher doit installer ensemble SQL, droits SELECT limités aux vues, lecteur et web, puis activer explicitement la capacité après recette. Repli par désactivation du lecteur, retour au bundle précédent puis migration descendante. Aucun changement de droits source. Multiplicité réelle des prix inconnue. Preuves locales exclusivement synthétiques.

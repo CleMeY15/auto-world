@@ -1,3 +1,4 @@
+import { OfferPriceHistory } from "./offer-price-history";
 import type { Publication } from "../../../catalogue/reader";
 import { formatDate, formatKm } from "../format";
 import { FavoriteButton, FavoriteNotice } from "../favorites";
@@ -52,6 +53,7 @@ export function PublicationDetail({ item }: { item: Publication }) {
           </div>
         </section>
       </div>
+      {item.offerPriceHistory && <OfferPriceHistory key={item.id} id={item.id} />}
       <DecisionBudget id={item.id} price={item.price} />
       <details className="decision-features">
         <summary>Caractéristiques publiées</summary>
