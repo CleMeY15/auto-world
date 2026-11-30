@@ -12,6 +12,7 @@ import { ListingCard } from "./list-photos";
 import { FilterPanel, SortResults } from "./filters";
 
 import { memberSearchPath } from "../../catalogue/search-share";
+import { DirectComparison, DirectComparisonChoice } from "./direct-comparison";
 import { SearchShare } from "./search-share";
 
 function Pagination({ window, next, empty }: { window: PageWindow; next: string | null; empty: boolean }) {
@@ -36,7 +37,7 @@ async function Publications({ window, search }: { window: PageWindow; search: st
   const noFilters = windowPath({ html: window.html, q: window.q, limit: window.limit, sort: window.sort });
   const sharePath = memberSearchPath(window);
   const filtered = Boolean(window.q || active.length);
-  return <>
+  return <DirectComparison key={search + sequence} tools={<>
     <RestoreResultFocus />
     <div className="catalogue-tools">
       <form action="/catalogue" method="get" role="search" aria-label="Rechercher une annonce" className="catalogue-search">
@@ -64,6 +65,7 @@ async function Publications({ window, search }: { window: PageWindow; search: st
       {active.length > 0 && <a className="catalogue-clear" href={noFilters}>Effacer les filtres</a>}
     </nav>}
     <SearchShare key={sharePath} path={sharePath} />
+    </>}>
     {page.items.length > 0 ? <>
       <div className="catalogue-list-heading">
         <h2>{filtered ? "Résultats de recherche" : "Toutes les annonces"}</h2>
@@ -82,6 +84,7 @@ async function Publications({ window, search }: { window: PageWindow; search: st
           </span>
         </ListingCard>
         <FavoriteButton id={item.id} label={item.label} />
+        <DirectComparisonChoice id={item.id} label={item.label} />
       </li>)}</ul>
       <Pagination window={window} next={page.next} empty={false} />
     </> : <section className="catalogue-empty" data-catalog-dataset={page.dataset}>
@@ -90,7 +93,7 @@ async function Publications({ window, search }: { window: PageWindow; search: st
         : filtered ? <a className="site-nav" href={windowPath({ html: window.html, limit: window.limit, sort: window.sort })}>Voir toutes les annonces</a>
         : <a className="site-nav" href={windowPath(window)}>Actualiser le catalogue</a>}
     </section>}
-  </>;
+  </DirectComparison>;
 }
 
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

@@ -30,4 +30,7 @@ export type ComparedFavorite = {
   year: number | null;
   km: number | null;
   fuel: string | null;
+  sourceUrl: string;
+  observedAt: string;
+  dateKind: "source_capture" | "file_export";
 };
