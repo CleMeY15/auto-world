@@ -28,7 +28,7 @@ Le propriétaire demande maintenant la réalisation autonome des propositions. L
 
 Références : [recette V1](docs/RECETTE_PROTOTYPE_V1.md), [import 0158](roadmap/tasks/TASK-0158-impression-dossier-import.md), [session ADR-0038](docs/decisions/ADR-0038-private-catalogue-favorites.md), [recherche 0171](roadmap/tasks/TASK-0171-member-natural-search.md), [veille 0174](roadmap/tasks/TASK-0174-demo-price-watch.md).
 
-**Séquence active :** terminer [TASK-0200](roadmap/tasks/TASK-0200-recette-privee.md), effectuer [TASK-0199](roadmap/tasks/TASK-0199-recette-prototype.md), puis reprendre la qualification différée 0005/0005A selon ADR-0028. Le contrôle résiduel [0202](roadmap/tasks/TASK-0202-filtre-photos.md) et le suivi [0203](roadmap/tasks/TASK-0203-archive-catalogue.md) sont des clôtures ciblées, pas des fonctionnalités à reconstruire. Le nouveau diagnostic [TASK-0204](roadmap/tasks/TASK-0204-useful-inventory-baseline.md) est cadré en DRAFT ; sa préparation ne dépend pas de la mise en ligne de la recette.
+**Séquence active :** terminer [TASK-0200](roadmap/tasks/TASK-0200-recette-privee.md), effectuer [TASK-0199](roadmap/tasks/TASK-0199-recette-prototype.md), puis reprendre la qualification différée 0005/0005A selon ADR-0028. Le contrôle résiduel [0202](roadmap/tasks/TASK-0202-filtre-photos.md) et le suivi [0203](roadmap/tasks/TASK-0203-archive-catalogue.md) sont des clôtures ciblées, pas des fonctionnalités à reconstruire. Le nouveau diagnostic [TASK-0204](roadmap/tasks/TASK-0204-useful-inventory-baseline.md) est réalisé sur fixtures et en cours de qualification ; sa référence réelle reste non mesurée.
 
 ## Jalons acheteur
 

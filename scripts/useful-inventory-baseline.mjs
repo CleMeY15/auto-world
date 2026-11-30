@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { makeCatalogueRows } from "../apps/web/test/fixtures/private-catalog.mjs";
 
 export const referenceTime = "2026-11-30T12:00:00.000Z";
@@ -7,6 +8,7 @@ const permitted = new Set(["official_api", "licensed_partner", "dealer_feed", "p
 const currencies = new Set(["EUR", "USD", "KRW"]);
 const integer = value => Number.isSafeInteger(value) && value >= 0;
 const country = value => typeof value === "string" && /^[A-Z]{2}$/u.test(value);
+const photoPattern = /^https:\/\/img\.leboncoin\.fr\/api\/v1\/lbcpb1\/images\/(?:(?:[0-9a-f]{2}\/){3}(?:[0-9a-f]{40}\.jpg|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})|gh\/(?:[0-9a-f]{2}\/){2}gh[0-9a-f]{38}\.jpg)(?:\?rule=[A-Za-z0-9_-]{1,100})?$/u;
 function instant(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u.test(value)) return null;
   const parsed = Date.parse(value);
@@ -21,9 +23,9 @@ const fields = {
   mileage: { read: row => row.mileage_km, valid: integer },
   saleCountry: { read: row => row.sale_country, valid: country },
   customsOrigin: { read: row => row.customs_origin, valid: country },
-  photo: { read: row => row.images?.length ? row.images : null,
-    valid: (value, row) => Array.isArray(value) && value.every(url => typeof url === "string"
-      && url.startsWith("https://img.leboncoin.fr/api/v1/lbcpb1/images/")) && row.photoReferencesAdmitted === true },
+  photo: { read: row => Array.isArray(row.images) && row.images.length === 0 ? null : row.images,
+    valid: (value, row) => Array.isArray(value) && value.length <= 200
+      && value.every(url => typeof url === "string" && photoPattern.test(url)) && row.photoReferencesAdmitted === true },
   transportCost: { read: row => row.transport_minor, valid: integer },
   taxCost: { read: row => row.tax_minor, valid: integer },
   complianceCost: { read: row => row.compliance_minor, valid: integer },
@@ -51,11 +53,11 @@ export function fixtureInventory() {
 }
 // Authored synthetic needs, not observed traffic or evidence of distinct vehicles.
 export const buyerIntents = [
-  { id: "france-compact", saleCountries: ["FR"], maxPrice: 2000000, minYear: 2020, maxKm: 60000 },
+  { id: "france-budget-year-mileage", saleCountries: ["FR"], maxPrice: 2000000, minYear: 2020, maxKm: 60000 },
   { id: "any-market-budget", saleCountries: [], maxPrice: 2000000, minYear: 2020, maxKm: 60000 },
   { id: "low-mileage", saleCountries: [], maxPrice: 2000000, maxKm: 40000 },
   { id: "lower-budget", saleCountries: [], maxPrice: 1500000 },
-  { id: "clio-with-price", saleCountries: [], maxPrice: 2000000, brand: "Renault" },
+  { id: "clio-with-price", saleCountries: [], maxPrice: 2000000, brand: "Renault", model: "Clio" },
   { id: "germany-import", saleCountries: ["DE"], maxPrice: 2500000 },
   { id: "korea-import", saleCountries: ["KR"], maxPrice: 2500000 },
   { id: "usd-original-price", saleCountries: [], maxPrice: 2000000, currency: "USD" },
@@ -74,6 +76,7 @@ function rejectReason(row, intent, at) {
   if (intent.minYear != null && (fieldState(row, fields.year) !== "valid" || row.year < intent.minYear)) return "year_not_satisfied";
   if (intent.maxKm != null && (fieldState(row, fields.mileage) !== "valid" || row.mileage_km > intent.maxKm)) return "mileage_not_satisfied";
   if (intent.brand && intent.brand !== row.brand) return "brand_mismatch";
+  if (intent.model && intent.model !== row.model) return "model_mismatch";
   if (intent.fuel && intent.fuel !== row.fuel) return "fuel_not_satisfied";
   return null;
 }
@@ -112,18 +115,37 @@ export function measureInventory({ scope, asOf, records, intents = buyerIntents 
   const at = instant(asOf);
   if (scope !== "synthetic" || at === null || !Array.isArray(records) || records.length > 10000) throw new Error("invalid_synthetic_diagnostic_scope");
   const excluded = {}, admitted = new Map();
+  // Metadata is a set of current, already-resolved declarations, not an event log.
+  // Contradictions in a lot's decision or an offer's withdrawal cannot select a winner.
+  const lotDecisions = new Map(), withdrawals = new Map();
+  const lotKey = record => JSON.stringify([record.source, record.lot]);
+  const offerLotKey = record => JSON.stringify([record.source, record.lot, record.row?.source_listing_id]);
   for (const record of records) {
-    const reason = exclusion(record, at);
+    if (!record || typeof record !== "object") continue;
+    const decisions = lotDecisions.get(lotKey(record)) ?? new Set();
+    decisions.add(JSON.stringify([record.legalStatus, record.admitted, record.revoked, record.validFrom, record.validUntil]));
+    lotDecisions.set(lotKey(record), decisions);
+    const states = withdrawals.get(offerLotKey(record)) ?? new Set();
+    states.add(record.withdrawn); withdrawals.set(offerLotKey(record), states);
+  }
+  for (const record of records) {
+    const reason = record && lotDecisions.get(lotKey(record))?.size > 1 ? "conflicting_lot_decision"
+      : record && withdrawals.get(offerLotKey(record))?.size > 1 ? "conflicting_withdrawal" : exclusion(record, at);
     if (reason) { excluded[reason] = (excluded[reason] ?? 0) + 1; continue; }
     const key = JSON.stringify([record.source, record.row.source_listing_id]);
     const group = admitted.get(key) ?? [];
     group.push(record); admitted.set(key, group);
   }
-  let duplicateRows = 0, conflictingOffers = 0;
+  let additionalRowsForOffer = 0, exactRepeatRows = 0, conflictingOffers = 0;
   const qualified = [];
   for (const group of admitted.values()) {
-    duplicateRows += group.length - 1;
-    if (new Set(group.map(record => JSON.stringify(record.row))).size !== 1) { conflictingOffers++; continue; }
+    additionalRowsForOffer += group.length - 1;
+    const variants = [];
+    for (const record of group) {
+      if (variants.some(row => isDeepStrictEqual(row, record.row))) exactRepeatRows++;
+      else variants.push(record.row);
+    }
+    if (variants.length !== 1) { conflictingOffers++; continue; }
     qualified.push({ ...group[0], lots: [...new Set(group.map(record => record.lot))].sort() });
   }
   const rows = qualified.map(record => record.row);
@@ -139,7 +161,7 @@ export function measureInventory({ scope, asOf, records, intents = buyerIntents 
   return {
     scope, asOf, limitation: "Synthetic fixtures only; not production admission, stock coverage or vehicle resolution.",
     counts: { inputRecords: records.length, excludedRecords: Object.values(excluded).reduce((a, b) => a + b, 0),
-      excluded, admittedSourceOffers: admitted.size, duplicateRows, conflictingOffers, qualifiedSourceOffers: rows.length,
+      excluded, admittedSourceOffers: admitted.size, additionalRowsForOffer, exactRepeatRows, conflictingOffers, qualifiedSourceOffers: rows.length,
       uniqueVehicles: "unmeasured" },
     fields: coverage(rows), selectedRecordAge: ageSummary(rows, at),
     firstSeen: "unmeasured", indexedAt: "unmeasured", currentRealStock: "unmeasured",

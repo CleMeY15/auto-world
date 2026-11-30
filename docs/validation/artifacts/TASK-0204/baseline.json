@@ -7,7 +7,8 @@
     "excludedRecords": 0,
     "excluded": {},
     "admittedSourceOffers": 3,
-    "duplicateRows": 0,
+    "additionalRowsForOffer": 0,
+    "exactRepeatRows": 0,
     "conflictingOffers": 0,
     "qualifiedSourceOffers": 3,
     "uniqueVehicles": "unmeasured"
@@ -438,7 +439,7 @@
         "destination": "FR",
         "currency": "EUR",
         "provenance": "authored-synthetic-owner-objectives",
-        "id": "france-compact",
+        "id": "france-budget-year-mileage",
         "saleCountries": [
           "FR"
         ],
@@ -514,7 +515,8 @@
         "id": "clio-with-price",
         "saleCountries": [],
         "maxPrice": 2000000,
-        "brand": "Renault"
+        "brand": "Renault",
+        "model": "Clio"
       },
       "denominator": 3,
       "candidateOffers": 0,

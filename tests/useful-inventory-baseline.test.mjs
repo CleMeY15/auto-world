@@ -19,8 +19,8 @@ test("baseline counts source offers and missing geography without claiming vehic
   assert.ok(report.segments.every(segment => segment.saleCountry === "unknown"));
   assert.equal(report.intents.length, 10);
   assert.equal(report.intents.find(x => x.intent.id === "any-market-budget").candidateOffers, 2);
-  assert.equal(report.intents.find(x => x.intent.id === "france-compact").candidateOffers, 0);
-  assert.deepEqual(report.intents.find(x => x.intent.id === "france-compact").rejected, { sale_country_unknown: 3 });
+  assert.equal(report.intents.find(x => x.intent.id === "france-budget-year-mileage").candidateOffers, 0);
+  assert.deepEqual(report.intents.find(x => x.intent.id === "france-budget-year-mileage").rejected, { sale_country_unknown: 3 });
   assert.equal(report.eightOfTenDistinctVehicleTarget, "not_evaluated");
 });
 test("declared admission, expiry, retention and withdrawals exclude at the exact boundary", () => {
@@ -30,7 +30,7 @@ test("declared admission, expiry, retention and withdrawals exclude at the exact
     [{ withdrawn: true }, "withdrawn_or_unknown"], [{ validUntil: referenceTime }, "expired"],
     [{ retainUntil: referenceTime }, "retention_expired"], [{ validFrom: "2026-12-01T00:00:00Z" }, "not_yet_valid"],
   ]) {
-    const records = fixtureInventory(); Object.assign(records[0], changes);
+    const records = fixtureInventory(); Object.assign(records[0], { lot: "separate-test-lot", ...changes });
     const report = measure(records);
     assert.equal(report.counts.qualifiedSourceOffers, 2);
     assert.equal(report.counts.excluded[reason], 1);
@@ -41,12 +41,39 @@ test("exact repeats do not multiply offers; conflicts remain separate and unreso
   const records = fixtureInventory(); records.push(globalThis.structuredClone(records[0]));
   let report = measure(records);
   assert.equal(report.counts.qualifiedSourceOffers, 3);
-  assert.equal(report.counts.duplicateRows, 1);
+  assert.equal(report.counts.exactRepeatRows, 1);
+  records[3].row = Object.fromEntries(Object.entries(records[3].row).reverse());
+  assert.equal(measure(records).counts.exactRepeatRows, 1);
   records[3].row.price_amount_minor++;
   report = measure(records);
   assert.equal(report.counts.conflictingOffers, 1);
   assert.equal(report.counts.qualifiedSourceOffers, 2);
   assert.equal(report.counts.admittedSourceOffers, 3);
+  assert.equal(report.counts.additionalRowsForOffer, 1);
+  assert.equal(report.counts.exactRepeatRows, 0);
+});
+test("contradictory lot and withdrawal declarations fail closed instead of keeping an older row", () => {
+  const records = fixtureInventory(); records[0].revoked = true;
+  assert.equal(measure(records).counts.qualifiedSourceOffers, 0);
+  assert.equal(measure(records).counts.excluded.conflicting_lot_decision, 3);
+  const withdrawal = fixtureInventory();
+  withdrawal.push({ ...withdrawal[0], withdrawn: true });
+  assert.equal(measure(withdrawal).counts.qualifiedSourceOffers, 2);
+  assert.equal(measure(withdrawal).counts.excluded.conflicting_withdrawal, 2);
+  const revoked = fixtureInventory().map(record => ({ ...record, revoked: true }));
+  assert.equal(measure(revoked).counts.qualifiedSourceOffers, 0);
+  assert.equal(measure(revoked).counts.excluded.revoked_or_unknown, 3);
+});
+test("invalid photo collections and references cannot become missing or admitted", () => {
+  for (const images of [{}, ["https://img.leboncoin.fr/api/v1/lbcpb1/images/../fake"], ["https://example.com/image.jpg"]]) {
+    const records = fixtureInventory(); records[0].row.images = images;
+    assert.equal(measure(records).fields.photo.invalid, 1);
+  }
+});
+test("a same-brand different model never satisfies an explicit Clio intention", () => {
+  const records = fixtureInventory();
+  Object.assign(records[0].row, { brand: "Renault", model: "Trafic", sale_country: "FR" });
+  assert.equal(measure(records).intents.find(x => x.intent.id === "clio-with-price").candidateOffers, 0);
 });
 test("zero is observed, invalid values remain invalid and currencies are never converted", () => {
   const records = fixtureInventory();
