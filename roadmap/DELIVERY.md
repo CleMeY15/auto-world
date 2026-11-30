@@ -1,5 +1,9 @@
 # Auto World delivery ledger
 
+## Catalogue membre du 30 novembre 2026
+
+Répétition sur fixtures de la révision `c1602aab`. Les parcours HTTPS et la restauration ont réussi sur la pile de test. La préparation sur le gestionnaire en service a été refusée et la mise en ligne reste ouverte. [Résultats et versions](../docs/validation/catalogue-c1602aab.md).
+
 ## TASK-0201 — Démarrage séparé de la recherche synthétique, 29 novembre 2026
 
 Acceptée pour le prototype isolé sur `main@9fd6a25e`, tête `9cd27968`, arbre `2902625c`. Les huit workflows du push ont réussi en première tentative. Le runner a vérifié la reprise des 1 000 publications avec le port 3111 occupé. [Acceptation de PR351](https://github.com/CleMeY15/auto-world/pull/351#issuecomment-7263710249). [Contrôles source et main](../docs/validation/TASK-0201.md#acceptation-sur-main).
