@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Banner, Button, Skeleton } from "@auto-world/design-system";
 import type { ComparedFavorite } from "../../../catalogue/favorites";
 import { MemberLink } from "../member-link";
@@ -28,15 +28,16 @@ function ComparisonTable({ items }: { items: ComparedFavorite[] }) {
       const status = [different ? "Valeurs différentes" : null, incomplete ? "Données incomplètes" : null]
         .filter(Boolean).join(" · ") || "Valeurs identiques";
       return <tbody key={key} data-different={different}>
-        <tr><th colSpan={items.length} scope="rowgroup" id={key}>{label}<span>{status}</span></th></tr>
+        <tr><th colSpan={items.length} scope="rowgroup" id={key}><div className="comparison-field-label">{label}<span>{status}</span></div></th></tr>
         <tr>{items.map(item => <td headers={`ad-${item.id} ${key}`} key={item.id}>
           {publishedValue(item, key)}</td>)}</tr>
       </tbody>;
     })}
     <tfoot>
-      <tr><th colSpan={items.length} scope="rowgroup" id="comparison-source">Source et date</th></tr>
+      <tr><th colSpan={items.length} scope="rowgroup" id="comparison-source"><div className="comparison-field-label">Source et date</div></th></tr>
       <tr>{items.map(item => <td key={item.id} headers={`ad-${item.id} comparison-source`}>
       <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+        data-comparison-source={item.id}
         className="favorite-source" aria-label={`Voir l’offre source · ${item.label} · N° ${item.id} (nouvel onglet)`}>Voir l’offre source</a>
       <small>{item.dateKind === "file_export" ? "Exportée le " : "Observée le "}
         <time dateTime={item.observedAt}>{new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(item.observedAt))} UTC</time>
@@ -46,22 +47,41 @@ function ComparisonTable({ items }: { items: ComparedFavorite[] }) {
   </table>;
 }
 
-function AdmittedRows({ ids, scope, direct, onInvalidated }: {
+function AdmittedRows({ ids, scope, direct, onInvalidated, onSettled }: {
   ids: string[]; scope: string; direct: boolean; onInvalidated?: () => void;
+  onSettled?: (available: boolean) => void;
 }) {
   const [items, setItems] = useState<ComparedFavorite[] | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [retryable, setRetryable] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const presentation = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!hidden && (items || error)) onSettled?.(Boolean(items));
+  }, [hidden, items, error, onSettled]);
   useEffect(() => {
     const controller = new AbortController();
-    function suspend() {
-      if (document.hidden) {
-        controller.abort();
-        setItems(null);
-      } else setAttempt(value => value + 1);
+    let paused = false;
+    function pause() {
+      if (presentation.current) presentation.current.hidden = true;
+      paused = true;
+      controller.abort();
+      setHidden(true); setItems(null); setError(""); setRetryable(false);
     }
-    document.addEventListener("visibilitychange", suspend);
+    function resume() {
+      if (paused && !document.hidden) { paused = false; setHidden(false); setAttempt(value => value + 1); }
+    }
+    const visibility = () => { if (document.hidden) pause(); else resume(); };
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) resume(); };
+    // Direct comparisons are unmounted by their parent at this same boundary.
+    if (!direct) {
+      document.addEventListener("visibilitychange", visibility);
+      window.addEventListener("blur", pause);
+      window.addEventListener("focus", resume);
+      window.addEventListener("pagehide", pause);
+      window.addEventListener("pageshow", restore);
+    }
     async function load() {
       async function read(body: object) {
         const result = await fetch("/catalogue/favoris/lecture", {
@@ -94,28 +114,36 @@ function AdmittedRows({ ids, scope, direct, onInvalidated }: {
       }
     }
     void load();
-    return () => { controller.abort(); document.removeEventListener("visibilitychange", suspend); };
+    return () => {
+      controller.abort();
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("blur", pause);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("pagehide", pause);
+      window.removeEventListener("pageshow", restore);
+    };
   }, [ids, scope, direct, onInvalidated, attempt]);
-  if (error) return <Banner tone="warning"><p role="alert">{error}</p>{retryable &&
-    <Button variant="secondary" onClick={() => { setError(""); setItems(null); setAttempt(value => value + 1); }}>Réessayer la comparaison</Button>}</Banner>;
-  if (items) return <>
+  return <div ref={presentation} hidden={hidden}>{error ? <Banner tone="warning"><p role="alert">{error}</p>{retryable &&
+    <Button variant="secondary" onClick={() => { setError(""); setItems(null); setAttempt(value => value + 1); }}>Réessayer la comparaison</Button>}</Banner>
+  : items ? <>
     <div className="catalogue-favorite-actions">
       <MemberLink path={`/catalogue/favoris?comparer=${ids.join(",")}`} subject="la comparaison" />
     </div>
     <div className="favorite-comparison-scroll" role="region" aria-label="Tableau des offres, défilement horizontal si nécessaire" tabIndex={0}><ComparisonTable items={items} /></div>
-  </>;
-  return <>
+  </> : <>
     <div className="favorite-comparison-loading" role="status"><p>Vérification des annonces…</p><Skeleton className="catalogue-loading-tools" /></div>
     <div className="favorite-comparison-requires-scripts">
       <p>Activez JavaScript pour afficher le tableau de comparaison.</p>
       <a className="site-nav" href="/catalogue?html=1">Consulter les annonces sans JavaScript</a>
     </div>
-  </>;
+  </>}</div>;
 }
 
-export function Comparison({ ids, scope, favoritesHref, received = false, onBack, onInvalidated }: {
+export function Comparison({ ids, scope, favoritesHref, received = false, onBack, onInvalidated, suspended = false, onSettled }: {
   ids: string[]; scope: string; favoritesHref: string; received?: boolean;
   onBack?: () => void; onInvalidated?: () => void;
+  suspended?: boolean;
+  onSettled?: (available: boolean) => void;
 }) {
   const [leaving, setLeaving] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -129,6 +157,6 @@ export function Comparison({ ids, scope, favoritesHref, received = false, onBack
     {onBack ? <Button variant="secondary" className="catalogue-back" onClick={onBack}>Retour aux résultats</Button> : <a className="site-nav catalogue-back" href={favoritesHref} onClick={event => {
       if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) setLeaving(true);
     }}>Retour aux favoris</a>}
-    {leaving ? <p role="status">Ouverture des favoris…</p> : <AdmittedRows ids={ids} scope={scope} direct={Boolean(onBack)} onInvalidated={onInvalidated} />}
+    {leaving ? <p role="status">Ouverture des favoris…</p> : suspended ? null : <AdmittedRows ids={ids} scope={scope} direct={Boolean(onBack)} onInvalidated={onInvalidated} onSettled={onSettled} />}
   </section>;
 }

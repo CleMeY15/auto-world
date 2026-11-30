@@ -19,17 +19,19 @@ import { checkComparison } from "./private-favorite-comparison.mjs";
 import { checkResultNavigation } from "./private-result-navigation.mjs";
 
 import { checkDecisionBudget } from "./catalogue-decision-browser.mjs";
+import { checkDirectComparison } from "./catalogue-direct-comparison-browser.mjs";
 
 const decisionOnly = process.argv.includes("--decision-budget");
+const directOnly = process.argv.includes("--direct-comparison");
 const comparisonOnly = process.argv.includes("--favorite-comparison");
 const navigationOnly = process.argv.includes("--result-navigation");
 const brandOnly = process.argv.includes("--brand-only");
 const shareOnly = process.argv.includes("--comparison-link");
 const retryOnly = process.argv.includes("--favorite-retry");
-const selected = [comparisonOnly, navigationOnly, shareOnly, retryOnly, brandOnly, decisionOnly].filter(Boolean);
+const selected = [comparisonOnly, navigationOnly, shareOnly, retryOnly, brandOnly, decisionOnly, directOnly].filter(Boolean);
 assert.ok(selected.length <= 1, "Select only one targeted scenario");
 const targeted = selected.length === 1;
-const chromiumOnly = targeted && !brandOnly && !decisionOnly;
+const chromiumOnly = targeted && !brandOnly && !decisionOnly && !directOnly;
 const readerCalls = [];
 const foldSearch = text => text.normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("‐", "-").toLowerCase();
 const vocabulary = JSON.parse(await readFile(new URL("../../../connectors/leboncoin-spike/rust-export/vehicle_labels_v2.json", import.meta.url), "utf8"));
@@ -185,7 +187,7 @@ try {
     if (chromiumOnly && engine !== "chromium") continue;
     const browser = await type.launch();
     try {
-      if (!chromiumOnly && !decisionOnly) {
+      if (!chromiumOnly && !decisionOnly && !directOnly) {
         await checkBrandForm(browser, base, directory, engine);
         checks.push(engine + "-brand-form");
         if (brandOnly) continue;
@@ -225,6 +227,22 @@ try {
             setPrice: value => { items[0].price_amount_minor = value; items[0].price_currency = value === null ? null : "EUR"; } });
           await decisionContext.close();
           if (decisionOnly) continue;
+        }
+        if (directOnly || !targeted) {
+          const directContext = directOnly ? context : await browser.newContext({ viewport, hasTouch: size === "mobile", locale: "fr-FR" });
+          if (!directOnly && engine === "chromium") await directContext.addInitScript(observePerformance);
+          const directPage = directOnly ? page : await directContext.newPage();
+          await directPage.route("https://**/*", route => [photo, secondPhoto, peugeotPhoto].includes(route.request().url())
+            ? route.fulfill({ contentType: "image/png", body: Buffer.from(fixtureImage, "base64") }) : route.abort());
+          await checkDirectComparison({ page: directPage, base, inspect, name: engine + "-" + size + "-direct-comparison",
+            firstScope, setScope: value => { sessionScope = value; }, setState: value => { state = value; affectedId = "100"; },
+            pauseDetail: () => {
+              const release = Promise.withResolvers();
+              holdDetail = { started: false, release };
+              return { started: () => holdDetail.started, resume: () => { holdDetail = undefined; release.resolve(); } };
+            }, items });
+          await directContext.close();
+          if (directOnly) continue;
         }
         if (!comparisonOnly && !retryOnly) {
           const navigationPage = await context.newPage();

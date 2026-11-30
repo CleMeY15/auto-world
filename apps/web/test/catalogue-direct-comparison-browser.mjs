@@ -35,12 +35,50 @@ export async function checkDirectComparison({ page, base, inspect, name, firstSc
       Object.defineProperty(globalThis.document, "hidden", { configurable: true, value: false });
       globalThis.document.dispatchEvent(new globalThis.Event("visibilitychange"));
     });
-    await expect(compare).toBeVisible();
-    await expect(compare).toBeDisabled();
   }
   try {
     // Fourth offer exercises the maximum without altering shared fixture files.
     items.push({ ...items[2], source_listing_id: "400", source_url: "https://www.leboncoin.fr/ad/voitures/400" });
+    await start();
+    await page.locator('[name="q"]').first().fill("Brouillon non soumis");
+    await choices.last().scrollIntoViewIfNeeded();
+    await choices.last().focus();
+    const listPosition = await page.evaluate(() => globalThis.scrollY);
+    await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("blur")));
+    await expect(choices.last()).not.toBeVisible();
+    await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("focus")));
+    await expect(choices.last()).toBeFocused();
+    assert.ok(Math.abs((await page.evaluate(() => globalThis.scrollY)) - listPosition) <= 1);
+    await expect(page.locator('[name="q"]').first()).toHaveValue("Brouillon non soumis");
+    assert.equal(page.url(), path);
+    await start();
+    await compare.click();
+    await expect(table).toBeVisible();
+    await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("blur")));
+    await expect(table).not.toBeVisible();
+    await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("focus")));
+    await expect(table).toBeVisible();
+    await hidden();
+    const observedPrice = items[0].price_amount_minor;
+    items[0].price_amount_minor = observedPrice + 1;
+    await visible();
+    await expect(table).toBeVisible();
+    await expect(table).toContainText(/19\s500,01/);
+    await back.click();
+    await expect(compare).toBeFocused();
+    await expect(choices.nth(0)).toBeChecked();
+    await expect(choices.nth(1)).toBeChecked();
+    items[0].price_amount_minor = observedPrice;
+    // Visible windows also re-check a changed account, without visibility events.
+    await compare.click();
+    await expect(table).toBeVisible();
+    await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("blur")));
+    setScope("b".repeat(64));
+    await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("focus")));
+    await expect(compare).toBeVisible();
+    await expect(compare).toBeDisabled();
+    await expect(table).toHaveCount(0);
+    setScope(firstScope);
     await start();
     const storage = await saved();
     await expect(choices.nth(2)).toBeEnabled();
@@ -92,7 +130,30 @@ export async function checkDirectComparison({ page, base, inspect, name, firstSc
     await region.evaluate(node => { node.scrollLeft = 0; });
     await region.screenshot({ path: new URL("../test-results/catalogue-prive/" + name + "-320-200-table.png", import.meta.url).pathname });
     await region.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+    const bounds = await region.boundingBox();
+    for (const label of await table.locator(".comparison-field-label").all()) {
+      const box = await label.boundingBox();
+      assert.ok(box.x >= bounds.x - 1 && box.x + box.width <= bounds.x + bounds.width + 1, "Field labels stay readable for the last offer");
+    }
     await region.screenshot({ path: new URL("../test-results/catalogue-prive/" + name + "-320-200-last.png", import.meta.url).pathname });
+    // Position the focused link without leaving a smooth-scroll animation in flight.
+    await sources.last().evaluate(node => {
+      node.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+      node.focus({ preventScroll: true });
+    });
+    const tablePosition = await page.evaluate(() => {
+      const position = { y: globalThis.scrollY, x: globalThis.document.querySelector(".favorite-comparison-scroll").scrollLeft };
+      Object.defineProperty(globalThis.document, "hidden", { configurable: true, value: true });
+      globalThis.document.dispatchEvent(new globalThis.Event("visibilitychange"));
+      return position;
+    });
+    await expect(table).not.toBeVisible();
+    await visible();
+    await expect(table).toBeVisible();
+    await expect(sources.last()).toBeFocused();
+    const restoredTableY = await page.evaluate(() => globalThis.scrollY);
+    assert.ok(Math.abs(restoredTableY - tablePosition.y) <= 1, JSON.stringify({ expected: tablePosition, restoredY: restoredTableY, engine: name }));
+    assert.ok(Math.abs((await region.evaluate(node => node.scrollLeft)) - tablePosition.x) <= 1);
     await back.click();
     await expect(compare).toBeFocused();
     // Restore viewport before evaluating the original geometry.
@@ -167,16 +228,52 @@ export async function checkDirectComparison({ page, base, inspect, name, firstSc
       await expect(compare).toBeFocused();
     } finally { held.resume(); }
     await expect(table).toHaveCount(0);
+    // A withdrawn comparison can arrive while the return receipt is still pending.
+    await start();
+    const comparisonReply = Promise.withResolvers(), returnReply = Promise.withResolvers(), returnStarted = Promise.withResolvers();
+    await page.route("**/catalogue/favoris/lecture", async route => {
+      if (route.request().postDataJSON().compare) {
+        await comparisonReply.promise;
+        await route.fulfill({ status: 409, body: "" });
+      } else {
+        returnStarted.resolve();
+        await returnReply.promise;
+        await route.continue();
+      }
+    });
+    try {
+      await compare.click();
+      await expect(page.getByText("Vérification des annonces…")).toBeVisible();
+      await back.click();
+      await returnStarted.promise;
+      setState("revoked");
+      comparisonReply.resolve();
+      await expect(page.locator("main").getByRole("alert")).toContainText("plus disponible");
+      returnReply.resolve();
+      await expect(compare).toBeVisible();
+      await expect(compare).toBeDisabled();
+      await expect(page.locator("#annonce-100")).toHaveCount(0);
+    } finally {
+      comparisonReply.resolve(); returnReply.resolve(); setState("healthy");
+      await page.unroute("**/catalogue/favoris/lecture");
+    }
     await start();
     const hiddenRead = pauseDetail();
+    let hiddenReadResumed = false;
     try {
       await compare.click();
       await expect.poll(hiddenRead.started).toBe(true);
       await hidden();
       setState("revoked");
       await visible();
+      hiddenRead.resume();
+      hiddenReadResumed = true;
+      await expect(page.locator("main").getByRole("alert")).toContainText("plus disponible");
+      await back.click();
+      await expect(compare).toBeVisible();
+      await expect(compare).toBeDisabled();
       await expect(page.locator("#annonce-100")).toHaveCount(0);
-    } finally { hiddenRead.resume(); setState("healthy"); }
+    } finally { if (!hiddenReadResumed) hiddenRead.resume(); setState("healthy"); }
     await expect(table).toHaveCount(0);
     // Rotations before the POST and between details and the final receipt.
     for (const when of ["before", "during"]) {

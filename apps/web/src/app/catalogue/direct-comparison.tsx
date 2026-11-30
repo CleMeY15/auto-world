@@ -22,7 +22,12 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
   const [comparison, setComparison] = useState<string[] | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [suspended, setSuspended] = useState(false);
   const surface = useRef<HTMLDivElement>(null);
+  const resumePosition = useRef<{
+    x: number; y: number; active: HTMLElement | null; sourceId?: string;
+    regionFocused: boolean; horizontal: number;
+  } | null>(null);
   const [discarded, setDiscarded] = useState(false);
   const trigger = useRef<HTMLDivElement>(null);
   const position = useRef<number | null>(null);
@@ -30,21 +35,79 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
   const epoch = useRef({ value: 0 });
   const busy = useRef(false);
   const invalidate = useCallback(() => { invalidated.current = true; setDiscarded(true); }, []);
+  const restorePosition = useCallback((available: boolean) => {
+    const saved = resumePosition.current;
+    const root = surface.current;
+    if (!saved || !root) return;
+    resumePosition.current = null;
+    if (!available) {
+      root.querySelector<HTMLElement>("#favorite-comparison-title")?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
+    const region = root.querySelector<HTMLElement>(".favorite-comparison-scroll");
+    const active = saved.active?.isConnected ? saved.active : saved.sourceId
+      ? [...root.querySelectorAll<HTMLElement>("[data-comparison-source]")].find(node => node.dataset.comparisonSource === saved.sourceId)
+      : saved.regionFocused ? region : null;
+    active?.focus({ preventScroll: true });
+    if (region) region.scrollLeft = saved.horizontal;
+    window.scrollTo({ left: saved.x, top: saved.y, behavior: "instant" });
+  }, []);
   useEffect(() => {
     const generation = epoch.current;
-    let suspended = false;
-    function visibility() {
-      if (document.hidden) {
-        if (surface.current) surface.current.hidden = true;
-        generation.value++;
-        suspended = true;
-        // Never restore cached rows or a selection after a hidden interval.
-        document.documentElement.style.visibility = "hidden";
-      } else if (suspended) window.location.reload();
+    let active = true;
+    let needsConfirmation = false;
+    function pause() {
+      if (!resumePosition.current && surface.current) {
+        const active = document.activeElement instanceof HTMLElement && surface.current.contains(document.activeElement)
+          ? document.activeElement : null;
+        const region = surface.current.querySelector<HTMLElement>(".favorite-comparison-scroll");
+        resumePosition.current = {
+          x: window.scrollX, y: window.scrollY, active, sourceId: active?.dataset.comparisonSource,
+          regionFocused: active === region, horizontal: region?.scrollLeft ?? 0,
+        };
+      }
+      if (surface.current) surface.current.hidden = true;
+      generation.value++;
+      needsConfirmation = true;
+      setSuspended(true);
+      setError("");
     }
+    async function resume() {
+      if (!needsConfirmation || document.hidden) return;
+      const current = ++generation.value;
+      try {
+        const matches = scope && await sessionMatches(scope);
+        if (!active || current !== generation.value || document.hidden) return;
+        if (!matches) { window.location.reload(); return; }
+        needsConfirmation = false;
+        // The admitted rows were unmounted during suspension. They now read fresh
+        // facts while retaining the user's selection and untouched filter drafts.
+        setSuspended(false);
+      } catch {
+        if (active && current === generation.value) setError("Session impossible à vérifier. Reconnectez-vous au réseau puis rechargez les résultats.");
+      }
+    }
+    const focus = () => { void resume(); };
+    const visibility = () => { if (document.hidden) pause(); else focus(); };
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) focus(); };
     document.addEventListener("visibilitychange", visibility);
-    return () => { generation.value++; document.removeEventListener("visibilitychange", visibility); };
-  }, []);
+    window.addEventListener("blur", pause);
+    window.addEventListener("focus", focus);
+    window.addEventListener("pagehide", pause);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      active = false; generation.value++;
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("blur", pause);
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("pagehide", pause);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [scope]);
+  useLayoutEffect(() => {
+    if (!suspended && !comparison) restorePosition(true);
+  }, [suspended, comparison, restorePosition]);
   useLayoutEffect(() => {
     if (!comparison && position.current !== null) {
       trigger.current?.querySelector("button")?.focus({ preventScroll: true });
@@ -53,7 +116,7 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
     }
   }, [comparison]);
   async function admitted(action: () => void) {
-    if (!scope || busy.current || document.hidden) return;
+    if (!scope || busy.current || document.hidden || suspended) return;
     busy.current = true;
     setPending(true);
     setError("");
@@ -65,20 +128,25 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
         return;
       }
       if (generation === epoch.current.value && !document.hidden) action();
-    } catch { setError("Sélection indisponible. Vérifiez votre connexion, puis réessayez."); }
+    } catch { if (generation === epoch.current.value) setError("Sélection indisponible. Vérifiez votre connexion, puis réessayez."); }
     finally { busy.current = false; setPending(false); }
   }
   function toggle(id: string) {
-    if (!scope || !ready || busy.current || document.hidden) return;
+    if (!scope || !ready || busy.current || document.hidden || suspended) return;
     setIds(current => current.includes(id) ? current.filter(value => value !== id)
       : current.length < 3 ? [...current, id] : current);
   }
   function back() {
     if (invalidated.current) { window.location.reload(); return; }
-    void admitted(() => setComparison(null));
+    void admitted(() => {
+      if (invalidated.current) window.location.reload();
+      else setComparison(null);
+    });
   }
-  return <Context.Provider value={{ ids, ready: ready && Boolean(scope), pending, toggle }}>
-    <div ref={surface}>
+  return <Context.Provider value={{ ids, ready: ready && Boolean(scope) && !suspended, pending, toggle }}>
+    {suspended && <div role="status">{error || "Vérification de la session…"}
+      {error && <Button variant="secondary" onClick={() => window.location.reload()}>Recharger les résultats</Button>}</div>}
+    <div ref={surface} hidden={suspended}>
     {!discarded && <div hidden={Boolean(comparison)}>
       {tools}
       <section className="direct-selection" aria-label="Sélection pour comparer">
@@ -99,7 +167,7 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
       {children}
     </div>}
     {comparison && scope && <Comparison ids={comparison} scope={scope} favoritesHref="/catalogue/favoris"
-      onBack={back} onInvalidated={invalidate} />}
+      onBack={back} onInvalidated={invalidate} suspended={suspended} onSettled={restorePosition} />}
     {comparison && error && <p role="alert">{error}</p>}
     </div>
   </Context.Provider>;

@@ -2,7 +2,7 @@
 
 ## Brief / Definition of Ready
 
-- Statut : **IN_PROGRESS — réalisation locale qualifiée, intégration et revue en attente**, P1, EPIC-001/J2. Autorisation autonome du propriétaire le 30 novembre 2026 ; livraison/acceptation en attente.
+- Statut : **IN_PROGRESS — intégration locale et corrections de revue qualifiées, livraison en attente**, P1, EPIC-001/J2. Autorisation autonome du propriétaire le 30 novembre 2026 ; livraison/acceptation en attente.
 - Parcours : sélectionner deux ou trois offres sur les résultats → comparer sans passer par les favoris → voir différences, inconnus, sources et dates → retrouver la liste et sa position. Ajouter aux favoris reste une action distincte.
 - Dépendances : recherche/favoris/comparaison livrés dans `6dcc3e15`, [ADR-0038](../../docs/decisions/ADR-0038-private-catalogue-favorites.md), [ADR-0040](../../docs/decisions/ADR-0040-buyer-decision-first-slice.md), [UX](../../docs/PRODUCT_UX.md), [DESIGN](../../DESIGN.md), [DoD](../../docs/DEFINITION_OF_DONE.md). Ne regroupe aucun véhicule ; les corpus de déduplication restent une autre dépendance.
 - Responsable : coordinateur Codex gpt-6-astra/ultra ; exécutant T3 isolé, modèle/effort hérités à relever. Reviewer distinct en lecture seule. Frontière sensible : admission et rotation de session pendant la comparaison ; revue approfondie nécessaire.
@@ -36,3 +36,5 @@ Créer `docs/validation/TASK-0206.md` d'après le [modèle](../../docs/validatio
 Réalisation locale qualifiée sur la base exacte `542b5b6519640f20c1216ed8ead9d6afc5f75728`, checkout T3 attribué. Exécutant observé : Codex `gpt-6-astra`, effort `ultra` (runtime T3, paramètres hérités), sans sous-délégation. Le coordinateur conserve intégration, revue indépendante et gates globaux. [Validation locale](../../docs/validation/TASK-0206.md).
 
 Qualification du 30 novembre 2026, tree produit/tests `dc08554349df33aabd438b429fda257a1cda3010` : installation figée, build privé, lint/types et 241 tests web réussis. Parcours direct : 28 inspections Chromium/WebKit, mobile/bureau et 320 px/200 %, axe sans violation ; régressions Favoris (2 inspections) et liens membres (4) réussies sur les modes Chromium existants. Patch exact et contrat de `checkDirectComparison` dans la validation ; runner partagé restauré et exclu du commit. Revue indépendante et gates globaux/source/main attendus ; aucune déclaration Done ni production.
+
+Reprise coordinateur : intégré à `9fb946ee`, cinq constats des deux revues corrigés (session, retour 409, continuité, intitulés et position). Matrice ciblée finale 28 inspections sur les deux moteurs, build et lint réussis. [Preuves d’intégration](../../docs/validation/TASK-0206.md#intégration-et-corrections-de-revue--30-novembre-2228-utc). Qualification commune avec 0208 et gates de livraison encore requis.
