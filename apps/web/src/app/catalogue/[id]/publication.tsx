@@ -1,10 +1,14 @@
 import type { Publication } from "../../../catalogue/reader";
-import { formatDate, formatKm, formatPrice } from "../format";
+import { formatDate, formatKm } from "../format";
 import { FavoriteButton, FavoriteNotice } from "../favorites";
 import { MemberLink } from "../member-link";
+import { formatBudgetEuros, publishedCents } from "../../../catalogue/decision-budget";
+import { DecisionBudget } from "./decision-budget";
+import "./decision-budget.css";
 import { PhotoGallery } from "./photo-gallery";
 
 export function PublicationDetail({ item }: { item: Publication }) {
+  const price = publishedCents(item.price);
   return (
     <article className="catalogue-publication">
       <header className="catalogue-detail-heading">
@@ -23,23 +27,15 @@ export function PublicationDetail({ item }: { item: Publication }) {
             : <div className="catalogue-without-photo">Aucune photo disponible</div>}
         </div>
         <section className="catalogue-detail-summary" aria-labelledby="catalogue-price-label">
-          <h2 id="catalogue-price-label">Prix de vente</h2>
-          <p className={item.price === null ? "catalogue-detail-price catalogue-price-unknown" : "catalogue-detail-price"}>{formatPrice(item)}</p>
+          <h2 id="catalogue-price-label">Prix de vente · source Leboncoin</h2>
+          <p className={item.price === null ? "catalogue-detail-price catalogue-price-unknown" : "catalogue-detail-price"}>{price === null ? (item.dateKind === "file_export" ? "Prix à confirmer" : "Prix non renseigné") : formatBudgetEuros(price)}</p>
           <dl className="catalogue-facts">
             <div><dt>Année</dt><dd>{item.year ?? "Non renseignée"}</dd></div>
             <div><dt>Kilométrage</dt><dd>{item.km !== null ? formatKm(item.km) : "Non renseigné"}</dd></div>
-            {([
-              ["Énergie", item.features.fuel], ["Boîte de vitesses", item.features.gearbox],
-              ["Carrosserie", item.features.body], ["Couleur extérieure", item.features.color],
-              ["Sellerie", item.features.upholstery], ["Nombre de portes", item.doors], ["Nombre de places", item.seats],
-              ["Première main", item.firstOwner], ["Contrôle technique valide", item.inspectionValid],
-              ["Carnet d’entretien", item.serviceBook],
-            ] as const).map(([label, value]) => value == null ? null : <div key={label}>
-              <dt>{label}</dt><dd>{typeof value === "boolean" ? (value ? "Oui" : "Non") : value}</dd>
-            </div>)}
             <div><dt>{item.dateKind === "file_export" ? "Exportée le" : "Observée le"}</dt>
               <dd><time dateTime={item.observedAt}>{formatDate(item.observedAt)}</time></dd></div>
           </dl>
+          <p className="decision-evidence">Date de la publication affichée, pas nécessairement la dernière observation. La disponibilité et le prix restent à confirmer auprès du vendeur.</p>
           <div className="catalogue-detail-actions">
             <a className="aw-button catalogue-source-link" href={item.sourceUrl}
               referrerPolicy="no-referrer" rel="external noreferrer">Voir l’annonce sur Leboncoin</a>
@@ -49,6 +45,21 @@ export function PublicationDetail({ item }: { item: Publication }) {
           </div>
         </section>
       </div>
+      <DecisionBudget id={item.id} price={item.price} />
+      <details className="decision-features">
+        <summary>Caractéristiques publiées</summary>
+        <dl className="catalogue-facts">
+            {([
+              ["Énergie", item.features.fuel], ["Boîte de vitesses", item.features.gearbox],
+              ["Carrosserie", item.features.body], ["Couleur extérieure", item.features.color],
+              ["Sellerie", item.features.upholstery], ["Nombre de portes", item.doors], ["Nombre de places", item.seats],
+              ["Première main", item.firstOwner], ["Contrôle technique valide", item.inspectionValid],
+              ["Carnet d’entretien", item.serviceBook],
+            ] as const).map(([label, value]) => value == null ? null : <div key={label}>
+              <dt>{label}</dt><dd>{typeof value === "boolean" ? (value ? "Oui" : "Non") : value}</dd>
+            </div>)}
+        </dl>
+      </details>
       {item.photos.length > 0 && <details className="catalogue-photos">
         <summary>Liens vers les photos ({item.photos.length})</summary>
         <ol aria-label="Photos de l’annonce Leboncoin">{item.photos.map((url, index) =>
