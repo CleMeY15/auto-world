@@ -23,6 +23,39 @@ export async function checkDecisionBudget({ page, browser, viewport, base, name,
     globalThis.document.dispatchEvent(new globalThis.Event("visibilitychange"));
   }, hidden);
   try {
+    // Hydration can finish while the first gallery image still delays window.load.
+    // Initial pageshow is not a return from another session or a BFCache restore.
+    let releasePhoto;
+    const photoGate = new Promise(resolve => { releasePhoto = resolve; });
+    const delayedPhoto = async route => { await photoGate; await route.fallback(); };
+    const initialReceipts = [];
+    const receiptRequest = request => {
+      if (request.url().endsWith("/catalogue/favoris/lecture")) initialReceipts.push(request.method());
+    };
+    await page.route("https://img.leboncoin.fr/**", delayedPhoto);
+    page.on("request", receiptRequest);
+    try {
+      await page.goto(base + path, { waitUntil: "domcontentloaded" });
+      await open();
+      await seller.fill("31,25");
+      assert.notEqual(await page.evaluate(() => globalThis.document.readyState), "complete");
+      await page.route("**/catalogue/favoris/lecture", route => route.abort());
+      await page.evaluate(() => {
+        globalThis.__decisionPageShown = false;
+        globalThis.addEventListener("pageshow", () => { globalThis.__decisionPageShown = true; }, { once: true });
+      });
+      releasePhoto();
+      await page.waitForFunction(() => globalThis.__decisionPageShown);
+      await page.evaluate(() => new Promise(resolve => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))));
+      assert.deepEqual(initialReceipts, [], "Initial pageshow must not add a session request");
+      await expect(seller).toBeEnabled();
+      await expect(seller).toHaveValue("31,25");
+    } finally {
+      releasePhoto();
+      await page.unroute("https://img.leboncoin.fr/**", delayedPhoto);
+      await page.unroute("**/catalogue/favoris/lecture");
+      page.off("request", receiptRequest);
+    }
     await page.goto(base + path);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Peugeot 208");
     await expect(budget).toBeVisible();
@@ -95,6 +128,35 @@ export async function checkDecisionBudget({ page, browser, viewport, base, name,
     await visibility(false);
     await expect(budget).toBeVisible();
     await expect(seller).toHaveValue("");
+    // Two visible windows can exchange focus without a visibilitychange event.
+    await seller.fill("654.32");
+    await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("blur")));
+    await expect(seller).toHaveValue("");
+    await expect(seller).toBeDisabled();
+    await expect(subtotal).toHaveText("Aucune estimation");
+    let resumeFocus;
+    const focusGate = new Promise(resolve => { resumeFocus = resolve; });
+    await page.route("**/catalogue/favoris/lecture", async route => { await focusGate; await route.continue(); });
+    await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("focus")));
+    await expect(seller).toBeDisabled();
+    resumeFocus();
+    await expect(seller).toBeEnabled();
+    await page.unroute("**/catalogue/favoris/lecture");
+    await seller.fill("654.32");
+    await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("blur")));
+    await expect(seller).toHaveValue("");
+    setScope("b".repeat(64));
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("focus"))),
+    ]);
+    await expect(budget).toBeVisible();
+    await open();
+    await expect(seller).toHaveValue("");
+    await expect(seller).toBeEnabled();
+    setScope(firstScope);
+    await page.goto(base + path);
+    await open();
     // Delayed confirmation cannot expose the previous session's budget.
     await seller.fill("654.32");
     let release;
@@ -115,6 +177,8 @@ export async function checkDecisionBudget({ page, browser, viewport, base, name,
     await seller.fill("11");
     await page.getByRole("link", { name: "Annonce suivante", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Renault Clio");
+    await page.locator(".decision-features summary").click();
+    await expect(page.locator(".decision-features")).toContainText("Aucune caractéristique supplémentaire renseignée.");
     await expect(budget).toContainText("7 inconnus");
     await expect(page.locator(".catalogue-facts").first()).toContainText("Exportée le");
     await open();

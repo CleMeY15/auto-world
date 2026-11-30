@@ -9,6 +9,13 @@ import { PhotoGallery } from "./photo-gallery";
 
 export function PublicationDetail({ item }: { item: Publication }) {
   const price = publishedCents(item.price);
+  const facts = ([
+    ["Énergie", item.features.fuel], ["Boîte de vitesses", item.features.gearbox],
+    ["Carrosserie", item.features.body], ["Couleur extérieure", item.features.color],
+    ["Sellerie", item.features.upholstery], ["Nombre de portes", item.doors], ["Nombre de places", item.seats],
+    ["Première main", item.firstOwner], ["Contrôle technique valide", item.inspectionValid],
+    ["Carnet d’entretien", item.serviceBook],
+  ] as const).filter(([, value]) => value != null);
   return (
     <article className="catalogue-publication">
       <header className="catalogue-detail-heading">
@@ -48,17 +55,11 @@ export function PublicationDetail({ item }: { item: Publication }) {
       <DecisionBudget id={item.id} price={item.price} />
       <details className="decision-features">
         <summary>Caractéristiques publiées</summary>
-        <dl className="catalogue-facts">
-            {([
-              ["Énergie", item.features.fuel], ["Boîte de vitesses", item.features.gearbox],
-              ["Carrosserie", item.features.body], ["Couleur extérieure", item.features.color],
-              ["Sellerie", item.features.upholstery], ["Nombre de portes", item.doors], ["Nombre de places", item.seats],
-              ["Première main", item.firstOwner], ["Contrôle technique valide", item.inspectionValid],
-              ["Carnet d’entretien", item.serviceBook],
-            ] as const).map(([label, value]) => value == null ? null : <div key={label}>
-              <dt>{label}</dt><dd>{typeof value === "boolean" ? (value ? "Oui" : "Non") : value}</dd>
-            </div>)}
-        </dl>
+        {facts.length === 0 ? <p>Aucune caractéristique supplémentaire renseignée.</p> : <dl className="catalogue-facts">
+          {facts.map(([label, value]) => <div key={label}>
+            <dt>{label}</dt><dd>{typeof value === "boolean" ? (value ? "Oui" : "Non") : value}</dd>
+          </div>)}
+        </dl>}
       </details>
       {item.photos.length > 0 && <details className="catalogue-photos">
         <summary>Liens vers les photos ({item.photos.length})</summary>

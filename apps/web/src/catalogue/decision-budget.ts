@@ -40,11 +40,7 @@ export function budgetSummary(price: number | null, draft: BudgetDraft) {
     invalidCount: invalid,
   };
 }
-const integer = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
-export function formatBudgetEuros(cents: bigint): string {
-  const fraction = cents % 100n;
-  return integer.format(cents / 100n) + (fraction ? "," + fraction.toString().padStart(2, "0") : "") + "\u00a0€";
-}
+export { formatEuroCents as formatBudgetEuros } from "./price.ts";
 export function budgetIdentity(id: string, price: number | null, scope: string | null): string {
   return JSON.stringify([id, price, scope]);
 }

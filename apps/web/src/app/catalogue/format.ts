@@ -1,9 +1,9 @@
 import type { Publication } from "../../catalogue/reader";
+import { formatEuroCents } from "../../catalogue/price";
 
-const euro = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const distance = new Intl.NumberFormat("fr-FR", { style: "unit", unit: "kilometer" });
 export function formatPrice({ price, dateKind }: Pick<Publication, "price" | "dateKind">) {
-  if (price !== null) return euro.format(price / 100);
+  if (price !== null) return formatEuroCents(BigInt(price));
   return dateKind === "file_export" ? "Prix à confirmer" : "Prix non renseigné";
 }
 export function formatKm(km: number) {

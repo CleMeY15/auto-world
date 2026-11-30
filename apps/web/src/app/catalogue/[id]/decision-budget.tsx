@@ -4,6 +4,7 @@ import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { Button, Field } from "@auto-world/design-system";
 import { budgetIdentity, budgetSummary, emptyBudget, estimatePosts, formatBudgetEuros, parseEstimate } from "../../../catalogue/decision-budget";
 import { useFavorites } from "../favorites";
+import { sessionMatches } from "../../../catalogue/session-receipt";
 
 const subscribe = () => () => {};
 const clientReady = () => true;
@@ -11,26 +12,63 @@ const serverReady = () => false;
 
 export function DecisionBudget({ id, price }: { id: string; price: number | null }) {
   const { scope } = useFavorites();
-  return <BudgetEditor key={budgetIdentity(id, price, scope)} price={price} allowed={Boolean(scope)} />;
+  return <BudgetEditor key={budgetIdentity(id, price, scope)} price={price} scope={scope} />;
 }
-function BudgetEditor({ price, allowed }: { price: number | null; allowed: boolean }) {
-  const ready = useSyncExternalStore(subscribe, clientReady, serverReady) && allowed;
+function BudgetEditor({ price, scope }: { price: number | null; scope: string | null }) {
+  const [access, setAccess] = useState<"ready" | "suspended" | "checking" | "unavailable">("ready");
+  const ready = useSyncExternalStore(subscribe, clientReady, serverReady) && Boolean(scope) && access === "ready";
   const [draft, setDraft] = useState(emptyBudget);
   const [notice, setNotice] = useState("");
   const prefix = useId();
   const summary = budgetSummary(price, draft);
   useEffect(() => {
-    // The existing FavoriteProvider synchronously masks the document and revalidates
-    // before showing it again. Discard local estimates even if that session survives.
-    const reset = () => { setDraft(emptyBudget()); setNotice("Estimations effacées après avoir quitté la fiche ou masqué l’onglet."); };
-    const visibility = () => { if (document.hidden) reset(); };
-    document.addEventListener("visibilitychange", visibility);
-    window.addEventListener("pagehide", reset);
-    return () => {
-      document.removeEventListener("visibilitychange", visibility);
-      window.removeEventListener("pagehide", reset);
+    let active = true;
+    let epoch = 0;
+    let needsConfirmation = false;
+    // Visible windows can exchange focus without a visibilitychange. Clear drafts
+    // on either boundary and require a fresh session receipt before editing again.
+    const suspend = () => {
+      epoch++;
+      needsConfirmation = true;
+      setAccess("suspended");
+      setDraft(emptyBudget());
+      setNotice("Estimations effacées après avoir quitté la fiche, l’onglet ou la fenêtre.");
     };
-  }, []);
+    const confirm = async () => {
+      if (!needsConfirmation || !scope || document.hidden) return;
+      const current = ++epoch;
+      setAccess("checking");
+      try {
+        const matches = await sessionMatches(scope);
+        if (!active || current !== epoch || document.hidden) return;
+        if (!matches) {
+          document.documentElement.style.visibility = "hidden";
+          window.location.reload();
+          return;
+        }
+        needsConfirmation = false;
+        setAccess("ready");
+      } catch {
+        if (active && current === epoch) setAccess("unavailable");
+      }
+    };
+    const visibility = () => { if (document.hidden) suspend(); else void confirm(); };
+    const focus = () => { void confirm(); };
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) void confirm(); };
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("blur", suspend);
+    window.addEventListener("focus", focus);
+    window.addEventListener("pagehide", suspend);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("blur", suspend);
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("pagehide", suspend);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [scope]);
   return <section className="decision-budget" aria-labelledby={prefix + "-title"}>
     <h2 id={prefix + "-title"}>Préparer mon budget</h2>
     <p>Destination France · Pays de vente inconnu · Origine douanière inconnue.</p>
@@ -43,8 +81,9 @@ function BudgetEditor({ price, allowed }: { price: number | null; allowed: boole
     <details className="decision-estimates">
       <summary>Renseigner mes estimations facultatives</summary>
       <p id={prefix + "-hint"}>Montants en EUR, de 0 à 9 999 999,99 par poste. Virgule ou point, sans espaces, deux décimales au maximum. Laissez vide si inconnu ; saisissez 0 seulement si vous l’estimez nul.</p>
-      <p>Les saisies restent en mémoire sur cette fiche. Elles s’effacent au changement d’offre, de prix ou de session, au rechargement et au masquage de l’onglet. La saisie fonctionne hors connexion ; les montants publiés ne sont pas actualisés.</p>
-      <p className="decision-ready">{ready ? "Saisie disponible · rien n’est enregistré ni envoyé." : "Saisie disponible après activation de JavaScript dans une session membre."}</p>
+      <p>Les saisies restent en mémoire sur cette fiche. Elles s’effacent au changement d’offre, de prix ou de session, au rechargement et lorsque vous quittez l’onglet ou la fenêtre. La saisie fonctionne hors connexion tant que vous restez sur la fiche ; les montants publiés ne sont pas actualisés.</p>
+      <p className="decision-ready" role="status">{ready ? "Saisie disponible · rien n’est enregistré ni envoyé." : access === "checking" ? "Vérification de la session…" : access === "unavailable" ? "Session impossible à vérifier. Reconnectez-vous au réseau puis rechargez la fiche." : access === "suspended" ? "Revenez dans cette fenêtre pour reprendre la saisie." : "Saisie disponible après activation de JavaScript dans une session membre."}</p>
+      {access === "unavailable" && <Button variant="secondary" onClick={() => window.location.reload()}>Recharger la fiche</Button>}
       <div className="decision-fields">
         {estimatePosts.map(post => {
           const amount = parseEstimate(draft[post.id]);

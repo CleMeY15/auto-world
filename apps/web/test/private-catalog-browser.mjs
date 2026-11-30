@@ -17,15 +17,18 @@ import { checkFavoriteRetry } from "./private-favorite-retry.mjs";
 import { checkComparison } from "./private-favorite-comparison.mjs";
 import { checkResultNavigation } from "./private-result-navigation.mjs";
 
+import { checkDecisionBudget } from "./catalogue-decision-browser.mjs";
+
+const decisionOnly = process.argv.includes("--decision-budget");
 const comparisonOnly = process.argv.includes("--favorite-comparison");
 const navigationOnly = process.argv.includes("--result-navigation");
 const brandOnly = process.argv.includes("--brand-only");
 const shareOnly = process.argv.includes("--comparison-link");
 const retryOnly = process.argv.includes("--favorite-retry");
-const selected = [comparisonOnly, navigationOnly, shareOnly, retryOnly, brandOnly].filter(Boolean);
+const selected = [comparisonOnly, navigationOnly, shareOnly, retryOnly, brandOnly, decisionOnly].filter(Boolean);
 assert.ok(selected.length <= 1, "Select only one targeted scenario");
 const targeted = selected.length === 1;
-const chromiumOnly = targeted && !brandOnly;
+const chromiumOnly = targeted && !brandOnly && !decisionOnly;
 const readerCalls = [];
 const foldSearch = text => text.normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("‐", "-").toLowerCase();
 const vocabulary = JSON.parse(await readFile(new URL("../../../connectors/leboncoin-spike/rust-export/vehicle_labels_v2.json", import.meta.url), "utf8"));
@@ -206,7 +209,7 @@ try {
     if (chromiumOnly && engine !== "chromium") continue;
     const browser = await type.launch();
     try {
-      if (!chromiumOnly) {
+      if (!chromiumOnly && !decisionOnly) {
         await checkBrandForm(browser, base, directory, engine);
         checks.push(engine + "-brand-form");
         if (brandOnly) continue;
@@ -235,6 +238,18 @@ try {
           brush.fillText("Photo de test", 240, 187);
           return canvas.toDataURL("image/png").split(",")[1];
         });
+        if (decisionOnly || !targeted) {
+          const decisionContext = decisionOnly ? context : await browser.newContext({ viewport, hasTouch: size === "mobile", locale: "fr-FR" });
+          if (!decisionOnly && engine === "chromium") await decisionContext.addInitScript(observePerformance);
+          const decisionPage = decisionOnly ? page : await decisionContext.newPage();
+          await decisionPage.route("https://**/*", route => [photo, secondPhoto, peugeotPhoto].includes(route.request().url())
+            ? route.fulfill({ contentType: "image/png", body: Buffer.from(fixtureImage, "base64") }) : route.abort());
+          await checkDecisionBudget({ page: decisionPage, browser, viewport, base, name: engine + "-" + size, inspect, firstScope, directory,
+            setScope: value => { sessionScope = value; }, setState: value => { state = value; },
+            setPrice: value => { items[0].price_amount_minor = value; items[0].price_currency = value === null ? null : "EUR"; } });
+          await decisionContext.close();
+          if (decisionOnly) continue;
+        }
         if (!comparisonOnly && !retryOnly) {
           const navigationPage = await context.newPage();
           await navigationPage.route("https://**/*", route => [photo, secondPhoto, peugeotPhoto].includes(route.request().url())
