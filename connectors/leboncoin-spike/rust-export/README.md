@@ -89,4 +89,6 @@ Avec une image PostgreSQL déjà présente, les tests démarrent leurs propres i
 
 La liste accepte `brand` (marque), `priceMin` et `priceMax` (euros entiers), `yearMin` et `yearMax` (millésimes) et `kmMax` (kilomètres). Les bornes sont inclusives. Une valeur vide retire le critère. Le lecteur applique les critères simultanément avec la recherche `q` sur les annonces admises, avant la limite de page. Une annonce au prix inconnu reste consultable tant que la recherche ne fixe pas de borne de prix. La même règle s’applique au kilométrage et à l’année.
 
+Le critère `hasPhotos=1` retient une annonce dès que la galerie issue de la provenance admise contient une URL photo autorisée. Les références de la page renvoyée sont ensuite dédoublonnées par chemin en conservant l’ordre d’observation. La lecture utilise le même délai SQL que les autres recherches.
+
 Une nouvelle sélection repart de la première page. Le lien vers une fiche et le retour aux résultats conservent les critères et le curseur. Le lecteur PostgreSQL et son fichier SQL se déploient ensemble avec la version web. La réponse de liste fournit aussi les marques du vocabulaire contrôlé pour alimenter le sélecteur.

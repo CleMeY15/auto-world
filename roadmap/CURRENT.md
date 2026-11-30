@@ -6,6 +6,8 @@ Livraison documentaire acceptée sur `main@d7bec8ec` : [TASK-0199 — essayer l
 
 Pour les branches coordonnées en parallèle, le responsable a demandé le 28 novembre une validation locale plus légère. Pour un changement courant, vérifier le parcours modifié et la régression identifiée. Confier les suites générales aux contrôles GitHub existants. Approfondir localement lorsqu’un échec reste inexpliqué ou qu’une modification touche les sessions, les droits d’accès, l’intégrité des données ou une migration.
 
+Le contrôle de la version en service du 30 novembre a réussi pour la recherche, la fiche, les deux photos et la révocation du compte de test. Un appel distinct avec le filtre « Avec photos » a donné HTTP 503. [TASK-0202](tasks/TASK-0202-filtre-photos.md) corrige le dépassement du délai reproduit en PostgreSQL isolé.
+
 **À reprendre pour l’essai depuis un appareil** — [TASK-0200](tasks/TASK-0200-recette-privee.md) a livré le build et le routage privés sur `main@7f41d064`. Le paquet web a été restauré et vérifié sur un socket privé du VPS. [Reçu documentaire sur main](https://github.com/CleMeY15/auto-world/pull/350#issuecomment-7263080394). Le publisher du VPS exige une transaction administrée vers une seconde destination. [Mise en service et reprise](../docs/operations/PRIVATE_RECETTE.md) · [État de la qualification](../docs/validation/TASK-0200.md).
 
 Dans la voie de développement isolée, [TASK-0201](tasks/TASK-0201-api-profil-web.md) a retrouvé les 1 000 publications après redémarrage de l’API. Le paquet web restauré a servi les deux A1 attendues sur son socket. Le lanceur est accepté sur `main@9fd6a25e`. [Acceptation de PR351](https://github.com/CleMeY15/auto-world/pull/351#issuecomment-7263710249). [Validation](../docs/validation/TASK-0201.md).

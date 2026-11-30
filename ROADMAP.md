@@ -4,6 +4,8 @@ Lot P1 accepté sur le prototype synthétique à `18f6ccd8` : [TASK-0198 — pr�
 
 Livraison documentaire acceptée sur `main@d7bec8ec` : [TASK-0199 — essayer le parcours persistant](roadmap/tasks/TASK-0199-recette-prototype.md). La [recette utilisateur](docs/RECETTE_PROTOTYPE_V1.md) est disponible. L’essai utilisateur attend un accès à la révision du prototype qui accompagne le guide. [Checkpoint de livraison](https://github.com/CleMeY15/auto-world/pull/347#issuecomment-7261533295).
 
+[TASK-0202 — Filtrer les annonces avec photos](roadmap/tasks/TASK-0202-filtre-photos.md) est en qualification sur fixtures après une réponse HTTP 503 du lecteur pendant le contrôle du catalogue membre. [Vérification du lecteur](docs/validation/TASK-0202.md).
+
 ## Partage du catalogue membre et validation sur fixtures
 
 La priorité de la voie synthétique est [TASK-0200 — ouvrir la recette depuis son appareil](roadmap/tasks/TASK-0200-recette-privee.md). La préparation du web et de son routage privé est intégrée sur `main@7f41d064`. L’installation du backend de recette, le contrôle sur le domaine puis l’essai utilisateur restent ouverts. [Validation du paquet web](docs/validation/TASK-0200.md#paquet-web-préparé-sur-le-vps).
