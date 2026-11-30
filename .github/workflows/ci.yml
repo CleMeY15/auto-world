@@ -37,6 +37,9 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
+      - name: Verify private catalogue source archive fixtures
+        run: python3 -I -B infra/private-web/test/catalog_source.py
+
       - name: Verify native parser test runtime
         shell: bash
         run: |

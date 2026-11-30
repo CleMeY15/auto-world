@@ -1,5 +1,7 @@
 # ROADMAP MASTER — Auto World Search
 
+[TASK-0203 — Présenter l’archive complète du catalogue à la revue avant construction](roadmap/tasks/TASK-0203-archive-catalogue.md) est en validation.
+
 Le 30 novembre, la répétition du catalogue membre à `c1602aab` a vérifié les favoris en session, le retrait d’un lot fictif et la restauration. Le site sert toujours `815934c0`. [État de la publication](docs/validation/catalogue-c1602aab.md).
 
 Lot P1 accepté sur le prototype synthétique à `18f6ccd8` : [TASK-0198 — préserver les favoris modifiés pendant une confirmation](roadmap/tasks/TASK-0198-confirmation-favoris.md). Les quatre workflows du push ont réussi dès la première tentative, avec 782 tests navigateur réussis et dix exclusions WebKit. [Checkpoint de livraison](https://github.com/CleMeY15/auto-world/pull/345#issuecomment-7260596561).

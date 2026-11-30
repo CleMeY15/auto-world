@@ -4,6 +4,17 @@ Le [dossier de recette synthétique](PRIVATE_RECETTE.md) décrit la deuxième de
 
 Le composant produit cible les vues de lecture de la base `autoworld`. La mise en service utilise le publisher installé directement sur le VPS `srv2160688`. Son code de transaction et son admission sont installés sous `/usr/local/libexec/aw-private-publish` et `/etc/aw-private-publish`. La commande déléguée au compte produit accepte une révision de `main` pour le catalogue. `autofind-release status` donne la dernière publication et son identifiant de build.
 
+## Présenter les sources à la revue
+
+Avant la construction, lancer le vérificateur depuis sa copie de confiance. Fournir le miroir Git administré, les identifiants complets de la base examinée et du candidat, ainsi que le TAR non compressé produit par `git -c tar.umask=0002 archive --format=tar "$revision"` sur cet hôte. Conserver le TAR en lecture seule pendant la revue et vérifier son empreinte au moment de son utilisation.
+
+```sh
+python3 -I -B "$outils/infra/private-web/catalog/verify-source.py" \
+  --repository "$miroir" --base "$base" --revision "$revision" --archive "$archive"
+```
+
+Le vérificateur régénère son TAR témoin dans un dépôt nu temporaire qui lit les objets du miroir. Il utilise les attributs versionnés sans reprendre les filtres locaux du miroir. Un attribut qui retire ou transforme un fichier empêche de qualifier un export intégral. Le rapport JSON fournit les deux arbres, le SHA-256 du TAR et tous les chemins ajoutés, modifiés ou supprimés, avec leurs modes et objets Git. Rejouer la comparaison pour chaque base pertinente, notamment la version en service et le socle d’acquisition. La commande rend un code non nul si une entrée Git manque, si son contenu exporté diffère ou si un sous-module demande une revue distincte. La décision du gestionnaire sur le périmètre logiciel et les autorisations des données reste obligatoire avant la préparation.
+
 ## Préparer la version
 
 1. Partir du SHA intégré, accepté et vérifié par le publisher. Dans son espace de build non privilégié, conserver l’installation depuis le lockfile et exécuter `sh infra/private-web/catalog/build-release.sh build`. Le hook construit la bibliothèque du registre et Next avec les dépendances du workspace. Geler l’arbre complet du produit, notamment les `dist`, dépendances de production, routes Next, lecteur Python, requête SQL et scripts de contrôle. Appliquer la vérification de manifeste déjà utilisée par le publisher.
