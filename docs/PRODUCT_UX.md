@@ -34,7 +34,7 @@ The first screen should communicate the product promise within seconds.
 
 Preferred hierarchy:
 1. concise value proposition;
-2. prominent natural-language search field;
+2. prominent search entry with reliable structured criteria; natural-language input when its interpretation is qualified;
 3. optional quick chips / recent searches;
 4. high-value discovery modules only when relevant;
 5. no dashboard-like clutter.
@@ -83,6 +83,19 @@ Recommended sections:
 10. technical detail for advanced users.
 
 Estimated or AI-derived information must carry confidence/qualification. Never visually present inference as verified source fact.
+
+## International buyer journey — roadmap revision, 30 November 2026
+
+The [buyer epic](../roadmap/epics/EPIC-001-buyer-decision.md) combines best purchase, total import cost and global coverage. These are target flows, not a declaration of shipped capabilities. Keep the existing five destinations; do not create a separate dashboard for each ambition.
+
+- Search keeps sale countries, destination, budget basis and active criteria visible. Preserve sort, filters and scroll when returning from a vehicle. Explain unsupported criteria and offer explicit broadening when there are no results; never silently relax a budget or country restriction.
+- Cards distinguish an offer from a resolved vehicle. Show a source count only after qualified grouping. Keep uncertain matches separate; provide an understandable way to report a duplicate or conflicting data.
+- Compare two or three candidates first, highlighting meaningful differences and unknown values. Link each accessible offer to its source and observation date. Listing history is not a certified vehicle-history report.
+- Extend the existing import dossier from the selection: seller price and original currency, conversion/date when available, transport, applicable taxes, compliance and registration. Distinguish observed, estimated and unknown amounts. Never turn missing costs into zero. Show only a known subtotal while required costs are missing, with the remaining checks; do not label it a complete landed cost or use it to claim the cheapest import. Sale country and customs origin are separate concepts. Future calculations require the fiscal contracts and qualified corridor described in the epic.
+- Saving a selection or search and subscribing to updates are separate actions. Explain local/session storage until cross-device persistence is delivered. Notifications require distinct choices for new matches and price changes, with pause and unsubscribe.
+- Show price-comparison signals only on a documented basis; an estimate does not certify mechanical condition. EV health information needs a dated measurement and issuer. Commercial placements must be labelled and must not silently change the meaning of an organic ranking.
+
+Review missing location/price, stale data, withdrawn offer, expired session, slow/offline state, incompatible cost bases and unavailable market alongside the happy path. Validate phone and desktop, keyboard/screen reader, enlarged text and the existing performance budgets. The current benchmark supplies product hypotheses, not visual or usability validation.
 
 ## Design system
 Create a shared `packages/design-system` with documented primitives before UI duplication grows.

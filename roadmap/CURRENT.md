@@ -1,5 +1,19 @@
 # Passation courante
 
+## Priorité produit — révision du 30 novembre 2026
+
+La [roadmap révisée](../ROADMAP.md) conserve meilleur achat, coût total d'import et couverture mondiale. L'[EPIC-001](epics/EPIC-001-buyer-decision.md) ordonne les jalons acheteur ; les nouveaux lots restent à cadrer, pas automatiquement READY. [TASK-0204](tasks/TASK-0204-useful-inventory-baseline.md) prépare la référence de stock utile, en DRAFT.
+
+Le reçu de publication du 30 novembre à 19:51:37 UTC identifie `6dcc3e155cae350907ea7a0808b5db5f4cc54a78` comme catalogue installé. Les mentions antérieures de `815934c0` ci-dessous sont historiques. [Synthèse des preuves et limites](../docs/validation/ROADMAP-2026-11-30.md). Aucun nouveau contrôle de production n'a été exécuté pour cette révision documentaire.
+
+- Voie recette : terminer 0200 (destination et backend dédiés), puis verdict 0199 ; reprendre 0005/0005A selon le jalon ADR-0028.
+- Voie catalogue : contrôle ciblé « Avec photos » de 0202 et rapprochement des preuves de 0203. Ne pas recréer le correctif ou republier uniquement à cause d'un ancien état de cette passation.
+- Cadrage produit : protocole 0204, puis contrats recherche/rapprochement, dossier de coût et sélection durable selon l'epic. Aucun nouveau flux, calcul fiscal, abonnement ou déploiement n'est autorisé par ce cadrage.
+
+## Checkpoints antérieurs conservés
+
+Les paragraphes suivants conservent leurs preuves et limites datées ; leurs mentions de priorité ne remplacent pas la sélection ci-dessus. Les contrats et checkpoints acceptés restent obligatoires.
+
 Le 30 novembre, le gestionnaire a refusé la préparation du catalogue membre `c1602aab` au contrôle du périmètre d’acquisition. Le catalogue sert `815934c0`. La préparation de `main@2e32f481` a également été refusée pour ce motif. [Reçu de PR354](https://github.com/CleMeY15/auto-world/pull/354#issuecomment-7276524642). [TASK-0203](tasks/TASK-0203-archive-catalogue.md) prépare la revue de l’archive complète avant construction. La recette synthétique de TASK-0200 attend toujours sa seconde destination. [Essais et limites](../docs/validation/catalogue-c1602aab.md).
 
 Lot P1 accepté sur le prototype synthétique à `18f6ccd8` : [TASK-0198 — préserver les favoris modifiés pendant une confirmation](tasks/TASK-0198-confirmation-favoris.md). Les quatre workflows du push ont réussi dès la première tentative, avec 782 tests navigateur réussis et dix exclusions WebKit. [Checkpoint de livraison](https://github.com/CleMeY15/auto-world/pull/345#issuecomment-7260596561).

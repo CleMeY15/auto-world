@@ -98,3 +98,7 @@ pending, cost/tokens/human effort unknown.
 29 novembre 2026. [TASK-0198, confirmation des favoris entre onglets](../../docs/validation/TASK-0198.md). Codex gpt-6.2-astra / ultra. Mesures et décision de livraison dans la validation.
 
 29 novembre 2026. [TASK-0199, recette utilisateur du prototype persistant](../../docs/validation/TASK-0199.md). Lot documentaire, Codex gpt-6.2-astra / ultra. Coût et temps humain inconnus.
+
+## Révision produit du 30 novembre 2026
+
+Révision documentaire hors cohorte des six tâches : [roadmap et benchmark](../../docs/validation/ROADMAP-2026-11-30.md), à la demande du propriétaire. Responsable/rédaction Codex gpt-6-astra/ultra, recherche de références gpt-6.2-sol/high, analyse des dépendances gpt-6.2-astra/high ; deux contextes distincts ont relu le diff en lecture seule. Les corrections portent sur le périmètre de recette, les dénominateurs de mesure, les dépendances Trust/Deal et la précision d’une source. Aucun gain de délai/coût ni résultat produit mesuré ; coûts et temps humain inconnus. La recette 0200/0199 reste ouverte, 0204 est un cadrage DRAFT ; aucune tâche de la cohorte n’est remplacée.
