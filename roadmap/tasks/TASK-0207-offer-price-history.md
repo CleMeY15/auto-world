@@ -13,3 +13,7 @@ Ouvrir une fiche admise, déplier la liste, lire une ou plusieurs preuves datée
 3. Qualifier PostgreSQL/Python, build privé du graphe, lint/types/unit du web, Chromium et WebKit mobile et bureau, clavier, axe et grossissement.
 
 Ressources locales exclusives, sockets et ports éphémères, commandes sérialisées. Réexaminer après deux échecs identiques. Coût inconnu. La [validation](../../docs/validation/TASK-0207.md) porte les commandes, artefacts et limites. Le coordinateur conserve les gates globaux et la décision finale.
+
+## Intégration au 30 novembre 2026
+
+Source enfant 41a19e15 intégrée à a5ffd206. Deux revues distinctes, corrections et qualification locale complète décrites dans la [validation](../../docs/validation/TASK-0207.md), dont horloge indépendante, maintenance SQL, matrice par défaut et HTTPS avec bibliothèque active. État : qualification de livraison en cours, pas Done. Capacité désactivée par défaut ; activation et gates source/main séparés.

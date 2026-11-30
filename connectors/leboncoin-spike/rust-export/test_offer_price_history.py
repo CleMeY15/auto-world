@@ -21,8 +21,12 @@ class HistoryTests(fixture.NativeMigrationTests):
         cur.execute("INSERT INTO aw_acquisition_trial.metadata VALUES ('schema', %s)",
                     ("leboncoin-private-trial/v1:" + hashlib.sha256(ddl.encode()).hexdigest(),))
         migrations = fixture.HERE / "migrations"
-        for name in sorted(migrations.glob("000[2-5]*.up.sql")):
+        for name in sorted(migrations.glob("000[2-4]*.up.sql")):
             cur.execute(name.read_text())
+        with self.assertRaisesRegex(fixture.psycopg2.Error, "structured_price_guard_required"):
+            cur.execute(next(migrations.glob("0006*.up.sql")).read_text())
+        cur.execute("ROLLBACK")
+        cur.execute(next(migrations.glob("0005*.up.sql")).read_text())
         # Restore/install workflows create roles after running the schema migrations.
         cur.execute(next(migrations.glob("0006*.up.sql")).read_text())
         cur.execute(next(migrations.glob("0006*.down.sql")).read_text())
@@ -53,9 +57,9 @@ class HistoryTests(fixture.NativeMigrationTests):
             cur.execute(f"INSERT INTO {schema}.batch_entries VALUES (%s,'42',%s,%s)", (batch, proof, proof))
             return proof
 
-        def rust(at, until, price, key="42"):
+        def rust(at, until, price, key="42", structured=True):
             native = {"source_listing_id": key, "prix": "123 €", "n": len(exports)}
-            if price is not None:
+            if price is not None and structured:
                 native.update(prix=str(price // 100), sale_price_evidence={"schema": "searchData.ads.offer.price/v1",
                               "list_id": key, "currency": "EUR", "amount_minor": price})
             raw = json.dumps([native]).encode()
@@ -97,6 +101,22 @@ class HistoryTests(fixture.NativeMigrationTests):
                 self.assertNotIn("offer_price_history", detail())
                 cur.execute("""GRANT SELECT ON aw_acquisition_trial.catalog_dom_price_history,
                                aw_acquisition_trial.catalog_rust_price_history TO af_rust_export_reader""")
+                self.assertTrue(detail()["offer_price_history"])
+                # Runtime disable/downgrade must remove both capability and history.
+                cur.execute(f"ALTER TABLE {fixture.TABLE} DISABLE TRIGGER guard_rust_vehicle_evidence")
+                self.assertNotIn("offer_price_history", detail())
+                self.assertEqual(history()[0], "404 Not Found")
+                unverified = rust(now-hour/5, now+hour, 55500, key="44", structured=False)
+                cur.execute(f"ALTER TABLE {fixture.TABLE} ENABLE TRIGGER guard_rust_vehicle_evidence")
+                # ENABLE is not a revalidation: the view must still refuse unproven cents.
+                self.assertTrue(detail()["offer_price_history"])
+                self.assertIsNone(reader.read(reader.LIST + "/44/price-history", "")[1]["records"][0]["cents"])
+                cur.execute(f"DELETE FROM {fixture.TABLE} WHERE export_sha256=%s", (unverified,))
+                exports.remove(unverified)
+                cur.execute(next(migrations.glob("0005*.down.sql")).read_text())
+                self.assertNotIn("offer_price_history", detail())
+                self.assertEqual(history()[0], "404 Not Found")
+                cur.execute(next(migrations.glob("0005*.up.sql")).read_text())
                 self.assertTrue(detail()["offer_price_history"])
                 self.assertEqual(detail()["price_amount_minor"], 701)
                 status, result = history()

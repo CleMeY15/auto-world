@@ -75,6 +75,46 @@ export async function checkOfferPriceHistory({ page, base, name, inspect, setHis
     await visibility(true); await expect(section.locator("ol")).not.toBeVisible();
     setHistory({ ...payload, records: [payload.records[0]] });
     await visibility(false); await expect(section.locator("li")).toHaveCount(1);
+    // A visible window stays masked after blur until focus actually returns.
+    await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("blur")));
+    const beforeMixed = calls;
+    await visibility(true); await visibility(false);
+    await page.waitForTimeout(150);
+    await expect(section.locator("ol")).not.toBeVisible();
+    assert.equal(calls, beforeMixed);
+    await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("focus")));
+    await expect(section.locator("li")).toHaveCount(1);
+    // Real timers continue while only the device's civil clock is changed.
+    const utc = ms => new Date(ms).toISOString().replace("Z", "000Z");
+    for (const offset of [-3600000, 3600000]) {
+      await page.evaluate(offset => {
+        globalThis.originalHistoryNow ??= globalThis.Date.now;
+        globalThis.Date.now = () => globalThis.originalHistoryNow() + offset;
+      }, offset);
+      setHistory({ ...payload, expiresAt: utc(Date.now() + 1800),
+        records: [{ ...payload.records[1], at: utc(Date.now() - 60000) }] });
+      await cycle();
+      await expect(section.locator("li")).toHaveCount(1);
+      await expect(section).toContainText("Lecture momentanément indisponible.");
+      await expect(section.locator("ol")).toHaveCount(0);
+    }
+    await page.evaluate(() => { globalThis.Date.now = globalThis.originalHistoryNow; });
+    // Final session confirmation may consume the entire remaining lifetime.
+    const slowReceiptRelease = Promise.withResolvers();
+    const slowReceiptStarted = page.waitForRequest("**/catalogue/favoris/lecture", { timeout: 5000 });
+    const slowReceipt = async route => { await slowReceiptRelease.promise; await route.continue(); };
+    await page.route("**/catalogue/favoris/lecture", slowReceipt);
+    setHistory(() => ({ ...payload, expiresAt: utc(Date.now() + 700) }));
+    await cycle(); await slowReceiptStarted;
+    await page.waitForTimeout(900);
+    slowReceiptRelease.resolve();
+    await expect(section).toContainText("Lecture momentanément indisponible.");
+    await expect(section.locator("ol")).toHaveCount(0);
+    await page.unroute("**/catalogue/favoris/lecture", slowReceipt);
+    // Expiration alone does not silently reload an old snapshot.
+    setHistory(payload);
+    await page.waitForTimeout(100);
+    await expect(section.locator("ol")).toHaveCount(0);
     // Rotate after the data response, before the independent final receipt.
     const receiptStarted = Promise.withResolvers(), receiptRelease = Promise.withResolvers();
     const receipt = async route => { receiptStarted.resolve(); await receiptRelease.promise; await route.continue(); };

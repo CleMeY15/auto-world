@@ -2,6 +2,8 @@ import { isListingId } from "./listing-id.ts";
 
 export type PriceRecord = { at: string; dateKind: "source_capture" | "file_export"; cents: number | null };
 export type OfferHistory = { id: string; expiresAt: string; truncated: boolean; records: PriceRecord[] };
+export type VisibleOfferHistory = Omit<OfferHistory, "expiresAt"> & { validForMs: number };
+const maxLifetime = 2_000_000_000;
 
 function fields(value: unknown, keys: string[]): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && Object.keys(value).length === keys.length
@@ -13,15 +15,12 @@ function utc(value: unknown): value is string {
     && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 23) === value.slice(0, 23);
 }
 
-export function readOfferHistory(value: unknown, id: string, now = Date.now()): OfferHistory {
-  if (!fields(value, ["id", "expiresAt", "truncated", "records"]) || !isListingId(id) || value.id !== id
-    || !utc(value.expiresAt) || Date.parse(value.expiresAt) <= now || typeof value.truncated !== "boolean"
-    || !Array.isArray(value.records) || value.records.length > 50 || (value.truncated && value.records.length !== 50)) {
-    throw new Error("invalid_offer_history");
-  }
+function records(value: unknown, truncated: unknown, now?: number): PriceRecord[] {
+  if (typeof truncated !== "boolean" || !Array.isArray(value) || value.length > 50
+    || (truncated && value.length !== 50)) throw new Error("invalid_offer_history");
   let previous = "";
-  const records = value.records.map((row: unknown): PriceRecord => {
-    if (!fields(row, ["at", "dateKind", "cents"]) || !utc(row.at) || Date.parse(row.at) > now
+  return value.map((row: unknown): PriceRecord => {
+    if (!fields(row, ["at", "dateKind", "cents"]) || !utc(row.at) || (now !== undefined && Date.parse(row.at) > now)
       || (previous && row.at > previous) || (row.dateKind !== "file_export" && row.dateKind !== "source_capture")
       || !(row.cents === null || typeof row.cents === "number" && Number.isSafeInteger(row.cents) && row.cents >= 0)) {
       throw new Error("invalid_price_record");
@@ -29,5 +28,26 @@ export function readOfferHistory(value: unknown, id: string, now = Date.now()): 
     previous = row.at;
     return { at: row.at, dateKind: row.dateKind, cents: row.cents };
   });
-  return { id, expiresAt: value.expiresAt, truncated: value.truncated, records };
+}
+
+// The trusted web server alone checks civil time and converts the reader deadline.
+export function readOfferHistory(value: unknown, id: string, now = Date.now()): OfferHistory {
+  if (!fields(value, ["id", "expiresAt", "truncated", "records"]) || !isListingId(id) || value.id !== id
+    || !utc(value.expiresAt) || Date.parse(value.expiresAt) <= now || typeof value.truncated !== "boolean") {
+    throw new Error("invalid_offer_history");
+  }
+  return { id, expiresAt: value.expiresAt, truncated: value.truncated, records: records(value.records, value.truncated, now) };
+}
+export function historyForClient(history: OfferHistory, now = Date.now()): VisibleOfferHistory {
+  const validForMs = Math.min(maxLifetime, Math.floor(Date.parse(history.expiresAt) - now));
+  if (!Number.isSafeInteger(validForMs) || validForMs <= 0) throw new Error("expired_offer_history");
+  return { id: history.id, validForMs, truncated: history.truncated, records: history.records };
+}
+export function readVisibleOfferHistory(value: unknown, id: string): VisibleOfferHistory {
+  if (!fields(value, ["id", "validForMs", "truncated", "records"]) || !isListingId(id) || value.id !== id
+    || typeof value.validForMs !== "number" || !Number.isSafeInteger(value.validForMs)
+    || value.validForMs <= 0 || value.validForMs > maxLifetime || typeof value.truncated !== "boolean") {
+    throw new Error("invalid_offer_history");
+  }
+  return { id, validForMs: value.validForMs, truncated: value.truncated, records: records(value.records, value.truncated) };
 }

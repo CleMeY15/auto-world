@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { readOfferHistory, type OfferHistory } from "../../../catalogue/offer-price-history";
+import { readVisibleOfferHistory, type VisibleOfferHistory } from "../../../catalogue/offer-price-history";
 import { formatEuroCents } from "../../../catalogue/price";
 import { sessionMatches } from "../../../catalogue/session-receipt";
 import { useFavorites } from "../favorites";
 import "./offer-price-history.css";
 
 const date = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" });
-type State = "loading" | "error" | "offline" | "missing" | OfferHistory;
+type State = "loading" | "error" | "offline" | "missing" | VisibleOfferHistory;
 
 export function OfferPriceHistory({ id }: { id: string }) {
   const { scope } = useFavorites();
@@ -28,6 +28,7 @@ export function OfferPriceHistory({ id }: { id: string }) {
     let pending: AbortController | undefined;
     paused.current = document.hidden;
     let expiry: number | undefined;
+    let windowBlurred = false;
     function clear() {
       pending?.abort();
       window.clearTimeout(expiry);
@@ -35,13 +36,13 @@ export function OfferPriceHistory({ id }: { id: string }) {
       setState("loading");
     }
     function expire(at: number) {
-      const remaining = at - Date.now();
+      const remaining = at - performance.now();
       if (remaining <= 0) { clear(); setState("error"); }
       else expiry = window.setTimeout(() => expire(at), Math.min(remaining, 2_000_000_000));
     }
     async function confirmSession(signal: AbortSignal) {
       const matches = await sessionMatches(scope);
-      if (signal.aborted || document.hidden || !section?.open) return false;
+      if (signal.aborted || paused.current || windowBlurred || document.hidden || !section?.open) return false;
       if (!matches) {
         document.documentElement.style.visibility = "hidden";
         window.location.reload();
@@ -54,6 +55,7 @@ export function OfferPriceHistory({ id }: { id: string }) {
       if (!content.querySelector("[data-history-evidence]")) content.hidden = false;
       if (!navigator.onLine) { setState("offline"); return; }
       const controller = pending = new AbortController();
+      const started = performance.now();
       try {
         const response = await fetch("/catalogue/historique/lecture", { method: "POST", cache: "no-store",
           headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope, id }),
@@ -71,27 +73,37 @@ export function OfferPriceHistory({ id }: { id: string }) {
         const payload: unknown = await response.json();
         if (controller.signal.aborted || !await confirmSession(controller.signal)) return;
         if (controller.signal.aborted || document.hidden || !section.open) return;
-        const history = readOfferHistory(payload, id);
+        const history = readVisibleOfferHistory(payload, id);
+        // Charge all request and final-receipt latency against the server lifetime.
+        const deadline = started + history.validForMs;
+        if (deadline <= performance.now()) throw new Error("expired_offer_history");
         setState(history);
-        expire(Date.parse(history.expiresAt));
+        expire(deadline);
       } catch {
         if (!controller.signal.aborted) setState(navigator.onLine ? "error" : "offline");
       }
     }
     function pause() { paused.current = true; clear(); }
     function resume() {
-      if (!paused.current || document.hidden) return;
+      if (!paused.current || document.hidden || windowBlurred) return;
       paused.current = false;
       void read();
     }
     function visibility() { if (document.hidden) pause(); else resume(); }
-    function restore(event: PageTransitionEvent) { if (event.persisted) resume(); }
+    function blur() { windowBlurred = true; pause(); }
+    function focus() { windowBlurred = false; resume(); }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) {
+        if (document.hasFocus()) windowBlurred = false;
+        resume();
+      }
+    }
     function refresh() { void read(); }
     retry.current = refresh;
     section.addEventListener("toggle", refresh);
-    window.addEventListener("blur", pause);
+    window.addEventListener("blur", blur);
     window.addEventListener("pagehide", pause);
-    window.addEventListener("focus", resume);
+    window.addEventListener("focus", focus);
     window.addEventListener("pageshow", restore);
     window.addEventListener("offline", refresh);
     document.addEventListener("visibilitychange", visibility);
@@ -100,9 +112,9 @@ export function OfferPriceHistory({ id }: { id: string }) {
       pending?.abort();
       window.clearTimeout(expiry);
       section.removeEventListener("toggle", refresh);
-      window.removeEventListener("blur", pause);
+      window.removeEventListener("blur", blur);
       window.removeEventListener("pagehide", pause);
-      window.removeEventListener("focus", resume);
+      window.removeEventListener("focus", focus);
       window.removeEventListener("pageshow", restore);
       window.removeEventListener("offline", refresh);
       document.removeEventListener("visibilitychange", visibility);

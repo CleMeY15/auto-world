@@ -77,7 +77,7 @@ def check(request):
                  or (STATIC.fullmatch(pathname) and ".." not in pathname and "/./" not in pathname))
     if recette_enabled() and pathname.startswith("/recette/"):
         permitted = permitted or RECETTE_API.fullmatch(pathname) or RECETTE_STATIC.fullmatch(pathname) or pathname == "/recette/icon.svg"
-    lookup = catalog_enabled() and pathname == "/catalogue/favoris/lecture"
+    lookup = catalog_enabled() and pathname in ("/catalogue/favoris/lecture", "/catalogue/historique/lecture")
     response = HttpResponse(status=204 if permitted or lookup else 403)
     if catalog_enabled() and (CATALOG.fullmatch(pathname) or lookup) and response.status_code == 204:
         response["X-Aw-Favorites-Scope"] = session_scope(request)

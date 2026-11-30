@@ -11,6 +11,16 @@ DO $$ BEGIN
        OR obj_description('aw_acquisition_trial.catalog_dom_provenance'::regclass, 'pg_class')
           IS DISTINCT FROM 'autofind-catalog-publication/v1'
     THEN RAISE EXCEPTION 'wrong_project_catalogue'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger t
+          WHERE t.tgrelid = to_regclass('aw_acquisition_trial.rust_exports')
+            AND t.tgname = 'guard_rust_vehicle_evidence' AND NOT t.tgisinternal
+            AND t.tgenabled IN ('O', 'A') AND t.tgtype = 23 AND t.tgqual IS NULL
+            AND t.tgfoid = to_regprocedure('aw_acquisition_trial.guard_rust_vehicle_evidence()')
+            AND obj_description(t.oid, 'pg_trigger') = 'autofind-private-rust-features/v1'
+            AND obj_description(t.tgfoid, 'pg_proc') = 'autofind-private-rust-features/v1'
+            AND obj_description(to_regprocedure('aw_acquisition_trial.valid_rust_vehicle_evidence(bytea,jsonb)'),
+                                'pg_proc') = 'autofind-private-rust-features/v1')
+    THEN RAISE EXCEPTION 'structured_price_guard_required'; END IF;
 END $$;
 
 CREATE VIEW aw_acquisition_trial.catalog_dom_price_history WITH (security_barrier = true) AS
@@ -30,12 +40,26 @@ WHERE r.source_id = 'leboncoin' AND r.original_url = 'https://www.leboncoin.fr/a
   AND o.normalized_json#>>'{source,original_url}' = r.original_url
   AND o.normalized_json->>'schema_version' = 'leboncoin-replay/v1' AND o.normalized_json->>'status' = 'listing';
 
+-- Check each price against its immutable raw proof as well as requiring 0005.
+-- Re-enabling a disabled trigger does not retroactively validate intervening writes.
 CREATE VIEW aw_acquisition_trial.catalog_rust_price_history WITH (security_barrier = true) AS
-SELECT r.source_listing_id, e.exported_at AS record_at, e.export_sha256 AS proof, e.retain_until,
-       CASE WHEN r.price_amount_minor BETWEEN 0 AND 9007199254740991 THEN r.price_amount_minor END AS cents
+SELECT n.item->>'source_listing_id' AS source_listing_id, e.exported_at AS record_at,
+       e.export_sha256 AS proof, e.retain_until,
+       CASE WHEN jsonb_typeof(n.item->'price_amount_minor') = 'number'
+                  AND (n.item->'price_amount_minor')::text ~ '^[1-9][0-9]{0,13}00$'
+            THEN CASE WHEN (n.item->>'price_amount_minor')::bigint <= 9007199254740991 AND EXISTS (
+                SELECT 1 FROM jsonb_array_elements(convert_from(e.raw_bytes, 'UTF8')::jsonb) raw(item)
+                WHERE jsonb_typeof(raw.item->'source_listing_id') = 'string'
+                  AND raw.item->'source_listing_id' = n.item->'source_listing_id'
+                  AND jsonb_typeof(raw.item->'prix') = 'string'
+                  AND (raw.item->>'prix') || '00' = (n.item->'price_amount_minor')::text
+                  AND raw.item->'sale_price_evidence' = jsonb_build_object(
+                    'schema', 'searchData.ads.offer.price/v1', 'list_id', n.item->'source_listing_id',
+                    'currency', 'EUR', 'amount_minor', n.item->'price_amount_minor')
+            ) THEN (n.item->>'price_amount_minor')::bigint END END AS cents
 FROM aw_acquisition_trial.rust_exports e
-CROSS JOIN LATERAL jsonb_to_recordset(e.listings) AS r(source_listing_id text, price_amount_minor bigint)
-WHERE NOT (r.source_listing_id = ANY(e.suppressed_listings)) AND e.retain_until > CURRENT_TIMESTAMP;
+CROSS JOIN LATERAL jsonb_array_elements(e.listings) n(item)
+WHERE NOT ((n.item->>'source_listing_id') = ANY(e.suppressed_listings)) AND e.retain_until > CURRENT_TIMESTAMP;
 
 COMMENT ON VIEW aw_acquisition_trial.catalog_dom_price_history IS 'autofind-offer-price-history/v1';
 COMMENT ON VIEW aw_acquisition_trial.catalog_rust_price_history IS 'autofind-offer-price-history/v1';

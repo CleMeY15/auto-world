@@ -223,7 +223,15 @@ def history_enabled():
 
 
 def history_ready(cursor):
-    cursor.execute("""SELECT count(*) = 2 AND bool_and(has_table_privilege(oid, 'SELECT')
+    cursor.execute("""SELECT EXISTS (SELECT 1 FROM pg_trigger t
+          WHERE t.tgrelid = to_regclass('aw_acquisition_trial.rust_exports')
+            AND t.tgname = 'guard_rust_vehicle_evidence' AND NOT t.tgisinternal
+            AND t.tgenabled IN ('O', 'A') AND t.tgtype = 23 AND t.tgqual IS NULL
+            AND t.tgfoid = to_regprocedure('aw_acquisition_trial.guard_rust_vehicle_evidence()')
+            AND obj_description(t.oid, 'pg_trigger') = 'autofind-private-rust-features/v1'
+            AND obj_description(t.tgfoid, 'pg_proc') = 'autofind-private-rust-features/v1'
+            AND obj_description(to_regprocedure('aw_acquisition_trial.valid_rust_vehicle_evidence(bytea,jsonb)'),
+                                'pg_proc') = 'autofind-private-rust-features/v1') AND count(*) = 2 AND bool_and(has_table_privilege(oid, 'SELECT')
                          AND obj_description(oid, 'pg_class') IS NOT DISTINCT FROM 'autofind-offer-price-history/v1') AS ready
                       FROM pg_class WHERE relnamespace = 'aw_acquisition_trial'::regnamespace
                         AND relkind = 'v' AND relname IN ('catalog_dom_price_history', 'catalog_rust_price_history')""")

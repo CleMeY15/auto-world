@@ -260,6 +260,30 @@ try {
     await expect(choices.nth(0)).toBeChecked();
     await expect(choices.nth(1)).toBeChecked();
     await expect(first.locator('[name="q"]').first()).toHaveValue("Brouillon conservé");
+    // Real authority + nginx + built product: history uses the current member scope.
+    await first.goto("/catalogue/100");
+    await expect(favorite(first)).toBeEnabled();
+    const history = first.locator(".offer-history");
+    await history.locator("summary").click();
+    await expect(history.locator("li")).toHaveCount(2);
+    const response = await first.context().request.post("/catalogue/historique/lecture", {
+      headers: { Origin: base }, data: { scope: scopes.get(first), id: "100" },
+    });
+    assert.equal(response.status(), 200);
+    const received = await response.json();
+    assert.ok(received.validForMs > 0 && received.validForMs <= 60000);
+    assert.equal("expiresAt" in received, false);
+    await history.screenshot({path: new URL(engine + "-" + size + "-history.png", evidence).pathname});
+    await first.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("blur")));
+    await expect(history.locator("ol")).not.toBeVisible();
+    const withdrawal = process.env.PRIVATE_WEB_SOCKET + ".reader.history-unavailable";
+    await writeFile(withdrawal, "fixture");
+    try {
+      await first.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("focus")));
+      await expect(history).toContainText("Enregistrements indisponibles pour cette offre.");
+      await expect(history.locator("ol")).toHaveCount(0);
+    } finally { await unlink(withdrawal); }
+
     await first.goto("/catalogue?brand=Peugeot");
     await expect(favorite(first)).toBeEnabled();
     let rereads = 0;
