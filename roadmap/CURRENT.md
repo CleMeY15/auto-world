@@ -1,6 +1,6 @@
 # Passation courante
 
-Le 30 novembre, le gestionnaire a refusé la préparation du catalogue membre `c1602aab` au contrôle du périmètre d’acquisition. Le catalogue sert `815934c0`. Le prochain travail d’exploitation porte sur le profil de construction et de publication du catalogue. La recette synthétique de TASK-0200 attend toujours sa seconde destination. [Essais et limites](../docs/validation/catalogue-c1602aab.md).
+Le 30 novembre, le gestionnaire a refusé la préparation du catalogue membre `c1602aab` au contrôle du périmètre d’acquisition. Le catalogue sert `815934c0`. La préparation de `main@2e32f481` a également été refusée pour ce motif. [Reçu de PR354](https://github.com/CleMeY15/auto-world/pull/354#issuecomment-7276524642). [TASK-0203](tasks/TASK-0203-archive-catalogue.md) prépare la revue de l’archive complète avant construction. La recette synthétique de TASK-0200 attend toujours sa seconde destination. [Essais et limites](../docs/validation/catalogue-c1602aab.md).
 
 Lot P1 accepté sur le prototype synthétique à `18f6ccd8` : [TASK-0198 — préserver les favoris modifiés pendant une confirmation](tasks/TASK-0198-confirmation-favoris.md). Les quatre workflows du push ont réussi dès la première tentative, avec 782 tests navigateur réussis et dix exclusions WebKit. [Checkpoint de livraison](https://github.com/CleMeY15/auto-world/pull/345#issuecomment-7260596561).
 

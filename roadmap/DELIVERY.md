@@ -1,5 +1,9 @@
 # Auto World delivery ledger
 
+## TASK-0202 — Filtre des photos intégré sur main, 30 novembre 2026
+
+La fusion `2e32f481` a passé les trois workflows du push. Le filtre a réussi sur PostgreSQL synthétique. Le gestionnaire a refusé la préparation avant la bascule. [Checkpoint de PR354](https://github.com/CleMeY15/auto-world/pull/354#issuecomment-7276524642).
+
 ## Catalogue membre du 30 novembre 2026
 
 Répétition sur fixtures de la révision `c1602aab`. Les parcours HTTPS et la restauration ont réussi sur la pile de test. La préparation sur le gestionnaire en service a été refusée et la mise en ligne reste ouverte. [Résultats et versions](../docs/validation/catalogue-c1602aab.md).
