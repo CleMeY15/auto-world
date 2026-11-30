@@ -37,13 +37,14 @@ class CatalogPublicationTests(fixtures.NativeMigrationTests):
         admitted_dom, private_dom = "a" * 32, "b" * 32
         vin = "WAUZZZ8V1GA123456"
 
-        def dom(key, batch, status="listing", model="Clio", at=observation, criteria=(), evidence_digest=None, **fields):
+        def dom(key, batch, status="listing", model="Clio", at=observation, criteria=(), evidence_digest=None, photos=(), **fields):
             url = "https://www.leboncoin.fr/ad/voitures/" + key
             raw = (batch + key + at.isoformat()).encode()
             digest = hashlib.sha256(raw).hexdigest()
             observed_fields = {"brand": "Renault", "model": model, "model_year": 2021, **fields}
             normal = {"status": status, "source": {"original_url": url, "listing_id": key, "name": "leboncoin"},
-                      "schema_version": "leboncoin-replay/v1", "observation_sha256": evidence_digest or digest, "photos": {"status": "observed", "values": []},
+                      "schema_version": "leboncoin-replay/v1", "observation_sha256": evidence_digest or digest,
+                      "photos": {"status": "observed", "values": [{"url": photo} for photo in photos]},
                       "criteria": [{"key": name, "label": label, "value": value, "evidence": {
                           "raw": value, "selector": 'main [data-qa-id^="criteria_item_"]',
                           "json_pointer": f"/criteria/{index}/value", "observation_sha256": evidence_digest or digest}}
@@ -235,14 +236,35 @@ class CatalogPublicationTests(fixtures.NativeMigrationTests):
                 self.assertIsNone(detail("700")[1]["body"])
                 self.assertIsNone(detail("700")[1]["serviceBook"])
                 self.assertIs(detail("700")[1]["inspectionValid"], False)
-                gallery = [fixtures.PHOTO.replace("a" * 40, f"{i:040x}") for i in range(14)]
+                # The filtered page must fit the real reader's statement timeout even with long galleries.
+                gallery = [fixtures.PHOTO.replace("a" * 40, f"{i:040x}") for i in range(144)]
                 bulk = export([(str(40000 + i), gallery, None) for i in range(1000)], observation)
                 grant["export_ids"].append(bulk)
+                first = reader.read(reader.LIST, "hasPhotos=1&limit=1&after=40000")
+                self.assertEqual(first[0], "200 OK")
+                self.assertEqual([row["source_listing_id"] for row in first[1]["items"]], ["40001"])
+                self.assertEqual(first[1]["next_cursor"], "40001")
+                self.assertEqual(first[1]["items"][0]["images"], gallery)
                 self.assertEqual(set(page("fuel=Diesel&gearbox=Automatique&hasPhotos=1&limit=1")), {"700"})
                 self.assertEqual(list(page("q=2020+Clio+40099&limit=1")), ["40099"])
                 grant["export_ids"].remove(bulk)
                 self.assertEqual(page("q=2020+Clio+40099&limit=1"), {})
                 cur.execute(f"DELETE FROM {fixtures.TABLE} WHERE export_sha256 = %s", (bulk,))
+                with self.subTest("photo eligibility and displayed gallery share the same URL validation"):
+                    photo_batch = "c" * 32
+                    invalid = "https://example.invalid/not-a-catalogue-photo.jpg"
+                    original = fixtures.PHOTO + "?rule=original"
+                    dom("910", photo_batch, photos=[invalid, original, fixtures.PHOTO])
+                    dom("911", photo_batch, photos=[invalid])
+                    dom("912", photo_batch)
+                    grant["dom_batch_ids"].append(photo_batch)
+                    for key, expected in (("910", [original]), ("911", []), ("912", [])):
+                        self.assertEqual(detail(key)[1]["images"], expected)
+                        results = page("hasPhotos=1&q=" + key)
+                        self.assertEqual(list(results), [key] if expected else [])
+                    grant["dom_batch_ids"].remove(photo_batch)
+                    self.assertEqual(page("hasPhotos=1&q=910"), {})
+                    self.assertEqual(detail("910")[0], "404 Not Found")
                 cur.execute(f"DROP VIEW {schema}.catalog_rust_provenance")
                 cur.execute(f"ALTER VIEW {schema}.rust_provenance_fixture RENAME TO catalog_rust_provenance")
                 grant["export_ids"].append(private_export)

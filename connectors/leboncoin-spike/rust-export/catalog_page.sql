@@ -79,14 +79,19 @@ SELECT source_listing_id, record_origin, captured_at AS record_at, brand, model,
            SELECT url FROM (
                SELECT DISTINCT ON (split_part(url, '?', 1)) url, ordinal
                FROM jsonb_array_elements_text(images) WITH ORDINALITY refs(url, ordinal)
-               WHERE url ~ $cdn$^https://img\.leboncoin\.fr/api/v1/lbcpb1/images/(?:(?:[0-9a-f]{2}/){3}(?:[0-9a-f]{40}\.jpg|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})|gh/(?:[0-9a-f]{2}/){2}gh[0-9a-f]{38}\.jpg)(?:\?rule=[A-Za-z0-9_-]{1,100})?$$cdn$
+               WHERE url ~ media_policy.url_pattern
                ORDER BY split_part(url, '?', 1), ordinal
            ) accepted ORDER BY ordinal
        ) AS photo_references
 FROM catalog
+CROSS JOIN (VALUES ($cdn$^https://img\.leboncoin\.fr/api/v1/lbcpb1/images/(?:(?:[0-9a-f]{2}/){3}(?:[0-9a-f]{40}\.jpg|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})|gh/(?:[0-9a-f]{2}/){2}gh[0-9a-f]{38}\.jpg)(?:\?rule=[A-Za-z0-9_-]{1,100})?$$cdn$::text)) AS media_policy(url_pattern)
 WHERE is_listing AND CURRENT_TIMESTAMP >= %(valid_from)s::timestamptz
   AND CURRENT_TIMESTAMP < %(valid_until)s::timestamptz
   AND (%(listing_id)s = '' OR source_listing_id = %(listing_id)s)
+  AND (NOT %(hasPhotos)s OR EXISTS (
+      SELECT 1 FROM jsonb_array_elements_text(images) AS refs(url)
+      WHERE url ~ media_policy.url_pattern
+  ))
 ), vocabulary AS (
     SELECT key AS brand, value AS models FROM jsonb_each(%(vehicle_vocabulary)s::jsonb)
 ), feature_candidates AS (
@@ -162,7 +167,6 @@ WHERE (cardinality(%(search_patterns)s::text[]) = 0 OR
   AND (%(brand)s = '' OR lower(brand) = lower(%(brand)s))
   AND (%(model)s = '' OR lower(model) = lower(%(model)s))
   AND (NOT %(hasPrice)s OR price_amount_minor IS NOT NULL)
-  AND (NOT %(hasPhotos)s OR cardinality(photo_references) > 0)
   AND vehicle_features @> %(required_features)s::jsonb
   AND (%(seatsMin)s::integer IS NULL OR (vehicle_features->>'seats')::integer >= %(seatsMin)s)
   AND (%(seatsMax)s::integer IS NULL OR (vehicle_features->>'seats')::integer <= %(seatsMax)s)
