@@ -27,6 +27,8 @@ Create an ADR before introducing a cross-service contract or changing a previous
 
 ## Plans under implementation
 
+- [ADR-0041 — Bibliothèque privée de membre](ADR-0041-private-member-library.md) : favoris/recherches durables sous identité Django, CAS, CSRF et rollback de révocation ; 0208 prêt en isolation, activation réelle distincte.
+
 - [ADR-0040 — Première tranche de décision acheteur](ADR-0040-buyer-decision-first-slice.md) : comparaison d’offres relues et budget préparatoire sans moteur fiscal ; réalisation 0205/0206 autorisée, revue et qualification en attente.
 
 - [ADR-0024 — Official registration simulator handoff](ADR-0024-official-registration-guide.md): TASK-0114 static preparation page and explicit external navigation only; no fiscal engine, data transfer or infrastructure admission.

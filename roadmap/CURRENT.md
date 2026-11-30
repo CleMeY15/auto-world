@@ -2,7 +2,7 @@
 
 ## Développement autonome — 30 novembre 2026
 
-Instruction du propriétaire : développer les propositions approuvées. [Registre actif](../docs/product/BUYER_IMPLEMENTATION_2026-11-30.md), [contrat des premières tranches](../docs/decisions/ADR-0040-buyer-decision-first-slice.md). 0205/0206 sont prêts pour implémentation en checkouts isolés ; aucune nouvelle fonctionnalité n’est encore acceptée. Historique, sauvegarde durable, suivi, recherche/import et clôtures de recette restent à traiter selon leurs dépendances.
+Instruction du propriétaire : développer les propositions approuvées. [Registre actif](../docs/product/BUYER_IMPLEMENTATION_2026-11-30.md), [contrat des premières tranches](../docs/decisions/ADR-0040-buyer-decision-first-slice.md). 0205 est intégré avec corrections de revue et preuves locales ; 0206 est en réalisation isolée. 0204 fournit le diagnostic synthétique corrigé ; 0208 est prêt pour la sauvegarde durable sous ADR-0041. Gates finaux intégrés/source/main et activation restent ouverts. Historique, sauvegarde durable, suivi, recherche/import et clôtures de recette restent à traiter selon leurs dépendances.
 
 ## Priorité produit — révision du 30 novembre 2026
 
