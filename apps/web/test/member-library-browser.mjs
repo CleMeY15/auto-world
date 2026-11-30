@@ -31,6 +31,14 @@ async function session(user, saved = false) {
   });
   await page.goto("/catalogue?brand=Peugeot");
   if (!saved) {
+    for (const asset of ["/acces/launch.webp", "/acces/launch.webp?variant=wordmark"]) {
+      const response = await context.request.get(asset);
+      assert.equal(response.status(), 200, asset);
+      assert.match(response.headers()["content-type"], /image\/webp/);
+      assert.ok((await response.body()).length > 100);
+    }
+    await expect(page.getByRole("img", {name: "AutoFindex"})).toBeVisible();
+    assert.ok(await page.getByRole("img", {name: "AutoFindex"}).evaluate(node => node.complete && node.naturalWidth > 0));
     await page.getByLabel("Identifiant").fill(user === "B" ? "other" : "invite");
     await page.getByLabel("Mot de passe").fill(process.env.TEST_PASSWORD);
     await page.getByRole("button", { name: "Se connecter" }).click();
@@ -38,6 +46,16 @@ async function session(user, saved = false) {
   }
   await expect(page.getByRole("button", { name: /^Favori ·/ }).first()).toBeEnabled();
   return page;
+}
+async function serverCommand(page, command) {
+  const headers = {"X-Aw-Expected-Scope": scopes.get(page)};
+  const current = await page.context().request.get("/acces/collection", {headers});
+  assert.equal(current.status(), 200);
+  const {revision, csrf} = await current.json();
+  const response = await page.context().request.post("/acces/collection/modifier", {
+    headers: {...headers, Origin:base, "X-CSRFToken":csrf}, data:{...command, revision},
+  });
+  assert.equal(response.status(), 200);
 }
 const favorite = page => page.getByRole("button", { name: /^Favori ·/ }).first();
 async function searches(page) {
@@ -115,7 +133,23 @@ try {
     await a.addStyleTag({content:":root { font-size: 200% }"});
     assert.ok(await a.getByRole("dialog").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     await a.screenshot({path: new URL(engine + "-" + size + "-320-200.png", evidence).pathname});
-    await remove.click();
+    await a.getByRole("button", {name:"Fermer"}).click();
+    // An out-of-band client changes the account while this page retains its cache.
+    await serverCommand(a, {op:"removeSearch", criteria:"brand=Peugeot"});
+    const cachedRead = Promise.withResolvers();
+    const releaseCached = Promise.withResolvers();
+    await a.route("**/acces/collection", async route => {
+      const response = await route.fetch();
+      cachedRead.resolve();
+      await releaseCached.promise;
+      await route.fulfill({response});
+    }, {times:1});
+    try {
+      await searches(a);
+      await cachedRead.promise;
+      await expect(remove).not.toBeVisible();
+      await expect(a.getByRole("dialog")).toContainText("Vérification de la session");
+    } finally { releaseCached.resolve(); }
     await expect(a.getByText("Aucune recherche enregistrée.")).toBeVisible();
     await a.getByRole("button", { name: "Fermer" }).click();
     // Drop the reply after the server commits. Only a GET may follow.
@@ -147,6 +181,30 @@ try {
     await removeLegacy.click();
     await expect(first.getByText("Aucune recherche enregistrée.")).toBeVisible();
     await first.getByRole("button", {name:"Fermer"}).click();
+    // A conflicting first entry must not prevent transferring another entry.
+    await serverCommand(first, {op:"addSearch", name:"Nom du compte", criteria:"q=ancienne"});
+    await first.evaluate(key => globalThis.sessionStorage.setItem(key, JSON.stringify([
+      {name:"Nom de l’onglet", criteria:"q=ancienne"}, {name:"Autre recherche", criteria:"q=suivante"},
+    ])), searchKey);
+    await searches(first);
+    await first.getByRole("button", {name:/Transférer une recherche/}).click();
+    await expect(first.getByRole("dialog")).toContainText("La sélection a changé");
+    assert.equal(JSON.parse(await first.evaluate(key => globalThis.sessionStorage.getItem(key), searchKey)).length, 2);
+    const transferViewport = first.viewportSize();
+    await first.setViewportSize({width:320,height:760});
+    const transferFont = await first.addStyleTag({content:":root { font-size: 200% }"});
+    assert.ok(await first.getByRole("dialog").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    assert.deepEqual((await new AxeBuilder({page:first}).withTags(["wcag2a","wcag2aa","wcag21aa","wcag22aa"]).analyze()).violations.map(item => item.id), []);
+    await first.locator(".member-transfer").screenshot({path: new URL(engine + "-" + size + "-transfer-320-200.png", evidence).pathname});
+    await transferFont.evaluate(node => node.remove());
+    await first.setViewportSize(transferViewport);
+    await first.getByLabel("Recherche de cet onglet à transférer").selectOption("q=suivante");
+    await first.getByRole("button", {name:/Transférer une recherche/}).click();
+    await expect(first.getByRole("button", {name:"Rouvrir · Autre recherche"})).toBeVisible();
+    assert.deepEqual(JSON.parse(await first.evaluate(key => globalThis.sessionStorage.getItem(key), searchKey)), [{name:"Nom de l’onglet", criteria:"q=ancienne"}]);
+    await first.getByRole("button", {name:"Retirer · Autre recherche"}).click();
+    await first.getByRole("button", {name:"Retirer · Nom du compte"}).click();
+    await first.getByRole("button", {name:"Fermer"}).click();
     const localKey = "autofindex.catalogue.favoris.v1." + scope;
     await first.evaluate(key => globalThis.sessionStorage.setItem(key, '["999"]'), localKey);
     await first.goto("/catalogue/favoris");
@@ -172,6 +230,38 @@ try {
     await first.getByRole("button", {name:"Réessayer", exact:true}).click();
     await expect(favorite(first)).toBeEnabled();
     await expect(favorite(first)).toHaveAttribute("aria-pressed", "false");
+    // Combined member mode + direct comparison must retain the user's context.
+    await first.goto("/catalogue");
+    const choices = first.getByRole("checkbox", {name:/^Comparer ·/});
+    await expect(choices.first()).toBeEnabled();
+    await choices.nth(0).check();
+    await choices.nth(1).check();
+    await first.locator('[name="q"]').first().fill("Brouillon conservé");
+    await first.evaluate(() => { globalThis.memberResumeMarker = true; });
+    await first.getByRole("button", {name:"Comparer les offres", exact:true}).click();
+    const table = first.getByRole("table", {name:"Caractéristiques publiées"});
+    await expect(table).toBeVisible();
+    await first.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("blur")));
+    await expect(table).not.toBeVisible();
+    // Visibility alone must not undo a preceding window blur.
+    await first.evaluate(() => {
+      for (const hidden of [true, false]) {
+        Object.defineProperty(globalThis.document, "hidden", { configurable: true, value: hidden });
+        globalThis.document.dispatchEvent(new globalThis.Event("visibilitychange"));
+      }
+    });
+    await first.waitForTimeout(150);
+    await expect(table).not.toBeVisible();
+    assert.equal(await first.evaluate(() => globalThis.document.documentElement.style.visibility), "hidden");
+    await first.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("focus")));
+    await expect(table).toBeVisible();
+    assert.equal(await first.evaluate(() => globalThis.memberResumeMarker), true);
+    await first.getByRole("button", {name:"Retour aux résultats"}).click();
+    await expect(choices.nth(0)).toBeChecked();
+    await expect(choices.nth(1)).toBeChecked();
+    await expect(first.locator('[name="q"]').first()).toHaveValue("Brouillon conservé");
+    await first.goto("/catalogue?brand=Peugeot");
+    await expect(favorite(first)).toBeEnabled();
     let rereads = 0;
     first.on("request", req => { if (new URL(req.url()).pathname === "/acces/collection") rereads++; });
     await first.evaluate(() => globalThis.dispatchEvent(new globalThis.PageTransitionEvent("pageshow", {persisted:false})));

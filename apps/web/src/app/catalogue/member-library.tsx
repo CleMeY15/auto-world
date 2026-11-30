@@ -22,6 +22,7 @@ function createLibrary(scope: string | null) {
   function invalidate() {
     generation++;
     controller?.abort();
+    writing = false;
     suspended = true;
     document.documentElement.style.visibility = "hidden";
     publish(null, true);
@@ -35,7 +36,8 @@ function createLibrary(scope: string | null) {
     controller?.abort();
     controller = new AbortController();
     writing = Boolean(command);
-    publish(before, true);
+    // A GET is a fresh admission boundary, including every dialog opening.
+    publish(command ? before : null, true);
     try {
       const headers = new Headers({ "X-Aw-Expected-Scope": scope });
       if (command && before) {
@@ -76,29 +78,46 @@ function createLibrary(scope: string | null) {
     }
   }
   function mount() {
-    function resume() {
-      if (suspended && !document.hidden) window.location.reload();
+    let active = true;
+    let windowBlurred = false;
+    async function resume() {
+      if (!suspended || document.hidden || windowBlurred) return;
+      suspended = false;
+      const error = await request();
+      if (!active || suspended || document.hidden || windowBlurred) return;
+      if (error) { window.location.reload(); return; }
+      // The GET checks the current session scope. Reference readers were
+      // unmounted when the collection was cleared and now load admitted facts.
+      document.documentElement.style.visibility = "";
     }
     function visibility() { if (document.hidden) invalidate(); else resume(); }
-    function show(event: PageTransitionEvent) { if (event.persisted) resume(); }
+    function blur() { windowBlurred = true; invalidate(); }
+    function focus() { windowBlurred = false; void resume(); }
+    function show(event: PageTransitionEvent) {
+      if (event.persisted) {
+        if (document.hasFocus()) windowBlurred = false;
+        void resume();
+      }
+    }
     const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("aw-private-session") : null;
     if (channel) channel.onmessage = event => {
       if (event.data === "logout") { invalidate(); resume(); }
     };
-    window.addEventListener("blur", invalidate);
+    window.addEventListener("blur", blur);
     window.addEventListener("pagehide", invalidate);
-    window.addEventListener("focus", resume);
+    window.addEventListener("focus", focus);
     window.addEventListener("pageshow", show);
     document.addEventListener("visibilitychange", visibility);
     if (document.hidden) invalidate();
     else void request();
     return () => {
+      active = false;
       generation++;
       controller?.abort();
       channel?.close();
-      window.removeEventListener("blur", invalidate);
+      window.removeEventListener("blur", blur);
       window.removeEventListener("pagehide", invalidate);
-      window.removeEventListener("focus", resume);
+      window.removeEventListener("focus", focus);
       window.removeEventListener("pageshow", show);
       document.removeEventListener("visibilitychange", visibility);
     };

@@ -25,6 +25,7 @@ function BudgetEditor({ price, scope }: { price: number | null; scope: string | 
     let active = true;
     let epoch = 0;
     let needsConfirmation = false;
+    let windowBlurred = false;
     // Visible windows can exchange focus without a visibilitychange. Clear drafts
     // on either boundary and require a fresh session receipt before editing again.
     const suspend = () => {
@@ -35,12 +36,12 @@ function BudgetEditor({ price, scope }: { price: number | null; scope: string | 
       setNotice("Estimations effacées après avoir quitté la fiche, l’onglet ou la fenêtre.");
     };
     const confirm = async () => {
-      if (!needsConfirmation || !scope || document.hidden) return;
+      if (!needsConfirmation || !scope || document.hidden || windowBlurred) return;
       const current = ++epoch;
       setAccess("checking");
       try {
         const matches = await sessionMatches(scope);
-        if (!active || current !== epoch || document.hidden) return;
+        if (!active || current !== epoch || document.hidden || windowBlurred) return;
         if (!matches) {
           document.documentElement.style.visibility = "hidden";
           window.location.reload();
@@ -53,17 +54,23 @@ function BudgetEditor({ price, scope }: { price: number | null; scope: string | 
       }
     };
     const visibility = () => { if (document.hidden) suspend(); else void confirm(); };
-    const focus = () => { void confirm(); };
-    const restore = (event: PageTransitionEvent) => { if (event.persisted) void confirm(); };
+    const blur = () => { windowBlurred = true; suspend(); };
+    const focus = () => { windowBlurred = false; void confirm(); };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        if (document.hasFocus()) windowBlurred = false;
+        void confirm();
+      }
+    };
     document.addEventListener("visibilitychange", visibility);
-    window.addEventListener("blur", suspend);
+    window.addEventListener("blur", blur);
     window.addEventListener("focus", focus);
     window.addEventListener("pagehide", suspend);
     window.addEventListener("pageshow", restore);
     return () => {
       active = false;
       document.removeEventListener("visibilitychange", visibility);
-      window.removeEventListener("blur", suspend);
+      window.removeEventListener("blur", blur);
       window.removeEventListener("focus", focus);
       window.removeEventListener("pagehide", suspend);
       window.removeEventListener("pageshow", restore);

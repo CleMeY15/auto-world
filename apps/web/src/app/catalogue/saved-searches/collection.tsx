@@ -29,7 +29,7 @@ export function SavedSearches({ scope }: { scope: string | null }) {
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
   const [localRows, setRows] = useState<SavedSearch[] | null>(null);
-  const rows = member ? member.state?.searches ?? null : localRows;
+  const rows = member ? member.pending ? null : member.state?.searches ?? null : localRows;
   const [candidate, setCandidate] = useState<SavedSearch | null>(null);
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");

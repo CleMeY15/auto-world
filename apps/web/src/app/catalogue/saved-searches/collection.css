@@ -11,6 +11,9 @@
 .saved-search-form { display: grid; gap: .5rem; border-block: 1px solid var(--aw-color-border); padding-block: 1rem; }
 .saved-search-form input { min-width: 0; font: inherit; color: var(--aw-color-text); background: var(--aw-color-surface); border: 1px solid var(--aw-color-control-border); border-radius: var(--aw-radius-control); padding-inline: .75rem; min-height: var(--aw-size-touch); }
 .saved-search-form button { justify-self: start; }
+.member-transfer, .member-transfer label { min-inline-size: 0; }
+.member-transfer label { display: grid; gap: .5rem; }
+.member-transfer select { min-inline-size: 0; inline-size: 100%; }
 .saved-search-dialog li { list-style: none; padding-block: .875rem; display: grid; gap: .5rem; border-bottom: 1px solid var(--aw-color-border); }
 .saved-search-dialog :focus-visible { outline: 3px solid var(--aw-color-focus); outline-offset: 2px; }
 .saved-search-current { font-size: var(--aw-font-size-small); color: var(--aw-color-text-muted); }

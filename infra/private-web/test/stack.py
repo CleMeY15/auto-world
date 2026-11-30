@@ -58,6 +58,7 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
         installed = tmp / "authority"
         subprocess.run([HERE / "install-authority", installed], check=True)
         shutil.copytree(HERE / "templates", installed / "templates")
+        shutil.copytree(HERE / "launch", installed / "launch")
         env["PYTHONPATH"] = os.pathsep.join([directory, str(installed)])
 
     def run(args, **kwargs):

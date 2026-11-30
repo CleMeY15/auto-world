@@ -37,3 +37,5 @@ Créer `docs/validation/TASK-0208.md` d’après le [modèle](../../docs/validat
 ### Remise locale au coordinateur, 30 novembre 2026
 
 Réalisation sur la base demandée `4296184a9f8edeacbe8855157ef08d1c52e3b7f5`, branche `t3/persistent-member-library`, Codex gpt-6.2-astra/high. L’autorité Django pilote le mode via le frontal pour les deux routeurs Next. Les tests isolent identité, transport et persistance avec fixtures et deux workers. Les commandes et les résultats effectivement obtenus figurent dans la [validation locale](../../docs/validation/TASK-0208.md). Revue indépendante et intégration 0206 à la charge du parent. L’activation hébergée requiert une transaction publisher revue, une politique de sauvegarde vérifiée et la réception sur le domaine.
+
+Intégration parent du 30 novembre : corrections de revue et qualification HTTPS/catalogue locales acquises, [reçu commun](../../docs/validation/BUYER-INTEGRATION-2026-11-30.md). Statut en qualification de livraison, pas Done.
