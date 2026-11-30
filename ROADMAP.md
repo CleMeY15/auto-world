@@ -8,6 +8,8 @@ Le parcours commun est : **chercher → sélectionner → comparer les offres et
 
 Cette direction s'appuie sur le [benchmark de six références](docs/product/MARKET_BENCHMARK_2026-11-30.md) : agrégation et continuité de recherche, transparence du prix, sélection/comparaison, alertes choisies et preuves datées. Les choix en découlant sont nos hypothèses produit, pas des performances démontrées. L'[EPIC-001](roadmap/epics/EPIC-001-buyer-decision.md) définit leurs dépendances et critères mesurables.
 
+Référence de présentation ajoutée à la demande du propriétaire : [SalvageAlert](docs/product/SALVAGEALERT-2026-11-30.md). Ses supports publics inspirent une fiche de décision, la décomposition du coût et le suivi du véhicule. Propositions J1/J2/J3 à cadrer dans [DESIGN](DESIGN.md#proposed-decision-flow--salvagealert-reference) ; le site a refusé la consultation directe, donc sa fluidité et ses parcours mobiles ne sont pas validés. Cette piste ne change pas la recette J0 ni les autorisations de données.
+
 Les [anciens checkpoints et la roadmap précédente](roadmap/history/ROADMAP-2026-11-30.md) sont conservés comme historique. L'état opérationnel actuel est dans [CURRENT](roadmap/CURRENT.md) ; les preuves de livraison restent dans les fiches et [DELIVERY](roadmap/DELIVERY.md). Cette révision ne marque aucune nouvelle fonctionnalité Done.
 
 ## État de départ et travail actif

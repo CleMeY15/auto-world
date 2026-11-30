@@ -44,3 +44,7 @@ Ces décisions sont notre synthèse, pas des résultats mesurés chez les concur
 - Le diagnostic du 26 novembre sur deux lots privés comptait 1 022 identifiants de publication et 22 prix vérifiés. C'est une observation historique et bornée, pas la couverture actuelle ni un nombre de véhicules uniques. [ADR-0037](../decisions/ADR-0037-private-postgres-catalog.md). Le prochain diagnostic doit confirmer où investir.
 
 La suite est définie par l'[epic et ses critères de passage](../../roadmap/epics/EPIC-001-buyer-decision.md). Les contrats de droits, de sécurité et de données du dépôt restent applicables. Aucune formule fiscale, intégration fournisseur, publication ou collecte n'est décidée par ce benchmark.
+
+## Complément demandé : SalvageAlert
+
+Voir l’[étude complémentaire](SALVAGEALERT-2026-11-30.md) et le [contrat de design](../../DESIGN.md#proposed-decision-flow--salvagealert-reference). Elle porte sur la présentation officielle de l’extension et deux captures, l’accès au site étant bloqué. Cette portée limitée est distincte du benchmark ci-dessus ; elle ne constitue pas un test de fluidité ni une comparaison de performances.

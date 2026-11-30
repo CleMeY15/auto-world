@@ -2,9 +2,19 @@
 
 ## Source of truth
 - Status: Active. Product increments through TASK-0117 are accepted on main through their delivery checkpoints. TASK-0118 adds name-only editing under its own [task gates](roadmap/tasks/TASK-0118-rename-saved-comparisons.md), without infrastructure admission.
-- Updated 2026-11-26 for the AutoFindex landing page, member catalogue and vehicle detail.
+- Updated 2026-11-30 with the international buyer direction and a proposed SalvageAlert-inspired decision flow. Existing surface contracts remain scoped to their accepted tasks; the new proposals are not shipped UI.
 - Primary web surfaces include the public launch page, sign-in, authenticated PostgreSQL catalogue, vehicle detail and member tools. The synthetic prototype retains its own routes.
 - Evidence reviewed: [product UX](docs/PRODUCT_UX.md), [roadmap](ROADMAP.md), [Definition of Done](docs/DEFINITION_OF_DONE.md), [vehicle intelligence](docs/VEHICLE_INTELLIGENCE.md), implemented `apps/web/src/app/`, shared `packages/design-system/` and [reviewed viewport/state screenshots](docs/validation/TASK-0007.md#visual-and-interaction-evidence).
+
+## Proposed decision flow — SalvageAlert reference
+
+[Reference evidence and proposals](docs/product/SALVAGEALERT-2026-11-30.md), 30 November 2026. The owner selects SalvageAlert as an inspiration; retain AutoFindex branding, tokens and five target destinations. The observed reference is an extension panel in promotional images, not a tested website or mobile interaction.
+
+For the next J1/J2 design brief, bring vehicle identity, seller price/original currency, sale country when known, cost summary, dated evidence and the next action together. Use internal sections or anchors for overview, costs and history. Explore a compact desktop summary and a single-column mobile flow; avoid overlaying a narrow extension panel over our own product. Keep source/contact, save, follow and compare actions distinct, with one primary action per state.
+
+Reuse the prototype's direct selection of two or three results when adapting the member comparison, subject to session and withdrawal controls. Preserve criteria, sort, scroll, focus and valid selection when returning. Unknown or revoked facts must not reappear from a visual cache. Keep known subtotal, estimated costs and complete qualified total distinct; the existing synthetic maximum-bid tool is not a real-market price or tax calculator.
+
+Saving does not subscribe the user. Cross-device recovery, alerts and following a resolved vehicle require the identity, storage, event and source contracts in EPIC-001. Validate narrow screens, enlarged text, keyboard, reduced motion, stable loading and slow/offline/error states before a UI task can be Done. Reuse shared primitives; no new component system or browser extension is prescribed.
 
 ## Member search
 
@@ -17,6 +27,7 @@ The owner’s [AutoFindex presentation](https://autofindex-lancement-terre.paris
 The landing page introduces the private catalogue and its current availability. The Earth illustration and roadmap belong to the public project presentation. International coverage, VIN archives and other projected capabilities carry their own roadmap status. Member listings use the photos and facts associated with their actual source.
 
 ## Product goals
+- Target roadmap: best purchase across markets, understandable acquisition/import cost and a selection the buyer can revisit. See [EPIC-001](roadmap/epics/EPIC-001-buyer-decision.md). The following synthetic goals and non-goals describe that existing slice, not the limit of the global product.
 - Goals: understand a small search result quickly, narrow it by exact fictitious make/model/first-registration year, inspect separate canonical observations and authored-description evidence, then save and revisit it without losing context.
 - Non-goals for synthetic P1: real marketplace inventory, AI search, account sync, valuation, VIN/history reports and import estimates.
 - Success signals: task completion in the E2E flow, readable cards, stable layout, accessible controls and measured responsiveness.
@@ -91,6 +102,7 @@ The landing page introduces the private catalogue and its current availability. 
 - Test/screenshot expectations: E2E keyboard/touch/offline/reopen flows; viewport screenshots and independent UX/accessibility/performance review before a user-facing task is Done.
 
 ## Open questions and sign-off
+- [ ] Product/reference review: inspect SalvageAlert's actual home, transitions and mobile layout when an accessible session or owner-provided recording is available. The 2026-11-30 review saw its official extension listing and two static promotional images; the website itself returned HTTP 403. No measured fluidity claim is accepted.
 - [x] Independent Product/UX reviewer: APPROVE for TASK-0007's exact palette, platform-native hierarchy, wordmark, local icons and 14 phone/tablet/desktop/state screenshots plus two wider-font regressions. Original 320px clipping and the later real Linux system-font wrapping defect are repaired; final regenerated screenshots/copy are independently re-reviewed with primary action and focus outline fully contained. Final production branding remains separate; this sign-off covers the implemented component preview, not later screens.
 - [x] Frontend/architecture boundary: exact framework versions and server/client hydration contract recorded in TASK-0007 validation and architecture docs; no persistent storage in this task.
 - [x] TASK-0103 owner: the separately versioned `localStorage` favorite schema, denied/quota/corrupt recovery and Saved flow are implemented and retained by TASK-0107.
