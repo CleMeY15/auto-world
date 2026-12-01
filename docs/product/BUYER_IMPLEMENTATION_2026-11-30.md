@@ -7,7 +7,7 @@ Responsable de l'intégration : Codex, branche `docs/buyer-roadmap-market-benchm
 | Voie | Travail concret | État au démarrage / dépendance |
 | --- | --- | --- |
 | Référence stock | [0204](../../roadmap/tasks/TASK-0204-useful-inventory-baseline.md) : outil sur fixtures, dénominateurs et intentions reproductibles | Protocole à compléter ; référence de stock réel non mesurée |
-| Décision et budget | [0205](../../roadmap/tasks/TASK-0205-decision-budget.md) : fiche, preuve datée, postes connus/estimés/inconnus | READY isolé ; contrat [0040](../decisions/ADR-0040-buyer-decision-first-slice.md) |
+| Décision et budget | [0205](../../roadmap/tasks/TASK-0205-decision-budget.md) : fiche, preuve datée, postes connus/estimés/inconnus | Réalisé et testé localement ; corrections des revues intégrées, gates finaux attendus ; contrat [0040](../decisions/ADR-0040-buyer-decision-first-slice.md) |
 | Comparaison directe | [0206](../../roadmap/tasks/TASK-0206-direct-comparison.md) : sélection dans les résultats, relecture et retour contextuel | READY isolé ; indépendant de 0205, pas de déduplication implicite |
 | Historique | Exposer observations successives admises ; dates et remise en vente seulement sur preuve | Prochain contrat : lecteur historique et droits par observation ; le prototype possède déjà des observations, le catalogue n'en expose qu'une |
 | Sauvegarde durable | Reprendre favoris/recherches entre sessions du même compte | Prochain contrat : identité Django privée, conservation/effacement et API authentifiée ; ne pas stabiliser le HMAC de session |

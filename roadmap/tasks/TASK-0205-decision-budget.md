@@ -30,3 +30,18 @@
 Installation : `pnpm install --frozen-lockfile`. Sérialiser les commandes : `pnpm --workspace-concurrency=1 --filter @auto-world/demo-search-contract... build`, `pnpm --filter @auto-world/web exec tsc -p tsconfig.test.json`, tests Node du budget ; `pnpm --filter @auto-world/web lint`, `pnpm --filter @auto-world/web typecheck`, `pnpm --filter @auto-world/web test`, `NEXT_PUBLIC_PRIVATE_WEB=1 NEXT_TELEMETRY_DISABLED=1 pnpm --workspace-concurrency=1 --filter @auto-world/web... build`, puis harness catalogue avec le parcours dédié intégré temporairement. Ne jamais lancer deux commandes qualité simultanées dans un checkout. Secrets et gates finaux du dépôt restent ceux de DEVELOPMENT_WORKFLOW, exécutés par le coordinateur après intégration.
 
 Validation à créer d'après [le modèle](../../docs/validation/TEMPLATE.md) dans `docs/validation/TASK-0205.md`. Aucun événement de sélection collecté : ADR-0038 demeure applicable ; preuves de performance locales seulement. Pas de migration. Rollback par build précédent sans données à supprimer. Ne pas créer de PR ni pousser depuis l'enfant ; fournir SHA, fichiers, commandes, captures et limites. Pas de Done avant revue et gates applicables. Aucune sous-délégation nécessaire.
+
+## Exécution isolée ouverte le 30 novembre 2026
+
+- Base vérifiée : `542b5b6519640f20c1216ed8ead9d6afc5f75728`, branche `t3/buyer-decision-budget`, checkout initial propre.
+- Exécutant : Codex via T3, `gpt-6-astra`, effort `ultra` (runtime hérité observé). Pas de sous-délégation. Inspection et début d'installation avant 21:19:54 UTC ; début exact `unknown`.
+- Plan local : conserver galerie/actions ; placer prix/année/km/preuve/source avant caractéristiques secondaires ; six estimations sous disclosure natif, prix publié séparé ; domaine BigInt et format local exact ; reset au masquage/navigation/changement d'offre/prix/session ; module navigateur intégré temporairement sans livrer le runner.
+- Design appliqué : DESIGN « Proposed decision flow », « Visual language », PRODUCT_UX « Simple first ». Skills uncodixfy et vercel-react-best-practices lus ; contrat design existant suffisant, aucune modification partagée.
+
+## Proposition réalisée — 30 novembre 2026, 21:27 UTC
+
+Fiche hiérarchisée, budget préparatoire à six estimations sous disclosure, sous-totaux distincts BigInt et format exact local, inconnus explicites et reset mémoire offre/prix/session/masquage. Galerie/favoris/source/navigation conservés. [Validation et intégration exacte du callable](../../docs/validation/TASK-0205.md).
+
+Build privé, lint, typecheck et 247 tests web PASS. Nouveau parcours Chromium/WebKit × mobile/bureau, 20 inspections axe/overflow/captures et 320 px/200 %, réactivité ≤100 ms PASS. Navigation existante Chromium et guide HistoVec deux moteurs PASS. Runner temporaire restauré ; patch d'intégration séparé dans la validation. Le coordinateur doit intégrer/appeler le mode dédié et traiter l'harmonisation éventuelle du format partagé hors de ce lot. **En attente d'intégration, revue indépendante et gates globaux ; aucune acceptation/production revendiquée.**
+
+Intégration coordinateur : `c95fe9cd`, puis corrections des revues fenêtre visible, état sans caractéristiques et premier `pageshow`, format partagé exact et scénario dans la matrice par défaut. [Preuves détaillées](../../docs/validation/TASK-0205.md#intégration-et-corrections-indépendantes--30-novembre-2026). Réalisation locale qualifiée ; gates intégrés/source/main attendus, pas Done.
