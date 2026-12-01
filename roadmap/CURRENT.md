@@ -6,7 +6,7 @@ Instruction du propriétaire : développer les propositions approuvées. [Regist
 
 ## Priorité produit — révision du 30 novembre 2026
 
-La [roadmap révisée](../ROADMAP.md) conserve meilleur achat, coût total d'import et couverture mondiale. L'[EPIC-001](epics/EPIC-001-buyer-decision.md) ordonne les jalons acheteur ; les nouveaux lots restent à cadrer, pas automatiquement READY. [TASK-0204](tasks/TASK-0204-useful-inventory-baseline.md) prépare la référence de stock utile, en DRAFT.
+La [roadmap révisée](../ROADMAP.md) conserve meilleur achat, coût total d'import et couverture mondiale. L'[EPIC-001](epics/EPIC-001-buyer-decision.md) ordonne les jalons acheteur ; les nouveaux lots suivent les briefs de réalisation autorisés, sans acceptation automatique. [TASK-0204](tasks/TASK-0204-useful-inventory-baseline.md) fournit le protocole et la référence synthétique de stock utile ; corrections de revue et qualification en cours, stock réel non mesuré.
 
 Le reçu de publication du 30 novembre à 19:51:37 UTC identifie `6dcc3e155cae350907ea7a0808b5db5f4cc54a78` comme catalogue installé. Les mentions antérieures de `815934c0` ci-dessous sont historiques. [Synthèse des preuves et limites](../docs/validation/ROADMAP-2026-11-30.md). Aucun nouveau contrôle de production n'a été exécuté pour cette révision documentaire.
 

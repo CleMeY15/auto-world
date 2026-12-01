@@ -1,3 +1,4 @@
+import { makeCatalogueRows, photo, secondPhoto, peugeotPhoto, modelsByBrand, filterOptions } from "./fixtures/private-catalog.mjs";
 // Run after NEXT_PUBLIC_PRIVATE_WEB=1 pnpm --filter @auto-world/web build.
 // Both servers belong to this process and see synthetic fixtures only.
 import http from "node:http";
@@ -40,32 +41,7 @@ process.env.AUTOFIND_PRIVATE_CATALOG = "1";
 const nextApp = next({ dir: fileURLToPath(new URL("../", import.meta.url)), dev: false, hostname: "127.0.0.1" });
 const directory = new URL("../test-results/catalogue-prive/", import.meta.url);
 await mkdir(directory, { recursive: true });
-const mediaRoot = "https://img.leboncoin.fr/api/v1/lbcpb1/images/";
-const photo = mediaRoot + "gh/bb/cc/gh" + "a".repeat(38) + ".jpg?rule=large";
-const secondPhoto = mediaRoot + "aa/bb/cc/78c4f2de-4ec6-45a2-8081-ab2e106ad504";
-const peugeotPhoto = mediaRoot + "aa/bb/cc/" + "d".repeat(40) + ".jpg";
-const modelsByBrand = { "Citroën": ["C3", "C4"], Peugeot: ["208", "308"], Renault: ["Clio"] };
-const filterOptions = {
-  fuel: ["Diesel", "Essence"], gearbox: ["Automatique", "Manuelle"], body: ["Berline"],
-  color: ["Gris", "Noir"], upholstery: ["Tissu"],
-};
-const vehicleFacts = {
-  "100": {fuel:"Diesel", gearbox:"Manuelle", body:"Berline", color:"Gris", upholstery:"Tissu",
-    seats:5, doors:3, firstOwner:null, inspectionValid:true, serviceBook:null},
-  "300": {fuel:"Diesel", gearbox:"Automatique", body:"Berline", color:"Noir", upholstery:"Tissu",
-    seats:5, doors:5, firstOwner:true, inspectionValid:true, serviceBook:true},
-};
-const items = [
-  ["100", "Peugeot", "208", 1950000, 38700],
-  ["200", "Renault", "Clio", null, null],
-  ["300", "Citroën", "C3", 1399900, 50200],
-].map(([id, brand, model, price, km]) => ({
-  source_listing_id: id, source_url: "https://www.leboncoin.fr/ad/voitures/" + id, source_label: "Leboncoin",
-  brand, model, year: 2022, price_amount_minor: price, price_currency: price === null ? null : "EUR",
-  observed_at_kind: id === "200" ? "file_export" : "source_capture",
-  mileage_km: km, observed_at: "2026-11-22T12:00:00+00:00", images: id === "300" ? [photo, secondPhoto] : id === "100" ? [peugeotPhoto] : [],
-  ...vehicleFacts[id],
-}));
+const items = makeCatalogueRows();
 
 let state = "healthy";
 let affectedId = "100";
