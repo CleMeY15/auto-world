@@ -9,6 +9,7 @@ Pilotage : Claude Opus 5.5. Lire d'abord la [révision de roadmap](../ROADMAP.md
 | Voie Leboncoin | Laissée en l'état par décision du propriétaire du 2 décembre ; l'équipe T3 ne la modifie pas et ne la développe pas | Propriétaire |
 | Analyse d'annonce (M1) | Finaliser [TASK-0209](tasks/TASK-0209-listing-copilot.md) (branche poussée `feat/task-0209-listing-copilot`) : gates, validation, PR | Développement Claude Opus 5.5 via Antigravity |
 | Coût réel (M2) | [TASK-0210](tasks/TASK-0210-registration-cost-engine.md) étape A acceptée (PR 367) ; étape B (moteur et interface) en développement | Développement GPT-6.2 Sol, revue Astra |
+| Nom du produit | **AutoFindex**, décision du propriétaire du 2 décembre. Unifier Auto World, AutoFind et AutoFindex dans l'interface, les métadonnées et la documentation, en conservant les identifiants techniques (paquets `@auto-world/*`, dépôt, domaine) | Développement, tâche à ouvrir |
 | Recette J0 (0199/0200) | Verdict d'utilisabilité sur téléphone | Propriétaire |
 
 Le checkout principal `/home/autoworld/projects/auto-world` est en retard de 557 commits et contient du travail non commité du propriétaire : ne pas y développer, partir d'`origin/main` dans un worktree.
