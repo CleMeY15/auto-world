@@ -65,6 +65,9 @@ importers:
       '@auto-world/design-system':
         specifier: workspace:*
         version: link:../../packages/design-system
+      '@auto-world/fiscal-rules':
+        specifier: workspace:*
+        version: link:../../packages/fiscal-rules
       '@auto-world/listing-parser':
         specifier: workspace:*
         version: link:../../packages/listing-parser
@@ -150,6 +153,8 @@ importers:
       '@auto-world/vehicle-schema':
         specifier: workspace:*
         version: link:../vehicle-schema
+
+  packages/fiscal-rules: {}
 
   packages/listing-parser:
     dependencies:

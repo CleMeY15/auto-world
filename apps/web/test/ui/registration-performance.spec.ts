@@ -31,7 +31,7 @@ test("the static registration guide meets cold-load and native disclosure budget
   await page.setViewportSize({ width: 390, height: 844 });
   if (browserName !== "chromium") {
     await page.goto("/carte-grise");
-    const details = page.locator("details");
+    const details = page.locator("#registration-guide-help");
     const summary = details.locator("summary");
     await summary.focus();
     await expect(summary).toBeFocused();
@@ -82,7 +82,7 @@ test("the static registration guide meets cold-load and native disclosure budget
         return measurement?.observersReady === true && measurement.lcp > 0;
       });
 
-      const details = page.locator("details");
+      const details = page.locator("#registration-guide-help");
       const summary = details.locator("summary");
       await page.evaluate(() => { Object.defineProperty(window, "__awRegistrationDisclosureMs", { configurable: true, writable: true, value: -1 }); });
       await summary.evaluate((element) => {
