@@ -148,7 +148,7 @@ test("les preuves sont ancrées dans le dossier et aucune paire de versions d'un
     for (const id of rule.sources) {
       const source = sources[id];
       assert.ok(source && dossier.includes(source.url), id);
-      assert.ok(dossier.includes(source.excerpt === null ? source.dossierText : `« ${source.excerpt} »`), id);
+      assert.ok(source.excerpt && dossier.includes(`« ${source.excerpt} »`), id);
       assert.ok(isCivilDate(source.consultedOn) && (source.publishedOn === null || isCivilDate(source.publishedOn)));
     }
     for (const date of [rule.effectiveFrom, rule.effectiveTo, rule.coveredFrom, rule.coveredTo]) {
@@ -250,4 +250,25 @@ test("la nouvelle preuve hybride des Hauts-de-France cite le § 200 et conserve 
   assert.ok(rule.sources.some((id) => sources[id].reference.endsWith("§ 200")));
   assert.equal(rule.previousVersion, previous.posts.Y1.rules.find(({ role }) => role === "fuel-hybrid").version);
   assert.equal(publication.previousPublication, previous.posts.Y1.publication);
+});
+
+test("Y5 contrôle la chronologie et les tarifs de toutes les délivrances concurrentes", () => {
+  const compare = (dates, shipping, dataset = publication) => estimateRegistration({
+    ...normandie,
+    event: { confidence: "conflicting", observations: dates.map((date) => event(date)) },
+    shipmentDate: declared(shipping),
+  }, asOf, dataset);
+
+  for (const dates of [["2026-12-03", "2026-12-04"], [asOf, "2026-12-04"]]) {
+    const result = compare(dates, asOf);
+    assert.equal(result.posts.Y5.reason, "shipment-date-unknown");
+    assert.equal(result.totalCents, undefined);
+  }
+  assert.equal(compare(["2026-12-01", asOf], asOf).posts.Y5.cents, 276);
+  assert.equal(compare([asOf, "2026-12-03"], "2026-12-03", transition).posts.Y5.reason, "shipment-transition");
+  const compatible = compare(["2026-12-03", "2026-12-04"], "2026-12-04", transition);
+  assert.equal(compatible.posts.Y1.reason, "fact-conflict");
+  assert.equal(compatible.posts.Y4.reason, "fact-conflict");
+  assert.equal(compatible.posts.Y5.cents, 300);
+  assert.equal(compatible.totalCents, undefined);
 });

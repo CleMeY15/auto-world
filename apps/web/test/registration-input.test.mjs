@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { URLSearchParams } from "node:url";
 import { estimateRegistration } from "@auto-world/fiscal-rules";
-import { formatCivilDate, needsPowerConfirmation, readFields, readUniqueParam, toFacts } from "../.test-dist/src/app/carte-grise/registration-input.js";
+import { formatCivilDate, needsPowerConfirmation, readFields, readUniqueParam, toFacts, updateFields } from "../.test-dist/src/app/carte-grise/registration-input.js";
 
 const date = "2026-12-02";
 const ordinary = {
@@ -32,7 +32,7 @@ for (const [field, other, expected] of [
     const conflicting = readFields(params);
     assert.equal(conflicting.fields[field], "");
     assert.deepEqual(conflicting.conflicts, [field]);
-    const estimate = estimateRegistration(toFacts(conflicting.fields, conflicting.conflicts), date);
+    const estimate = estimateRegistration(toFacts(conflicting.fields, conflicting.conflicts, false, conflicting.issueAlternatives), date);
     assert.deepEqual(Object.values(estimate.posts).map((post) => post.cents ?? post.reason), expected);
     assert.equal(estimate.totalCents, undefined);
   });
@@ -55,4 +55,36 @@ test("les confirmations françaises conservent le jour civil", () => {
   assert.equal(formatCivilDate("2026-12-02"), "2 décembre 2026");
   assert.equal(formatCivilDate("2026-02-12"), "12 février 2026");
   assert.equal(formatCivilDate("2026-02-29"), "");
+});
+
+test("un titre ambigu impose une nouvelle région lors du choix du CPI ou du définitif", () => {
+  const params = new URLSearchParams({ ...ordinary, region: "NOR" });
+  params.append("title", "taxable-cpi");
+  const { fields, conflicts } = readFields(params);
+  assert.equal(fields.region, "");
+  for (const title of ["taxable-cpi", "definitive"]) {
+    const updated = updateFields(fields, conflicts, "title", title);
+    assert.equal(updated.region, "");
+    assert.equal(updated.issue, "");
+    const facts = toFacts({ ...updated, issue: date });
+    assert.equal(estimateRegistration(facts, date).posts.Y1.reason, "region-unknown");
+    const specified = toFacts(updateFields({ ...updated, issue: date }, [], "region", "HDF"));
+    assert.equal(specified[title === "taxable-cpi" ? "cpiApplicationRegion" : "homeRegion"].value, "HDF");
+  }
+});
+
+test("les dates de délivrance contradictoires restent observables pour la chronologie de Y5", () => {
+  const params = new URLSearchParams({ ...ordinary, issue: "2026-12-03" });
+  params.append("issue", "2026-12-04");
+  const input = readFields(params);
+  assert.equal(input.fields.issue, "");
+  assert.deepEqual(input.issueAlternatives, ["2026-12-03", "2026-12-04"]);
+  const facts = toFacts(input.fields, input.conflicts, false, input.issueAlternatives);
+  assert.equal(facts.event.confidence, "conflicting");
+  assert.deepEqual(facts.event.observations.map(({ value }) => value.date), input.issueAlternatives);
+  assert.equal(estimateRegistration(facts, date).posts.Y5.reason, "shipment-date-unknown");
+
+  params.append("issue", "invalide");
+  const invalid = readFields(params);
+  assert.equal(estimateRegistration(toFacts(invalid.fields, invalid.conflicts, false, invalid.issueAlternatives), date).posts.Y5.reason, "event-unknown");
 });

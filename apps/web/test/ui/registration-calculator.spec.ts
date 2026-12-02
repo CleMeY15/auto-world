@@ -223,3 +223,71 @@ test.describe("saisie en français", () => {
     await expect(result(page).getByText(/^288,76\s*€$/u)).toBeVisible();
   });
 });
+
+test("résoudre un titre ambigu exige la région de la demande du CPI ou du domicile", async ({ page }) => {
+  const params = new URLSearchParams({
+    jeu: "fr-occasion-vp-2026-12-02.2", scope: "ordinary", title: "definitive", region: "NOR",
+    power: "5", energy: "essence", first: "2021-12-02", timing: "planned", issue: "2026-12-02",
+  });
+  params.append("title", "taxable-cpi");
+  const row = (code: string) => result(page).locator("summary").filter({ hasText: code });
+  for (const [title, regionLabel, issueLabel] of [
+    ["taxable-cpi", "Région où la demande du CPI est adressée", "Date de délivrance du CPI taxable"],
+    ["definitive", "Région de votre domicile habituel", "Date de délivrance du titre taxable"],
+  ] as const) {
+    await page.goto(`/carte-grise#carte-grise?${params}`);
+    await page.reload();
+    await expect(row("Y1")).toContainText("Non calculé");
+    await expect(row("Y4")).toContainText("Non calculé");
+    await page.getByLabel("Titre et démarche").selectOption(title);
+    await page.getByLabel(issueLabel).fill("2026-12-02");
+    const region = page.getByLabel(regionLabel);
+    await expect(region).toHaveValue("");
+    await expect(row("Y1")).toContainText("Non calculé");
+    await expect(row("Y4")).toContainText(/11,00\s*€/u);
+    await region.selectOption("HDF");
+    await expect(result(page).getByText(/^228,76\s*€$/u)).toBeVisible();
+  }
+});
+
+test("deux dates de délivrance en conflit ne masquent pas un envoi antérieur", async ({ page }) => {
+  const params = new URLSearchParams({
+    jeu: "fr-occasion-vp-2026-12-02.2", scope: "ordinary", title: "definitive", region: "NOR",
+    power: "5", energy: "essence", first: "2021-12-02", timing: "planned", shipping: "2026-12-02",
+  });
+  const row = result(page).locator("summary").filter({ hasText: "Y5" });
+  for (const dates of [["2026-12-03"], ["2026-12-04"], ["2026-12-03", "2026-12-04"]]) {
+    params.delete("issue");
+    for (const date of dates) params.append("issue", date);
+    await page.goto(`/carte-grise#carte-grise?${params}`);
+    await expect(row).toContainText("Non calculé");
+    await expect(result(page).getByText("Total estimé", { exact: true })).toHaveCount(0);
+  }
+  const shipment = page.getByLabel("Envoi du titre définitif (facultatif)");
+  await shipment.fill("2026-12-04");
+  await expect(row).toContainText(/2,76\s*€/u);
+  await expect(result(page).getByText("Total estimé", { exact: true })).toHaveCount(0);
+});
+
+test("le rejeu .1 signale seulement la preuve révisée et affiche les sources d’origine", async ({ page }) => {
+  const params = new URLSearchParams({
+    jeu: "fr-occasion-vp-2026-12-02.1", scope: "ordinary", title: "definitive", region: "HDF",
+    power: "5", energy: "fuel-hybrid", first: "2021-01-01", timing: "actual", issue: "2025-03-01",
+  });
+  const row = result(page).locator("summary").filter({ hasText: "Y1" });
+  await page.goto(`/carte-grise#carte-grise?${params}`);
+  await expect(result(page).getByText(/^223,76\s*€$/u)).toBeVisible();
+  await expect(row.getByText("Preuve révisée depuis ce barème.", { exact: false })).toBeVisible();
+  await expect(result(page).getByText("Preuve révisée depuis ce barème.", { exact: false })).toHaveCount(1);
+  await row.click();
+  const hybridSources = result(page).locator("li").filter({ hasText: "Loi n° 2025-127 art. 119, 2°" });
+  await expect(hybridSources.getByRole("link", { name: /BOI-AIS-MOB-10-20-30, § 160 et 190/u })).toBeVisible();
+  await expect(result(page).getByRole("link", { name: /BOI-AIS-MOB-10-20-30, § 200/u })).toHaveCount(0);
+  params.set("jeu", "fr-occasion-vp-2026-12-02.2");
+  await page.goto(`/carte-grise#carte-grise?${params}`);
+  await page.reload();
+  await expect(row.getByText("Preuve révisée depuis ce barème.", { exact: false })).toHaveCount(0);
+  await expect(result(page).getByText(/^223,76\s*€$/u)).toBeVisible();
+  await row.click();
+  await expect(hybridSources.getByRole("link", { name: /BOI-AIS-MOB-10-20-30, § 200/u })).toBeVisible();
+});

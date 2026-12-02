@@ -49,7 +49,12 @@ export function needsPowerConfirmation(power: string) {
   return (parsePower(power) ?? 0) > powerConfirmationThreshold;
 }
 
-export function toFacts(fields: Fields, conflicts: readonly Field[] = [], powerConfirmed = false): RegistrationFacts {
+export function toFacts(
+  fields: Fields,
+  conflicts: readonly Field[] = [],
+  powerConfirmed = false,
+  issueAlternatives: readonly string[] = [],
+): RegistrationFacts {
   const { scope, title, region, power, energy, first, issue, timing, shipping } = fields;
   const cv = needsPowerConfirmation(power) && !powerConfirmed ? undefined : parsePower(power);
   function fact<T>(keys: readonly Field[], value?: T): Fact<T> | undefined {
@@ -58,13 +63,23 @@ export function toFacts(fields: Fields, conflicts: readonly Field[] = [], powerC
     return value === undefined ? undefined : { value, confidence: "declared", provenance: "declared" };
   }
   const territory = fact<Region>(["region"], hasKey(regions, region) ? region : undefined);
+  const eventTiming = hasKey(timings, timing) ? timing === "planned" ? "planned" : "actual" : undefined;
+  const eventConflict = conflicts.some((key) => key === "title" || key === "timing" || key === "issue");
+  const observedDates = conflicts.includes("issue") ? issueAlternatives : isCivilDate(issue) ? [issue] : [];
+  const event: RegistrationFacts["event"] = eventConflict
+    ? {
+      confidence: "conflicting",
+      observations: observedDates.map((date) => ({
+        value: { date, timing: eventTiming }, confidence: "declared", provenance: "declared",
+      })),
+    }
+    : fact<TaxEvent>([], hasKey(titles, title) && eventTiming && isCivilDate(issue) ? {
+      title, procedure: "ordinary-transfer", date: issue, timing: eventTiming,
+      basis: timing === "payment" ? "linked-payment" : "delivery",
+    } : undefined);
   return {
     corridor: fact(["scope"], hasKey(scopes, scope) ? scope : undefined),
-    event: fact<TaxEvent>(["title", "timing", "issue"], hasKey(titles, title) && hasKey(timings, timing) && isCivilDate(issue) ? {
-      title, procedure: "ordinary-transfer", date: issue,
-      timing: timing === "planned" ? "planned" : "actual",
-      basis: timing === "payment" ? "linked-payment" : "delivery",
-    } : undefined),
+    event,
     homeRegion: title === "definitive" ? territory : undefined,
     cpiApplicationRegion: title === "taxable-cpi" || title === "identical-after-cpi" ? territory : undefined,
     powerCv: fact(["power"], cv),
@@ -93,7 +108,7 @@ export function readFields(params: URLSearchParams) {
     fields: {
       scope: hasKey(scopes, scope) ? scope : "",
       title: hasKey(titles, title) ? title : "",
-      region: hasKey(regions, region) ? region : "",
+      region: !conflicts.includes("title") && hasKey(regions, region) ? region : "",
       timing: hasKey(timings, timing) ? timing : "",
       energy: hasKey(energies, energy) ? energy : "",
       first: isCivilDate(first) ? first : "",
@@ -102,7 +117,17 @@ export function readFields(params: URLSearchParams) {
       power: parsePower(power) === undefined ? "" : power,
     },
     conflicts,
+    issueAlternatives: conflicts.includes("issue")
+      ? [...new Set(params.getAll("issue").map((date) => isCivilDate(date) ? date : ""))].sort()
+      : [],
   };
+}
+
+export function updateFields(fields: Fields, conflicts: readonly Field[], key: Field, value: string): Fields {
+  const titleChanged = key === "title" && (conflicts.includes("title") || fields.title !== value);
+  const regionChanged = titleChanged && (conflicts.includes("title") || (value === "definitive") !== (fields.title === "definitive"));
+  const eventChanged = titleChanged || key === "timing" && fields.timing !== value;
+  return { ...fields, ...(regionChanged ? { region: "" } : {}), ...(eventChanged ? { issue: "" } : {}), [key]: value };
 }
 
 const longDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" });

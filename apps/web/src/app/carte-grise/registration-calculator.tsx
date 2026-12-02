@@ -6,13 +6,14 @@ import {
 } from "@auto-world/fiscal-rules";
 import {
   emptyFields, energies, formatCivilDate, needsPowerConfirmation, parisToday, powerConfirmationThreshold,
-  readFields, readUniqueParam, scopes, timings, titles, toFacts, type Fields,
+  readFields, readUniqueParam, scopes, timings, titles, toFacts, updateFields, type Fields,
 } from "./registration-input";
 import styles from "./registration.module.css";
 
 const postNames = { Y1: "Taxe régionale", Y4: "Taxe fixe", Y5: "Redevance d’acheminement" } as const;
 const posts = ["Y1", "Y4", "Y5"] as const;
 const sharePublications = [registrationFr20261202, registrationFr20261202Original];
+const revisedRuleVersions = new Set(registrationFr20261202.rules.flatMap(({ previousVersion }) => previousVersion ? [previousVersion] : []));
 const conflictLabels: Record<keyof Fields, string> = {
   scope: "situation", title: "titre et démarche", region: "région", power: "puissance fiscale",
   energy: "énergie", first: "première immatriculation", timing: "type de date", issue: "date du titre",
@@ -109,7 +110,11 @@ function PostDetails({ code, post, explanation }: { code: keyof Estimate["posts"
         <span><span>
           <span>{postNames[code]} <span className={styles.muted}>({code})</span></span>
           <strong>{postAmount(post)}</strong>
-        </span></span>
+        </span>
+          {post.rules.some(({ version }) => revisedRuleVersions.has(version)) ? (
+            <span className={styles.revision}>Preuve révisée depuis ce barème. Sources d’origine affichées.</span>
+          ) : null}
+        </span>
       </summary>
       <div className={styles.postDetails}>
         <p>{post.status === "calculated" ? post.formula : (explanation ?? reasons[post.reason])}</p>
@@ -146,16 +151,18 @@ export function RegistrationCalculator() {
   const sharedPublication = sharePublications.find(({ id }) => id === sharedId);
   const sharedInput = shared && sharedPublication ? readFields(shared) : undefined;
   const [draft, setDraft] = useState<{
-    hash: string; fields: Fields; conflicts: readonly (keyof Fields)[]; evaluatedOn: string; confirmedPower?: string;
+    hash: string; fields: Fields; conflicts: readonly (keyof Fields)[]; issueAlternatives: readonly string[];
+    evaluatedOn: string; confirmedPower?: string;
   }>();
   const [copy, setCopy] = useState<{ hash: string; message: string; fallback?: string }>();
   const matchingDraft = draft?.hash === hash ? draft : undefined;
   const currentCopy = copy?.hash === hash ? copy : undefined;
   const fields = matchingDraft?.fields ?? sharedInput?.fields ?? emptyFields;
   const conflicts = matchingDraft?.conflicts ?? sharedInput?.conflicts ?? [];
+  const issueAlternatives = matchingDraft?.issueAlternatives ?? sharedInput?.issueAlternatives ?? [];
   const powerConfirmed = matchingDraft?.confirmedPower === fields.power;
   const confirmPower = needsPowerConfirmation(fields.power) && !powerConfirmed;
-  const facts = toFacts(fields, conflicts, powerConfirmed);
+  const facts = toFacts(fields, conflicts, powerConfirmed, issueAlternatives);
   const publication = sharedPublication ?? registrationFr20261202;
   const evaluatedOn = matchingDraft?.evaluatedOn ?? (sharedPublication ? parisToday(new Date()) : "");
   const estimate = evaluatedOn ? estimateRegistration(facts, evaluatedOn, publication) : undefined;
@@ -176,26 +183,25 @@ export function RegistrationCalculator() {
   }
 
   function update(key: keyof Fields, value: string) {
-    const regionChanged = key === "title" && (value === "definitive") !== (fields.title === "definitive");
-    const eventChanged = (key === "title" || key === "timing") && fields[key] !== value;
     setDraft({
       hash,
       evaluatedOn,
       conflicts: conflicts.filter((field) => field !== key),
+      issueAlternatives: key === "issue" ? [] : issueAlternatives,
       confirmedPower: key === "power" ? undefined : matchingDraft?.confirmedPower,
-      fields: { ...fields, ...(regionChanged ? { region: "" } : {}), ...(eventChanged ? { issue: "" } : {}), [key]: value },
+      fields: updateFields(fields, conflicts, key, value),
     });
     setCopy(undefined);
   }
 
   function setPowerConfirmation(confirmed: boolean) {
-    setDraft({ hash, fields, conflicts, evaluatedOn, confirmedPower: confirmed ? fields.power : undefined });
+    setDraft({ hash, fields, conflicts, issueAlternatives, evaluatedOn, confirmedPower: confirmed ? fields.power : undefined });
     setCopy(undefined);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setDraft({ hash, fields, conflicts, confirmedPower: matchingDraft?.confirmedPower, evaluatedOn: parisToday(new Date()) });
+    setDraft({ hash, fields, conflicts, issueAlternatives, confirmedPower: matchingDraft?.confirmedPower, evaluatedOn: parisToday(new Date()) });
     setCopy(undefined);
   }
 

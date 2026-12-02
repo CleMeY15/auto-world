@@ -223,8 +223,7 @@ export const sources = {
   "hdfHybridDoctrine": {
     "url": "https://bofip.impots.gouv.fr/bofip/13925-PGP.html/identifiant=BOI-AIS-MOB-10-20-30-20250528",
     "reference": "BOI-AIS-MOB-10-20-30, § 200",
-    "excerpt": null,
-    "dossierText": "tempérament Hauts-de-France jusqu’au 28 février 2025 (BOFiP § 200)",
+    "excerpt": "continue de s’appliquer pour les véhicules immatriculés entre le 16 février 2025 et le 28 février 2025",
     "publishedOn": "2025-05-28",
     "consultedOn": "2026-12-02"
   },

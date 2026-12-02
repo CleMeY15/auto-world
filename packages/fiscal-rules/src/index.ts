@@ -14,9 +14,15 @@ export const fiscalRulesBoundary = {
   status: "active",
 } as const;
 
-export type Fact<T> =
-  | { readonly value: T; readonly provenance: "declared" | "certificate" | "procedure"; readonly confidence: "declared" | "supported" }
-  | { readonly confidence: "conflicting"; readonly observations: readonly Exclude<Fact<T>, { confidence: "conflicting" }>[] };
+type DeclaredFact<T> = {
+  readonly value: T;
+  readonly provenance: "declared" | "certificate" | "procedure";
+  readonly confidence: "declared" | "supported";
+};
+
+export type Fact<T, Observation = T> =
+  | DeclaredFact<T>
+  | { readonly confidence: "conflicting"; readonly observations: readonly DeclaredFact<Observation>[] };
 
 export type Energy = "essence" | "gazole" | "fuel-hybrid" | "EL" | "H2" | "HE" | "HH";
 export type Title = "definitive" | "taxable-cpi" | "identical-after-cpi";
@@ -33,7 +39,7 @@ export interface RegistrationFacts {
   // Confirmer ensemble acheteur particulier, VP/M1 d’occasion déjà immatriculée
   // en France comme véhicule de tourisme, mutation ordinaire, expédition métropolitaine.
   readonly corridor?: Fact<"ordinary" | "excluded">;
-  readonly event?: Fact<TaxEvent>;
+  readonly event?: Fact<TaxEvent, Partial<TaxEvent>>;
   readonly homeRegion?: Fact<Region>;
   readonly cpiApplicationRegion?: Fact<Region>;
   readonly powerCv?: Fact<number>;
@@ -43,7 +49,7 @@ export interface RegistrationFacts {
 }
 
 type FactKey = keyof RegistrationFacts;
-type SelectRule = (role: Rule["role"], territory: Rule["territory"], date: string) => Rule | undefined;
+type SelectRule = (role: Rule["role"], territory: Rule["territory"], date: string, planned?: boolean) => Rule | undefined;
 type Reason =
   | "scope-unknown" | "scope-excluded" | "event-unknown" | "region-unknown"
   | "power-unknown" | "energy-unknown" | "first-registration-invalid"
@@ -74,7 +80,7 @@ export interface Estimate {
 type Outcome = Omit<Extract<Post, { status: "calculated" }>, keyof Trace>
   | Omit<Extract<Post, { reason: Reason }>, keyof Trace>;
 
-function value<T>(fact?: Fact<T>): T | undefined {
+function value<T>(fact?: Fact<T, unknown>): T | undefined {
   return fact?.confidence === "conflicting" ? undefined : fact?.value;
 }
 
@@ -108,6 +114,7 @@ export function estimateRegistration(
   if (!isCivilDate(asOf)) throw new RangeError("Date civile d’évaluation invalide");
   const scope = value(facts.corridor);
   const event = value(facts.event);
+  const competingEvents = facts.event?.confidence === "conflicting" ? facts.event.observations : [];
   const title = event?.title;
   const supportedTitle = title === "definitive" || title === "taxable-cpi" || title === "identical-after-cpi";
   const eventDate = supportedTitle && event?.procedure === "ordinary-transfer"
@@ -132,7 +139,7 @@ export function estimateRegistration(
     const rules: Rule[] = [];
     let failure: Reason | undefined;
 
-    function select(role: Rule["role"], territory: Rule["territory"], on: string) {
+    function select(role: Rule["role"], territory: Rule["territory"], on: string, planned = event?.timing === "planned") {
       const candidates = publication.rules.filter((rule) => rule.role === role && rule.territory === territory && covers(rule, on));
       if (candidates.length > 1) candidates.sort((a, b) => a.version < b.version ? -1 : a.version > b.version ? 1 : 0);
       for (const candidate of candidates) {
@@ -145,7 +152,7 @@ export function estimateRegistration(
       }
       if (stale(rule, asOf)) {
         staleEvidence = true;
-        if (on >= asOf || event?.timing === "planned") {
+        if (on >= asOf || planned) {
           failure ??= "stale-source";
           return undefined;
         }
@@ -233,22 +240,26 @@ export function estimateRegistration(
 
   const shipment = value(facts.shipmentDate);
   const Y5 = post(shipment ? ["shipmentDate"] : ["event", "shipmentDate"], shipment ?? eventDate, (use) => {
-    if (shipment !== undefined && (!isCivilDate(shipment) || eventDate && shipment < eventDate)) {
-      return unresolved("shipment-date-unknown");
-    }
+    if (shipment !== undefined && !isCivilDate(shipment)) return unresolved("shipment-date-unknown");
     const date = shipment ?? eventDate;
     if (!date) return unresolved("shipment-date-unknown");
-    const rule = use("shipment", "FR", date);
+
+    const issueDates = eventDate ? [eventDate] : competingEvents.map(({ value }) => value.date);
+    const planned = event?.timing === "planned" || competingEvents.some(({ value }) => value.timing === "planned");
+    if (!issueDates.every(isCivilDate)) return unresolved("event-unknown");
+    if (issueDates.some((issue) => issue > date)) return unresolved("shipment-date-unknown");
+
+    const rule = use("shipment", "FR", date, planned);
     if (typeof rule?.value !== "number") return unresolved("coverage-gap");
 
-    // En l’absence de règle de transition, un tarif différent entre les titres
-    // rend la liquidation indéterminée. Un intervalle sans preuve aussi.
-    if (eventDate && eventDate !== date) {
-      const issue = use("shipment", "FR", eventDate);
-      if (issue?.value !== rule.value) return unresolved("shipment-transition");
+    // Même montant à l’envoi et à chaque date de délivrance possible.
+    for (const issueDate of issueDates) {
+      if (issueDate !== date && use("shipment", "FR", issueDate, planned)?.value !== rule.value) {
+        return unresolved("shipment-transition");
+      }
     }
     const shipmentRules = publication.rules.filter((candidate) => candidate.role === "shipment" && candidate.territory === "FR");
-    if (shipment && !eventDate && shipmentRules.some((candidate) => candidate.coveredFrom <= shipment
+    if (shipment && !issueDates.length && shipmentRules.some((candidate) => candidate.coveredFrom <= shipment
       && (candidate.effectiveFrom === null || candidate.effectiveFrom <= shipment) && candidate.value !== rule.value)) {
       return unresolved("shipment-transition");
     }
