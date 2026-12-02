@@ -100,8 +100,12 @@ function record<K extends ListingFieldName>(
   extraction: Extraction,
   field: K,
   decision: Decision<ListingFieldValues[K]>,
-  options: { readonly checkOnConflict?: boolean } = {},
+  options: { readonly checkOnConflict?: boolean; readonly severalVehicles?: boolean } = {},
 ): void {
+  if (decision.status === "value" && options.severalVehicles === true && VEHICLE_FIELDS.has(field)) {
+    extraction.reasons.set(field, "ambiguous");
+    return;
+  }
   if (decision.status === "value") {
     (extraction.fields as Record<string, unknown>)[field] = Object.freeze({ field, origin: "declared", value: decision.value, evidence: Object.freeze(decision.evidence) });
     return;
@@ -113,16 +117,38 @@ function record<K extends ListingFieldName>(
   extraction.checks.push({ id: "conflicting_values", fields: [field], evidence: spans, params: { count: decision.groups.length } });
 }
 
-function extract(context: TextContext, options: AnalyzeListingOptions): Extraction {
+const NOT_FOR_SALE = /(?<![\p{L}])(?:nicht\s+(?:zum\s+verkauf|zu\s+verkaufen|im\s+(?:angebot|preis)|inbegriffen|enthalten)|not\s+(?:for\s+sale|included|part\s+of\s+the\s+sale)|(?:pas|non|plus)\s+(?:à|a)\s+vendre|(?:pas|non)\s+(?:inclus|comprise?)|ne\s+fait\s+pas\s+partie\s+de\s+la\s+vente|hors\s+vente)(?![\p{L}])/u;
+const SENTENCE = /[^.!?;\n]+[.!?;\n]?/gu;
+
+/**
+ * A sentence that says its vehicle is not for sale ("Zugfahrzeug … steht nicht zum
+ * Verkauf") must not describe the listing. It is blanked in the folded text only, so
+ * offsets and evidence excerpts still point at the original text.
+ */
+export function withoutNotForSale(context: TextContext): TextContext {
+  let folded = context.folded;
+  for (const match of context.folded.matchAll(SENTENCE)) {
+    if (!NOT_FOR_SALE.test(match[0])) continue;
+    folded = folded.slice(0, match.index) + " ".repeat(match[0].length) + folded.slice(match.index + match[0].length);
+  }
+  return folded === context.folded ? context : Object.freeze({ ...context, folded });
+}
+
+const VEHICLE_FIELDS: ReadonlySet<ListingFieldName> = new Set(["registration", "mileage", "fuel", "gearbox", "power", "body"]);
+
+function extract(original: TextContext, options: AnalyzeListingOptions): Extraction {
   const extraction: Extraction = { fields: {}, checks: [], reasons: new Map() };
+  const context = withoutNotForSale(original);
 
   const identity = extractIdentity(context, options.taxonomy);
   record(context, extraction, "make", identity.make);
   record(context, extraction, "model", identity.model);
   if (identity.make.status === "none" && identity.orphanModel) extraction.reasons.set("make", "unrecognized");
+  // Several vehicles named: a single gearbox, power or mileage cannot be attributed to the one on sale.
+  const severalVehicles = [identity.make.status, identity.model.status].some((status) => status === "conflicting" || status === "ambiguous");
 
   const registration = extractRegistration(context, options.reference);
-  record(context, extraction, "registration", registration.decision);
+  record(context, extraction, "registration", registration.decision, { severalVehicles });
   if (registration.yearsDiffer) {
     extraction.checks.push({
       id: "registration_years_differ",
@@ -132,7 +158,7 @@ function extract(context: TextContext, options: AnalyzeListingOptions): Extracti
     });
   }
 
-  record(context, extraction, "mileage", extractMileage(context));
+  record(context, extraction, "mileage", extractMileage(context), { severalVehicles });
 
   const price = extractPrice(context);
   if (price.decision.status === "ambiguous") {
@@ -153,11 +179,11 @@ function extract(context: TextContext, options: AnalyzeListingOptions): Extracti
     }
   }
 
-  record(context, extraction, "fuel", extractFuel(context));
-  record(context, extraction, "gearbox", extractGearbox(context));
+  record(context, extraction, "fuel", extractFuel(context), { severalVehicles });
+  record(context, extraction, "gearbox", extractGearbox(context), { severalVehicles });
 
   const power = extractPower(context);
-  record(context, extraction, "power", power.decision);
+  record(context, extraction, "power", power.decision, { severalVehicles });
   if (power.mismatch) {
     extraction.checks.push({
       id: "power_units_mismatch",
@@ -167,7 +193,7 @@ function extract(context: TextContext, options: AnalyzeListingOptions): Extracti
     });
   }
 
-  record(context, extraction, "body", extractBody(context));
+  record(context, extraction, "body", extractBody(context), { severalVehicles });
   record(context, extraction, "country", extractCountry(context));
   const postal = extractPostalCode(context);
   record(context, extraction, "postalCode", postal.decision);
@@ -175,7 +201,7 @@ function extract(context: TextContext, options: AnalyzeListingOptions): Extracti
     (extraction.fields as Record<string, unknown>).country = Object.freeze({ field: "country", origin: "declared", value: postal.countryHint, evidence: postal.decision.evidence });
   }
 
-  extraction.checks.push(...instructionChecks(context));
+  extraction.checks.push(...instructionChecks(original));
   return extraction;
 }
 

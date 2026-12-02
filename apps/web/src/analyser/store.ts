@@ -160,6 +160,24 @@ export function createBroughtListingsStore(options: {
     return snapshot;
   }
 
+  /**
+   * Another tab may have written since our last hydration. Every change starts from
+   * what is stored now, so two tabs adding at the same time both keep their listing.
+   */
+  function latest(): readonly BroughtListing[] | undefined {
+    if (snapshot.status !== "saved") return snapshot.listings;
+    let source: string | null;
+    try {
+      source = storageProvider().getItem(BROUGHT_LISTINGS_KEY);
+    } catch {
+      return snapshot.listings;
+    }
+    const decoded = decodeBroughtListings(source);
+    if (decoded.kind === "valid") return decoded.listings;
+    publish({ ...snapshot, listings: Object.freeze([]), status: decoded.kind });
+    return undefined;
+  }
+
   function write(listings: readonly BroughtListing[]): void {
     const frozen = Object.freeze([...listings]);
     if (snapshot.status === "saved") {
@@ -188,8 +206,16 @@ export function createBroughtListingsStore(options: {
       if (snapshot.status === "corrupt" || snapshot.status === "unhydrated") return { ok: false, reason: "locked" };
       const text = input.text;
       if (text.trim() === "" || text.length > LISTING_TEXT_MAX_LENGTH) return { ok: false, reason: "invalid" };
-      if (snapshot.listings.some((listing) => listing.text.trim() === text.trim())) return { ok: false, reason: "duplicate" };
-      if (snapshot.listings.length >= BROUGHT_LISTINGS_LIMIT) return { ok: false, reason: "full" };
+      const current = latest();
+      if (current === undefined) return { ok: false, reason: "locked" };
+      if (current.some((listing) => listing.text.trim() === text.trim())) {
+        if (current !== snapshot.listings) publish({ ...snapshot, listings: current });
+        return { ok: false, reason: "duplicate" };
+      }
+      if (current.length >= BROUGHT_LISTINGS_LIMIT) {
+        if (current !== snapshot.listings) publish({ ...snapshot, listings: current });
+        return { ok: false, reason: "full" };
+      }
       const sourceUrl = input.sourceUrl?.trim().slice(0, SOURCE_URL_MAX_LENGTH);
       const listing: BroughtListing = Object.freeze({
         id: newId(),
@@ -198,18 +224,29 @@ export function createBroughtListingsStore(options: {
         ...(sourceUrl ? { sourceUrl } : {}),
         corrections: sanitizeCorrections(input.corrections ?? {}) ?? Object.freeze({}),
       });
-      write([...snapshot.listings, listing]);
+      write([...current, listing]);
       return { ok: true, id: listing.id };
     },
     remove(id) {
-      if (!snapshot.listings.some((listing) => listing.id === id)) return false;
-      write(snapshot.listings.filter((listing) => listing.id !== id));
+      const current = latest();
+      if (current === undefined) return false;
+      if (!current.some((listing) => listing.id === id)) {
+        if (current !== snapshot.listings) publish({ ...snapshot, listings: current });
+        return false;
+      }
+      write(current.filter((listing) => listing.id !== id));
       return true;
     },
     updateCorrections(id, corrections) {
       const clean = sanitizeCorrections(corrections);
-      if (clean === undefined || !snapshot.listings.some((listing) => listing.id === id)) return false;
-      write(snapshot.listings.map((listing) => listing.id === id ? Object.freeze({ ...listing, corrections: clean }) : listing));
+      if (clean === undefined) return false;
+      const current = latest();
+      if (current === undefined) return false;
+      if (!current.some((listing) => listing.id === id)) {
+        if (current !== snapshot.listings) publish({ ...snapshot, listings: current });
+        return false;
+      }
+      write(current.map((listing) => listing.id === id ? Object.freeze({ ...listing, corrections: clean }) : listing));
       return true;
     },
     reset() {

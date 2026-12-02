@@ -9,9 +9,10 @@ const PREFIX_CURRENCY = /(€|eur|chf|sfr\.?|fr\.|£|gbp|₩|krw|us\$|usd|\$)\s?
 
 const LABEL = /(?<![\p{L}])(prix|prix de vente|tarif|preis|verkaufspreis|kaufpreis|festpreis|price|asking price|asking|offers? over|maintenant|now|jetzt)(?![\p{L}])/gu;
 const LABEL_SUFFIX = /^\s*(vb|verhandlungsbasis|à débattre|a debattre|négociable|negociable|ferme|ttc|net|ono|ovno|o\.n\.o|fix|festpreis|verhandelbar|negotiable)(?![\p{L}])/u;
-const EXCLUSION = /(?<![\p{L}])(au lieu de|ancien prix|prix barré|barré|prix neuf|valeur à neuf|à neuf|cote|argus|statt|vorher|ursprünglich|neupreis|uvp|listenpreis|instead of|originally|was|new price|rrp|reduced from|baissée? de|facture|factures|frais|devis|réparations?|entretien|révision|pneus?|embrayage|courroie|distribution|batterie|options?|rechnung|kosten|reparatur|inspektion|reifen|invoice|repairs?|servic(?:e|ing)|tyres?|tires?|costs?|garantie|warranty|acompte|anzahlung|deposit|caution|remise|rabatt|discount|économisez|sparen|save|budget|mensualités?|loyer|apport|leasing|loa|lld|finanzierung|financement|finance|monthly|mtl|monatlich|par mois|pro monat|per month|assurance|versicherung|insurance|carte grise|taxe|malus|steuer|tax|zulassung|anmeldung|ct|contrôle technique|tüv)(?![\p{L}])/gu;
+const EXCLUSION = /(?<![\p{L}])(au lieu de|ancien prix|prix barré|barré|prix neuf|valeur à neuf|à neuf|cote|argus|statt|vorher|ursprünglich|neupreis|uvp|listenpreis|instead of|originally|was|new price|rrp|reduced from|baissée? de|facture|factures|frais|devis|réparations?|entretien|révision|pneus?|embrayage|courroie|distribution|batterie|options?|rechnung|kosten|reparatur|inspektion|reifen|invoice|repairs?|servic(?:e|ing)|tyres?|tires?|costs?|garantie|warranty|acompte|anzahlung|deposit|caution|remise|rabatt|discount|économisez|sparen|save|budget|mensualités?|loyer|apport|leasing|loa|lld|finanzierung|financement|finance|monthly|mtl|monatlich|par mois|pro monat|per month|assurance|versicherung|insurance|carte grise|taxe|malus|steuer|tax|zulassung|anmeldung|ct|contrôle technique|tüv|accessoires?|jantes?|roues?|zubehör|extra|felgen|(?:winter|sommer|komplett|ganzjahres)?räder|alufelgen|accessor(?:y|ies)|wheels?|rims?|paid|payée?|bezahlt|gekauft|achetée?|bought|purchased)(?![\p{L}])/gu;
 const MONTHLY_SUFFIX = /^(?:[.,]-{1,2})?\s?(?:€|eur|euros?|chf|£|gbp|\$|usd)?\s*(?:ttc\s*)?(?:\/|par|pro|per|p\.|a|x)?\s*(mois|monat|month|mo|mtl|m)(?![\p{L}])/u;
 const EXCLUDED_SUFFIX = /^(?:[.,]-{1,2})?\s?(?:€|eur|euros?|chf|£|gbp|\$|usd)?\s*(ht|hors taxes?|netto|net of vat|excl\.? vat|ex\.? vat|\+ ?vat|plus vat|zzgl\.? mwst|exkl\.? mwst|\+ ?mwst|ohne mwst)(?![\p{L}])/u;
+const PURCHASE_SUFFIX = /^(?:[.,]-{1,2})?\s?(?:€|eur|euros?|chf|£|gbp|\$|usd)?\s*(when new|à neuf|a neuf|bei kauf|beim kauf|à l'achat|a l'achat|at purchase|neu gekauft)(?![\p{L}])/u;
 const MONTHLY_PREFIX = /(mensualit|loyer|leasing|loa|lld|monthly|monatlich|rate|par mois|pro monat|per month|finanzierung|financement)/u;
 
 const PLAUSIBLE: Readonly<Record<Currency, readonly [number, number]>> = {
@@ -26,6 +27,18 @@ function currencyOf(symbol: string): { readonly currency: Currency; readonly amb
   if (symbol === "₩" || symbol === "krw" || symbol === "won" || symbol === "원") return { currency: "KRW", ambiguous: false, multiplier: 1 };
   if (symbol === "us$" || symbol === "usd") return { currency: "USD", ambiguous: false, multiplier: 1 };
   return { currency: "USD", ambiguous: true, multiplier: 1 };
+}
+
+const OPENING_QUOTES = /[«“„‹]/gu;
+const CLOSING_QUOTES = /[»”‟›]/gu;
+
+/** A quoted amount reports someone's words (a pasted form note, an instruction), not the seller's price. */
+function insideQuotes(context: TextContext, start: number): boolean {
+  const lineStart = context.text.lastIndexOf("\n", start - 1) + 1;
+  const before = context.text.slice(lineStart, start);
+  const opened = (before.match(OPENING_QUOTES)?.length ?? 0) - (before.match(CLOSING_QUOTES)?.length ?? 0);
+  if (opened > 0) return true;
+  return (before.split('"').length - 1) % 2 === 1;
 }
 
 function insideStrikethrough(context: TextContext, start: number, end: number): boolean {
@@ -67,6 +80,8 @@ export function extractPrice(context: TextContext): PriceExtraction {
     const after = folded.slice(end, end + 30);
     const prefix = clausePrefix(context, start, 50);
     if (insideStrikethrough(context, start, end)) continue;
+    if (insideQuotes(context, start)) continue;
+    if (PURCHASE_SUFFIX.test(folded.slice(numberEnd, numberEnd + 30))) continue;
     if (EXCLUDED_SUFFIX.test(folded.slice(numberEnd, numberEnd + 30))) continue;
     if (MONTHLY_SUFFIX.test(folded.slice(numberEnd, numberEnd + 30)) || MONTHLY_PREFIX.test(prefix.text)) {
       monthly++;

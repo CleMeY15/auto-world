@@ -130,6 +130,27 @@ test("cross-tab changes are reloaded", () => {
   assert.equal(store.getSnapshot().listings.length, 1);
 });
 
+test("two tabs adding before the storage event both keep their listing", () => {
+  const storage = memory();
+  const first = createBroughtListingsStore(options(storage));
+  const second = createBroughtListingsStore(options(storage));
+  first.hydrate();
+  second.hydrate();
+  assert.equal(first.add({ text: "Fictiva Ondine 2018" }).ok, true);
+  assert.equal(second.add({ text: "Imaginaut Quill 2021" }).ok, true);
+  const reopened = createBroughtListingsStore(options(storage));
+  reopened.hydrate();
+  assert.deepEqual(reopened.getSnapshot().listings.map((listing) => listing.text), ["Fictiva Ondine 2018", "Imaginaut Quill 2021"]);
+  // A stale tab removing or correcting works on what is stored now, never on its old copy.
+  const quill = reopened.getSnapshot().listings[1].id;
+  assert.equal(first.updateCorrections(quill, { price: { text: "9000" } }), true);
+  assert.equal(first.getSnapshot().listings.length, 2);
+  assert.equal(second.remove(first.getSnapshot().listings[0].id), true);
+  const last = createBroughtListingsStore(options(storage));
+  last.hydrate();
+  assert.deepEqual(last.getSnapshot().listings.map((listing) => [listing.text, listing.corrections.price?.text]), [["Imaginaut Quill 2021", "9000"]]);
+});
+
 test("comparison rows separate same, different, incomplete and incompatible values", () => {
   const first = analysed("Fictiva Ondine essence 2018, Kilométrage : 86 400 km, Prix : 12 900 €");
   const second = analysed("Fictiva Ondine essence 2018, Kilométrage : 92 000 km, Prix : 12 900 €");
