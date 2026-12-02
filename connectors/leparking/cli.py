@@ -20,12 +20,21 @@ from scrapling.engines._browsers._types import GetRequestParams
 from scrapling.fetchers import Fetcher
 
 import archive
+import segments
 import storage
 from parser import CHALLENGE, NextPage, parse, result_url
 
 
+def seed_url(url):
+    base = result_url(url)
+    if "?" in base:
+        raise ValueError("first_page_required")
+    return base
+
+
 def fetch(url, form=None):
-    url = result_url(url)
+    if url != segments.ROOT:
+        url = result_url(url)
     options: GetRequestParams = {
         "timeout": 30,
         "retries": 1,
@@ -86,7 +95,7 @@ def collect(db, args, root, run):
     budget = args.max_listings
     run_ids: set[str] = set()
     partial = None
-    for seed in dict.fromkeys(map(result_url, args.url)):
+    for seed in dict.fromkeys(map(seed_url, args.url)):
         target: NextPage | None = NextPage(seed)
         hashes: set[str] = set()
         search_ids: set[str] = set()
@@ -144,6 +153,8 @@ def replay(db, root, run, budget):
     )
     if not records:
         raise ValueError("archive_run_missing")
+    if any(r["url"] == segments.ROOT for r in records):
+        raise ValueError("segmented_run_resume_with_collect_segments")
     storage.start(db, run, records[0]["observed_at"])
     last = "complete"
     run_ids: set[str] = set()
@@ -174,6 +185,30 @@ def replay(db, root, run, budget):
     return "archive_imported" if last == "ok" else last
 
 
+def segmented(db, args, root, run):
+    def request(form=None, url=segments.ROOT, remaining=0):
+        time.sleep(1.5 + random.uniform(0, 0.5))
+        response = fetch(url, form)
+        body = bytes(response.body)
+        record = archive.capture(
+            root, run, body, url, response.status, remaining, form is not None
+        )
+        if response.status in (403, 429) or (
+            CHALLENGE.search(body) and b'id="resultats"' not in body
+        ):
+            raise ValueError("blocked")
+        if response.status != 200:
+            raise ValueError("http_error")
+        return body, record
+
+    tree = segments.document(request()[0])
+    if args.command == "plan":
+        return segments.plan(
+            db, tree, lambda form: request(form)[0], args.threshold, args.brand
+        )
+    return segments.collect(db, tree, request, run, args.max_listings)
+
+
 def check_declaration():
     registry_file = (
         Path(__file__).resolve().parents[2]
@@ -197,20 +232,27 @@ def main():
     parser.add_argument("--service", required=True)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status")
-    for command in ("collect", "import-archive"):
+    enrich = commands.add_parser("reenrich")
+    enrich.add_argument("--archive", required=True)
+    enrich.add_argument("--run", type=UUID, action="append")
+    for command in ("collect", "import-archive", "plan", "collect-segments"):
         sub = commands.add_parser(command)
         sub.add_argument("--archive", required=True)
         sub.add_argument("--retention-days", type=int, default=30)
         sub.add_argument("--max-listings", type=int, default=5000)
         if command == "collect":
-            sub.add_argument("--url", type=result_url, action="append", required=True)
+            sub.add_argument("--url", type=seed_url, action="append", required=True)
             sub.add_argument("--max-pages", type=int, default=500)
             sub.add_argument("--delay", type=float, default=1.5)
-        else:
+        elif command == "plan":
+            sub.add_argument("--threshold", type=int, default=1900)
+            sub.add_argument("--brand")
+        elif command == "import-archive":
             sub.add_argument("--run", required=True, type=UUID)
     args = parser.parse_args()
-    if args.command != "status" and not (
-        1 <= args.max_listings <= 5000
+    if args.command not in ("status", "reenrich") and not (
+        getattr(args, "threshold", 1) > 0
+        and 1 <= args.max_listings <= 5000
         and 1 <= getattr(args, "max_pages", 1) <= 999999
         and 1 <= args.retention_days <= 3650
         and 1 <= getattr(args, "delay", 1) <= 300
@@ -232,6 +274,17 @@ def main():
             if not cur.fetchone()[0]:
                 raise ValueError("collector_busy")
         root = archive.archive_root(args.archive)
+        if args.command == "reenrich":
+            print(
+                json.dumps(
+                    {
+                        "updated": storage.reenrich(
+                            db, root, [str(r) for r in args.run] if args.run else None
+                        )
+                    }
+                )
+            )
+            return 0
         if args.command == "import-archive":
             run = str(args.run)
             outcome = replay(db, root, run, args.max_listings)
@@ -240,13 +293,20 @@ def main():
             run = str(uuid4())
             storage.start(db, run, archive.now())
             try:
-                outcome = collect(db, args, root, run)
+                if args.command in ("plan", "collect-segments"):
+                    outcome = segmented(db, args, root, run)
+                else:
+                    outcome = collect(db, args, root, run)
             except BaseException:
                 storage.finish(db, run, "interrupted")
                 raise
         storage.finish(db, run, outcome)
         print(json.dumps({"run": run, "status": outcome}))
-        return 0 if outcome in {"complete", "limit_reached", "archive_imported"} else 2
+        return (
+            0
+            if outcome in {"complete", "limit_reached", "archive_imported", "planned"}
+            else 2
+        )
 
 
 if __name__ == "__main__":

@@ -39,6 +39,7 @@ class Database(unittest.TestCase):
             )
             with admin, admin.cursor() as cur:
                 cur.execute(Path("migrations/001.up.sql").read_text())
+                cur.execute(Path("migrations/002.up.sql").read_text())
                 cur.execute("CREATE ROLE pilot LOGIN")
                 cur.execute("GRANT USAGE ON SCHEMA aw_leparking TO pilot")
                 cur.execute(
@@ -116,6 +117,7 @@ class Database(unittest.TestCase):
                 fetch.assert_called_once()
                 self.assertEqual(invoke(["status"])["used"], 1)
             with admin, admin.cursor() as cur:
+                cur.execute(Path("migrations/002.down.sql").read_text())
                 cur.execute(Path("migrations/001.down.sql").read_text())
                 cur.execute("DROP ROLE pilot, reader")
 
@@ -133,6 +135,7 @@ class Database(unittest.TestCase):
             root = Path(d)
             with db.cursor() as cur:
                 cur.execute(Path("migrations/001.up.sql").read_text())
+                cur.execute(Path("migrations/002.up.sql").read_text())
                 cur.execute("SET search_path=aw_leparking")
             run = str(uuid4())
             body = page(card(price=""))
@@ -180,6 +183,117 @@ class Database(unittest.TestCase):
                     (older["observed_at"], update["observed_at"], update["id"]),
                 )
                 self.assertEqual(cur.fetchall(), [(True, True, True, 5000)])
+                cur.execute(Path("migrations/002.down.sql").read_text())
                 cur.execute(Path("migrations/001.down.sql").read_text())
                 cur.execute("SELECT to_regnamespace('aw_leparking')")
                 self.assertIsNone(cur.fetchone()[0])
+
+    def test_existing_001_and_monthly_resume(self):
+        import segments
+        from test_connector import FORM
+        from test_full_listing import vehicle_card
+
+        with (
+            closing(
+                psycopg2.connect(
+                    host=os.environ["AW0211_TEST_SOCKET"],
+                    user="postgres",
+                    dbname="aw0211_disposable",
+                )
+            ) as db,
+            TemporaryDirectory() as d,
+        ):
+            root = Path(d)
+            run = str(uuid4())
+            body = vehicle_card('{"@type":"Vehicle","color":"BLEU"}')
+            receipt = archive.capture(root, run, body, URL, 200, 20)
+            with db, db.cursor() as cur:
+                cur.execute(Path("migrations/001.up.sql").read_text())
+                cur.execute("SET search_path=aw_leparking")
+                cur.execute("INSERT INTO run VALUES(%s,now(),'complete')", (run,))
+                cur.execute(
+                    """INSERT INTO page VALUES (%(id)s,%(run_id)s,%(sha256)s,%(url)s,%(request_url)s,%(method)s,200,now(),0)""",
+                    receipt,
+                )
+                cur.execute(
+                    "INSERT INTO observation(page_id,source_id,source_listing_id,url,title) VALUES(%s,%s,'DEMO0001',%s,'Demo')",
+                    (receipt["id"], storage.SOURCE, URL),
+                )
+                cur.execute(
+                    "INSERT INTO listing VALUES(%s,'DEMO0001',%s,now(),now())",
+                    (storage.SOURCE, receipt["id"]),
+                )
+                cur.execute("INSERT INTO monthly_quota VALUES(current_date,'DEMO0001')")
+                cur.execute("CREATE ROLE aw_leparking_writer")
+                cur.execute("GRANT USAGE ON SCHEMA aw_leparking TO aw_leparking_writer")
+                cur.execute(
+                    "GRANT SELECT,INSERT ON run,page,observation,listing,monthly_quota TO aw_leparking_writer"
+                )
+                cur.execute(
+                    "GRANT UPDATE(first_seen,last_seen,page_id) ON listing TO aw_leparking_writer"
+                )
+                for _ in range(2):
+                    cur.execute(Path("migrations/002.up.sql").read_text())
+                cur.execute("SET ROLE aw_leparking_writer")
+            self.assertEqual(storage.reenrich(db, root, [run]), 1)
+            self.assertEqual(storage.reenrich(db, root, None), 0)
+            with db, db.cursor() as cur:
+                cur.execute("RESET ROLE")
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "SELECT color,country_code,(SELECT count(*) FROM monthly_quota) FROM catalogue"
+                )
+                self.assertEqual(cur.fetchall(), [("BLEU", "DE", 1)])
+
+            def fixture(crit, extra=""):
+                ctx = {
+                    "tab_id": "t0",
+                    "cur_page": 1,
+                    "query": "",
+                    "critere": crit,
+                    "sliders": {"millesime": {"min": "2000", "max": "2020"}},
+                    "nb_results": "2",
+                }
+                return page(
+                    FORM.replace(
+                        '{"tab_id":"t0","query":"critères réels","cur_page":1}',
+                        json.dumps(ctx),
+                    )
+                    + extra
+                )
+
+            def facet(key, num, label):
+                return f"""<li onclick="javascript:ctrl.set_criteria('{key}',{num},'{label}',this)">{label} (2)</li>"""
+
+            tree = segments.document(fixture([], facet("id_marque", 1, "Demo")))
+
+            def probe(form):
+                return fixture(
+                    json.loads(form["ajax"])["critere"], facet("id_pays", 2, "Pays")
+                )
+
+            with db, db.cursor() as cur:
+                cur.execute("SET ROLE aw_leparking_writer")
+            segments.plan(db, tree, probe, 1900, None)
+
+            def request(form, url, budget):
+                b = fixture(
+                    json.loads(form["ajax"])["critere"],
+                    card("DEMO0002") + card("DEMO0003"),
+                )
+                return b, archive.capture(root, run, b, url, 200, budget, True)
+
+            self.assertEqual(
+                segments.collect(db, tree, request, run, 1), "limit_reached"
+            )
+            self.assertEqual(segments.collect(db, tree, request, run, 10), "complete")
+            with db, db.cursor() as cur:
+                cur.execute("RESET ROLE")
+                cur.execute("SELECT status,cardinality(previous_ids) FROM segment")
+                self.assertEqual(cur.fetchall(), [("complete", 2)])
+                cur.execute("SELECT count(*) FROM observation")
+                self.assertEqual(cur.fetchone()[0], 3)
+                cur.execute(Path("migrations/002.down.sql").read_text())
+                cur.execute("SELECT count(*) FROM catalogue")
+                self.assertEqual(cur.fetchone()[0], 3)
+                cur.execute(Path("migrations/001.down.sql").read_text())

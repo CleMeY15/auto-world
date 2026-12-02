@@ -49,3 +49,62 @@ Le texte affichable provient de tiers. Le lecteur de la vue doit l’échapper p
 Avec Ruff et mypy installés, exécuter `ruff check .`, `mypy --check-untyped-defs --ignore-missing-imports .`, `python -m unittest -v test_connector test_regressions` et `bash test-postgres.sh`. Le script crée un PostgreSQL 17 étiqueté, isolé du réseau, accessible par socket privé et supprimé à la sortie. `PG_TEST_IMAGE` permet de sélectionner une image 17 déjà présente.
 
 Pour un retour arrière, arrêter le lancement des lots, conserver une sauvegarde si les observations doivent survivre et faire appliquer `migrations/001.down.sql` par le propriétaire. Cette opération détruit les tables du connecteur. La suppression des archives et des rôles relève du pilote.
+
+## Pilote TASK-0212, base 001 existante
+
+Depuis le checkout de la PR, dans `connectors/leparking`, indiquer dans
+`MIGRATION_DSN` la connexion libpq du propriétaire du schéma de la base
+`autoworld`. Les services writer et reader figurent déjà dans le fichier du pilote.
+
+```sh
+set -eu
+. "$HOME/.local/share/aw-leparking/venv/bin/activate"
+export PGSERVICEFILE="$HOME/.config/aw-leparking/pg_service.conf"
+export PGPASSFILE="$HOME/.config/aw-leparking/pgpass"
+ARCHIVE="$HOME/.local/share/aw-leparking/archive"
+BATCH="$HOME/.local/share/aw-leparking/segments"
+psql "${MIGRATION_DSN:?connexion du propriétaire requise}" -X -v ON_ERROR_STOP=1 -f migrations/002.up.sql
+python cli.py --service aw_leparking_writer status
+python cli.py --service aw_leparking_writer reenrich --archive "$ARCHIVE"
+python cli.py --service aw_leparking_writer reenrich --archive "$ARCHIVE"
+psql 'service=aw_leparking_reader' -X -c 'SELECT count(*), count(country_code), count(photos), count(original_url) FROM aw_leparking.catalogue'
+python cli.py --service aw_leparking_writer status
+python cli.py --service aw_leparking_writer plan --archive "$BATCH" --brand GMC --threshold 1900
+python cli.py --service aw_leparking_writer collect-segments --archive "$BATCH" --max-listings 30
+psql 'service=aw_leparking_writer' -X -c 'SELECT status,capped,count(*),sum(expected) FROM aw_leparking.segment GROUP BY status,capped ORDER BY status,capped'
+```
+
+Le deuxième réenrichissement doit afficher `{"updated": 0}`. Vérifier les 5 371
+lignes courantes et le même quota avant et après. La commande accepte plusieurs
+`--run UUID`. Elle prend les pages et empreintes des observations admises en
+base, vérifie les gzip privés et met à jour les observations par page. En cas de
+corps manquant ou incohérent, restaurer le corps et relancer.
+
+002 conserve les droits de lecture sur la vue. Pour les deux rôles nommés du
+pilote, la migration ajoute SELECT/INSERT et UPDATE des colonnes de suivi sur
+segment, et UPDATE des seules colonnes de contenu réenrichies sur observation.
+Pour des rôles renommés, adapter le bloc GRANT de 002.
+
+Sans `--brand`, plan parcourt toutes les marques que la page expose avec un
+compte. Sur la page qualifiée, le site expose 30 marques. Une marque est
+planifiée en une transaction pour le mois UTC. Une relance saute les marques
+déjà planifiées. Les comptes sont des instantanés ; des annonces sans année
+peuvent échapper aux partitions par année. Le coût réseau du plan dépend des
+facettes trop grandes. Chaque requête est sérielle et espacée d’au moins 1,5 s.
+La planification archive les pages sans importer leurs annonces.
+
+Relancer `collect-segments` pour poursuivre. La page, les identifiants vus,
+le statut et le dernier run sont validés dans la transaction d’admission.
+Le budget compte les identifiants distincts du lot. Une page partiellement
+admise est relue ; sa composition peut changer entre deux lectures. Les
+segments terminés sont exclus pour le mois. Inspecter `capped`,
+`partial_pagination` et `repeated_page` dans la table. Le plafond de 80
+pages s’applique aussi aux comptes sous-estimés. Les reçus segmentés se
+reprennent par le curseur en base. Les noms `segment-*.html` sont des clés
+logiques de reçu, le réseau utilise exclusivement le POST public.
+
+Pour revenir à 001, suspendre les lots, sauvegarder les enrichissements si
+nécessaire puis appliquer `psql "$MIGRATION_DSN" -X -v ON_ERROR_STOP=1 -f migrations/002.down.sql`.
+Le down efface les colonnes ajoutées et le suivi des segments. Il conserve les
+observations, les valeurs 001 éventuellement complétées et le quota, puis rétablit
+la vue 001 et son droit SELECT pour le lecteur nommé.
