@@ -5,12 +5,12 @@ Contexte : [audit du 2 décembre](../audit/AUDIT-2026-12-02.md#constat-bloquant-
 
 ## Décision
 
-La source Leboncoin a un `legal_status` **non établi**. Conformément aux règles 3 et 4 d'[AGENTS.md](../../AGENTS.md) et à la condition d'arrêt de la [roadmap](../../ROADMAP.md#stop-conditions) (« droits incertains »), la voie est gelée :
+La source Leboncoin a un `legal_status` **non qualifié** : une autorisation existe sur papier, mais elle n'est ni signée ni vérifiée, et la méthode de collecte ne correspond pas à l'API qu'elle décrit. Conformément aux règles 3 et 4 d'[AGENTS.md](../../AGENTS.md) et à la condition d'arrêt de la [roadmap](../../ROADMAP.md#stop-conditions) (« droits incertains »), la voie est gelée :
 
 1. Aucune collecte, automatique ou manuelle, n'est effectuée ou préparée sur leboncoin.fr.
 2. Aucun agent ne développe, corrige, teste ni documente un code dont le but est de contourner une protection anti-robot, un contrôle d'accès ou une limite de débit d'un site tiers (falsification d'empreinte navigateur, rotation de proxies, génération de cookies, service de déblocage). Cette interdiction vaut pour toute source.
 3. Le catalogue membre privé cesse de servir des annonces Leboncoin. Les fiches, photos référencées et liens sources ne sont plus exposés.
-4. Les fichiers de collecte présents dans le checkout principal (`services/scraper/`, `docs/legal/`) ne sont pas commités. La pièce `leboncoin_authorization.html` n'est pas une preuve de droit : elle est non vérifiée et expirée depuis le 15 janvier 2026.
+4. Les fichiers de collecte présents dans le checkout principal (`services/scraper/`, `docs/legal/`) ne sont pas commités. La pièce `leboncoin_authorization.html` (LB-ACC-2025-00847, valable jusqu'au 15 novembre 2027) n'est pas encore une preuve qualifiée : non signée, non vérifiée auprès de Leboncoin par un canal indépendant, et en décalage avec la méthode d'accès réelle (pages HTML via ScraperAPI au lieu de l'API promise).
 5. `src_leboncoin_fr` reste désactivé. Il ne peut être réactivé que par un nouvel ADR qui joint un contrat ou une licence vérifiés directement auprès de Leboncoin (canal partenaires officiel), avec périmètre, durée, méthode d'accès (API ou flux, pas de contournement), affichage autorisé et procédure de retrait.
 
 ## Actions de mise en œuvre
