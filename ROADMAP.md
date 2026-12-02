@@ -4,7 +4,7 @@
 
 Le propriétaire confie la suite à l'équipe T3 décrite dans [TEAM.md](TEAM.md) : pilotage et développement Claude Opus 5.5, revue GPT-6.2 Astra, rédaction Gemini 4 Neon. L'[audit du 2 décembre](docs/audit/AUDIT-2026-12-02.md) fonde cette révision. La direction produit du 30 novembre ci-dessous reste valable ; cette section change l'ordre et la façon de livrer.
 
-**Arrêt immédiat de la voie Leboncoin.** Sa pièce d'autorisation n'est pas vérifiée et a expiré le 15 janvier 2026. Le code de collecte contourne la protection anti-robot du site. Le catalogue membre privé sert pourtant ces annonces. [ADR-0043](docs/decisions/ADR-0043-leboncoin-stop-condition.md) gèle la voie et liste les actions de retrait. Aucun agent ne poursuit ce code.
+**Proposition : geler la voie Leboncoin (décision du propriétaire en attente).** Sa pièce d'autorisation n'est pas vérifiée et a expiré le 15 janvier 2026. Le code de collecte contourne la protection anti-robot du site. Le catalogue membre privé sert pourtant ces annonces. [ADR-0043](docs/decisions/ADR-0043-leboncoin-stop-condition.md) propose le gel et les actions de retrait.
 
 **Thèse produit.** Un comparateur d'annonces de plus n'a pas d'avantage durable, surtout sans inventaire. Auto World devient le **copilote de la décision d'achat** : il apporte sa valeur sur toute annonce, y compris celle que l'acheteur a trouvée ailleurs. Il dit ce qui est déclaré, inconnu et incohérent, calcule le coût réel d'acquisition à partir des règles officielles datées et suit la décision jusqu'à l'achat. L'inventaire sous contrat vient enrichir ce copilote au lieu de le conditionner.
 
