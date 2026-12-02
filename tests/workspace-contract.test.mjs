@@ -212,6 +212,7 @@ test("keeps web primitives isolated from source and data-service authority", () 
   assert.deepEqual(Object.keys(web.dependencies).sort(), [
     "@auto-world/demo-search-contract",
     "@auto-world/design-system",
+    "@auto-world/listing-parser",
     "@auto-world/vehicle-schema",
     "next",
     "react",
