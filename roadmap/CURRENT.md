@@ -6,9 +6,9 @@ Pilotage : Claude Opus 5.5. Lire d'abord la [révision de roadmap](../ROADMAP.md
 
 | Voie | Prochaine action | Responsable |
 | --- | --- | --- |
-| Voie Leboncoin | Hors du périmètre T3 par décision du propriétaire du 2 décembre ; ni gel ni développement | Propriétaire |
-| Analyse d'annonce (M1) | Réaliser [TASK-0209](tasks/TASK-0209-listing-copilot.md) | Développement Claude, worktree dédié |
-| Coût réel (M2) | Réaliser [TASK-0210](tasks/TASK-0210-registration-cost-engine.md) | Développement Claude, worktree dédié |
+| Voie Leboncoin | Laissée en l'état par décision du propriétaire du 2 décembre ; l'équipe T3 ne la modifie pas et ne la développe pas | Propriétaire |
+| Analyse d'annonce (M1) | Finaliser [TASK-0209](tasks/TASK-0209-listing-copilot.md) (branche poussée `feat/task-0209-listing-copilot`) : gates, validation, PR | Développement Claude Opus 5.5 via Antigravity |
+| Coût réel (M2) | [TASK-0210](tasks/TASK-0210-registration-cost-engine.md) étape A : dossier de sources officielles et ADR-0044, puis revue Astra. L'étape B suit son acceptation | Développement Claude Opus 5.5 via Antigravity, worktree dédié |
 | Recette J0 (0199/0200) | Verdict d'utilisabilité sur téléphone | Propriétaire |
 
 Le checkout principal `/home/autoworld/projects/auto-world` est en retard de 557 commits et contient du travail non commité du propriétaire : ne pas y développer, partir d'`origin/main` dans un worktree.
