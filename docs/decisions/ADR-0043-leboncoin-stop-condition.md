@@ -1,9 +1,9 @@
-# ADR-0043 — Gel de la voie Leboncoin
+# ADR-0043 — Voie Leboncoin hors du périmètre de l'équipe T3
 
-Statut : **PROPOSÉ par le pilotage, en attente de décision du propriétaire**, 2 décembre 2026. Le propriétaire indique que la collecte passe par ScraperAPI et la considère légale. Aucune action n’est exécutée sans sa décision.
+Statut : **DÉCIDÉ par le propriétaire le 2 décembre 2026 : voie laissée de côté.** Le gel proposé par le pilotage n'est pas retenu. Le scraper, le catalogue membre Leboncoin et leurs services restent en l'état, sous la responsabilité du propriétaire, qui considère la collecte autorisée. L'équipe T3 ne les modifie pas et ne les développe pas. Les actions de retrait ci-dessous n'ont pas été retenues ; celles exécutées par erreur le 2 décembre ont été annulées le jour même.
 Contexte : [audit du 2 décembre](../audit/AUDIT-2026-12-02.md#constat-bloquant--la-voie-leboncoin).
 
-## Décision
+## Proposition initiale du pilotage (non retenue)
 
 La source Leboncoin a un `legal_status` **non qualifié** : une autorisation existe sur papier, mais elle n'est ni signée ni vérifiée, et la méthode de collecte ne correspond pas à l'API qu'elle décrit. Conformément aux règles 3 et 4 d'[AGENTS.md](../../AGENTS.md) et à la condition d'arrêt de la [roadmap](../../ROADMAP.md#stop-conditions) (« droits incertains »), la voie est gelée :
 

@@ -6,13 +6,12 @@ Pilotage : Claude Opus 5.5. Lire d'abord la [révision de roadmap](../ROADMAP.md
 
 | Voie | Prochaine action | Responsable |
 | --- | --- | --- |
-| Conformité (M0) | Arrêter `autofind-rust-exports.timer`, retirer Leboncoin du catalogue membre, sortir `services/scraper/` et `docs/legal/` du checkout | Propriétaire, puis PR de retrait par le pilotage |
-| Catalogue indépendant de la source (M0) | Rendre le lecteur du catalogue membre indépendant de Leboncoin (jeu de données du registre, synthétique pour l'instant), puis y porter 361 et 362 avec les corrections de revue. Ne pas fusionner 361 à 363 en l'état : CHANGES_REQUIRED par Astra le 2 décembre, et la PR 363 étend le pipeline gelé | Pilotage, après accord du propriétaire sur ADR-0043 |
+| Voie Leboncoin | Hors du périmètre T3 par décision du propriétaire du 2 décembre ; ni gel ni développement | Propriétaire |
 | Analyse d'annonce (M1) | Réaliser [TASK-0209](tasks/TASK-0209-listing-copilot.md) | Développement Claude, worktree dédié |
-| Coût réel (M2) | ADR du moteur de règles et premier corridor : immatriculation d'un véhicule d'occasion en France | Pilotage |
+| Coût réel (M2) | Réaliser [TASK-0210](tasks/TASK-0210-registration-cost-engine.md) | Développement Claude, worktree dédié |
 | Recette J0 (0199/0200) | Verdict d'utilisabilité sur téléphone | Propriétaire |
 
-Le checkout principal `/home/autoworld/projects/auto-world` est en retard de 557 commits et contient du travail non commité de la voie gelée : ne pas y développer, partir d'`origin/main` dans un worktree.
+Le checkout principal `/home/autoworld/projects/auto-world` est en retard de 557 commits et contient du travail non commité du propriétaire : ne pas y développer, partir d'`origin/main` dans un worktree.
 
 ## Développement autonome — 30 novembre 2026
 
