@@ -1,6 +1,6 @@
 # TASK-0209 — Analyser une annonce apportée par l'acheteur
 
-P1, jalon **M1** « Analyser n'importe quelle annonce », voie produit. Statut : **EN REVUE** — cinquième passe de correction sur `feat/task-0209-listing-copilot`. Les preuves figurent dans [la validation](../../docs/validation/TASK-0209.md). Nouvelle revue de la révision et CI attendues. 2 décembre 2026.
+P1, jalon **M1** « Analyser n'importe quelle annonce », voie produit. Statut : **ACCEPTÉ PAR LE PROPRIÉTAIRE** le 2 décembre 2026, après six tours de revue, avec un risque résiduel documenté sur le prix (voir [la validation](../../docs/validation/TASK-0209.md#décision-du-propriétaire-après-la-sixième-revue)).
 Pilotage : Claude Opus 5.5. Développement : GPT-6.2 Sol (effort élevé) pour les troisième à cinquième passes, dans un worktree T3 dédié. Revue : GPT-6.2 Astra. Rédaction des libellés : Gemini 4 Neon. Charte : [TEAM.md](../../TEAM.md).
 Base : `origin/main` après fusion de la révision du 2 décembre. Branche : `feat/task-0209-listing-copilot`.
 
