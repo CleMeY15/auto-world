@@ -1,6 +1,6 @@
 # TASK-0211 — Import privé Le Parking
 
-**État** En revue. Développement par GPT-6.2 Astra, Codex direct VPS. Pilotage par Claude Opus 5.5.
+**État** Revue indépendante approuvée (Gemini 4 Carbon, tours 2 et 3). Premier lot réel importé le 2 décembre 2026. Développement par GPT-6.2 Astra, Codex direct VPS ; correction de pagination et exploitation par Claude Opus 5.5 (pilote).
 
 **Objectif** Alimenter le futur catalogue depuis les résultats marque/modèle publics avec une archive vérifiable, un prix inconnu nullable, une identité source stable et un quota mensuel UTC transactionnel.
 
@@ -13,3 +13,5 @@
 **Rollback** Le pilote suspend les lots, sauvegarde les observations à conserver puis applique la migration descendante. Le README documente les privilèges, la rétention et la première collecte. La qualification de la pagination réelle et la revue indépendante précèdent le lot de 5 000.
 
 Tour de corrections 1 après la revue Gemini 4 Carbon de `031c94d0`. B1, I1–I3 et M1–M3 traités par GPT-6.2 Astra via Codex direct VPS. Tests hors ligne et PostgreSQL jetable consignés dans la fiche de validation. En attente de relecture de la nouvelle révision.
+
+Tour 3 : correction `24802940` de la pagination réelle par le pilote, approuvée par Gemini 4 Carbon. Lot réel : 5 000 annonces distinctes, dont 4 844 nouvelles, 5 371 au total en base. Détails et points ouverts dans la fiche de validation.

@@ -75,3 +75,26 @@ $ docker ps -a --filter label=autoworld.task=TASK-0211 --format '{{.Names}}'
 Depuis la racine : `pnpm --filter @auto-world/source-registry lint` et `typecheck` sortent avec 0 ; `pnpm --filter @auto-world/source-registry test` compile les paquets et rapporte 85 réussites, 0 échec et 0 exclusion.
 
 La capture HTML locale donne 26 annonces, 0 rejet et une cible POST de page 2 avec les champs ajax, reload et tab. L’hypothèse de mise à jour des deux valeurs cur_page est documentée dans le README. Aucun accès réseau au site ni à la base partagée pendant ce tour. Le POST réel et la revue indépendante de la nouvelle tête restent ouverts.
+
+## Tour 3 et exploitation réelle du 2 décembre 2026
+
+Pilote : Claude Opus 5.5 via Claude Code. Revue du tour 3 : Gemini 4 Carbon via Antigravity, verdict APPROVE à `24802940`, sans défaut.
+
+**Correction `24802940`.** Les pages servies en réponse au POST de rechargement déclarent `var tabs = [];`, alors que la page 1 en GET porte l'onglet actif. Le collecteur refusait donc la page 3 (`partial_pagination`). L'onglet actif est reconstruit depuis `context` avec les clés de la page 1. Tout autre `tabs` non conforme reste refusé. Le test `test_reload_reply_with_empty_tabs` couvre ce cas, et la fiche archivée réelle de la page 2 produit la cible de la page 3 hors ligne. 21 tests unitaires, ruff, mypy et `test-postgres.sh` passent.
+
+**Installation.** Le schéma `aw_leparking` et les rôles `aw_leparking_writer` et `aw_leparking_reader` ont été créés dans la base `autoworld` du VPS, en une transaction, avec les privilèges du README. Les fichiers libpq sont privés et hors dépôt. Le script d'installation a d'abord été exécuté sur un PostgreSQL 17 jetable.
+
+**Exécutions réelles.** Collecte HTTP `Fetcher` en série, délai de 1,5 s plus gigue, sans proxy ni navigateur. Toutes les réponses ont été HTTP 200, sans défi.
+
+| Exécution | Révision | Requêtes | Annonces distinctes | Statut |
+|---|---|---:|---:|---|
+| Essai de pagination, 1 recherche, plafond 30 | `166b4199` | 2 | 30 | `limit_reached` |
+| Lot 5 000, 8 recherches | `166b4199` | 16 | 387 nouvelles | `partial_pagination` (page 3 refusée, corrigé par `24802940`) |
+| Contrôle de pagination, 1 recherche, plafond 110 | `24802940` | 5 | 110 sur 5 pages, 0 doublon entre pages | `limit_reached` |
+| Lot 5 000, 10 recherches dont 3 atteintes | `24802940` | 201 | 5 000, dont 4 844 nouvelles, 0 rejet | `repeated_page` |
+
+Le lot de 5 000 a lu 81 pages pour deux recherches et 39 pour la troisième, puis a atteint le plafond. Dans les deux premières recherches, la page 81 reprenait les annonces de la page 80. Le garde-fou a arrêté ces recherches et la collecte a continué avec la suivante. Le site semble borner une recherche à environ 80 pages, soit environ 2 000 annonces.
+
+**État de la base après les exécutions.** 5 371 annonces distinctes, 5 371 identifiants décomptés pour le mois UTC sur 800 000. Sur l'état courant : prix inconnu 8, année inconnue 3, kilométrage inconnu 1. Le pays n'est renseigné sur aucune annonce : le repère pays des cartes réelles ne correspond pas au motif `flag-xx` du lecteur.
+
+**Points ouverts.** Générer des recherches plus fines (marque, modèle, tranches de prix ou d'année) pour dépasser la limite d'environ 2 000 annonces par recherche. Corriger l'extraction du pays. Les deux défauts mineurs du tour 2 restent consignés : lien GET au-delà de la page 999999 et `--url` avec un numéro de page. L'affichage dans le catalogue en ligne relève d'une tâche distincte.
