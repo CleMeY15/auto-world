@@ -55,7 +55,15 @@ def context(tree):
     fields = reload_fields(tree, None)
     if not fields:
         raise ValueError("missing_reload_form")
-    return json.loads(fields["ajax"])
+    ctx = json.loads(fields["ajax"])
+    # A recognized page whose search context lacks the counters or the year slider
+    # is classified like any other unknown page instead of escaping as KeyError.
+    try:
+        years = ctx["sliders"]["millesime"]
+        int(ctx["nb_results"]), int(years["min"]), int(years["max"])
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("unrecognized_page") from None
+    return ctx
 
 
 def check_filter(tree, form):

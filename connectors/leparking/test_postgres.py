@@ -222,6 +222,10 @@ class Database(unittest.TestCase):
                             )
             with self.assertRaisesRegex(ValueError, "segmented_run_resume"):
                 invoke(["import-archive", "--archive", recent, "--run", result["run"]])
+            missing = str(root / "typo")
+            with self.assertRaisesRegex(ValueError, "archive_not_found"):
+                invoke(["reenrich", "--archive", missing])
+            self.assertFalse(Path(missing).exists())
 
     def test_migrations_replay_quota(self):
         with (

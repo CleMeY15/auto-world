@@ -312,6 +312,8 @@ def main():
             if not cur.fetchone()[0]:
                 raise ValueError("collector_busy")
         if args.command == "reenrich":
+            if not all(Path(path).is_dir() for path in args.archive):
+                raise ValueError("archive_not_found")
             roots = [archive.archive_root(path) for path in args.archive]
             runs = [str(r) for r in args.run] if args.run else None
             print(json.dumps(storage.reenrich(db, roots, runs)))
