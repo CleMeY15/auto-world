@@ -7,7 +7,7 @@
     "build": "next build",
     "dev": "next dev --hostname 127.0.0.1",
     "start": "next start --hostname 127.0.0.1",
-    "lint": "eslint src test next.config.mjs playwright.config.ts --max-warnings=0",
+    "lint": "eslint src test next.config.mjs playwright.config.ts playwright.carte-grise.config.ts --max-warnings=0",
     "typecheck": "next typegen && tsc -p tsconfig.json --noEmit",
     "test": "pnpm --filter @auto-world/demo-search-contract build && tsc -p tsconfig.test.json && node --test test/*.test.mjs",
     "test:ui": "playwright test"
@@ -15,6 +15,7 @@
   "dependencies": {
     "@auto-world/demo-search-contract": "workspace:*",
     "@auto-world/design-system": "workspace:*",
+    "@auto-world/fiscal-rules": "workspace:*",
     "@auto-world/vehicle-schema": "workspace:*",
     "next": "16.4.5",
     "react": "19.3.0",
