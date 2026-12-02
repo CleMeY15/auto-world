@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { privateCatalogEnabled } from "../../catalogue/mode";
 import { connection } from "next/server";
 
+import { listingCopilotEnabled } from "../../analyser/flag";
 import { demoBackendLabel, resolveDemoBackendMode } from "../../demo/backend";
 import { isRecetteBuild } from "../../demo/demo-path";
 import { ProductWordmark } from "../product-wordmark";
@@ -27,7 +28,7 @@ export default async function DemoPage() {
         <ProductWordmark />
         <span className="demo-header-label">{demoBackendLabel(backendMode)}</span>
       </header>
-      <DemoApp enabled={enabled} storageNamespace={storageNamespace} />
+      <DemoApp enabled={enabled} storageNamespace={storageNamespace} analyserEnabled={listingCopilotEnabled()} />
       <footer className="demo-footer demo-shell">
         AutoFindex · {backendMode === "prototype" ? "Prototype persistant local, données synthétiques uniquement." : "Données synthétiques uniquement."}
         <nav className="site-tools" aria-label="Outils">
