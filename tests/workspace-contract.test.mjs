@@ -214,6 +214,7 @@ test("keeps web primitives isolated from source and data-service authority", () 
     "@auto-world/demo-search-contract",
     "@auto-world/design-system",
     "@auto-world/fiscal-rules",
+    "@auto-world/listing-parser",
     "@auto-world/vehicle-schema",
     "next",
     "react",
