@@ -66,7 +66,7 @@ test("annual mileage, future year and model years are checked deterministically"
 test("kW and ch must describe the same engine", () => {
   const analysis = analyze("Moteur 96 kW (150 ch)");
   assert.equal(analysis.fields.power, undefined);
-  assert.deepEqual(analysis.checks.find((check) => check.id === "power_units_mismatch").params, { kw: 96, declared: 150, expected: 131 });
+  assert.deepEqual(analysis.checks.find((check) => check.id === "power_units_mismatch").params, { kw: 96, declared: 150, expected: 131, hp: 0 });
   assert.equal(analyze("Moteur 110 kW (150 ch)").fields.power.value.kw, 110);
 });
 

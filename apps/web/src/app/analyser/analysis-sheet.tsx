@@ -1,0 +1,359 @@
+"use client";
+
+import { Banner, Button } from "@auto-world/design-system/primitives";
+import {
+  BODY_TYPES,
+  COUNTRY_CODES,
+  CURRENCIES,
+  FUEL_TYPES,
+  GEARBOXES,
+  LISTING_FIELDS,
+  parseCorrection,
+  type CorrectionInput,
+  type ExtractedField,
+  type ListingAnalysisV1,
+  type ListingFieldName,
+  type ReferenceMonth,
+} from "@auto-world/listing-parser";
+import { useState } from "react";
+import type { FormEvent } from "react";
+
+import { recordAnalyserEvent } from "../../analyser/analytics";
+import { ANALYSER_TAXONOMY } from "../../analyser/analysis";
+import {
+  BODY_LABELS,
+  checkMessage,
+  COUNTRY_LABELS,
+  FIELD_LABELS,
+  formatFieldValue,
+  FUEL_LABELS,
+  GEARBOX_LABELS,
+  MISSING_REASON_COPY,
+  questionsText,
+  requestCopy,
+  sourceHost,
+  summaryText,
+  vehicleTitle,
+} from "../../analyser/copy";
+import { BROUGHT_LISTINGS_LIMIT, type BroughtSnapshot } from "../../analyser/store";
+
+const dateTime = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+type EditorKind =
+  | { readonly kind: "text"; readonly hint: string; readonly error: string; readonly inputMode?: "numeric" | "decimal" | "text" }
+  | { readonly kind: "text+option"; readonly hint: string; readonly error: string; readonly optionLabel: string; readonly options: readonly (readonly [string, string])[]; readonly defaultOption: string }
+  | { readonly kind: "select"; readonly options: (makeId: string | undefined) => readonly (readonly [string, string])[]; readonly emptyHint?: string };
+
+const EDITORS: Readonly<Record<ListingFieldName, EditorKind>> = {
+  make: { kind: "select", options: () => ANALYSER_TAXONOMY.makes.map((make) => [make.makeId, make.primaryName.value] as const) },
+  model: {
+    kind: "select",
+    options: (makeId) => ANALYSER_TAXONOMY.models.filter((model) => model.makeId === makeId).map((model) => [model.modelId, model.primaryName.value] as const),
+    emptyHint: "Indiquez d’abord la marque.",
+  },
+  registration: { kind: "text", hint: "Mois et année (03/2018) ou année seule (2018).", error: "Saisissez une date comme 03/2018 ou une année comme 2018.", inputMode: "numeric" },
+  mileage: { kind: "text", hint: "En kilomètres, par exemple 85 000. Ajoutez « miles » si besoin.", error: "Saisissez un kilométrage, par exemple 85 000.", inputMode: "text" },
+  price: {
+    kind: "text+option", hint: "Montant total demandé, par exemple 12 500.", error: "Saisissez un montant, par exemple 12 500.",
+    optionLabel: "Devise", options: CURRENCIES.map((currency) => [currency, currency] as const), defaultOption: "EUR",
+  },
+  fuel: { kind: "select", options: () => FUEL_TYPES.map((fuel) => [fuel, FUEL_LABELS[fuel]] as const) },
+  gearbox: { kind: "select", options: () => GEARBOXES.map((gearbox) => [gearbox, GEARBOX_LABELS[gearbox]] as const) },
+  power: {
+    kind: "text+option", hint: "Par exemple 110.", error: "Saisissez une puissance, par exemple 110.",
+    optionLabel: "Unité", options: [["kW", "kW"], ["ch", "ch"]], defaultOption: "kW",
+  },
+  body: { kind: "select", options: () => BODY_TYPES.map((body) => [body, BODY_LABELS[body]] as const) },
+  country: { kind: "select", options: () => COUNTRY_CODES.map((country) => [country, COUNTRY_LABELS[country]] as const) },
+  postalCode: { kind: "text", hint: "4 ou 5 chiffres.", error: "Saisissez 4 ou 5 chiffres.", inputMode: "numeric" },
+};
+
+function CorrectionEditor({ field, analysis, reference, onSave, onCancel, onRevert }: {
+  readonly field: ListingFieldName;
+  readonly analysis: ListingAnalysisV1;
+  readonly reference: ReferenceMonth;
+  readonly onSave: (input: CorrectionInput) => void;
+  readonly onCancel: () => void;
+  readonly onRevert?: () => void;
+}) {
+  const editor = EDITORS[field];
+  const makeId = analysis.fields.make?.value.makeId;
+  const selectOptions = editor.kind === "select" ? editor.options(makeId) : [];
+  const [text, setText] = useState("");
+  const [option, setOption] = useState(editor.kind === "text+option" ? editor.defaultOption : selectOptions[0]?.[0] ?? "");
+  const [error, setError] = useState(false);
+  const label = FIELD_LABELS[field];
+  const inputId = `correction-${field}`;
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const input: CorrectionInput = editor.kind === "select" ? { text: "", option } : editor.kind === "text+option" ? { text, option } : { text };
+    const parsed = parseCorrection(field, input, { taxonomy: ANALYSER_TAXONOMY, reference, ...(makeId === undefined ? {} : { makeId }) });
+    if (parsed === undefined) {
+      setError(true);
+      document.getElementById(inputId)?.focus();
+      return;
+    }
+    onSave(input);
+  }
+
+  return (
+    <form className="analysis-editor" method="dialog" noValidate onSubmit={save} aria-label={`Corriger : ${label}`}>
+      {editor.kind === "select" ? (
+        selectOptions.length === 0 ? (
+          <p className="analysis-editor-hint">{editor.emptyHint}</p>
+        ) : (
+          <div className="analysis-editor-label">
+            <label htmlFor={inputId}>{label}</label>
+            <select id={inputId} className="site-select" value={option} onChange={(event) => setOption(event.target.value)}>
+              {selectOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+            </select>
+          </div>
+        )
+      ) : (
+        <div className="analysis-editor-row">
+          <div className="aw-field">
+            <label className="aw-field__label" htmlFor={inputId}>{label}</label>
+            <input
+              id={inputId}
+              className="aw-field__control"
+              value={text}
+              inputMode={editor.kind === "text" ? editor.inputMode : "decimal"}
+              autoComplete="off"
+              maxLength={40}
+              aria-describedby={`${inputId}-hint${error ? ` ${inputId}-error` : ""}`}
+              aria-invalid={error || undefined}
+              onChange={(event) => { setText(event.target.value); setError(false); }}
+            />
+            <p className="aw-field__hint" id={`${inputId}-hint`}>{editor.hint}</p>
+            {error ? <p className="aw-field__error" id={`${inputId}-error`}>{editor.error}</p> : null}
+          </div>
+          {editor.kind === "text+option" ? (
+            <div className="analysis-editor-label">
+              <label htmlFor={`${inputId}-option`}>{editor.optionLabel}</label>
+              <select id={`${inputId}-option`} className="site-select" value={option} onChange={(event) => setOption(event.target.value)}>
+                {editor.options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+              </select>
+            </div>
+          ) : null}
+        </div>
+      )}
+      <div className="site-actions analysis-editor-actions">
+        {selectOptions.length > 0 || editor.kind !== "select" ? <Button type="submit">Enregistrer</Button> : null}
+        <Button variant="secondary" onClick={onCancel}>Annuler</Button>
+        {onRevert ? <Button variant="secondary" onClick={onRevert}>Revenir à l’annonce</Button> : null}
+      </div>
+    </form>
+  );
+}
+
+function Excerpt({ text }: { readonly text: string }) {
+  return <q className="analysis-excerpt">{text}</q>;
+}
+
+function DeclaredRow({ field, analysis, reference, editing, onEdit, onCancel, onCorrect }: {
+  readonly field: ExtractedField<ListingFieldName>;
+  readonly analysis: ListingAnalysisV1;
+  readonly reference: ReferenceMonth;
+  readonly editing: boolean;
+  readonly onEdit: () => void;
+  readonly onCancel: () => void;
+  readonly onCorrect: (input: CorrectionInput | undefined) => void;
+}) {
+  const label = FIELD_LABELS[field.field];
+  const corrected = field.origin === "corrected";
+  const listingExcerpts = corrected ? field.replaced : field.evidence;
+  return (
+    <div className="analysis-field" data-field={field.field} data-origin={field.origin}>
+      <dt>{label}</dt>
+      <dd>
+        <span className="analysis-value">{formatFieldValue(field)}</span>
+        <span className={`analysis-origin${corrected ? " analysis-origin--user" : ""}`}>
+          {corrected ? (field.replaced.length > 0 ? "Corrigé par vous" : "Renseigné par vous") : "Déclaré par l’annonce"}
+        </span>
+        {listingExcerpts.length > 0 ? (
+          <span className="analysis-excerpts">
+            {corrected ? "Dans l’annonce : " : null}
+            {listingExcerpts.map((span, index) => <Excerpt key={`${span.start}-${index}`} text={span.excerpt} />)}
+          </span>
+        ) : null}
+        {editing ? (
+          <CorrectionEditor field={field.field} analysis={analysis} reference={reference} onSave={onCorrect} onCancel={onCancel} {...(corrected ? { onRevert: () => onCorrect(undefined) } : {})} />
+        ) : (
+          <button type="button" className="analysis-edit" id={`edit-${field.field}`} aria-label={`Corriger : ${label}`} onClick={onEdit}>Corriger</button>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+export function AnalysisSheet({ analysis, reference, analyzedAt, sourceUrl, stale, inComparison, comparison, notice, onAdd, onCorrect }: {
+  readonly analysis: ListingAnalysisV1;
+  readonly reference: ReferenceMonth;
+  readonly analyzedAt: string;
+  readonly sourceUrl: string;
+  readonly stale: boolean;
+  readonly inComparison: boolean;
+  readonly comparison: BroughtSnapshot;
+  readonly notice?: string;
+  readonly onAdd: () => void;
+  readonly onCorrect: (field: ListingFieldName, input: CorrectionInput | undefined) => void;
+}) {
+  const [editing, setEditing] = useState<ListingFieldName>();
+  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+  const declared = LISTING_FIELDS.flatMap((name) => {
+    const field = analysis.fields[name];
+    return field === undefined ? [] : [field as ExtractedField<ListingFieldName>];
+  });
+  const nothingRecognized = declared.length === 0;
+  const host = sourceHost(sourceUrl);
+  const title = vehicleTitle(analysis);
+  const questions = analysis.requests.filter((request) => request.kind === "question");
+  const documents = analysis.requests.filter((request) => request.kind === "document");
+  const full = comparison.listings.length >= BROUGHT_LISTINGS_LIMIT;
+  const locked = comparison.status === "unhydrated" || comparison.status === "corrupt";
+  const addReason = locked
+    ? comparison.status === "corrupt" ? "La comparaison enregistrée est illisible : réinitialisez-la plus bas pour en commencer une nouvelle." : "Lecture de votre comparaison…"
+    : full ? `La comparaison contient déjà ${BROUGHT_LISTINGS_LIMIT} annonces. Retirez-en une pour ajouter celle-ci.` : undefined;
+
+  function correct(field: ListingFieldName, input: CorrectionInput | undefined) {
+    setEditing(undefined);
+    onCorrect(field, input);
+  }
+
+  async function copyQuestions() {
+    try {
+      await navigator.clipboard.writeText(questionsText(analysis));
+      setCopy("copied");
+      recordAnalyserEvent({ eventName: "questions_copied", outcome: "success" });
+    } catch {
+      setCopy("failed");
+      recordAnalyserEvent({ eventName: "questions_copied", outcome: "error" });
+    }
+  }
+
+  return (
+    <article className="analysis" aria-labelledby="analysis-title">
+      <header className="analysis-header">
+        <p className="analysis-provenance">
+          <span className="analysis-badge">Apportée par vous</span>
+          Analysée le <time dateTime={analyzedAt}>{dateTime.format(new Date(analyzedAt))}</time>
+        </p>
+        <h2 id="analysis-title" tabIndex={-1}>{title ?? "Fiche d’analyse"}</h2>
+        {host ? (
+          <p className="analysis-source">
+            Source : <a href={sourceUrl} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer">{host}</a>
+            <span className="analysis-muted"> · nouvel onglet, jamais ouvert par AutoFindex</span>
+          </p>
+        ) : null}
+        <p className="analysis-summary">{summaryText(analysis)}</p>
+        {stale ? <Banner tone="info">Le texte a changé depuis l’analyse. Relancez l’analyse pour mettre la fiche à jour.</Banner> : null}
+        <div className="site-actions analysis-actions">
+          {inComparison ? (
+            <p className="analysis-in-comparison" id="analysis-in-comparison" tabIndex={-1}>
+              Dans votre comparaison · <a className="site-nav" href="#comparaison">Voir la comparaison</a>
+            </p>
+          ) : (
+            <Button onClick={onAdd} disabled={addReason !== undefined} aria-describedby={addReason ? "analysis-add-reason" : undefined}>Ajouter à la comparaison</Button>
+          )}
+          <Button variant="secondary" onClick={copyQuestions}>Copier les questions</Button>
+        </div>
+        {addReason && !inComparison ? <p className="analysis-muted" id="analysis-add-reason">{addReason}</p> : null}
+        {notice ? <Banner tone="warning">{notice}</Banner> : null}
+        {copy === "copied" ? <Banner tone="success">Questions et documents copiés. Collez-les dans votre message au vendeur.</Banner> : null}
+        {copy === "failed" ? (
+          <div className="analysis-copy-fallback">
+            <Banner tone="warning">La copie automatique n’est pas disponible. Sélectionnez le texte ci-dessous pour le copier.</Banner>
+            <label className="aw-field__label" htmlFor="analysis-questions-text">Questions et documents</label>
+            <textarea id="analysis-questions-text" className="aw-field__control analyser-textarea" readOnly rows={8} value={questionsText(analysis)} />
+          </div>
+        ) : null}
+      </header>
+
+      {nothingRecognized ? (
+        <Banner tone="warning" className="analysis-nothing">
+          Aucune information reconnue. Vérifiez que vous avez collé le texte de l’annonce, et pas seulement son lien. Vous pouvez aussi renseigner les valeurs vous-même ci-dessous.
+        </Banner>
+      ) : null}
+
+      <section className="analysis-block" aria-labelledby="block-declared">
+        <h3 id="block-declared">Déclaré <span className="analysis-count">{declared.length}</span></h3>
+        <p className="analysis-block-hint">Valeurs écrites dans l’annonce, non vérifiées. L’extrait entre guillemets montre d’où vient chaque valeur.</p>
+        {declared.length === 0 ? <p className="analysis-muted">Aucune valeur déclarée reconnue.</p> : (
+          <dl className="analysis-fields">
+            {declared.map((field) => (
+              <DeclaredRow
+                key={field.field}
+                field={field}
+                analysis={analysis}
+                reference={reference}
+                editing={editing === field.field}
+                onEdit={() => setEditing(field.field)}
+                onCancel={() => { setEditing(undefined); requestAnimationFrame(() => document.getElementById(`edit-${field.field}`)?.focus()); }}
+                onCorrect={(input) => correct(field.field, input)}
+              />
+            ))}
+          </dl>
+        )}
+      </section>
+
+      <section className="analysis-block" aria-labelledby="block-missing">
+        <h3 id="block-missing">Non précisé <span className="analysis-count">{analysis.missing.length}</span></h3>
+        {analysis.missing.length === 0 ? <p className="analysis-muted">L’annonce renseigne toutes les informations suivies.</p> : (
+          <ul className="analysis-list">
+            {analysis.missing.map((item) => (
+              <li key={item.field} className="analysis-missing" data-field={item.field} data-reason={item.reason}>
+                <span className="analysis-missing-label">{FIELD_LABELS[item.field]}</span>
+                {MISSING_REASON_COPY[item.reason] ? <span className="analysis-muted">{MISSING_REASON_COPY[item.reason]}</span> : null}
+                {item.field === "make" && item.reason !== "conflicting" ? <span className="analysis-muted">Le référentiel de démonstration ne contient que des marques fictives.</span> : null}
+                {editing === item.field ? (
+                  <CorrectionEditor field={item.field} analysis={analysis} reference={reference} onSave={(input) => correct(item.field, input)} onCancel={() => { setEditing(undefined); requestAnimationFrame(() => document.getElementById(`edit-${item.field}`)?.focus()); }} />
+                ) : (
+                  <button type="button" className="analysis-edit" id={`edit-${item.field}`} aria-label={`Renseigner : ${FIELD_LABELS[item.field]}`} onClick={() => setEditing(item.field)}>Renseigner</button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="analysis-block" aria-labelledby="block-checks">
+        <h3 id="block-checks">À vérifier <span className="analysis-count">{analysis.checks.length}</span></h3>
+        {analysis.checks.length === 0 ? (
+          <p className="analysis-muted">Aucune incohérence repérée dans le texte. Cela ne dit rien de l’état réel du véhicule.</p>
+        ) : (
+          <ul className="analysis-list">
+            {analysis.checks.map((check, index) => (
+              <li key={`${check.id}-${index}`} className="analysis-check" data-check={check.id}>
+                <p>{checkMessage(check)}</p>
+                {check.evidence.length > 0 ? (
+                  <p className="analysis-excerpts">{check.evidence.map((span, spanIndex) => <Excerpt key={`${span.start}-${spanIndex}`} text={span.excerpt} />)}</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="analysis-block" aria-labelledby="block-requests">
+        <h3 id="block-requests">À demander <span className="analysis-count">{analysis.requests.length}</span></h3>
+        <h4>Questions</h4>
+        <ul className="analysis-list analysis-requests">
+          {questions.map((request, index) => <li key={`${request.id}-${request.field ?? ""}-${index}`} data-request={request.id}>{requestCopy(request).text}</li>)}
+        </ul>
+        <h4>Documents</h4>
+        <ul className="analysis-list analysis-requests">
+          {documents.map((request) => {
+            const copy = requestCopy(request);
+            return (
+              <li key={request.id} data-request={request.id}>
+                {copy.text}
+                {copy.link ? <> · <a className="analysis-link" href={copy.link.href}>{copy.link.label}</a></> : null}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </article>
+  );
+}

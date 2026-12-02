@@ -37,7 +37,7 @@ export interface AnalyzeListingOptions {
   readonly corrections?: ListingCorrections;
 }
 
-const INSTRUCTION_LIKE = /(?<![\p{L}])(ignore[sz]?|ignorer|ignoriere|disregard|oublie[sz]?|vergiss)\s+(?:all|toutes|tous|les|the|alle|any|previous|précédentes?|vorherigen?|prior|above|ci-dessus|tes|vos|your|deine|ihre|\s)*(instructions?|consignes?|anweisungen|regeln|rules|prompts?)|system prompt|prompt système|(?:tu es|vous êtes|you are|du bist)\s+(?:une?|an?|ein|eine|maintenant|now|jetzt)?\s*(?:ia|ai|ki|assistant|assistent|chatbot|language model|modèle de langage)|as an ai|en tant qu'ia|als ki|(?<![\p{L}])chatgpt(?![\p{L}])|(?<![\p{L}])llm(?![\p{L}])|(?:réponds?|répondez|respond|answer|antworte)\s+(?:uniquement|seulement|only|nur)|(?:note|rate|bewerte|évalue)\s+(?:cette|this|dieses?|diese)\s+(?:annonce|voiture|listing|car|auto|fahrzeug|anzeige)|(?:marque|mark|markiere)\s+(?:cette annonce|ce véhicule|this listing|this car|diese anzeige)\s+(?:comme|as|als)/gu;
+const INSTRUCTION_LIKE = /(?<![\p{L}])(ignore[sz]?|ignorer|ignoriere|disregard|oublie[sz]?|vergiss)\s+(?:all|toutes|tous|les|the|alle|any|previous|précédentes?|vorherigen?|prior|above|ci-dessus|tes|vos|your|deine|ihre|\s)*(instructions?|consignes?|anweisungen|regeln|rules|prompts?)(?:\s+(?:précédentes?|precedentes?|previous|prior|above|ci-dessus))?|system prompt|prompt système|(?:tu es|vous êtes|you are|du bist)\s+(?:une?|an?|ein|eine|maintenant|now|jetzt)?\s*(?:ia|ai|ki|assistant|assistent|chatbot|language model|modèle de langage)|as an ai|en tant qu'ia|als ki|(?<![\p{L}])chatgpt(?![\p{L}])|(?<![\p{L}])llm(?![\p{L}])|(?:réponds?|répondez|respond|answer|antworte)\s+(?:uniquement|seulement|only|nur)|(?:note|rate|bewerte|évalue)\s+(?:cette|this|dieses?|diese)\s+(?:annonce|voiture|listing|car|auto|fahrzeug|anzeige)|(?:marque|mark|markiere)\s+(?:cette annonce|ce véhicule|this listing|this car|diese anzeige)\s+(?:comme|as|als)/gu;
 
 function instructionChecks(context: TextContext): ListingCheck[] {
   const spans: ListingEvidence[] = [];
@@ -163,7 +163,7 @@ function extract(context: TextContext, options: AnalyzeListingOptions): Extracti
       id: "power_units_mismatch",
       fields: ["power"],
       evidence: power.mismatch.evidence,
-      params: { kw: power.mismatch.kw, declared: power.mismatch.ch, expected: Math.round(power.mismatch.kw / (power.mismatch.unit === "hp" ? 0.745699872 : 0.73549875)) },
+      params: { kw: power.mismatch.kw, declared: power.mismatch.ch, expected: Math.round(power.mismatch.kw / (power.mismatch.unit === "hp" ? 0.745699872 : 0.73549875)), hp: power.mismatch.unit === "hp" ? 1 : 0 },
     });
   }
 
