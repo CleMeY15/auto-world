@@ -3,7 +3,7 @@
 P1, jalon M2 « Connaître le vrai coût ». Voie complète : règle fiscale. Statut au 2 décembre 2026 :
 
 - **Étape A — ACCEPTÉE** le 2 décembre 2026 : sources officielles, 53 cas de référence et [ADR-0044](../../docs/decisions/ADR-0044-registration-cost-engine.md), rédigés par GPT-6.2 Sol. Après une première revue CHANGES_REQUIRED (fait générateur CPI, territoire), la revue d'Astra sur `eed65c56` est PASS, avec les 53 totaux recalculés. Intégrée par la PR 367. Elle satisfait ADR-0019.
-- **Étape B — LIVRÉE POUR REVUE** : moteur versionné `packages/fiscal-rules`, calculateur local et guide officiel sur `/carte-grise`. Les 53 cas chiffrés et les variantes d’abstention sont couverts. [Validation et captures](../../docs/validation/TASK-0210.md).
+- **Étape B — ACCEPTÉE** le 2 décembre 2026 : paquet `packages/fiscal-rules` et calculateur `/carte-grise` (PR 368), développés par GPT-6.2 Sol. Quatre revues d'Astra ont validé les règles, les 53 golden, le CPI et le territoire, L. 161-5, la majoration IDF, le non-cumul HdF, la P.6, l'API, le fr-FR et les liens partagés (refus global des liens contradictoires). Le dernier défaut (lien d'évitement) a été corrigé par le pilotage, puis vérifié par Gemini 4 Carbon (PASS), à la demande du propriétaire.
 Pilotage : Claude Opus 5.5. Développement de l’étape B : GPT-6.2 Sol dans un worktree T3 dédié. Revue : GPT-6.2 Astra (architecture, plus fidélité aux sources officielles). Charte : [TEAM.md](../../TEAM.md).
 Base : branche de la révision du 2 décembre (PR 364). Branches : `feat/task-0210a-registration-sources` (étape A), puis `feat/task-0210-registration-cost-engine` (étape B).
 
