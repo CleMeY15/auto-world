@@ -168,31 +168,78 @@ test("la confirmation P.6 est explicite et doit être renouvelée après une mod
   await expect(result(page).getByText("Total estimé", { exact: true })).toHaveCount(0);
 });
 
-test("les paramètres divergents d’un lien bloquent uniquement les postes concernés", async ({ page }) => {
-  const options = {
-    jeu: "fr-occasion-vp-2026-12-02.2", scope: "ordinary", title: "definitive", region: "IDF",
-    power: "5", energy: "essence", first: "2021-12-02", timing: "planned", issue: "2026-12-02", shipping: "2026-12-02",
-  };
-  const row = (code: string) => result(page).locator("summary").filter({ hasText: code });
-  const params = new URLSearchParams(options);
-  params.append("power", "5");
-  await page.goto(`/carte-grise#carte-grise?${params}`);
+const sharedOrdinary = {
+  jeu: "fr-occasion-vp-2026-12-02.2", scope: "ordinary", title: "definitive", region: "IDF",
+  power: "5", energy: "essence", first: "2021-12-02", timing: "planned", issue: "2026-12-02", shipping: "2026-12-02",
+};
+
+test("tout doublon divergent laisse le formulaire et le calcul vides", async ({ page }) => {
+  const identical = new URLSearchParams(sharedOrdinary);
+  identical.append("power", "5");
+  await page.goto(`/carte-grise#carte-grise?${identical}`);
   await expect(result(page).getByText(total)).toBeVisible();
-  for (const [key, other, affected] of [
-    ["power", "6", "Y1"], ["region", "NOR", "Y1"], ["issue", "2026-02-12", "Y4"], ["shipping", "2026-12-03", "Y5"],
-  ]) {
-    const ambiguous = new URLSearchParams(options);
-    ambiguous.append(key!, other!);
-    await page.goto(`/carte-grise#carte-grise?${ambiguous}`);
-    await expect(page.getByText("Le lien contient des valeurs contradictoires.", { exact: false })).toBeVisible();
-    await expect(row(affected!)).toContainText("Non calculé");
-    await expect(row(affected === "Y5" ? "Y4" : "Y5")).toContainText(/(?:11,00|2,76)\s*€/u);
+
+  for (const [field, other] of Object.entries({
+    power: "6", region: "HDF", title: "taxable-cpi", issue: "2026-12-04",
+    timing: "actual", jeu: "fr-occasion-vp-2026-12-02.1", inconnu: "b",
+  })) {
+    const params = new URLSearchParams(sharedOrdinary);
+    if (field === "region" || field === "issue") params.set("issue", "2026-12-03");
+    if (field === "region") params.delete("timing");
+    if (field === "timing") await page.clock.setFixedTime(new Date("2027-12-03T12:00:00+01:00"));
+    if (field === "inconnu") params.append(field, "a");
+    params.append(field, other);
+    await page.goto(`/carte-grise#carte-grise?${params}`);
+    await expect(page.getByRole("status").filter({ hasText: "Ce lien contient des valeurs contradictoires. Vérifiez et ressaisissez votre situation." })).toBeVisible();
+    const inputs = page.locator("form :is(input, select)");
+    await expect(inputs).toHaveCount(9);
+    expect(await inputs.evaluateAll((elements) => elements.every((element) => (element as HTMLInputElement).value === ""))).toBe(true);
+    await expect(result(page).locator("summary")).toHaveCount(0);
     await expect(result(page).getByText("Total estimé", { exact: true })).toHaveCount(0);
   }
-  params.append("power", "6");
-  await page.goto(`/carte-grise#carte-grise?${params}`);
-  await page.getByLabel("Puissance fiscale (P.6)").fill("5");
+
+  await page.clock.setFixedTime(asOf);
+  await fillOrdinary(page);
+  await page.getByRole("button", { name: "Estimer le coût" }).click();
   await expect(result(page).getByText(total)).toBeVisible();
+});
+
+test("l’envoi antérieur à la délivrance reste indéterminé sans type de date", async ({ page }) => {
+  const params = new URLSearchParams({ ...sharedOrdinary, issue: "2026-12-03" });
+  params.delete("timing");
+  await page.goto(`/carte-grise#carte-grise?${params}`);
+  await expect(page.getByLabel("Type de date")).toHaveValue("");
+  await expect(page.getByLabel("Date de délivrance du titre taxable")).toHaveValue("2026-12-03");
+  await expect(page.getByLabel("Envoi du titre définitif (facultatif)")).toHaveValue("2026-12-02");
+  const y5 = result(page).locator("summary").filter({ hasText: "Y5" });
+  await expect(y5).toContainText("Non calculé");
+  await y5.click();
+  await expect(result(page).getByText("La date d’envoi précède la date de délivrance.")).toBeVisible();
+  await expect(result(page).getByText("Total estimé", { exact: true })).toHaveCount(0);
+});
+
+test("ouvrir dans un autre onglet le lien copié restitue les trois postes et le total", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      writeText: async (value: string) => { sessionStorage.setItem("test-clipboard", value); },
+    } });
+  });
+  await page.goto("/carte-grise");
+  await fillOrdinary(page);
+  await page.getByRole("button", { name: "Estimer le coût" }).click();
+  await expect(result(page).getByText(total)).toBeVisible();
+  const original = await result(page).locator("summary").allTextContents();
+  await page.getByRole("button", { name: "Copier le lien" }).click();
+  await expect(page.getByText("Lien copié.", { exact: true })).toBeVisible();
+  const url = await page.evaluate(() => sessionStorage.getItem("test-clipboard"));
+  expect(url).toBeTruthy();
+
+  const opened = await context.newPage();
+  await opened.clock.setFixedTime(asOf);
+  await opened.goto(url!);
+  await expect(result(opened).getByText(total)).toBeVisible();
+  expect(await result(opened).locator("summary").allTextContents()).toEqual(original);
+  await opened.close();
 });
 
 test.describe("saisie en français", () => {
@@ -222,51 +269,6 @@ test.describe("saisie en français", () => {
     await expect(issue).toHaveAccessibleDescription(/12 février 2026/u);
     await expect(result(page).getByText(/^288,76\s*€$/u)).toBeVisible();
   });
-});
-
-test("résoudre un titre ambigu exige la région de la demande du CPI ou du domicile", async ({ page }) => {
-  const params = new URLSearchParams({
-    jeu: "fr-occasion-vp-2026-12-02.2", scope: "ordinary", title: "definitive", region: "NOR",
-    power: "5", energy: "essence", first: "2021-12-02", timing: "planned", issue: "2026-12-02",
-  });
-  params.append("title", "taxable-cpi");
-  const row = (code: string) => result(page).locator("summary").filter({ hasText: code });
-  for (const [title, regionLabel, issueLabel] of [
-    ["taxable-cpi", "Région où la demande du CPI est adressée", "Date de délivrance du CPI taxable"],
-    ["definitive", "Région de votre domicile habituel", "Date de délivrance du titre taxable"],
-  ] as const) {
-    await page.goto(`/carte-grise#carte-grise?${params}`);
-    await page.reload();
-    await expect(row("Y1")).toContainText("Non calculé");
-    await expect(row("Y4")).toContainText("Non calculé");
-    await page.getByLabel("Titre et démarche").selectOption(title);
-    await page.getByLabel(issueLabel).fill("2026-12-02");
-    const region = page.getByLabel(regionLabel);
-    await expect(region).toHaveValue("");
-    await expect(row("Y1")).toContainText("Non calculé");
-    await expect(row("Y4")).toContainText(/11,00\s*€/u);
-    await region.selectOption("HDF");
-    await expect(result(page).getByText(/^228,76\s*€$/u)).toBeVisible();
-  }
-});
-
-test("deux dates de délivrance en conflit ne masquent pas un envoi antérieur", async ({ page }) => {
-  const params = new URLSearchParams({
-    jeu: "fr-occasion-vp-2026-12-02.2", scope: "ordinary", title: "definitive", region: "NOR",
-    power: "5", energy: "essence", first: "2021-12-02", timing: "planned", shipping: "2026-12-02",
-  });
-  const row = result(page).locator("summary").filter({ hasText: "Y5" });
-  for (const dates of [["2026-12-03"], ["2026-12-04"], ["2026-12-03", "2026-12-04"]]) {
-    params.delete("issue");
-    for (const date of dates) params.append("issue", date);
-    await page.goto(`/carte-grise#carte-grise?${params}`);
-    await expect(row).toContainText("Non calculé");
-    await expect(result(page).getByText("Total estimé", { exact: true })).toHaveCount(0);
-  }
-  const shipment = page.getByLabel("Envoi du titre définitif (facultatif)");
-  await shipment.fill("2026-12-04");
-  await expect(row).toContainText(/2,76\s*€/u);
-  await expect(result(page).getByText("Total estimé", { exact: true })).toHaveCount(0);
 });
 
 test("le rejeu .1 signale seulement la preuve révisée et affiche les sources d’origine", async ({ page }) => {

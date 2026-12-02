@@ -223,20 +223,38 @@ test("l’événement incomplet ou invalide ne liquide ni Y1 ni Y4", () => {
     }, asOf);
     assert.equal(result.posts.Y1.reason, "event-unknown");
     assert.equal(result.posts.Y4.reason, "event-unknown");
-    assert.equal(result.posts.Y5.cents, 276);
     assert.equal(result.totalCents, undefined);
   }
 });
 
-test("Y5 s’abstient après une bascule possible quand la délivrance reste inconnue", () => {
+test("Y5 exige une date de délivrance, même avec une date d’envoi et un tarif connu", () => {
   const unknownIssue = { corridor: declared("ordinary"), shipmentDate: declared("2026-12-03") };
-  const ambiguous = estimateRegistration(unknownIssue, asOf, transition);
-  assert.equal(ambiguous.posts.Y5.reason, "shipment-transition");
-  assert.equal(ambiguous.totalCents, undefined);
-  const shippedBefore = estimateRegistration({ ...unknownIssue, shipmentDate: declared(asOf) }, asOf, transition);
-  assert.equal(shippedBefore.posts.Y5.cents, 276);
+  for (const dataset of [publication, transition]) {
+    const estimate = estimateRegistration(unknownIssue, asOf, dataset);
+    assert.equal(estimate.posts.Y5.reason, "event-unknown");
+    assert.equal(estimate.totalCents, undefined);
+  }
   const issuedAfter = estimateRegistration({ ...unknownIssue, event: event("2026-12-03") }, asOf, transition);
   assert.equal(issuedAfter.posts.Y5.cents, 300);
+});
+
+test("Y5 conserve la chronologie sans statut et exige un tarif valide en prévision et en historique", () => {
+  const facts = (date, timing) => ({
+    ...normandie, event: event(date, "definitive", { timing }), shipmentDate: declared(asOf),
+  });
+  const earlierShipment = estimateRegistration(facts("2026-12-03"), asOf);
+  assert.equal(earlierShipment.posts.Y5.reason, "shipment-before-issue");
+
+  const fresh = estimateRegistration(facts(asOf), asOf);
+  assert.equal(fresh.posts.Y5.cents, 276);
+  assert.equal(fresh.posts.Y1.reason, "event-unknown");
+  assert.equal(fresh.posts.Y4.reason, "event-unknown");
+  assert.equal(fresh.totalCents, undefined);
+
+  const staleDate = "2027-12-03";
+  assert.equal(estimateRegistration(facts(asOf), staleDate).posts.Y5.reason, "stale-source");
+  assert.equal(estimateRegistration(facts(asOf, "planned"), staleDate).posts.Y5.reason, "stale-source");
+  assert.equal(estimateRegistration(facts(asOf, "actual"), staleDate).posts.Y5.cents, 276);
 });
 
 test("la nouvelle preuve hybride des Hauts-de-France cite le § 200 et conserve le rejeu", () => {
@@ -261,7 +279,7 @@ test("Y5 contrôle la chronologie et les tarifs de toutes les délivrances concu
 
   for (const dates of [["2026-12-03", "2026-12-04"], [asOf, "2026-12-04"]]) {
     const result = compare(dates, asOf);
-    assert.equal(result.posts.Y5.reason, "shipment-date-unknown");
+    assert.equal(result.posts.Y5.reason, "shipment-before-issue");
     assert.equal(result.totalCents, undefined);
   }
   assert.equal(compare(["2026-12-01", asOf], asOf).posts.Y5.cents, 276);

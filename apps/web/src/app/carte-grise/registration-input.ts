@@ -37,7 +37,6 @@ function hasKey<T extends object>(record: T, key: string): key is keyof T & stri
 }
 
 type Field = keyof Fields;
-const fieldKeys = Object.keys(emptyFields) as Field[];
 export const powerConfirmationThreshold = 99;
 
 function parsePower(power: string) {
@@ -49,83 +48,74 @@ export function needsPowerConfirmation(power: string) {
   return (parsePower(power) ?? 0) > powerConfirmationThreshold;
 }
 
-export function toFacts(
-  fields: Fields,
-  conflicts: readonly Field[] = [],
-  powerConfirmed = false,
-  issueAlternatives: readonly string[] = [],
-): RegistrationFacts {
+function declared<T>(value: T | undefined): Fact<T> | undefined {
+  return value === undefined ? undefined : { value, confidence: "declared", provenance: "declared" };
+}
+
+export function toFacts(fields: Fields, powerConfirmed = false): RegistrationFacts {
   const { scope, title, region, power, energy, first, issue, timing, shipping } = fields;
   const cv = needsPowerConfirmation(power) && !powerConfirmed ? undefined : parsePower(power);
-  function fact<T>(keys: readonly Field[], value?: T): Fact<T> | undefined {
-    // Une contradiction du lien ne fournit aucune observation fiscale qualifiée.
-    if (keys.some((key) => conflicts.includes(key))) return { confidence: "conflicting", observations: [] };
-    return value === undefined ? undefined : { value, confidence: "declared", provenance: "declared" };
-  }
-  const territory = fact<Region>(["region"], hasKey(regions, region) ? region : undefined);
+  const territory = declared<Region>(hasKey(regions, region) ? region : undefined);
   const eventTiming = hasKey(timings, timing) ? timing === "planned" ? "planned" : "actual" : undefined;
-  const eventConflict = conflicts.some((key) => key === "title" || key === "timing" || key === "issue");
-  const observedDates = conflicts.includes("issue") ? issueAlternatives : isCivilDate(issue) ? [issue] : [];
-  const event: RegistrationFacts["event"] = eventConflict
-    ? {
-      confidence: "conflicting",
-      observations: observedDates.map((date) => ({
-        value: { date, timing: eventTiming }, confidence: "declared", provenance: "declared",
-      })),
-    }
-    : fact<TaxEvent>([], hasKey(titles, title) && eventTiming && isCivilDate(issue) ? {
-      title, procedure: "ordinary-transfer", date: issue, timing: eventTiming,
-      basis: timing === "payment" ? "linked-payment" : "delivery",
-    } : undefined);
   return {
-    corridor: fact(["scope"], hasKey(scopes, scope) ? scope : undefined),
-    event,
+    corridor: declared(hasKey(scopes, scope) ? scope : undefined),
+    event: declared<Partial<TaxEvent>>(isCivilDate(issue) ? {
+      date: issue,
+      title: hasKey(titles, title) ? title : undefined,
+      procedure: "ordinary-transfer",
+      timing: eventTiming,
+      basis: eventTiming ? timing === "payment" ? "linked-payment" : "delivery" : undefined,
+    } : undefined),
     homeRegion: title === "definitive" ? territory : undefined,
     cpiApplicationRegion: title === "taxable-cpi" || title === "identical-after-cpi" ? territory : undefined,
-    powerCv: fact(["power"], cv),
-    energy: fact<Energy>(["energy"], hasKey(energies, energy) ? energy : undefined),
-    firstRegistration: fact(["first"], isCivilDate(first) ? first : undefined),
-    shipmentDate: fact(["shipping"], isCivilDate(shipping) ? shipping : undefined),
+    powerCv: declared(cv),
+    energy: declared<Energy>(hasKey(energies, energy) ? energy : undefined),
+    firstRegistration: declared(isCivilDate(first) ? first : undefined),
+    shipmentDate: declared(isCivilDate(shipping) ? shipping : undefined),
   };
 }
 
-export function readUniqueParam(params: URLSearchParams, key: string) {
-  const values = params.getAll(key);
-  const value = values[0] ?? "";
-  return values.some((entry) => entry !== value) ? undefined : value;
-}
-
-export function readFields(params: URLSearchParams) {
-  const fields = { ...emptyFields };
-  const conflicts: Field[] = [];
-  for (const key of fieldKeys) {
-    const value = readUniqueParam(params, key);
-    if (value === undefined) conflicts.push(key);
-    else fields[key] = value;
-  }
+export function sanitizeFields(fields: Fields): Fields {
   const { scope, title, region, timing, energy, first, issue, shipping, power } = fields;
   return {
-    fields: {
-      scope: hasKey(scopes, scope) ? scope : "",
-      title: hasKey(titles, title) ? title : "",
-      region: !conflicts.includes("title") && hasKey(regions, region) ? region : "",
-      timing: hasKey(timings, timing) ? timing : "",
-      energy: hasKey(energies, energy) ? energy : "",
-      first: isCivilDate(first) ? first : "",
-      issue: isCivilDate(issue) ? issue : "",
-      shipping: isCivilDate(shipping) ? shipping : "",
-      power: parsePower(power) === undefined ? "" : power,
-    },
-    conflicts,
-    issueAlternatives: conflicts.includes("issue")
-      ? [...new Set(params.getAll("issue").map((date) => isCivilDate(date) ? date : ""))].sort()
-      : [],
+    scope: hasKey(scopes, scope) ? scope : "",
+    title: hasKey(titles, title) ? title : "",
+    region: hasKey(titles, title) && hasKey(regions, region) ? region : "",
+    timing: hasKey(timings, timing) ? timing : "",
+    energy: hasKey(energies, energy) ? energy : "",
+    first: isCivilDate(first) ? first : "",
+    issue: isCivilDate(issue) ? issue : "",
+    shipping: isCivilDate(shipping) ? shipping : "",
+    power: parsePower(power) === undefined ? "" : power,
   };
 }
 
-export function updateFields(fields: Fields, conflicts: readonly Field[], key: Field, value: string): Fields {
-  const titleChanged = key === "title" && (conflicts.includes("title") || fields.title !== value);
-  const regionChanged = titleChanged && (conflicts.includes("title") || (value === "definitive") !== (fields.title === "definitive"));
+export function readRegistrationLink(params: URLSearchParams) {
+  const unique = new Map<string, string>();
+  for (const [key, value] of params) {
+    if (unique.has(key) && unique.get(key) !== value) return { status: "conflicting" } as const;
+    unique.set(key, value);
+  }
+  return {
+    status: "valid",
+    publicationId: unique.get("jeu"),
+    fields: sanitizeFields({
+      scope: unique.get("scope") ?? "",
+      title: unique.get("title") ?? "",
+      region: unique.get("region") ?? "",
+      timing: unique.get("timing") ?? "",
+      energy: unique.get("energy") ?? "",
+      first: unique.get("first") ?? "",
+      issue: unique.get("issue") ?? "",
+      shipping: unique.get("shipping") ?? "",
+      power: unique.get("power") ?? "",
+    }),
+  } as const;
+}
+
+export function updateFields(fields: Fields, key: Field, value: string): Fields {
+  const titleChanged = key === "title" && fields.title !== value;
+  const regionChanged = titleChanged && (!fields.title || (value === "definitive") !== (fields.title === "definitive"));
   const eventChanged = titleChanged || key === "timing" && fields.timing !== value;
   return { ...fields, ...(regionChanged ? { region: "" } : {}), ...(eventChanged ? { issue: "" } : {}), [key]: value };
 }

@@ -20,9 +20,9 @@ type DeclaredFact<T> = {
   readonly confidence: "declared" | "supported";
 };
 
-export type Fact<T, Observation = T> =
+export type Fact<T> =
   | DeclaredFact<T>
-  | { readonly confidence: "conflicting"; readonly observations: readonly DeclaredFact<Observation>[] };
+  | { readonly confidence: "conflicting"; readonly observations: readonly DeclaredFact<T>[] };
 
 export type Energy = "essence" | "gazole" | "fuel-hybrid" | "EL" | "H2" | "HE" | "HH";
 export type Title = "definitive" | "taxable-cpi" | "identical-after-cpi";
@@ -39,7 +39,7 @@ export interface RegistrationFacts {
   // Confirmer ensemble acheteur particulier, VP/M1 d’occasion déjà immatriculée
   // en France comme véhicule de tourisme, mutation ordinaire, expédition métropolitaine.
   readonly corridor?: Fact<"ordinary" | "excluded">;
-  readonly event?: Fact<TaxEvent, Partial<TaxEvent>>;
+  readonly event?: Fact<Partial<TaxEvent>>;
   readonly homeRegion?: Fact<Region>;
   readonly cpiApplicationRegion?: Fact<Region>;
   readonly powerCv?: Fact<number>;
@@ -54,7 +54,7 @@ type Reason =
   | "scope-unknown" | "scope-excluded" | "event-unknown" | "region-unknown"
   | "power-unknown" | "energy-unknown" | "first-registration-invalid"
   | "fact-conflict" | "leap-anniversary" | "coverage-gap" | "rule-conflict"
-  | "shipment-transition" | "shipment-date-unknown" | "stale-source";
+  | "shipment-transition" | "shipment-date-unknown" | "shipment-before-issue" | "stale-source";
 
 interface Trace {
   readonly publication: string;
@@ -80,7 +80,7 @@ export interface Estimate {
 type Outcome = Omit<Extract<Post, { status: "calculated" }>, keyof Trace>
   | Omit<Extract<Post, { reason: Reason }>, keyof Trace>;
 
-function value<T>(fact?: Fact<T, unknown>): T | undefined {
+function value<T>(fact?: Fact<T>): T | undefined {
   return fact?.confidence === "conflicting" ? undefined : fact?.value;
 }
 
@@ -121,6 +121,7 @@ export function estimateRegistration(
     && (event.basis === "delivery" || event.basis === "linked-payment")
     && (event.timing === "actual" || event.timing === "planned")
     && isCivilDate(event.date) ? event.date : undefined;
+  const issueDate = isCivilDate(event?.date) ? event.date : undefined;
   const regionKey = title === "definitive" ? "homeRegion" : "cpiApplicationRegion";
   const region = supportedTitle ? value(facts[regionKey]) : undefined;
   const territoryRules = publication.rules.filter((rule) => rule.territory === region && rule.role === "base");
@@ -239,30 +240,27 @@ export function estimateRegistration(
   });
 
   const shipment = value(facts.shipmentDate);
-  const Y5 = post(shipment ? ["shipmentDate"] : ["event", "shipmentDate"], shipment ?? eventDate, (use) => {
+  const Y5 = post(shipment ? ["shipmentDate"] : ["event", "shipmentDate"], shipment ?? issueDate, (use) => {
     if (shipment !== undefined && !isCivilDate(shipment)) return unresolved("shipment-date-unknown");
-    const date = shipment ?? eventDate;
+    const date = shipment ?? issueDate;
     if (!date) return unresolved("shipment-date-unknown");
-
-    const issueDates = eventDate ? [eventDate] : competingEvents.map(({ value }) => value.date);
-    const planned = event?.timing === "planned" || competingEvents.some(({ value }) => value.timing === "planned");
+    const issueDates = competingEvents.length ? competingEvents.map(({ value }) => value.date) : [issueDate];
     if (!issueDates.every(isCivilDate)) return unresolved("event-unknown");
-    if (issueDates.some((issue) => issue > date)) return unresolved("shipment-date-unknown");
+    if (issueDates.some((issue) => issue > date)) return unresolved("shipment-before-issue");
 
+    // Un statut absent exige la validité du tarif aussi bien en prévision qu’en historique.
+    const planned = competingEvents.length
+      ? competingEvents.some(({ value }) => value.timing !== "actual")
+      : event?.timing !== "actual";
     const rule = use("shipment", "FR", date, planned);
     if (typeof rule?.value !== "number") return unresolved("coverage-gap");
 
-    // Même montant à l’envoi et à chaque date de délivrance possible.
-    for (const issueDate of issueDates) {
-      if (issueDate !== date && use("shipment", "FR", issueDate, planned)?.value !== rule.value) {
+    for (const issue of issueDates) {
+      if (issue !== date && use("shipment", "FR", issue, planned)?.value !== rule.value) {
         return unresolved("shipment-transition");
       }
     }
     const shipmentRules = publication.rules.filter((candidate) => candidate.role === "shipment" && candidate.territory === "FR");
-    if (shipment && !issueDates.length && shipmentRules.some((candidate) => candidate.coveredFrom <= shipment
-      && (candidate.effectiveFrom === null || candidate.effectiveFrom <= shipment) && candidate.value !== rule.value)) {
-      return unresolved("shipment-transition");
-    }
     if (!shipment && (rule.coveredTo !== null || rule.effectiveTo !== null
       || shipmentRules.some((candidate) => candidate.coveredFrom > date))) {
       return unresolved("shipment-transition");
