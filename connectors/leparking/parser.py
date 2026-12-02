@@ -19,6 +19,7 @@ CHALLENGE = re.compile(
     rb"captcha|challenge-form|cf-turnstile|cf-chl-|challenge-platform|verify (?:that )?you are human|access denied|just a moment\.\.\.|v\xc3\xa9rifiez que vous \xc3\xaates humain",
     re.IGNORECASE,
 )
+TAB_KEYS = ("tab_id", "cur_page", "cur_trie", "query", "critere", "sliders", "req_num")
 
 
 def result_url(url):
@@ -79,10 +80,17 @@ def reload_fields(tree, page):
     try:
         context = payload("ajax", "context")
         tabs = payload("tab", "tabs")
-        if not isinstance(context, dict) or not isinstance(tabs, dict):
+        if not isinstance(context, dict):
             return None
         tab_id = context.get("tab_id")
-        if not isinstance(tab_id, str) or not isinstance(tabs.get(tab_id), dict):
+        if not isinstance(tab_id, str):
+            return None
+        if tabs == []:
+            # Observed on 2 Dec 2026: pages served in reply to the reload POST declare
+            # `var tabs = [];`. Rebuild the active tab from the page's own context with
+            # the keys the first (GET) page uses for that tab.
+            tabs = {tab_id: {k: context[k] for k in TAB_KEYS if k in context}}
+        if not isinstance(tabs, dict) or not isinstance(tabs.get(tab_id), dict):
             return None
         context["cur_page"] = tabs[tab_id]["cur_page"] = page
         fields.update(ajax=json.dumps(context), tab=json.dumps(tabs))

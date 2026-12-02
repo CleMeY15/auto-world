@@ -76,6 +76,27 @@ class Connector(unittest.TestCase):
             {"t0": {"cur_page": 2}, "t1": {"cur_page": 3}},
         )
 
+    def test_reload_reply_with_empty_tabs(self):
+        # Shape of the live reply to the reload POST (2 Dec 2026): tabs is an empty list.
+        selected = '<ul class="pagin"><li class="pagin_selected">2</li></ul>'
+        nav = '<ul class="pagin"><li class="btn-next"><a href="javascript:ctrl.set_pageReload(3)">Suivant</a></li></ul>'
+        reply = FORM.replace(
+            'var tabs={"t0":{"cur_page":1},"t1":{"cur_page":3}};', "var tabs = [];"
+        ).replace('"cur_page":1}', '"cur_page":2,"cur_trie":"distance","nb_results":9}')
+        target = parse(page(selected + card() + nav + reply), URL + "?page=2")[2]
+        self.assertEqual(target.url, URL + "?page=3")
+        self.assertEqual(json.loads(target.form["ajax"])["cur_page"], 3)
+        self.assertEqual(
+            json.loads(target.form["tab"]),
+            {"t0": {"tab_id": "t0", "cur_page": 3, "cur_trie": "distance", "query": "critères réels"}},
+        )
+        for broken in ("var tabs = {};", 'var tabs = "t0";'):
+            other = reply.replace("var tabs = [];", broken)
+            self.assertEqual(
+                parse(page(selected + card() + nav + other), URL + "?page=2")[2],
+                "unsupported_pagination",
+            )
+
     def test_collect_follows_public_form_and_limits_rows(self):
         nav = '<ul class="pagin"><li class="btn-next"><a href="javascript:ctrl.set_pageReload(2)">2</a></li></ul>'
         reload_form = FORM
