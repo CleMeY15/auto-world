@@ -1,5 +1,19 @@
 # Passation courante
 
+## Reprise par l'équipe T3 — 2 décembre 2026
+
+Pilotage : Claude Opus 5.5. Lire d'abord la [révision de roadmap](../ROADMAP.md#révision-du-2-décembre-2026--reprise-par-léquipe-t3), l'[audit](../docs/audit/AUDIT-2026-12-02.md) et [ADR-0043](../docs/decisions/ADR-0043-leboncoin-stop-condition.md). Tout ce qui suit cette section est historique.
+
+| Voie | Prochaine action | Responsable |
+| --- | --- | --- |
+| Conformité (M0) | Arrêter `autofind-rust-exports.timer`, retirer Leboncoin du catalogue membre, sortir `services/scraper/` et `docs/legal/` du checkout | Propriétaire, puis PR de retrait par le pilotage |
+| Revue (M0/M3) | Revue Astra des PR 360 à 363, corrections, fusion | Astra, puis pilotage |
+| Analyse d'annonce (M1) | Réaliser [TASK-0209](tasks/TASK-0209-listing-copilot.md) | Développement Claude, worktree dédié |
+| Coût réel (M2) | ADR du moteur de règles et premier corridor : immatriculation d'un véhicule d'occasion en France | Pilotage |
+| Recette J0 (0199/0200) | Verdict d'utilisabilité sur téléphone | Propriétaire |
+
+Le checkout principal `/home/autoworld/projects/auto-world` est en retard de 557 commits et contient du travail non commité de la voie gelée : ne pas y développer, partir d'`origin/main` dans un worktree.
+
 ## Développement autonome — 30 novembre 2026
 
 Instruction du propriétaire : développer les propositions approuvées. [Registre actif](../docs/product/BUYER_IMPLEMENTATION_2026-11-30.md), [contrat des premières tranches](../docs/decisions/ADR-0040-buyer-decision-first-slice.md). 0205/0206 sont prêts pour implémentation en checkouts isolés ; aucune nouvelle fonctionnalité n’est encore acceptée. Historique, sauvegarde durable, suivi, recherche/import et clôtures de recette restent à traiter selon leurs dépendances.

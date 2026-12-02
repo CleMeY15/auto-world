@@ -1,5 +1,37 @@
 # ROADMAP MASTER — Auto World Search
 
+## Révision du 2 décembre 2026 — reprise par l'équipe T3
+
+Le propriétaire confie la suite à l'équipe T3 décrite dans [TEAM.md](TEAM.md) : pilotage et développement Claude Opus 5.5, revue GPT-6.2 Astra, rédaction Gemini 4 Neon. L'[audit du 2 décembre](docs/audit/AUDIT-2026-12-02.md) fonde cette révision. La direction produit du 30 novembre ci-dessous reste valable ; cette section change l'ordre et la façon de livrer.
+
+**Arrêt immédiat de la voie Leboncoin.** Sa pièce d'autorisation n'est pas vérifiée et a expiré le 15 janvier 2026. Le code de collecte contourne la protection anti-robot du site. Le catalogue membre privé sert pourtant ces annonces. [ADR-0043](docs/decisions/ADR-0043-leboncoin-stop-condition.md) gèle la voie et liste les actions de retrait. Aucun agent ne poursuit ce code.
+
+**Thèse produit.** Un comparateur d'annonces de plus n'a pas d'avantage durable, surtout sans inventaire. Auto World devient le **copilote de la décision d'achat** : il apporte sa valeur sur toute annonce, y compris celle que l'acheteur a trouvée ailleurs. Il dit ce qui est déclaré, inconnu et incohérent, calcule le coût réel d'acquisition à partir des règles officielles datées et suit la décision jusqu'à l'achat. L'inventaire sous contrat vient enrichir ce copilote au lieu de le conditionner.
+
+### Jalons révisés
+
+| Jalon | Résultat acheteur | Contenu | État au 2 décembre |
+| --- | --- | --- | --- |
+| M0 — Assainir | Un dépôt sain, sans risque juridique | ADR-0043 appliqué ; checkout principal resynchronisé ; revue puis fusion des PR 360 à 363 ; un seul nom de produit (choix du propriétaire) | En cours |
+| M1 — Analyser n'importe quelle annonce | Coller une annonce, obtenir une fiche déclaré / inconnu / à vérifier / à demander, l'ajouter à la comparaison | [TASK-0209](roadmap/tasks/TASK-0209-listing-copilot.md), analyseur déterministe FR/DE et corpus annoté | READY |
+| M2 — Connaître le vrai coût | Coût d'immatriculation en France calculé, puis coût rendu Allemagne → France poste par poste | Moteur de règles versionnées (sources officielles, dates d'effet, cas de référence) qui remplace la readiness de [TASK-0010](roadmap/tasks/TASK-0010-fiscal-rule-versioning-readiness.md) par un consommateur réel : le budget 0205 | À cadrer (ADR) |
+| M3 — Revenir et être prévenu | Sélection entre appareils, historique de prix, alertes choisies | PR 360 à 363, puis événements idempotents et un canal de notification | Code prêt, revue en cours |
+| M4 — Inventaire sous contrat | Offres réelles par la porte d'entrée | Flux de concessionnaires et partenaires sous contrat ; registre canonique, provenance et retraits ; mesure 0204 sur le stock réel | Démarches commerciales du propriétaire |
+| M5 — Application et international | iOS/Android, corridors hors UE dont Corée, recherche en langage naturel | Expo sur le design system partagé ; corridors qualifiés un par un ; IA outillée qui appelle les moteurs déterministes | Horizon |
+
+M1 et M2 ne dépendent d'aucune source réelle et peuvent avancer en parallèle dans deux worktrees. M3 dépend de la revue Astra. M4 dépend de contrats que seul le propriétaire peut signer. La qualification d'infrastructure TASK-0005/0005A reste différée jusqu'à un lancement public (ADR-0028).
+
+### Ce qui rend le produit innovant
+
+1. **Analyse universelle d'annonce** (M1) : utile sur n'importe quel site et n'importe quel pays, sans collecte.
+2. **Coût réel explicable** (M2) : chaque euro relié à sa règle, sa source officielle et sa date d'effet ; un poste inconnu reste visible comme inconnu.
+3. **Dossier de décision** : annonces analysées, comparaison, budget, questions vendeur et preuves datées réunis dans un seul document partageable.
+4. **Agent d'achat outillé** (M5) : l'IA comprend la demande et explique ; les moteurs déterministes calculent et font foi.
+
+### Voie légère de livraison
+
+Le cérémonial complet (checkpoints source/main, PR de consignation, validation détaillée) reste obligatoire pour les frontières sensibles : données réelles, identité et comptes, paiement, fiscalité, IA, infrastructure. Un changement UI ou documentaire à faible risque suit la [voie légère](docs/DEVELOPMENT_WORKFLOW.md#voie-légère) : une PR avec ses tests, la CI verte, une revue Astra et une note de validation d'une page. Aucune PR distincte ne sert à « consigner » la livraison d'une autre.
+
 ## Direction produit — révision du 30 novembre 2026
 
 **Trouver le meilleur achat automobile parmi plusieurs marchés, comprendre son coût d'acquisition et suivre sa décision jusqu'au contact vendeur.** Le propriétaire confirme les trois ambitions ensemble : meilleur achat, import au coût total et couverture mondiale. La France est la première destination à qualifier ; l'Europe, la Corée et les autres marchés restent dans la trajectoire.

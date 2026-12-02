@@ -28,6 +28,7 @@ Create an ADR before introducing a cross-service contract or changing a previous
 ## Plans under implementation
 
 - [ADR-0040 — Première tranche de décision acheteur](ADR-0040-buyer-decision-first-slice.md) : comparaison d’offres relues et budget préparatoire sans moteur fiscal ; réalisation 0205/0206 autorisée, revue et qualification en attente.
+- [ADR-0043 — Gel de la voie Leboncoin](ADR-0043-leboncoin-stop-condition.md) : droit d'usage non établi, pièce expirée, collecte par contournement ; aucune collecte ni exposition, réactivation seulement sur contrat vérifié.
 
 - [ADR-0024 — Official registration simulator handoff](ADR-0024-official-registration-guide.md): TASK-0114 static preparation page and explicit external navigation only; no fiscal engine, data transfer or infrastructure admission.
 
