@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  estimateRegistration, isCivilDate, registrationFr20261202 as publication, regions, sources,
+  estimateRegistration, isCivilDate, registrationFr20261202 as publication, registrationFr20261202Original, regions, sources,
 } from "../dist/index.js";
 
 const asOf = "2026-12-02";
@@ -147,7 +147,8 @@ test("les preuves sont ancrées dans le dossier et aucune paire de versions d'un
     assert.ok(rule.sources.length);
     for (const id of rule.sources) {
       const source = sources[id];
-      assert.ok(source && dossier.includes(source.url) && dossier.includes(`« ${source.excerpt} »`), id);
+      assert.ok(source && dossier.includes(source.url), id);
+      assert.ok(dossier.includes(source.excerpt === null ? source.dossierText : `« ${source.excerpt} »`), id);
       assert.ok(isCivilDate(source.consultedOn) && (source.publishedOn === null || isCivilDate(source.publishedOn)));
     }
     for (const date of [rule.effectiveFrom, rule.effectiveTo, rule.coveredFrom, rule.coveredTo]) {
@@ -202,4 +203,51 @@ test("bornes, dates civiles, âge ambigu avec tarif énergie prioritaire et retr
   assert.equal(estimateRegistration(ordinary("NOR", "2025-04-30", "2021-01-01", "EL"), asOf).posts.Y1.cents, 0);
   assert.equal(estimateRegistration(ordinary("NOR", "2025-05-01", "2021-01-01", "EL"), asOf).posts.Y1.reason, "coverage-gap");
   assert.equal(estimateRegistration(normandie, asOf, { ...publication, rules: [] }).totalCents, undefined);
+});
+
+test("une puissance invalide ne liquide pas Y1 et une puissance entière élevée conserve son calcul", () => {
+  for (const cv of [0, -1, 2.5, Infinity, NaN, Number.MAX_SAFE_INTEGER + 1, "5"]) {
+    const result = estimateRegistration({ ...normandie, powerCv: declared(cv) }, asOf);
+    assert.equal(result.posts.Y1.reason, "power-unknown");
+    assert.equal(result.posts.Y4.cents, 1100);
+    assert.equal(result.posts.Y5.cents, 276);
+    assert.equal(result.totalCents, undefined);
+  }
+  assert.equal(estimateRegistration({ ...normandie, powerCv: declared(1_000_000) }, asOf).totalCents, 6_000_001_376);
+});
+
+test("l’événement incomplet ou invalide ne liquide ni Y1 ni Y4", () => {
+  for (const overrides of [{ basis: undefined }, { timing: undefined }, { basis: "sale" }, { timing: "unknown" }, { date: ["2026-12-02"] }]) {
+    const result = estimateRegistration({
+      ...normandie, event: event(asOf, "definitive", overrides), shipmentDate: declared(asOf),
+    }, asOf);
+    assert.equal(result.posts.Y1.reason, "event-unknown");
+    assert.equal(result.posts.Y4.reason, "event-unknown");
+    assert.equal(result.posts.Y5.cents, 276);
+    assert.equal(result.totalCents, undefined);
+  }
+});
+
+test("Y5 s’abstient après une bascule possible quand la délivrance reste inconnue", () => {
+  const unknownIssue = { corridor: declared("ordinary"), shipmentDate: declared("2026-12-03") };
+  const ambiguous = estimateRegistration(unknownIssue, asOf, transition);
+  assert.equal(ambiguous.posts.Y5.reason, "shipment-transition");
+  assert.equal(ambiguous.totalCents, undefined);
+  const shippedBefore = estimateRegistration({ ...unknownIssue, shipmentDate: declared(asOf) }, asOf, transition);
+  assert.equal(shippedBefore.posts.Y5.cents, 276);
+  const issuedAfter = estimateRegistration({ ...unknownIssue, event: event("2026-12-03") }, asOf, transition);
+  assert.equal(issuedAfter.posts.Y5.cents, 300);
+});
+
+test("la nouvelle preuve hybride des Hauts-de-France cite le § 200 et conserve le rejeu", () => {
+  const facts = ordinary("HDF", "2025-03-01", "2021-01-01", "fuel-hybrid");
+  const current = estimateRegistration(facts, asOf);
+  const previous = estimateRegistration(facts, asOf, registrationFr20261202Original);
+  const rule = current.posts.Y1.rules.find(({ role }) => role === "fuel-hybrid");
+  assert.equal(current.totalCents, 22376);
+  assert.equal(previous.totalCents, current.totalCents);
+  assert.equal(rule.coveredFrom, "2025-03-01");
+  assert.ok(rule.sources.some((id) => sources[id].reference.endsWith("§ 200")));
+  assert.equal(rule.previousVersion, previous.posts.Y1.rules.find(({ role }) => role === "fuel-hybrid").version);
+  assert.equal(publication.previousPublication, previous.posts.Y1.publication);
 });

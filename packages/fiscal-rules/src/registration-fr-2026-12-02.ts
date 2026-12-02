@@ -28,6 +28,7 @@ type RuleValue = number | "ordinary" | "nearest-euro-half-up" | "delivery" | "ha
 export interface Rule {
   readonly series: string;
   readonly version: string;
+  readonly previousVersion?: string;
   readonly role: Role;
   readonly territory: Region | "FR";
   readonly value: RuleValue;
@@ -41,6 +42,7 @@ export interface Rule {
 
 export interface Publication {
   readonly id: string;
+  readonly previousPublication?: string;
   readonly contract: typeof contractVersion;
   readonly composition: typeof composition;
   readonly rules: readonly Rule[];
@@ -78,7 +80,7 @@ function base(
   return rule("base", region, cents, "cents/CV", effect, from, to, sources, end);
 }
 
-export const registrationFr20261202: Publication = {
+export const registrationFr20261202Original: Publication = {
   id: "fr-occasion-vp-2026-12-02.1",
   contract: contractVersion,
   composition,
@@ -122,4 +124,17 @@ export const registrationFr20261202: Publication = {
     base("PAC", 5900, "2025-01-01", "2025-01-01", ["paca59"], "2025-12-31", "2025-12-31"),
     base("PAC", 6000, "2026-01-01", "2026-01-01", ["paca", "dila2026"]),
   ],
+};
+
+export const registrationFr20261202: Publication = {
+  ...registrationFr20261202Original,
+  id: "fr-occasion-vp-2026-12-02.2",
+  previousPublication: registrationFr20261202Original.id,
+  rules: registrationFr20261202Original.rules.map((entry) =>
+    entry.role === "fuel-hybrid" && entry.territory === "HDF" ? {
+      ...entry,
+      version: `${entry.series}@${entry.coveredFrom}.2`,
+      previousVersion: entry.version,
+      sources: ["hybrid", "energyCodes", "hdfHybridDoctrine"],
+    } : entry),
 };

@@ -16,7 +16,7 @@
 .field p, .muted { color: var(--aw-color-text-muted); font-size: var(--aw-font-size-small); }
 .field p { margin: 0; max-inline-size: 70ch; }
 
-.field :is(select, input), .fallback, .secondary {
+.field :is(select, input:not([type="checkbox"])), .fallback, .secondary {
   box-sizing: border-box;
   min-inline-size: 0;
   max-inline-size: 100%;
@@ -29,7 +29,7 @@
   font: inherit;
 }
 
-.field :is(select, input) { inline-size: 100%; }
+.field :is(select, input:not([type="checkbox"])) { inline-size: 100%; }
 .field select { text-overflow: ellipsis; }
 .field input::placeholder { opacity: 1; color: var(--aw-color-text-muted); }
 .field input[type="date"]::-webkit-datetime-edit { padding: 0; }
@@ -75,3 +75,12 @@
 @media (min-width: 62rem) {
   .layout { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--aw-space-8); }
 }
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--aw-space-2);
+  min-block-size: var(--aw-size-touch);
+  cursor: pointer;
+}
+.checkbox input { flex: none; accent-color: var(--aw-color-action); }

@@ -92,12 +92,16 @@ test("calcul hors ligne, aucune requête, clavier, copie et partage privé rejou
   expect(share.search).toBe("");
   const params = new URLSearchParams(share.hash.slice("#carte-grise?".length));
   expect(Object.fromEntries(params)).toEqual({
-    jeu: "fr-occasion-vp-2026-12-02.1", scope: "ordinary", title: "definitive", region: "IDF",
+    jeu: "fr-occasion-vp-2026-12-02.2", scope: "ordinary", title: "definitive", region: "IDF",
     power: "5", energy: "essence", first: "2021-12-02", timing: "planned", issue: "2026-12-02",
   });
   expect(requests).toEqual([]);
 
   await context.setOffline(false);
+  await page.goto(share.href);
+  await expect(result(page).getByText(total)).toBeVisible();
+  params.set("jeu", "fr-occasion-vp-2026-12-02.1");
+  share.hash = `carte-grise?${params}`;
   await page.goto(share.href);
   await expect(result(page).getByText(total)).toBeVisible();
   params.set("jeu", "indisponible");
@@ -142,4 +146,80 @@ test("matrice clair et sombre, contraste WCAG et texte à 200 %", async ({ page,
       await expect(page.getByRole("link", { name: "Continuer sur Service Public" })).toBeVisible();
     }
   }
+});
+
+test("la confirmation P.6 est explicite et doit être renouvelée après une modification", async ({ page }) => {
+  await page.goto("/carte-grise");
+  await fillOrdinary(page);
+  await page.getByLabel("Région de votre domicile habituel").selectOption("NOR");
+  const power = page.getByLabel("Puissance fiscale (P.6)");
+  await power.fill("1000000");
+  await page.getByRole("button", { name: "Estimer le coût" }).click();
+  await expect(power).toHaveAccessibleDescription(/Au-delà de 99 CV/u);
+  await expect(result(page).locator("summary").filter({ hasText: "Y1" })).toContainText("Non calculé");
+  await expect(result(page).locator("summary").filter({ hasText: "Y4" })).toContainText(/11,00\s*€/u);
+  await expect(result(page).getByText("Total estimé", { exact: true })).toHaveCount(0);
+
+  const confirmation = page.getByRole("checkbox", { name: "Je confirme la puissance indiquée en P.6." });
+  await confirmation.check();
+  await expect(result(page).getByText(/^60\s000\s013,76\s*€$/u)).toBeVisible();
+  await power.fill("101");
+  await expect(confirmation).not.toBeChecked();
+  await expect(result(page).getByText("Total estimé", { exact: true })).toHaveCount(0);
+});
+
+test("les paramètres divergents d’un lien bloquent uniquement les postes concernés", async ({ page }) => {
+  const options = {
+    jeu: "fr-occasion-vp-2026-12-02.2", scope: "ordinary", title: "definitive", region: "IDF",
+    power: "5", energy: "essence", first: "2021-12-02", timing: "planned", issue: "2026-12-02", shipping: "2026-12-02",
+  };
+  const row = (code: string) => result(page).locator("summary").filter({ hasText: code });
+  const params = new URLSearchParams(options);
+  params.append("power", "5");
+  await page.goto(`/carte-grise#carte-grise?${params}`);
+  await expect(result(page).getByText(total)).toBeVisible();
+  for (const [key, other, affected] of [
+    ["power", "6", "Y1"], ["region", "NOR", "Y1"], ["issue", "2026-02-12", "Y4"], ["shipping", "2026-12-03", "Y5"],
+  ]) {
+    const ambiguous = new URLSearchParams(options);
+    ambiguous.append(key!, other!);
+    await page.goto(`/carte-grise#carte-grise?${ambiguous}`);
+    await expect(page.getByText("Le lien contient des valeurs contradictoires.", { exact: false })).toBeVisible();
+    await expect(row(affected!)).toContainText("Non calculé");
+    await expect(row(affected === "Y5" ? "Y4" : "Y5")).toContainText(/(?:11,00|2,76)\s*€/u);
+    await expect(result(page).getByText("Total estimé", { exact: true })).toHaveCount(0);
+  }
+  params.append("power", "6");
+  await page.goto(`/carte-grise#carte-grise?${params}`);
+  await page.getByLabel("Puissance fiscale (P.6)").fill("5");
+  await expect(result(page).getByText(total)).toBeVisible();
+});
+
+test.describe("saisie en français", () => {
+  test.use({ locale: "fr-FR", viewport: { width: 390, height: 844 } });
+
+  test("les confirmations distinguent le 2 décembre du 12 février en Île-de-France", async ({ page, browserName }, testInfo) => {
+    await page.goto("/carte-grise");
+    await fillOrdinary(page);
+    const issue = page.getByLabel("Date de délivrance du titre taxable");
+    await expect(issue).toHaveAccessibleDescription(/2 décembre 2026/u);
+    await expect(page.getByLabel("Première immatriculation (B)")).toHaveAccessibleDescription("2 décembre 2021");
+    await page.getByText("Préciser la date d’envoi").click();
+    const shipment = page.getByLabel("Envoi du titre définitif (facultatif)");
+    await shipment.fill("2026-12-03");
+    await expect(shipment).toHaveAccessibleDescription("3 décembre 2026");
+    await page.getByRole("button", { name: "Estimer le coût" }).click();
+    await expect(result(page).getByText(total)).toBeVisible();
+
+    if (browserName === "chromium") {
+      const directory = process.env.AW_REGISTRATION_CAPTURES;
+      if (directory) await mkdir(directory, { recursive: true });
+      const name = "carte-grise-chromium-390-fr-FR.png";
+      await page.screenshot({ fullPage: true, path: directory ? path.join(directory, name) : testInfo.outputPath(name) });
+    }
+
+    await issue.fill("2026-02-12");
+    await expect(issue).toHaveAccessibleDescription(/12 février 2026/u);
+    await expect(result(page).getByText(/^288,76\s*€$/u)).toBeVisible();
+  });
 });

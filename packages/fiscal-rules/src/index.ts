@@ -1,11 +1,11 @@
 import { anniversaries, isCivilDate } from "./dates.js";
 import {
-  contractVersion, registrationFr20261202, regions,
+  contractVersion, registrationFr20261202, registrationFr20261202Original, regions,
   type Publication, type Rule, type Region,
 } from "./registration-fr-2026-12-02.js";
 import { sources } from "./sources.js";
 
-export { contractVersion, isCivilDate, registrationFr20261202, regions, sources };
+export { contractVersion, isCivilDate, registrationFr20261202, registrationFr20261202Original, regions, sources };
 export type { Publication, Rule, Region };
 
 export const fiscalRulesBoundary = {
@@ -110,7 +110,10 @@ export function estimateRegistration(
   const event = value(facts.event);
   const title = event?.title;
   const supportedTitle = title === "definitive" || title === "taxable-cpi" || title === "identical-after-cpi";
-  const eventDate = supportedTitle && event?.procedure === "ordinary-transfer" && isCivilDate(event.date) ? event.date : undefined;
+  const eventDate = supportedTitle && event?.procedure === "ordinary-transfer"
+    && (event.basis === "delivery" || event.basis === "linked-payment")
+    && (event.timing === "actual" || event.timing === "planned")
+    && isCivilDate(event.date) ? event.date : undefined;
   const regionKey = title === "definitive" ? "homeRegion" : "cpiApplicationRegion";
   const region = supportedTitle ? value(facts[regionKey]) : undefined;
   const territoryRules = publication.rules.filter((rule) => rule.territory === region && rule.role === "base");
@@ -120,7 +123,12 @@ export function estimateRegistration(
   let staleEvidence = territoryRules.some((rule) =>
     rule.coveredFrom === latestTerritoryRule?.coveredFrom && stale(rule, asOf));
 
-  function post(keys: readonly FactKey[], date: string | undefined, evaluate: (use: SelectRule) => Outcome): Post {
+  function post(
+    keys: readonly FactKey[],
+    date: string | undefined,
+    evaluate: (use: SelectRule) => Outcome,
+    optionalFacts: readonly FactKey[] = [],
+  ): Post {
     const rules: Rule[] = [];
     let failure: Reason | undefined;
 
@@ -145,7 +153,7 @@ export function estimateRegistration(
       return rule;
     }
 
-    const factKeys: readonly FactKey[] = ["corridor", ...keys];
+    const factKeys: readonly FactKey[] = ["corridor", ...keys, ...optionalFacts];
     const relevantFacts = Object.fromEntries(factKeys.flatMap((key) => facts[key] ? [[key, facts[key]]] : []));
     let outcome: Outcome;
     if (scope === "excluded") outcome = { status: "out-of-scope", reason: "scope-excluded" };
@@ -224,7 +232,7 @@ export function estimateRegistration(
   });
 
   const shipment = value(facts.shipmentDate);
-  const Y5 = post(["event", "shipmentDate"], shipment ?? eventDate, (use) => {
+  const Y5 = post(shipment ? ["shipmentDate"] : ["event", "shipmentDate"], shipment ?? eventDate, (use) => {
     if (shipment !== undefined && (!isCivilDate(shipment) || eventDate && shipment < eventDate)) {
       return unresolved("shipment-date-unknown");
     }
@@ -239,13 +247,17 @@ export function estimateRegistration(
       const issue = use("shipment", "FR", eventDate);
       if (issue?.value !== rule.value) return unresolved("shipment-transition");
     }
+    const shipmentRules = publication.rules.filter((candidate) => candidate.role === "shipment" && candidate.territory === "FR");
+    if (shipment && !eventDate && shipmentRules.some((candidate) => candidate.coveredFrom <= shipment
+      && (candidate.effectiveFrom === null || candidate.effectiveFrom <= shipment) && candidate.value !== rule.value)) {
+      return unresolved("shipment-transition");
+    }
     if (!shipment && (rule.coveredTo !== null || rule.effectiveTo !== null
-      || publication.rules.some((candidate) => candidate !== rule && candidate.role === "shipment"
-        && candidate.territory === "FR" && candidate.coveredFrom > date))) {
+      || shipmentRules.some((candidate) => candidate.coveredFrom > date))) {
       return unresolved("shipment-transition");
     }
     return calculated(rule.value, `Redevance de ${formatCents(rule.value)} pour l’envoi du titre définitif.`);
-  });
+  }, shipment ? ["event"] : []);
 
   const result: Estimate = {
     posts: { Y1, Y4, Y5 },

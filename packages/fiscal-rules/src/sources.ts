@@ -220,6 +220,14 @@ export const sources = {
     "publishedOn": "2025-05-28",
     "consultedOn": "2026-12-02"
   },
+  "hdfHybridDoctrine": {
+    "url": "https://bofip.impots.gouv.fr/bofip/13925-PGP.html/identifiant=BOI-AIS-MOB-10-20-30-20250528",
+    "reference": "BOI-AIS-MOB-10-20-30, § 200",
+    "excerpt": null,
+    "dossierText": "tempérament Hauts-de-France jusqu’au 28 février 2025 (BOFiP § 200)",
+    "publishedOn": "2025-05-28",
+    "consultedOn": "2026-12-02"
+  },
   "hdfEnergy": {
     "url": "https://www.service-public.gouv.fr/simulateur/calcul/PrixCV?wpmobileexternal=true",
     "reference": "DILA, simulateur du cheval fiscal",

@@ -36,45 +36,79 @@ function hasKey<T extends object>(record: T, key: string): key is keyof T & stri
   return Object.hasOwn(record, key);
 }
 
-function declared<T>(value: T): Fact<T> {
-  return { value, confidence: "declared", provenance: "declared" };
+type Field = keyof Fields;
+const fieldKeys = Object.keys(emptyFields) as Field[];
+export const powerConfirmationThreshold = 99;
+
+function parsePower(power: string) {
+  const cv = Number(power);
+  return /^[0-9]+$/u.test(power) && Number.isSafeInteger(cv) ? cv : undefined;
 }
 
-export function toFacts(fields: Fields): RegistrationFacts {
+export function needsPowerConfirmation(power: string) {
+  return (parsePower(power) ?? 0) > powerConfirmationThreshold;
+}
+
+export function toFacts(fields: Fields, conflicts: readonly Field[] = [], powerConfirmed = false): RegistrationFacts {
   const { scope, title, region, power, energy, first, issue, timing, shipping } = fields;
-  const territory = hasKey(regions, region) ? declared<Region>(region) : undefined;
+  const cv = needsPowerConfirmation(power) && !powerConfirmed ? undefined : parsePower(power);
+  function fact<T>(keys: readonly Field[], value?: T): Fact<T> | undefined {
+    // Une contradiction du lien ne fournit aucune observation fiscale qualifiée.
+    if (keys.some((key) => conflicts.includes(key))) return { confidence: "conflicting", observations: [] };
+    return value === undefined ? undefined : { value, confidence: "declared", provenance: "declared" };
+  }
+  const territory = fact<Region>(["region"], hasKey(regions, region) ? region : undefined);
   return {
-    corridor: hasKey(scopes, scope) ? declared(scope) : undefined,
-    event: hasKey(titles, title) && hasKey(timings, timing) && isCivilDate(issue) ? declared<TaxEvent>({
+    corridor: fact(["scope"], hasKey(scopes, scope) ? scope : undefined),
+    event: fact<TaxEvent>(["title", "timing", "issue"], hasKey(titles, title) && hasKey(timings, timing) && isCivilDate(issue) ? {
       title, procedure: "ordinary-transfer", date: issue,
       timing: timing === "planned" ? "planned" : "actual",
       basis: timing === "payment" ? "linked-payment" : "delivery",
-    }) : undefined,
+    } : undefined),
     homeRegion: title === "definitive" ? territory : undefined,
     cpiApplicationRegion: title === "taxable-cpi" || title === "identical-after-cpi" ? territory : undefined,
-    powerCv: /^[0-9]{1,14}$/u.test(power) ? declared(Number(power)) : undefined,
-    energy: hasKey(energies, energy) ? declared(energy) : undefined,
-    firstRegistration: isCivilDate(first) ? declared(first) : undefined,
-    shipmentDate: isCivilDate(shipping) ? declared(shipping) : undefined,
+    powerCv: fact(["power"], cv),
+    energy: fact<Energy>(["energy"], hasKey(energies, energy) ? energy : undefined),
+    firstRegistration: fact(["first"], isCivilDate(first) ? first : undefined),
+    shipmentDate: fact(["shipping"], isCivilDate(shipping) ? shipping : undefined),
   };
 }
 
-export function readFields(params: URLSearchParams): Fields {
-  const safe = (key: keyof Fields, values: object) => {
-    const value = params.get(key) ?? "";
-    return hasKey(values, value) ? value : "";
-  };
-  const date = (key: keyof Fields) => {
-    const value = params.get(key) ?? "";
-    return isCivilDate(value) ? value : "";
-  };
-  const power = params.get("power") ?? "";
+export function readUniqueParam(params: URLSearchParams, key: string) {
+  const values = params.getAll(key);
+  const value = values[0] ?? "";
+  return values.some((entry) => entry !== value) ? undefined : value;
+}
+
+export function readFields(params: URLSearchParams) {
+  const fields = { ...emptyFields };
+  const conflicts: Field[] = [];
+  for (const key of fieldKeys) {
+    const value = readUniqueParam(params, key);
+    if (value === undefined) conflicts.push(key);
+    else fields[key] = value;
+  }
+  const { scope, title, region, timing, energy, first, issue, shipping, power } = fields;
   return {
-    scope: safe("scope", scopes), title: safe("title", titles), region: safe("region", regions),
-    timing: safe("timing", timings), energy: safe("energy", energies),
-    first: date("first"), issue: date("issue"), shipping: date("shipping"),
-    power: /^[0-9]{1,14}$/u.test(power) ? power : "",
+    fields: {
+      scope: hasKey(scopes, scope) ? scope : "",
+      title: hasKey(titles, title) ? title : "",
+      region: hasKey(regions, region) ? region : "",
+      timing: hasKey(timings, timing) ? timing : "",
+      energy: hasKey(energies, energy) ? energy : "",
+      first: isCivilDate(first) ? first : "",
+      issue: isCivilDate(issue) ? issue : "",
+      shipping: isCivilDate(shipping) ? shipping : "",
+      power: parsePower(power) === undefined ? "" : power,
+    },
+    conflicts,
   };
+}
+
+const longDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" });
+
+export function formatCivilDate(date: string) {
+  return isCivilDate(date) ? longDate.format(new Date(`${date}T00:00:00Z`)) : "";
 }
 
 export function parisToday(now: Date) {

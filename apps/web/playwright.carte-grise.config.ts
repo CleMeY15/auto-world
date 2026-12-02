@@ -1,6 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
-const baseURL = "http://127.0.0.1:3150";
+const port = Number(process.env.AUTO_WORLD_CARTE_GRISE_PORT ?? "3150");
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new RangeError("AUTO_WORLD_CARTE_GRISE_PORT invalide");
+const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./test/ui",
@@ -19,7 +21,7 @@ export default defineConfig({
     { name: "webkit", use: { browserName: "webkit" } },
   ],
   webServer: {
-    command: "pnpm start --port 3150",
+    command: `pnpm start --port ${port}`,
     url: baseURL,
     reuseExistingServer: false,
     timeout: 60_000,
