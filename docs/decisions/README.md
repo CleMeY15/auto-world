@@ -29,6 +29,7 @@ Create an ADR before introducing a cross-service contract or changing a previous
 
 - [ADR-0040 — Première tranche de décision acheteur](ADR-0040-buyer-decision-first-slice.md) : comparaison d’offres relues et budget préparatoire sans moteur fiscal ; réalisation 0205/0206 autorisée, revue et qualification en attente.
 - [ADR-0043 — Voie Leboncoin hors du périmètre de l'équipe T3](ADR-0043-leboncoin-stop-condition.md) : constats de l'audit ; le propriétaire garde la voie en l'état sous sa responsabilité, l'équipe ne la modifie pas.
+- [ADR-0044 — Contrat du moteur de coût d’immatriculation](ADR-0044-registration-cost-engine.md) — proposé pour revue avec les sources françaises et les cas de référence de TASK-0210.
 
 - [ADR-0024 — Official registration simulator handoff](ADR-0024-official-registration-guide.md): TASK-0114 static preparation page and explicit external navigation only; no fiscal engine, data transfer or infrastructure admission.
 

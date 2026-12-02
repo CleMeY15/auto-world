@@ -2,7 +2,7 @@
 
 P1, jalon M2 « Connaître le vrai coût ». Voie complète : règle fiscale. Statut au 2 décembre 2026 :
 
-- **Étape A — READY** : dossier de sources officielles, interprétation et [ADR-0044](../../docs/decisions/) du contrat du moteur, puis revue indépendante d'architecture et de provenance par Astra. C'est la preuve qu'[ADR-0019](../../docs/decisions/ADR-0019-fiscal-rule-versioning-readiness.md) exige avant tout travail exécutable.
+- **Étape A — livré pour revue** : sources officielles, cas de référence et [ADR-0044](../../docs/decisions/ADR-0044-registration-cost-engine.md). Revue indépendante d’architecture et de provenance par Astra en attente. C'est la preuve qu'[ADR-0019](../../docs/decisions/ADR-0019-fiscal-rule-versioning-readiness.md) exige avant tout travail exécutable.
 - **Étape B — NOT_READY** jusqu'à l'acceptation de l'étape A : paquet `packages/fiscal-rules`, calculateur et interface.
 Pilotage : Claude Opus 5.5. Développement : Claude Opus 5.5 dans un worktree T3 dédié. Revue : GPT-6.2 Astra (architecture, plus fidélité aux sources officielles). Charte : [TEAM.md](../../TEAM.md).
 Base : branche de la révision du 2 décembre (PR 364). Branches : `feat/task-0210a-registration-sources` (étape A), puis `feat/task-0210-registration-cost-engine` (étape B).
@@ -23,9 +23,11 @@ Ce moteur est le premier consommateur exécutable demandé par [ADR-0019](../../
 
 ## Étape A — livrables
 
-1. `docs/fiscal/registration-fr-sources.md` : pour chaque poste et chaque région métropolitaine, la valeur, l'URL officielle, l'article ou la délibération, l'extrait cité, la date de publication, la date d'effet et la date de consultation. Les questions d'interprétation restent ouvertes et visibles.
-2. **ADR-0044** : contrat du moteur. L'événement taxable qui sélectionne la version du tarif doit y être établi à partir des textes, pas supposé (par exemple la date de délivrance du certificat). Il précise aussi la granularité en dates civiles, l'inclusivité des bornes, l'identité des règles, le comportement en cas de trou ou de chevauchement, les sorties « calculé / non calculé / hors périmètre », la politique de péremption et de mise à jour, et l'audit de bout en bout (source → version → résultat).
-3. Cas de référence calculés à la main depuis les sources : au moins deux par région, plus les cas limites. Ils serviront de tests « golden » à l'étape B.
+**Statut** — livré pour revue le 2 décembre 2026. **Fournisseur effectif** — Codex GPT-6.2 Sol (effort élevé). Les 13 tarifs courants sont établis. Les dates, actes ou interprétations qui restent à confirmer figurent dans le dossier.
+
+1. [Dossier des sources officielles](../../docs/fiscal/registration-fr-sources.md) : pour chaque poste et chaque région métropolitaine, la valeur, l'URL officielle, l'article ou la délibération, l'extrait cité, la date de publication, la date d'effet et la date de consultation. Les questions d'interprétation restent ouvertes et visibles.
+2. [ADR-0044](../../docs/decisions/ADR-0044-registration-cost-engine.md) : contrat du moteur. L'événement taxable qui sélectionne la version du tarif doit y être établi à partir des textes, pas supposé (par exemple la date de délivrance du certificat). Il précise aussi la granularité en dates civiles, l'inclusivité des bornes, l'identité des règles, le comportement en cas de trou ou de chevauchement, les sorties « calculé / non calculé / hors périmètre », la politique de péremption et de mise à jour, et l'audit de bout en bout (source → version → résultat).
+3. [Cas de référence calculés à la main](../../docs/fiscal/registration-fr-reference-cases.md) : au moins deux par région, plus les cas limites. Ils serviront de tests « golden » à l'étape B.
 4. Revue Astra du dossier et de l'ADR, avec revérification d'un échantillon de sources ligne par ligne.
 
 ## Règles de sourçage (non négociables)
