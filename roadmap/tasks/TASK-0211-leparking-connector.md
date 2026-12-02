@@ -11,3 +11,5 @@
 **Validation** Fixtures synthétiques pour cartes, doublons, contradictions, blocage et navigation. Migration montante et descendante, rejeu, limite mensuelle et état courant sur PostgreSQL 17 éphémère. Vérifications et limites dans la [fiche de validation](../../docs/validation/TASK-0211-leparking.md).
 
 **Rollback** Le pilote suspend les lots, sauvegarde les observations à conserver puis applique la migration descendante. Le README documente les privilèges, la rétention et la première collecte. La qualification de la pagination réelle et la revue indépendante précèdent le lot de 5 000.
+
+Tour de corrections 1 après la revue Gemini 4 Carbon de `031c94d0`. B1, I1–I3 et M1–M3 traités par GPT-6.2 Astra via Codex direct VPS. Tests hors ligne et PostgreSQL jetable consignés dans la fiche de validation. En attente de relecture de la nouvelle révision.

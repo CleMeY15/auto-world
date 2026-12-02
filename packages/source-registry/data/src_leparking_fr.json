@@ -28,7 +28,7 @@
         "operations": {
           "incremental": false,
           "fullReconcileIntervalSeconds": 604800,
-          "deletionMode": "explicit_tombstone",
+          "deletionMode": "full_reconciliation",
           "deletionPropagationSeconds": 86400,
           "freshnessSeconds": 3600,
           "requestsPerMinute": 60,

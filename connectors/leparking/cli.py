@@ -9,7 +9,13 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import psycopg2
-from curl_cffi.requests.exceptions import ConnectionError, Timeout
+from curl_cffi.requests.exceptions import (
+    ChunkedEncodingError,
+    ConnectionError,
+    IncompleteRead,
+    SSLError,
+    Timeout,
+)
 from scrapling.engines._browsers._types import GetRequestParams
 from scrapling.fetchers import Fetcher
 
@@ -18,8 +24,8 @@ import storage
 from parser import CHALLENGE, NextPage, parse, result_url
 
 
-def fetch(url, form=False):
-    result_url(url)
+def fetch(url, form=None):
+    url = result_url(url)
     options: GetRequestParams = {
         "timeout": 30,
         "retries": 1,
@@ -29,96 +35,102 @@ def fetch(url, form=False):
         "proxies": {"all": ""},
         "headers": {"User-Agent": "AutoWorld/1.0", "Accept": "text/html"},
     }
-    if form:
-        base, _, page = url.partition("?page=")
-        query = base.rsplit("/", 1)[1].removesuffix(".html").replace("-", " ")
-        context = {
-            "tab_id": "t0",
-            "cur_page": int(page),
-            "query": query,
-            "cur_trie": "default",
-            "critere": {},
-        }
-        return Fetcher.post(
-            "https://www.leparking.fr/",
-            data={
-                "reload": "1",
-                "ajax": json.dumps(context),
-                "tab": json.dumps({"t0": context}),
-            },
-            **options,
-        )
+    if form is not None:
+        return Fetcher.post("https://www.leparking.fr/", data=form, **options)
     return Fetcher.get(url, **options)
 
 
-def process(db, record, body):
+def process(db, record, body, run_ids=None, search_ids=None, hashes=None):
     status = record["http_status"]
     rows = []
     rejected = 0
     following = None
     outcome = "ok"
-    if status in (403, 429) or CHALLENGE.search(body):
+    if status in (403, 429) or (status != 200 and CHALLENGE.search(body)):
         outcome = "blocked"
     elif 500 <= status < 600:
         outcome = "server_error"
     elif status != 200:
         outcome = "http_error"
+    elif hashes is not None and record["sha256"] in hashes:
+        outcome = "repeated_page"
     else:
         try:
             rows, rejected, following = parse(body, result_url(record["url"]))
         except ValueError as exc:
             outcome = (
                 str(exc)
-                if str(exc) in {"blocked", "pagination_mismatch"}
+                if str(exc) in {"blocked", "pagination_mismatch", "repeated_page"}
                 else "unrecognized_page"
             )
+    if outcome == "ok" and search_ids is not None:
+        keys = {row.source_listing_id for row in rows}
+        if "?page=" in result_url(record["url"]) and not keys - search_ids:
+            outcome = "repeated_page"
+        search_ids.update(keys)
+        hashes.add(record["sha256"])
+    if run_ids is not None:
+        rows = [row for row in rows if row.source_listing_id not in run_ids]
     rows = rows[: record["remaining"]]
     try:
         storage.save(db, record, rows, rejected)
     except storage.QuotaExceeded:
         storage.save(db, record, [], rejected)
         return "quota_exceeded", 0, None
+    if run_ids is not None:
+        run_ids.update(row.source_listing_id for row in rows)
     return outcome, len(rows), following
 
 
 def collect(db, args, root, run):
     budget = args.max_listings
-    visited: set[str] = set()
-    partial = False
-    for seed in args.url:
-        target = NextPage(seed)
+    run_ids: set[str] = set()
+    partial = None
+    for seed in dict.fromkeys(map(result_url, args.url)):
+        target: NextPage | None = NextPage(seed)
+        hashes: set[str] = set()
+        search_ids: set[str] = set()
+        pages = 0
         while target:
-            url = target.url
-            if url in visited:
-                partial = True
+            if pages >= getattr(args, "max_pages", 500):
+                partial = partial or "page_limit_reached"
                 break
-            visited.add(url)
+            pages += 1
+            url = target.url
             for attempt in range(3):
                 time.sleep(args.delay + random.uniform(0, 0.5))
                 try:
-                    page = fetch(url, target.via_form)
-                except (ConnectionError, Timeout):
+                    page = fetch(url, target.form)
+                except SSLError:
+                    return "tls_error"
+                except (ConnectionError, Timeout, ChunkedEncodingError, IncompleteRead):
                     if attempt == 2:
                         return "network_error"
                     continue
                 body = bytes(page.body)
                 record = archive.capture(
-                    root, run, body, url, page.status, budget, target.via_form
+                    root, run, body, url, page.status, budget, target.form is not None
                 )
-                outcome, imported, following = process(db, record, body)
+                outcome, imported, following = process(
+                    db, record, body, run_ids, search_ids, hashes
+                )
                 if outcome == "server_error" and attempt < 2:
                     continue
+                if outcome == "repeated_page":
+                    partial = outcome
+                    target = None
+                    break
                 if outcome != "ok":
                     return outcome
                 budget -= imported
                 if budget == 0:
-                    return "limit_reached"
+                    return partial or "limit_reached"
                 if following == "unsupported_pagination":
-                    partial = True
+                    partial = partial or "partial_pagination"
                     following = None
                 target = following
                 break
-    return "partial_pagination" if partial else "complete"
+    return partial or "complete"
 
 
 def replay(db, root, run, budget):
@@ -134,17 +146,31 @@ def replay(db, root, run, budget):
         raise ValueError("archive_run_missing")
     storage.start(db, run, records[0]["observed_at"])
     last = "complete"
+    run_ids: set[str] = set()
+    searches: dict[str, tuple[set[str], set[str]]] = {}
+    repeated = False
     for r in records:
+        ids, hashes = searches.setdefault(r["url"].partition("?")[0], (set(), set()))
         body = archive.read_body(root, r["sha256"])
         last, count, _ = process(
-            db, dict(r, remaining=min(r["remaining"], budget)), body
+            db,
+            dict(r, remaining=min(r["remaining"], budget)),
+            body,
+            run_ids,
+            ids,
+            hashes,
         )
         budget -= count
+        if last == "repeated_page":
+            repeated = True
+            continue
         if last not in {"ok", "server_error"}:
             break
         if not budget:
             last = "limit_reached"
             break
+    if repeated and last in {"ok", "repeated_page", "limit_reached"}:
+        return "repeated_page"
     return "archive_imported" if last == "ok" else last
 
 
@@ -178,12 +204,14 @@ def main():
         sub.add_argument("--max-listings", type=int, default=5000)
         if command == "collect":
             sub.add_argument("--url", type=result_url, action="append", required=True)
+            sub.add_argument("--max-pages", type=int, default=500)
             sub.add_argument("--delay", type=float, default=1.5)
         else:
             sub.add_argument("--run", required=True, type=UUID)
     args = parser.parse_args()
     if args.command != "status" and not (
-        1 <= args.max_listings <= storage.LIMIT
+        1 <= args.max_listings <= 5000
+        and 1 <= getattr(args, "max_pages", 1) <= 999999
         and 1 <= args.retention_days <= 3650
         and 1 <= getattr(args, "delay", 1) <= 300
     ):
@@ -204,11 +232,11 @@ def main():
             if not cur.fetchone()[0]:
                 raise ValueError("collector_busy")
         root = archive.archive_root(args.archive)
-        archive.prune(root, args.retention_days)
         if args.command == "import-archive":
             run = str(args.run)
             outcome = replay(db, root, run, args.max_listings)
         else:
+            archive.prune(root, args.retention_days)
             run = str(uuid4())
             storage.start(db, run, archive.now())
             try:

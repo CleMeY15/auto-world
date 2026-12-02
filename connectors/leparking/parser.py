@@ -1,5 +1,6 @@
 """Parsing offline. The result-card identity grammar comes from TASK-0148."""
 
+import json
 import re
 from dataclasses import dataclass, replace
 from urllib.parse import urljoin
@@ -15,7 +16,7 @@ LINK = re.compile(
 )
 NUMBER = r"(?:[0-9]{1,9}|[0-9]{1,3}(?: [0-9]{3}){1,2})"
 CHALLENGE = re.compile(
-    rb"cf-chl-|challenge-platform|verify (?:that )?you are human|access denied|just a moment\.\.\.|v\xc3\xa9rifiez que vous \xc3\xaates humain",
+    rb"captcha|challenge-form|cf-turnstile|cf-chl-|challenge-platform|verify (?:that )?you are human|access denied|just a moment\.\.\.|v\xc3\xa9rifiez que vous \xc3\xaates humain",
     re.IGNORECASE,
 )
 
@@ -23,11 +24,11 @@ CHALLENGE = re.compile(
 def result_url(url):
     if not RESULT.fullmatch(url):
         raise ValueError("invalid_result_url")
-    return url
+    return url.removesuffix("?page=1")
 
 
 def content(node):
-    return " ".join(" ".join(node.itertext()).split())
+    return " ".join(re.sub(r"[\x00-\x1f]", " ", " ".join(node.itertext())).split())
 
 
 def number(value, suffix):
@@ -52,11 +53,49 @@ class Listing:
 @dataclass(frozen=True)
 class NextPage:
     url: str
-    via_form: bool = False
+    form: dict[str, str] | None = None
+
+
+def reload_fields(tree, page):
+    forms = tree.cssselect('form#fullreload[action="/"][method="post"]')
+    if len(forms) != 1:
+        return None
+    values = forms[0].form_values()
+    fields = dict(values)
+    if len(fields) != len(values):
+        return None
+    if not {"ajax", "tab", "reload"} <= fields.keys():
+        return None
+    scripts = "\n".join(tree.xpath("//script/text()"))
+
+    def payload(field, variable):
+        if fields[field]:
+            return json.loads(fields[field])
+        match = re.search(r"(?m)^\s*var\s+" + variable + r"\s*=\s*", scripts)
+        if match:
+            return json.JSONDecoder().raw_decode(scripts, match.end())[0]
+        return None
+
+    try:
+        context = payload("ajax", "context")
+        tabs = payload("tab", "tabs")
+        if not isinstance(context, dict) or not isinstance(tabs, dict):
+            return None
+        tab_id = context.get("tab_id")
+        if not isinstance(tab_id, str) or not isinstance(tabs.get(tab_id), dict):
+            return None
+        context["cur_page"] = tabs[tab_id]["cur_page"] = page
+        fields.update(ajax=json.dumps(context), tab=json.dumps(tabs))
+        return fields
+    except ValueError:
+        return None
 
 
 def parse(body, url):
     tree = html.fromstring(body.decode("utf-8", "replace") or "<html/>")
+    requested = url.partition("?page=")[2]
+    next_number = int(requested or 1) + 1
+    form = reload_fields(tree, next_number)
     for node in tree.xpath(
         "//*[@hidden or @aria-hidden='true' or self::template or self::script or self::style or self::noscript or @style]"
     ):
@@ -68,21 +107,25 @@ def parse(body, url):
             or "hidden" in node.attrib
             or node.get("aria-hidden") == "true"
         ):
+            if node.getparent() is None:
+                raise ValueError("unrecognized_page")
             node.drop_tree()
-    requested = url.partition("?page=")[2]
+    if not tree.cssselect("#resultats"):
+        if CHALLENGE.search(body):
+            raise ValueError("blocked")
+        raise ValueError("unrecognized_page")
     selected = {
         content(n) for n in tree.cssselect(".pagin .pagin_selected") if content(n)
     }
+    cards = tree.cssselect("#resultats div.right-result-bloc")
+    if requested and not cards:
+        raise ValueError("repeated_page")
     if requested and selected != {requested}:
         raise ValueError("pagination_mismatch")
-    if not tree.cssselect("#resultats"):
-        if re.search(rb"captcha|challenge-form|cf-turnstile", body, re.IGNORECASE):
-            raise ValueError("blocked")
-        raise ValueError("unrecognized_page")
     rows: dict[str, Listing] = {}
     rejected = 0
     conflicts: set[str] = set()
-    for card in tree.cssselect("#resultats div.right-result-bloc"):
+    for card in cards:
         urls = {}
         titles = set()
         for a in card.cssselect("a.tag_f_titre, a.btn-plus"):
@@ -107,7 +150,7 @@ def parse(body, url):
             len(keys) != 1
             or len(titles) != 1
             or len(prices) > 1
-            or len(specs) > 5
+            or len(specs) not in (0, 5)
             or len(countries) > 1
         ):
             rejected += 1
@@ -144,20 +187,18 @@ def parse(body, url):
         js = re.fullmatch(
             r"javascript:ctrl\.set_pageReload\(([0-9]{1,6})\)", links[0].get("href", "")
         )
-        if (
-            js
-            and int(js[1]) == int(requested or 1) + 1
-            and tree.cssselect('form#fullreload[action="/"][method="post"]')
-        ):
+        if js and int(js[1]) == next_number and form is not None:
             return (
                 list(rows.values()),
                 rejected,
-                NextPage(url.partition("?")[0] + "?page=" + js[1], via_form=True),
+                NextPage(
+                    url.partition("?")[0] + "?page=" + str(next_number), form=form
+                ),
             )
         candidate = urljoin(url, links[0].get("href", ""))
         next_url = (
             NextPage(candidate)
-            if RESULT.fullmatch(candidate)
+            if candidate == url.partition("?")[0] + f"?page={next_number}"
             else "unsupported_pagination"
         )
     return list(rows.values()), rejected, next_url

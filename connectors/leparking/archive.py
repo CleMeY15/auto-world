@@ -73,9 +73,19 @@ def read_body(root, digest):
 
 def prune(root, days):
     cutoff = time.time() - days * 86400
-    for path in root.iterdir():
+    retained = set()
+    for path in root.glob("*.json"):
         if (
-            re.fullmatch(r"(?:[a-f0-9]{64}\.gz|[a-f0-9-]{36}\.json)", path.name)
+            re.fullmatch(r"[a-f0-9-]{36}\.json", path.name)
+            and path.stat().st_mtime < cutoff
+        ):
+            path.unlink()
+        else:
+            retained.add(json.loads(path.read_bytes())["sha256"])
+    for path in root.glob("*.gz"):
+        if (
+            re.fullmatch(r"[a-f0-9]{64}", path.stem)
+            and path.stem not in retained
             and path.stat().st_mtime < cutoff
         ):
             path.unlink()

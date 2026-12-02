@@ -49,6 +49,23 @@ class Database(unittest.TestCase):
                     "GRANT UPDATE(first_seen,last_seen,page_id) ON aw_leparking.listing TO pilot"
                 )
 
+            with admin, admin.cursor() as cur:
+                cur.execute("CREATE ROLE reader LOGIN")
+                cur.execute("GRANT USAGE ON SCHEMA aw_leparking TO reader")
+                cur.execute("GRANT SELECT ON aw_leparking.catalogue TO reader")
+            with closing(
+                psycopg2.connect(host=socket, user="reader", dbname="aw0211_disposable")
+            ) as reader:
+                with reader, reader.cursor() as cur:
+                    cur.execute("SELECT * FROM aw_leparking.catalogue")
+                for table in ("page", "observation", "run", "monthly_quota"):
+                    with (
+                        self.assertRaises(psycopg2.errors.InsufficientPrivilege),
+                        reader,
+                        reader.cursor() as cur,
+                    ):
+                        cur.execute("SELECT * FROM aw_leparking." + table)
+
             def invoke(args):
                 with (
                     patch.object(sys, "argv", ["cli.py", "--service", "pilot", *args]),
@@ -66,6 +83,14 @@ class Database(unittest.TestCase):
                 location = str(root / "archive")
                 result = invoke(["collect", "--archive", location, "--url", URL])
                 self.assertEqual(result["status"], "complete")
+                for entry in Path(location).iterdir():
+                    os.utime(entry, (0, 0))
+                with admin, admin.cursor() as cur:
+                    cur.execute("SELECT pg_advisory_lock(211,0)")
+                with self.assertRaisesRegex(ValueError, "collector_busy"):
+                    invoke(["collect", "--archive", location, "--url", URL])
+                with admin, admin.cursor() as cur:
+                    cur.execute("SELECT pg_advisory_unlock(211,0)")
                 self.assertEqual(
                     invoke(
                         [
@@ -78,11 +103,21 @@ class Database(unittest.TestCase):
                     )["status"],
                     "archive_imported",
                 )
+                self.assertEqual(invoke(["status"])["latest"][1], "complete")
+                with admin, admin.cursor() as cur:
+                    cur.execute(
+                        "UPDATE aw_leparking.run SET status='interrupted' WHERE id=%s",
+                        (result["run"],),
+                    )
+                invoke(
+                    ["import-archive", "--archive", location, "--run", result["run"]]
+                )
+                self.assertEqual(invoke(["status"])["latest"][1], "archive_imported")
                 fetch.assert_called_once()
                 self.assertEqual(invoke(["status"])["used"], 1)
             with admin, admin.cursor() as cur:
                 cur.execute(Path("migrations/001.down.sql").read_text())
-                cur.execute("DROP ROLE pilot")
+                cur.execute("DROP ROLE pilot, reader")
 
     def test_migrations_replay_quota(self):
         with (
@@ -136,6 +171,15 @@ class Database(unittest.TestCase):
                 self.assertEqual(cur.fetchone()[0], 2)
                 cur.execute("SELECT sha256 FROM page WHERE id=%s", (record["id"],))
                 self.assertEqual(cur.fetchone()[0], record["sha256"])
+            with patch.object(archive, "now", return_value="2000-01-01T00:00:00+00:00"):
+                older = archive.capture(root, str(uuid4()), body, URL, 200, 1)
+            self.assertEqual(cli.replay(db, root, older["run_id"], 1), "limit_reached")
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "SELECT first_seen=%s, last_seen=%s, page_id=%s, price_eur FROM catalogue",
+                    (older["observed_at"], update["observed_at"], update["id"]),
+                )
+                self.assertEqual(cur.fetchall(), [(True, True, True, 5000)])
                 cur.execute(Path("migrations/001.down.sql").read_text())
                 cur.execute("SELECT to_regnamespace('aw_leparking')")
                 self.assertIsNone(cur.fetchone()[0])

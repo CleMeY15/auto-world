@@ -1,4 +1,5 @@
 import argparse
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,6 +23,14 @@ def card(key="DEMO0001", price="6 800 €", tools=False):
     return f"""<div class="right-result-bloc"><a class="tag_f_titre" href="{href}">Modèle fictif</a>
       <p class="prix">{price}</p><ul class="info"><li>Hybride</li><li>10 000 km</li>
       <li>2020</li><li>Auto</li><li>75000</li></ul><i class="flag-fr"></i></div>"""
+
+
+FORM = """<form method="post" id="fullreload" action="/">
+<input name="reload" value="1"><input name="ajax" value=""><input name="tab" value=""></form>
+<script>
+var context={"tab_id":"t0","query":"critères réels","cur_page":1};
+var tabs={"t0":{"cur_page":1},"t1":{"cur_page":3}};
+</script>"""
 
 
 def page(cards):
@@ -53,16 +62,23 @@ class Connector(unittest.TestCase):
         nav = '<ul class="pagin"><li class="btn-next"><a href="?page=2">Suivant</a></li></ul>'
         self.assertEqual(parse(page(nav), URL)[2], NextPage(URL + "?page=2"))
         with self.assertRaisesRegex(ValueError, "pagination_mismatch"):
-            parse(page(nav), URL + "?page=2")
-        form = '<form method="post" id="fullreload" action="/"></form>'
+            parse(page(card() + nav), URL + "?page=2")
+        form = FORM
         js = nav.replace("?page=2", "javascript:ctrl.set_pageReload(2)")
+        target = parse(page(js + form), URL)[2]
+        self.assertEqual(target.url, URL + "?page=2")
         self.assertEqual(
-            parse(page(js + form), URL)[2], NextPage(URL + "?page=2", via_form=True)
+            json.loads(target.form["ajax"]),
+            {"tab_id": "t0", "query": "critères réels", "cur_page": 2},
+        )
+        self.assertEqual(
+            json.loads(target.form["tab"]),
+            {"t0": {"cur_page": 2}, "t1": {"cur_page": 3}},
         )
 
     def test_collect_follows_public_form_and_limits_rows(self):
         nav = '<ul class="pagin"><li class="btn-next"><a href="javascript:ctrl.set_pageReload(2)">2</a></li></ul>'
-        reload_form = '<form method="post" id="fullreload" action="/"></form>'
+        reload_form = FORM
         selected = '<ul class="pagin"><li class="pagin_selected">2</li></ul>'
         args = argparse.Namespace(max_listings=2, delay=1, url=[URL])
         with (

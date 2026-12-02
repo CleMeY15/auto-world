@@ -21,7 +21,8 @@ def start(db, run, at):
 def finish(db, run, status):
     with db, db.cursor() as cur:
         cur.execute(
-            "UPDATE run SET status=%s WHERE id=%s AND status='running'", (status, run)
+            "UPDATE run SET status=%s WHERE id=%s AND status IN ('running','interrupted')",
+            (status, run),
         )
 
 
