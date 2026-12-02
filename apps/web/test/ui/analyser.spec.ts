@@ -200,6 +200,32 @@ test("a correction is marked as the buyer's and keeps the listing excerpt", asyn
   await expect(mileage.locator(".analysis-excerpt")).toHaveText("Kilométrage : 86 400 km");
 });
 
+test("a corrected value is the one the comparison receives, before and after adding", async ({ page }) => {
+  await page.goto("/analyser");
+  await analyse(page, LISTING);
+  // Correct before adding: the stored entry carries the correction.
+  await page.getByRole("button", { name: "Corriger : Kilométrage" }).click();
+  await page.getByRole("textbox", { name: "Kilométrage" }).fill("88 000");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await page.getByRole("button", { name: "Ajouter à la comparaison" }).click();
+  const mileage = page.locator('#comparaison tr[data-row="mileage"] td').first();
+  await expect(mileage).toContainText("88 000 km");
+  await expect(mileage).toContainText("Corrigé par vous");
+  await expect(mileage).not.toContainText("86 400");
+  // Correct after adding: the comparison follows the sheet.
+  await page.getByRole("button", { name: "Corriger : Prix" }).click();
+  await page.getByRole("textbox", { name: "Prix" }).fill("12 400");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  const price = page.locator('#comparaison tr[data-row="price"] td').first();
+  await expect(price).toContainText("12 400 €");
+  await expect(price).toContainText("Corrigé par vous");
+  const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null"), KEY);
+  expect(stored.listings[0].corrections).toEqual({ mileage: { text: "88 000" }, price: { text: "12 400", option: "EUR" } });
+  await page.reload();
+  await expect(page.locator('#comparaison tr[data-row="mileage"] td').first()).toContainText("88 000 km");
+  await expect(page.locator('#comparaison tr[data-row="price"] td').first()).toContainText("12 400 €");
+});
+
 test("analysed listings join the comparison as brought by the buyer and persist locally", async ({ page }, testInfo) => {
   await page.goto("/analyser");
   await analyse(page, LISTING);

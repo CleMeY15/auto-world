@@ -1,12 +1,12 @@
 # TASK-0209 — Analyser une annonce apportée par l'acheteur
 
-P1, jalon J2 « Choisir », voie produit. Statut : **READY** (DoR ci-dessous), 2 décembre 2026.
+P1, jalon **M1** « Analyser n'importe quelle annonce », voie produit. Statut : **EN REVUE** — première proposition complète sur `feat/task-0209-listing-copilot`, preuves dans [la validation](../../docs/validation/TASK-0209.md) ; revue Astra et CI attendues, non acceptée. 2 décembre 2026.
 Pilotage : Claude Opus 5.5. Développement : Claude Opus 5.5 dans un worktree T3 dédié. Revue : GPT-6.2 Astra. Rédaction des libellés : Gemini 4 Neon. Charte : [TEAM.md](../../TEAM.md).
 Base : `origin/main` après fusion de la révision du 2 décembre. Branche : `feat/task-0209-listing-copilot`.
 
 ## Résultat utilisateur
 
-Un acheteur a trouvé une voiture sur n'importe quel site. Il colle le texte de l'annonce dans Auto World. En moins d'une seconde, il obtient une **fiche d'analyse** : ce que l'annonce déclare, ce qu'elle ne dit pas, les incohérences à vérifier, les questions à poser au vendeur et les documents à demander. Il peut ajouter cette annonce à sa comparaison et à son budget préparatoire.
+Un acheteur a trouvé une voiture sur n'importe quel site. Il colle le texte de l'annonce dans Auto World. En moins d'une seconde, il obtient une **fiche d'analyse** : ce que l'annonce déclare, ce qu'elle ne dit pas, les incohérences à vérifier, les questions à poser au vendeur et les documents à demander. Il peut ajouter cette annonce à sa comparaison.
 
 C'est la première fonctionnalité dont la valeur ne dépend pas d'un inventaire collecté : elle fonctionne dès le premier jour, sur toutes les annonces, dans tous les pays, sans accéder au site d'origine.
 
@@ -19,12 +19,12 @@ C'est la première fonctionnalité dont la valeur ne dépend pas d'un inventaire
    - **Non précisé** : les champs utiles à la décision absents de l'annonce.
    - **À vérifier** : incohérences calculées de façon déterministe (kilométrage annuel moyen hors bornes, année hors plage de la taxonomie pour le modèle, puissance incompatible entre kW et ch, prix absent ou ambigu, plusieurs valeurs contradictoires dans le texte). Formulation neutre et non accusatoire.
    - **À demander** : questions et pièces (contrôle technique, factures, certificat de situation administrative via le [guide HistoVec existant](TASK-0115-official-history-guide.md), double des clés, etc.), générées par règles à partir des blocs précédents.
-4. Actions : corriger une valeur extraite, ajouter à la comparaison, ouvrir le budget préparatoire ([0205](TASK-0205-decision-budget.md)), copier la liste de questions.
+4. Actions : corriger une valeur extraite, ajouter à la comparaison (la valeur corrigée est celle comparée), copier la liste de questions. Le budget préparatoire [0205](TASK-0205-decision-budget.md) est rattaché au catalogue privé, gelé par ADR-0043 : il n'est pas relié en V1.
 
 ## Périmètre
 
 - Analyseur **déterministe** dans un paquet partagé `packages/listing-parser` : normalisation Unicode, nombres et séparateurs FR/DE/EN, unités km/miles, kW/ch, devises EUR/CHF/GBP/KRW/USD, dates, résolution marque/modèle via [`vehicle-taxonomy`](../../packages/vehicle-taxonomy). Français et allemand en V1, anglais si le coût est marginal.
-- Route web `/analyser` réutilisant le design system ; stockage de la fiche dans la session locale existante, puis dans la bibliothèque membre lorsque TASK-0208 (PR 362) est acceptée.
+- Route web `/analyser` réutilisant le design system ; persistance V1 limitée au stockage local du navigateur (comparaison de trois annonces au plus). La bibliothèque membre entre appareils relève du jalon M3.
 - Corpus d'évaluation : au moins 60 annonces **rédigées pour le corpus** (aucune copie d'annonce réelle), annotées champ par champ, incluant pièges (prix barré, « 150 000 km » dans une phrase sur un autre véhicule, « ch » vs « CV fiscaux », dates ambiguës, texte promotionnel, tentative d'instruction à une IA).
 
 ## Exclusions
@@ -43,7 +43,7 @@ C'est la première fonctionnalité dont la valeur ne dépend pas d'un inventaire
 | Performance | Analyse < 50 ms p95 côté client sur le corpus, sans blocage du fil principal perceptible | Mesure consignée |
 | États UI | Vide, saisie, analyse, résultat partiel, aucun champ reconnu, texte trop long, hors ligne (l'analyse fonctionne hors ligne), erreur de stockage | Captures mobile 390 px et bureau 1280 px, clair/sombre, texte 200 % |
 | Accessibilité | Clavier complet, annonces vocales du résultat, contrastes AA | Tests navigateur existants étendus |
-| Comparaison | Une annonce analysée apparaît dans la comparaison avec la mention de sa provenance « apportée par vous » | Test navigateur |
+| Comparaison | Une annonce analysée apparaît dans la comparaison avec la mention de sa provenance « apportée par vous » ; une valeur corrigée, avant ou après l'ajout, est celle transmise à la comparaison | Tests navigateur et unitaire |
 
 ## Commandes et gates
 

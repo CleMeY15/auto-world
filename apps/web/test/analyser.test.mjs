@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { parseAnalyserEvent, recordAnalyserEvent } from "../.test-dist/src/analyser/analytics.js";
 import { analysisOutcome, runAnalysis } from "../.test-dist/src/analyser/analysis.js";
-import { comparisonRows } from "../.test-dist/src/analyser/comparison.js";
+import { comparisonKey, comparisonRows } from "../.test-dist/src/analyser/comparison.js";
 import { checkMessage, formatFieldValue, questionsText, requestCopy, sourceHost } from "../.test-dist/src/analyser/copy.js";
 import { listingCopilotEnabled } from "../.test-dist/src/analyser/flag.js";
 import {
@@ -186,4 +186,19 @@ test("analyser events carry no listing data", () => {
   assert.equal(parseAnalyserEvent({ eventName: "comparison_added", outcome: "partial" }), undefined);
   assert.equal(parseAnalyserEvent({ eventName: "unknown", outcome: "success" }), undefined);
   assert.deepEqual(seen, [{ eventName: "analysis_completed", outcome: "partial" }]);
+});
+
+test("the comparison receives the corrected value, not the extracted one", () => {
+  const storage = memory();
+  const store = createBroughtListingsStore(options(storage));
+  store.hydrate();
+  const text = "Fictiva Ondine, Kilométrage : 86 400 km, Prix : 12 900 €";
+  const { id } = store.add({ text, corrections: { mileage: { text: "88 000" } } });
+  store.updateCorrections(id, { mileage: { text: "88 000" }, price: { text: "12 400", option: "EUR" } });
+  const [stored] = createBroughtListingsStore(options(storage)).hydrate().listings;
+  const analysis = analysed(stored.text, stored.corrections);
+  assert.equal(comparisonKey(analysis, "mileage"), "88000");
+  assert.equal(comparisonKey(analysis, "price"), "EUR:1240000");
+  assert.equal(analysis.fields.mileage.origin, "corrected");
+  assert.equal(comparisonKey(analysed(text), "mileage"), "86400");
 });
