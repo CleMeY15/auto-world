@@ -93,7 +93,7 @@ def status(db):
         return {"used": used, "limit": LIMIT, "latest": cur.fetchone()}
 
 
-def reenrich(db, root, runs):
+def reenrich(db, roots, runs):
     """Use database page identity and digest, updating only already admitted rows."""
 
     import archive
@@ -104,6 +104,7 @@ def reenrich(db, root, runs):
         for f in fields(Listing)
         if f.name not in ("source_listing_id", "title", "url")
     ]
+    missing = 0
     changed = 0
     with db, db.cursor() as cur:
         cur.execute(
@@ -116,7 +117,16 @@ def reenrich(db, root, runs):
     if not pages:
         raise ValueError("archive_run_missing")
     for page_id, url, digest in pages:
-        rows, _, _ = parse(archive.read_body(root, digest), url)
+        for root in roots:
+            try:
+                body = archive.read_body(root, digest)
+                break
+            except FileNotFoundError:
+                continue
+        else:
+            missing += 1
+            continue
+        rows, _, _ = parse(body, url)
         with db, db.cursor() as cur:
             cur.execute(
                 "SELECT source_listing_id FROM observation WHERE page_id=%s", (page_id,)
@@ -139,4 +149,4 @@ def reenrich(db, root, runs):
                         (*values, page_id, row.source_listing_id, *values),
                     )
                     changed += cur.rowcount
-    return changed
+    return {"updated": changed, "missing_bodies": missing}

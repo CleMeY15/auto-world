@@ -49,19 +49,59 @@ def fetch(url, form=None):
     return Fetcher.get(url, **options)
 
 
+class RequestFailure(Exception):
+    pass
+
+
+def response_error(status, body):
+    if status in (403, 429) or (status != 200 and CHALLENGE.search(body)):
+        return "blocked"
+    if 500 <= status < 600:
+        return "server_error"
+    if status != 200:
+        return "http_error"
+    return None
+
+
+def request_page(db, root, run, url, form, budget, delay):
+    for attempt in range(3):
+        time.sleep(delay + random.uniform(0, 0.5))
+        try:
+            response = fetch(url, form)
+        except SSLError:
+            error, status, body = "tls_error", 0, b""
+        except (ConnectionError, Timeout, ChunkedEncodingError, IncompleteRead):
+            error, status, body = "network_error", 0, b""
+        else:
+            body, status = bytes(response.body), response.status
+            error = response_error(status, body)
+        record = archive.capture(
+            root,
+            run,
+            body,
+            url,
+            status,
+            budget,
+            form is not None,
+            error if status == 0 else None,
+        )
+        if not error:
+            return body, record
+        storage.save(db, record, [], 0)
+        if error not in {"network_error", "server_error"} or attempt == 2:
+            raise RequestFailure(error)
+
+
 def process(db, record, body, run_ids=None, search_ids=None, hashes=None):
-    status = record["http_status"]
     rows = []
     rejected = 0
     following = None
+    error = record.get("transport_error") or response_error(record["http_status"], body)
+    if error:
+        storage.save(db, record, [], 0)
+        return error, 0, None
     outcome = "ok"
-    if status in (403, 429) or (status != 200 and CHALLENGE.search(body)):
-        outcome = "blocked"
-    elif 500 <= status < 600:
-        outcome = "server_error"
-    elif status != 200:
-        outcome = "http_error"
-    elif hashes is not None and record["sha256"] in hashes:
+    if hashes is not None and record["sha256"] in hashes:
         outcome = "repeated_page"
     else:
         try:
@@ -106,39 +146,28 @@ def collect(db, args, root, run):
                 break
             pages += 1
             url = target.url
-            for attempt in range(3):
-                time.sleep(args.delay + random.uniform(0, 0.5))
-                try:
-                    page = fetch(url, target.form)
-                except SSLError:
-                    return "tls_error"
-                except (ConnectionError, Timeout, ChunkedEncodingError, IncompleteRead):
-                    if attempt == 2:
-                        return "network_error"
-                    continue
-                body = bytes(page.body)
-                record = archive.capture(
-                    root, run, body, url, page.status, budget, target.form is not None
+            try:
+                body, record = request_page(
+                    db, root, run, url, target.form, budget, args.delay
                 )
-                outcome, imported, following = process(
-                    db, record, body, run_ids, search_ids, hashes
-                )
-                if outcome == "server_error" and attempt < 2:
-                    continue
-                if outcome == "repeated_page":
-                    partial = outcome
-                    target = None
-                    break
-                if outcome != "ok":
-                    return outcome
-                budget -= imported
-                if budget == 0:
-                    return partial or "limit_reached"
-                if following == "unsupported_pagination":
-                    partial = partial or "partial_pagination"
-                    following = None
-                target = following
+            except RequestFailure as exc:
+                return str(exc)
+            outcome, imported, following = process(
+                db, record, body, run_ids, search_ids, hashes
+            )
+            if outcome == "repeated_page":
+                partial = outcome
+                target = None
                 break
+            if outcome != "ok":
+                return outcome
+            budget -= imported
+            if budget == 0:
+                return partial or "limit_reached"
+            if following == "unsupported_pagination":
+                partial = partial or "partial_pagination"
+                following = None
+            target = following
     return partial or "complete"
 
 
@@ -175,7 +204,7 @@ def replay(db, root, run, budget):
         if last == "repeated_page":
             repeated = True
             continue
-        if last not in {"ok", "server_error"}:
+        if last not in {"ok", "server_error", "network_error"}:
             break
         if not budget:
             last = "limit_reached"
@@ -186,27 +215,36 @@ def replay(db, root, run, budget):
 
 
 def segmented(db, args, root, run):
+    record = None
+
     def request(form=None, url=segments.ROOT, remaining=0):
-        time.sleep(1.5 + random.uniform(0, 0.5))
-        response = fetch(url, form)
-        body = bytes(response.body)
-        record = archive.capture(
-            root, run, body, url, response.status, remaining, form is not None
-        )
-        if response.status in (403, 429) or (
-            CHALLENGE.search(body) and b'id="resultats"' not in body
-        ):
-            raise ValueError("blocked")
-        if response.status != 200:
-            raise ValueError("http_error")
+        nonlocal record
+        body, record = request_page(db, root, run, url, form, remaining, 1.5)
         return body, record
 
-    tree = segments.document(request()[0])
-    if args.command == "plan":
-        return segments.plan(
-            db, tree, lambda form: request(form)[0], args.threshold, args.brand
-        )
-    return segments.collect(db, tree, request, run, args.max_listings)
+    try:
+        tree = segments.document(request()[0])
+        if args.command == "plan":
+            return segments.plan(
+                db, tree, lambda form: request(form)[0], args.threshold, args.brand
+            )
+        return segments.collect(db, tree, request, run, args.max_listings)
+    except RequestFailure as exc:
+        return str(exc)
+    except ValueError as exc:
+        outcome = str(exc)
+        if outcome.startswith("missing_facets_") or outcome == "missing_reload_form":
+            outcome = "unrecognized_page"
+        if outcome not in {
+            "blocked",
+            "unrecognized_page",
+            "pagination_mismatch",
+            "filter_mismatch",
+            "year_filter_mismatch",
+        }:
+            raise
+        storage.save(db, record, [], 0)
+        return outcome
 
 
 def check_declaration():
@@ -233,7 +271,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status")
     enrich = commands.add_parser("reenrich")
-    enrich.add_argument("--archive", required=True)
+    enrich.add_argument("--archive", required=True, action="append")
     enrich.add_argument("--run", type=UUID, action="append")
     for command in ("collect", "import-archive", "plan", "collect-segments"):
         sub = commands.add_parser(command)
@@ -273,18 +311,12 @@ def main():
             cur.execute("SELECT pg_try_advisory_lock(211,0)")
             if not cur.fetchone()[0]:
                 raise ValueError("collector_busy")
-        root = archive.archive_root(args.archive)
         if args.command == "reenrich":
-            print(
-                json.dumps(
-                    {
-                        "updated": storage.reenrich(
-                            db, root, [str(r) for r in args.run] if args.run else None
-                        )
-                    }
-                )
-            )
+            roots = [archive.archive_root(path) for path in args.archive]
+            runs = [str(r) for r in args.run] if args.run else None
+            print(json.dumps(storage.reenrich(db, roots, runs)))
             return 0
+        root = archive.archive_root(args.archive)
         if args.command == "import-archive":
             run = str(args.run)
             outcome = replay(db, root, run, args.max_listings)

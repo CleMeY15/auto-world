@@ -2,9 +2,10 @@
 
 import json
 import os
+import re
 import sys
 import unittest
-from contextlib import closing
+from contextlib import closing, contextmanager
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -22,7 +23,8 @@ from test_connector import URL, card, page
 
 @unittest.skipUnless(os.environ.get("AW0211_TEST_SOCKET"), "run test-postgres.sh")
 class Database(unittest.TestCase):
-    def test_cli_with_writer_and_private_service(self):
+    @contextmanager
+    def private_service(self):
         socket = os.environ["AW0211_TEST_SOCKET"]
         with (
             closing(
@@ -35,44 +37,27 @@ class Database(unittest.TestCase):
             root = Path(d)
             service = root / "pg_service.conf"
             service.write_text(
-                f"[pilot]\nhost={socket}\ndbname=aw0211_disposable\nuser=pilot\n"
+                f"[pilot]\nhost={socket}\ndbname=aw0211_disposable\nuser=aw_leparking_writer\n"
             )
             with admin, admin.cursor() as cur:
-                cur.execute(Path("migrations/001.up.sql").read_text())
-                cur.execute(Path("migrations/002.up.sql").read_text())
-                cur.execute("CREATE ROLE pilot LOGIN")
-                cur.execute("GRANT USAGE ON SCHEMA aw_leparking TO pilot")
-                cur.execute(
-                    "GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA aw_leparking TO pilot"
-                )
-                cur.execute("GRANT UPDATE(status) ON aw_leparking.run TO pilot")
-                cur.execute(
-                    "GRANT UPDATE(first_seen,last_seen,page_id) ON aw_leparking.listing TO pilot"
-                )
+                setup = Path("README.md").read_text().split("## Première exécution")[0]
+                for kind, block in re.findall(
+                    r"```(sh|sql)\n(.*?)```", setup, re.DOTALL
+                ):
+                    if kind == "sql":
+                        cur.execute("CREATE ROLE aw_leparking_writer LOGIN")
+                        cur.execute("CREATE ROLE aw_leparking_reader LOGIN")
+                        cur.execute(block)
+                    else:
+                        migration = block.strip().split("-f ")[1]
+                        cur.execute(Path(migration).read_text())
 
-            with admin, admin.cursor() as cur:
-                cur.execute("CREATE ROLE reader LOGIN")
-                cur.execute("GRANT USAGE ON SCHEMA aw_leparking TO reader")
-                cur.execute("GRANT SELECT ON aw_leparking.catalogue TO reader")
-            with closing(
-                psycopg2.connect(host=socket, user="reader", dbname="aw0211_disposable")
-            ) as reader:
-                with reader, reader.cursor() as cur:
-                    cur.execute("SELECT * FROM aw_leparking.catalogue")
-                for table in ("page", "observation", "run", "monthly_quota"):
-                    with (
-                        self.assertRaises(psycopg2.errors.InsufficientPrivilege),
-                        reader,
-                        reader.cursor() as cur,
-                    ):
-                        cur.execute("SELECT * FROM aw_leparking." + table)
-
-            def invoke(args):
+            def invoke(args, code=0):
                 with (
                     patch.object(sys, "argv", ["cli.py", "--service", "pilot", *args]),
                     patch.object(sys, "stdout", new_callable=StringIO) as out,
                 ):
-                    self.assertEqual(cli.main(), 0)
+                    self.assertEqual(cli.main(), code)
                     return json.loads(out.getvalue())
 
             with (
@@ -80,46 +65,163 @@ class Database(unittest.TestCase):
                 patch.object(cli, "fetch") as fetch,
                 patch.object(cli.time, "sleep"),
             ):
-                fetch.return_value = SimpleNamespace(status=200, body=page(card()))
-                location = str(root / "archive")
-                result = invoke(["collect", "--archive", location, "--url", URL])
-                self.assertEqual(result["status"], "complete")
-                for entry in Path(location).iterdir():
-                    os.utime(entry, (0, 0))
-                with admin, admin.cursor() as cur:
-                    cur.execute("SELECT pg_advisory_lock(211,0)")
-                with self.assertRaisesRegex(ValueError, "collector_busy"):
-                    invoke(["collect", "--archive", location, "--url", URL])
-                with admin, admin.cursor() as cur:
-                    cur.execute("SELECT pg_advisory_unlock(211,0)")
-                self.assertEqual(
-                    invoke(
-                        [
-                            "import-archive",
-                            "--archive",
-                            location,
-                            "--run",
-                            result["run"],
-                        ]
-                    )["status"],
-                    "archive_imported",
+                try:
+                    yield admin, root, invoke, fetch
+                finally:
+                    with admin, admin.cursor() as cur:
+                        cur.execute(Path("migrations/002.down.sql").read_text())
+                        cur.execute(Path("migrations/001.down.sql").read_text())
+                        cur.execute(
+                            "DROP ROLE aw_leparking_writer, aw_leparking_reader"
+                        )
+
+    def test_fresh_setup_reader(self):
+        with self.private_service():
+            socket = os.environ["AW0211_TEST_SOCKET"]
+            with closing(
+                psycopg2.connect(
+                    host=socket, user="aw_leparking_reader", dbname="aw0211_disposable"
                 )
-                self.assertEqual(invoke(["status"])["latest"][1], "complete")
-                with admin, admin.cursor() as cur:
-                    cur.execute(
-                        "UPDATE aw_leparking.run SET status='interrupted' WHERE id=%s",
-                        (result["run"],),
-                    )
-                invoke(
-                    ["import-archive", "--archive", location, "--run", result["run"]]
-                )
-                self.assertEqual(invoke(["status"])["latest"][1], "archive_imported")
-                fetch.assert_called_once()
-                self.assertEqual(invoke(["status"])["used"], 1)
+            ) as reader:
+                with reader, reader.cursor() as cur:
+                    cur.execute("SELECT * FROM aw_leparking.catalogue")
+                for table in (
+                    "page",
+                    "observation",
+                    "run",
+                    "monthly_quota",
+                    "listing",
+                    "segment",
+                ):
+                    with (
+                        self.assertRaises(psycopg2.errors.InsufficientPrivilege),
+                        reader,
+                        reader.cursor() as cur,
+                    ):
+                        cur.execute("SELECT * FROM aw_leparking." + table)
+
+    def test_cli_with_writer_and_private_service(self):
+        with self.private_service() as (admin, root, invoke, fetch):
+            fetch.return_value = SimpleNamespace(status=200, body=page(card()))
+            location = str(root / "archive")
+            result = invoke(["collect", "--archive", location, "--url", URL])
+            self.assertEqual(result["status"], "complete")
+            for entry in Path(location).iterdir():
+                os.utime(entry, (0, 0))
             with admin, admin.cursor() as cur:
-                cur.execute(Path("migrations/002.down.sql").read_text())
-                cur.execute(Path("migrations/001.down.sql").read_text())
-                cur.execute("DROP ROLE pilot, reader")
+                cur.execute("SELECT pg_advisory_lock(211,0)")
+            with self.assertRaisesRegex(ValueError, "collector_busy"):
+                invoke(["collect", "--archive", location, "--url", URL])
+            with admin, admin.cursor() as cur:
+                cur.execute("SELECT pg_advisory_unlock(211,0)")
+            self.assertEqual(
+                invoke(
+                    [
+                        "import-archive",
+                        "--archive",
+                        location,
+                        "--run",
+                        result["run"],
+                    ]
+                )["status"],
+                "archive_imported",
+            )
+            self.assertEqual(invoke(["status"])["latest"][1], "complete")
+            with admin, admin.cursor() as cur:
+                cur.execute(
+                    "UPDATE aw_leparking.run SET status='interrupted' WHERE id=%s",
+                    (result["run"],),
+                )
+            invoke(["import-archive", "--archive", location, "--run", result["run"]])
+            self.assertEqual(invoke(["status"])["latest"][1], "archive_imported")
+            fetch.assert_called_once()
+            self.assertEqual(invoke(["status"])["used"], 1)
+
+    def test_expired_reenrich(self):
+        with self.private_service() as (admin, root, invoke, fetch):
+            location = str(root / "archive")
+            fetch.return_value = SimpleNamespace(status=200, body=page(card()))
+            invoke(["collect", "--archive", location, "--url", URL])
+            expired = next(Path(location).glob("*.gz"))
+            expired.unlink()
+            fetch.return_value = SimpleNamespace(
+                status=200, body=page(card("DEMO0002"))
+            )
+            recent = str(root / "recent")
+            invoke(["collect", "--archive", recent, "--url", URL])
+            with admin, admin.cursor() as cur:
+                cur.execute(
+                    "UPDATE aw_leparking.observation SET brand='old',original_url=NULL"
+                )
+                cur.execute(
+                    "SELECT source_listing_id,first_seen,last_seen FROM aw_leparking.listing ORDER BY 1"
+                )
+                dates = cur.fetchall()
+            for updated in (1, 0):
+                self.assertEqual(
+                    invoke(["reenrich", "--archive", location, "--archive", recent]),
+                    {"updated": updated, "missing_bodies": 1},
+                )
+            with admin, admin.cursor() as cur:
+                cur.execute(
+                    "SELECT source_listing_id,first_seen,last_seen FROM aw_leparking.listing ORDER BY 1"
+                )
+                self.assertEqual(cur.fetchall(), dates)
+                cur.execute(
+                    "SELECT brand,original_url IS NULL FROM aw_leparking.observation ORDER BY source_listing_id"
+                )
+                self.assertEqual(cur.fetchall(), [("old", True), (None, False)])
+
+            blob = next(Path(recent).glob("*.gz"))
+            other = archive.capture(
+                Path(recent), "fixture", page(card("DEMO9999")), URL, 200, 1
+            )
+            with admin, admin.cursor() as cur:
+                cur.execute(
+                    "UPDATE aw_leparking.page SET sha256=%s WHERE sha256=%s",
+                    (other["sha256"], blob.stem),
+                )
+            with self.assertRaisesRegex(ValueError, "archived_observation_missing"):
+                invoke(["reenrich", "--archive", recent])
+            with admin, admin.cursor() as cur:
+                cur.execute(
+                    "UPDATE aw_leparking.page SET sha256=%s WHERE sha256=%s",
+                    (blob.stem, other["sha256"]),
+                )
+            blob.write_bytes(b"bad")
+            with self.assertRaisesRegex(ValueError, "archive_integrity"):
+                invoke(["reenrich", "--archive", recent])
+
+    def test_segmented_failures(self):
+        with self.private_service() as (admin, root, invoke, fetch):
+            recent = str(root / "archive")
+            for command in ("plan", "collect-segments"):
+                for status, body, error, outcome, attempts in (
+                    (403, b"", None, "blocked", 1),
+                    (429, b"", None, "blocked", 1),
+                    (200, b"captcha", None, "blocked", 1),
+                    (503, page("captcha"), None, "blocked", 1),
+                    (503, b"down", None, "server_error", 3),
+                    (400, b"", None, "http_error", 1),
+                    (200, b"unknown", None, "unrecognized_page", 1),
+                    (0, b"", cli.Timeout("timeout"), "network_error", 3),
+                    (0, b"", cli.SSLError("tls"), "tls_error", 1),
+                ):
+                    with self.subTest(command=command, outcome=outcome, status=status):
+                        fetch.side_effect = error
+                        fetch.return_value = SimpleNamespace(status=status, body=body)
+                        result = invoke([command, "--archive", recent], code=2)
+                        self.assertEqual(result["status"], outcome)
+                        with admin, admin.cursor() as cur:
+                            cur.execute(
+                                "SELECT r.status,p.http_status,count(*) FROM aw_leparking.run r JOIN aw_leparking.page p ON p.run_id=r.id WHERE r.id=%s GROUP BY 1,2",
+                                (result["run"],),
+                            )
+                            self.assertEqual(
+                                cur.fetchall(), [(outcome, status, attempts)]
+                            )
+            with self.assertRaisesRegex(ValueError, "segmented_run_resume"):
+                invoke(["import-archive", "--archive", recent, "--run", result["run"]])
 
     def test_migrations_replay_quota(self):
         with (
@@ -235,8 +337,12 @@ class Database(unittest.TestCase):
                 for _ in range(2):
                     cur.execute(Path("migrations/002.up.sql").read_text())
                 cur.execute("SET ROLE aw_leparking_writer")
-            self.assertEqual(storage.reenrich(db, root, [run]), 1)
-            self.assertEqual(storage.reenrich(db, root, None), 0)
+            self.assertEqual(
+                storage.reenrich(db, [root], [run]), {"updated": 1, "missing_bodies": 0}
+            )
+            self.assertEqual(
+                storage.reenrich(db, [root], None), {"updated": 0, "missing_bodies": 0}
+            )
             with db, db.cursor() as cur:
                 cur.execute("RESET ROLE")
             with db, db.cursor() as cur:
@@ -274,7 +380,41 @@ class Database(unittest.TestCase):
 
             with db, db.cursor() as cur:
                 cur.execute("SET ROLE aw_leparking_writer")
+
+            def undated(form):
+                if "id_pays" in json.loads(form["ajax"])["critere"]:
+                    self.fail("no year partition for max=0")
+                return (
+                    probe(form)
+                    .replace(b'"max": "2020"', b'"max": "0"')
+                    .replace(b'"min": "2000"', b'"min": "0"')
+                )
+
+            segments.plan(db, tree, undated, 1, None)
+            with db, db.cursor() as cur:
+                cur.execute("SELECT year_min,year_max,expected,capped FROM segment")
+                self.assertEqual(cur.fetchall(), [(None, None, 2, True)])
             segments.plan(db, tree, probe, 1900, None)
+            segments.plan(db, tree, lambda _: self.fail("already planned"), 1900, None)
+            for table, columns in (
+                ("observation", ["title", "url", "source_listing_id"]),
+                ("segment", ["expected", "month"]),
+                ("monthly_quota", ["month", "source_listing_id"]),
+                ("page", []),
+                ("listing", []),
+                ("run", []),
+            ):
+                for sql in [
+                    f"DELETE FROM {table} WHERE false",
+                    *(f"UPDATE {table} SET {col}={col} WHERE false" for col in columns),
+                ]:
+                    with (
+                        self.subTest(sql=sql),
+                        self.assertRaises(psycopg2.errors.InsufficientPrivilege),
+                        db,
+                        db.cursor() as cur,
+                    ):
+                        cur.execute(sql)
 
             def request(form, url, budget):
                 b = fixture(
@@ -293,7 +433,101 @@ class Database(unittest.TestCase):
                 self.assertEqual(cur.fetchall(), [("complete", 2)])
                 cur.execute("SELECT count(*) FROM observation")
                 self.assertEqual(cur.fetchone()[0], 3)
+            from test_regressions import nav, selected
+
+            for outcome, page_no, extra, mutate in (
+                ("repeated_page", 2, card("DEMO0002") + selected(2), None),
+                ("partial_pagination", 1, card() + nav(3), None),
+                ("capped", 80, card() + selected(80) + nav(81), None),
+                ("pagination_mismatch", 2, card() + selected(2), "cur_page"),
+                ("pagination_mismatch", 2, card() + selected(3), None),
+                ("filter_mismatch", 1, card(), "critere"),
+                ("year_filter_mismatch", 1, card(), "year"),
+                ("quota_exceeded", 1, card("DEMO9999"), None),
+            ):
+                with self.subTest(outcome=outcome, mutate=mutate):
+                    with db, db.cursor() as cur:
+                        cur.execute(
+                            "UPDATE segment SET cursor_page=%s,status='active',year_min=0,year_max=2010,previous_ids=ARRAY['DEMO0002'],page_offset=0",
+                            (page_no,),
+                        )
+
+                    def reply(url, form=None, mutate=mutate, extra=extra):
+                        if form is None:
+                            return SimpleNamespace(status=200, body=fixture([]))
+                        ctx = json.loads(form["ajax"])
+                        self.assertEqual(ctx["sliders"]["millesime"]["cur_min"], "0")
+                        if mutate == "cur_page":
+                            ctx["cur_page"] = 1
+                        if mutate == "critere":
+                            ctx["critere"] = {}
+                        if mutate == "year":
+                            ctx["sliders"]["millesime"]["cur_min"] = "1900"
+                        return SimpleNamespace(
+                            status=200,
+                            body=page(
+                                FORM.replace(
+                                    '{"tab_id":"t0","query":"critères réels","cur_page":1}',
+                                    json.dumps(ctx),
+                                )
+                                + extra
+                            ),
+                        )
+
+                    service = root / "pg_service.conf"
+                    service.write_text(
+                        f"[test]\nhost={os.environ['AW0211_TEST_SOCKET']}\ndbname=aw0211_disposable\nuser=postgres\n"
+                    )
+                    with (
+                        patch.object(cli, "fetch", side_effect=reply),
+                        patch.object(cli.time, "sleep"),
+                        patch.object(
+                            storage,
+                            "LIMIT",
+                            0 if outcome == "quota_exceeded" else 800000,
+                        ),
+                        patch.dict(os.environ, {"PGSERVICEFILE": str(service)}),
+                        patch.object(
+                            sys,
+                            "argv",
+                            [
+                                "cli.py",
+                                "--service",
+                                "test",
+                                "collect-segments",
+                                "--archive",
+                                str(root / "batch"),
+                            ],
+                        ),
+                        patch.object(sys, "stdout", new_callable=StringIO) as out,
+                    ):
+                        code = cli.main()
+                        result = json.loads(out.getvalue())
+                        attempt, actual = result["run"], result["status"]
+                    terminal = outcome in (
+                        "repeated_page",
+                        "partial_pagination",
+                        "capped",
+                    )
+                    self.assertEqual(
+                        (code, actual), (0, "complete") if terminal else (2, outcome)
+                    )
+                    with db, db.cursor() as cur:
+                        cur.execute("SELECT status FROM run WHERE id=%s", (attempt,))
+                        self.assertEqual(cur.fetchone()[0], actual)
+                        cur.execute("SELECT status,cursor_page FROM segment")
+                        self.assertEqual(
+                            cur.fetchall(),
+                            [(outcome if terminal else "active", page_no)],
+                        )
+                        cur.execute(
+                            "SELECT count(*) FROM page WHERE run_id=%s AND method='POST'",
+                            (attempt,),
+                        )
+                        self.assertEqual(cur.fetchone()[0], 1)
+            with db, db.cursor() as cur:
                 cur.execute(Path("migrations/002.down.sql").read_text())
                 cur.execute("SELECT count(*) FROM catalogue")
                 self.assertEqual(cur.fetchone()[0], 3)
                 cur.execute(Path("migrations/001.down.sql").read_text())
+                cur.execute("DROP ROLE aw_leparking_writer")

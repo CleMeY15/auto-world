@@ -7,6 +7,7 @@ import os
 import re
 import tempfile
 import time
+import zlib
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -40,7 +41,9 @@ def atomic(path, data):
             Path(out.name).unlink(missing_ok=True)
 
 
-def capture(root, run, body, url, status, remaining, via_form=False):
+def capture(
+    root, run, body, url, status, remaining, via_form=False, transport_error=None
+):
     digest = hashlib.sha256(body).hexdigest()
     blob = root / (digest + ".gz")
     if blob.exists():
@@ -58,6 +61,8 @@ def capture(root, run, body, url, status, remaining, via_form=False):
         "observed_at": now(),
         "remaining": remaining,
     }
+    if transport_error:
+        record["transport_error"] = transport_error
     atomic(root / (record["id"] + ".json"), json.dumps(record).encode())
     return record
 
@@ -65,7 +70,11 @@ def capture(root, run, body, url, status, remaining, via_form=False):
 def read_body(root, digest):
     if not re.fullmatch("[a-f0-9]{64}", digest):
         raise ValueError("invalid_digest")
-    body = gzip.decompress((root / (digest + ".gz")).read_bytes())
+    compressed = (root / (digest + ".gz")).read_bytes()
+    try:
+        body = gzip.decompress(compressed)
+    except (OSError, EOFError, zlib.error) as exc:
+        raise ValueError("archive_integrity") from exc
     if hashlib.sha256(body).hexdigest() != digest:
         raise ValueError("archive_integrity")
     return body

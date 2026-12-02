@@ -92,3 +92,78 @@ class FullListing(unittest.TestCase):
                 (2022, 2022, 3, True),
             ],
         )
+
+    def test_decoded_vehicle_text_and_foreign_region(self):
+        v = {
+            "@type": "Vehicle",
+            "offers": {
+                "availableAtOrFrom": {
+                    "address": {
+                        "addressCountry": {"name": "PAYS &amp; ÎLES"},
+                        "addressRegion": "VAL D&#039;AOSTE",
+                    }
+                }
+            },
+            "description": "Catégorie Sport &amp; Loisirs",
+            "vehicleEngine": {"name": "Moteur d&#039;essai"},
+            "color": "Noir &amp; blanc",
+        }
+        body = vehicle_card(json.dumps(v)).replace(b"ALLEMAGNE", b"VAL D'AOSTE")
+        row = parse(body, URL)[0][0]
+        self.assertEqual(
+            (
+                row.region,
+                row.country_name,
+                row.category,
+                row.engine,
+                row.color,
+                row.anomalies,
+            ),
+            (
+                "VAL D'AOSTE",
+                "PAYS & ÎLES",
+                "Sport & Loisirs",
+                "Moteur d'essai",
+                "Noir & blanc",
+                0,
+            ),
+        )
+
+    def test_vehicle_identity(self):
+        for url, valid in (
+            ("/tools/DEMO0001/0/D/P.html", True),
+            ("https://www.leparking.fr/tools/DEMO0001/0/D/P.html", True),
+            ("/voiture-occasion-detail/test/DEMO0002.html", False),
+            ("/unrelated", False),
+            ("https://example.invalid/listing", False),
+        ):
+            with self.subTest(url=url):
+                row = parse(
+                    vehicle_card(
+                        json.dumps(
+                            {
+                                "@type": "Vehicle",
+                                "color": "BLEU",
+                                "offers": {"url": url},
+                            }
+                        )
+                    ),
+                    URL,
+                )[0][0]
+                self.assertEqual(
+                    (row.color, row.anomalies), ("BLEU", 0) if valid else (None, 1)
+                )
+
+    def test_figure_photo_fallback(self):
+        for src, expected in (
+            (
+                "https://img.leparking.fr/test.jpg",
+                ["https://img.leparking.fr/test.jpg"],
+            ),
+            ("/images/placeholder.jpg", None),
+        ):
+            body = vehicle_card("{}").replace(
+                b'<div class="right-result-bloc">',
+                f'<div class="figure"><picture><img src="{src}"></picture></div><div class="right-result-bloc">'.encode(),
+            )
+            self.assertEqual(parse(body, URL)[0][0].photos, expected)

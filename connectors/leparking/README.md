@@ -21,6 +21,12 @@ GRANT UPDATE (first_seen,last_seen,page_id) ON aw_leparking.listing TO aw_lepark
 GRANT SELECT ON aw_leparking.catalogue TO aw_leparking_reader;
 ```
 
+Une fois les rôles et les droits ci-dessus en place, appliquer 002 pour accorder au rédacteur ses droits sur les segments et les colonnes enrichies. Si 002 a déjà été appliquée avant la création des rôles, la rejouer après leur création.
+
+```sh
+psql "service=aw_migration" -X -v ON_ERROR_STOP=1 -f migrations/002.up.sql
+```
+
 ## Première exécution
 
 `PGSERVICEFILE` désigne le fichier libpq. Choisir un répertoire d’archive dédié, privé et hors de tout checkout. Répéter `--url` pour couvrir plusieurs recherches marque/modèle. Pour qualifier la pagination, commencer avec une limite supérieure au nombre de cartes de la première page et vérifier que la page 2 est reconnue avant de lancer le lot de 5 000.
@@ -36,7 +42,7 @@ python cli.py --service aw_leparking_writer import-archive --archive "$ARCHIVE" 
 
 Chaque réponse devient un gzip SHA-256 et un reçu JSON privé avec UUID, méthode, URL de requête, page logique, date UTC, budget restant et identifiant d’exécution. Le mode du répertoire est 0700, celui des fichiers 0600. Les corps identiques partagent un fichier. Le nettoyage au début de `collect` applique `--retention-days` (30 par défaut). En cas d’arrêt prolongé, le pilote doit gérer l’expiration hors ligne. La base conserve les empreintes après expiration des corps.
 
-La collecte attend `--delay` secondes (1,5 par défaut, minimum 1) plus 0 à 0,5 s de gigue avant chaque requête. Le verrou PostgreSQL de session limite à une commande d’écriture par base. Chaque tentative expire après 30 s. Les interruptions de transfert, erreurs de connexion, délais dépassés et réponses 5xx sans défi donnent au plus deux reprises. Une erreur TLS ou un défi interrompt immédiatement les tentatives. Les redirections sont arrêtées. Les liens de détail servent à l’identité et à la provenance. Seuls les résultats et le formulaire public de pagination sont sollicités. Le collecteur lit les champs de `#fullreload` avant le nettoyage du HTML. Dans la capture locale, `ajax` et `tab` sont vides et les scripts contiennent deux déclarations JSON littérales, `var context` et `var tabs`. Hypothèse hors ligne : le POST conserve ces objets et remplace `cur_page` dans le contexte et l’onglet actif. Le collecteur préserve les autres champs et s’arrête si les données nécessaires manquent. La réponse réelle au POST reste à qualifier.
+La collecte attend `--delay` secondes (1,5 par défaut, minimum 1) plus 0 à 0,5 s de gigue avant chaque requête. Le verrou PostgreSQL de session limite à une commande d’écriture par base. Chaque tentative expire après 30 s. Les interruptions de transfert, erreurs de connexion, délais dépassés et réponses 5xx sans défi donnent au plus deux reprises. Une erreur TLS ou un défi interrompt immédiatement les tentatives. Une tentative sans réponse HTTP utilise le statut 0 dans la table page et précise `transport_error` dans le reçu. Les redirections sont arrêtées. Les liens de détail servent à l’identité et à la provenance. Seuls les résultats et le formulaire public de pagination sont sollicités. Le collecteur lit les champs de `#fullreload` avant le nettoyage du HTML. Dans la capture locale, `ajax` et `tab` sont vides et les scripts contiennent deux déclarations JSON littérales, `var context` et `var tabs`. Hypothèse hors ligne : le POST conserve ces objets et remplace `cur_page` dans le contexte et l’onglet actif. Le collecteur préserve les autres champs et s’arrête si les données nécessaires manquent. La réponse réelle au POST reste à qualifier.
 
 Chaque recherche est limitée à `--max-pages` (500 par défaut). Le lien suivant doit avancer d’une page dans la même recherche. Une page suivante vide, de corps déjà vu ou sans identifiant nouveau arrête la recherche avec `repeated_page`. Le budget d’exécution porte sur au plus 5 000 identifiants distincts, toutes recherches confondues. Un numéro de page reçu différent du numéro demandé interrompt l’import de cette page.
 
@@ -74,11 +80,15 @@ python cli.py --service aw_leparking_writer collect-segments --archive "$BATCH" 
 psql 'service=aw_leparking_writer' -X -c 'SELECT status,capped,count(*),sum(expected) FROM aw_leparking.segment GROUP BY status,capped ORDER BY status,capped'
 ```
 
-Le deuxième réenrichissement doit afficher `{"updated": 0}`. Vérifier les 5 371
+Le deuxième réenrichissement doit afficher `updated` à zéro. Vérifier les 5 371
 lignes courantes et le même quota avant et après. La commande accepte plusieurs
 `--run UUID`. Elle prend les pages et empreintes des observations admises en
-base, vérifie les gzip privés et met à jour les observations par page. En cas de
-corps manquant ou incohérent, restaurer le corps et relancer.
+base, vérifie les gzip privés et met à jour les observations par page. Répéter
+`--archive` pour chercher aussi dans les archives des lots segmentés.
+`missing_bodies` compte les pages admises dont le corps manque dans tous
+les dossiers fournis. Leurs observations sont conservées et le traitement continue.
+Un gzip corrompu, une empreinte incohérente ou une observation introuvable
+dans un corps présent arrête la commande.
 
 002 conserve les droits de lecture sur la vue. Pour les deux rôles nommés du
 pilote, la migration ajoute SELECT/INSERT et UPDATE des colonnes de suivi sur

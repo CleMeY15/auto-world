@@ -3,15 +3,21 @@
 import json
 import re
 
-from lxml import html
+from lxml import etree, html
 
-from parser import content, reload_fields
+from parser import CHALLENGE, content, reload_fields
 
 ROOT = "https://www.leparking.fr/voiture-occasion/"
 
 
 def document(body):
-    return html.fromstring(body.decode("utf-8", "replace"))
+    try:
+        tree = html.fromstring(body.decode("utf-8", "replace"))
+    except etree.ParserError:
+        tree = None
+    if tree is None or not tree.cssselect("#resultats"):
+        raise ValueError("blocked" if CHALLENGE.search(body) else "unrecognized_page")
+    return tree
 
 
 def facets(tree, kind):
@@ -46,7 +52,7 @@ def filtered(tree, brand, country=None, years=None, page=1):
 
 
 def context(tree):
-    fields = reload_fields(tree, 1)
+    fields = reload_fields(tree, None)
     if not fields:
         raise ValueError("missing_reload_form")
     return json.loads(fields["ajax"])
@@ -55,8 +61,10 @@ def context(tree):
 def check_filter(tree, form):
     actual = context(tree)
     sent = json.loads(form["ajax"])
+    if str(actual.get("cur_page")) != str(sent["cur_page"]):
+        raise ValueError("pagination_mismatch")
     for key in ("critere", "query"):
-        if actual[key] != sent[key]:
+        if actual.get(key) != sent.get(key):
             raise ValueError("filter_mismatch")
     for bound in ("cur_min", "cur_max"):
         if actual["sliders"]["millesime"].get(bound) != sent["sliders"][
@@ -117,7 +125,7 @@ def plan(db, root_tree, request, threshold, brand_name):
         slider = context(brand_tree)["sliders"]["millesime"]
         batch = []
         for country_id, (country, size) in facets(brand_tree, "id_pays").items():
-            if size > threshold:
+            if size > threshold and int(slider["max"]) > 0:
                 leaves = partitions(
                     int(slider["min"]),
                     int(slider["max"]),
@@ -127,7 +135,7 @@ def plan(db, root_tree, request, threshold, brand_name):
                     ],
                 )
             else:
-                leaves = iter([(None, None, size, False)])
+                leaves = iter([(None, None, size, size > threshold)])
             for lo, hi, expected, capped in leaves:
                 batch.append(
                     (
@@ -180,7 +188,9 @@ def collect(db, root_tree, request, run, budget):
         url = ROOT + f"segment-{brand}-{country}-{lo or 0}-{hi or 0}.html"
         if page > 1:
             url += f"?page={page}"
-        form = filtered(root_tree, brand, country, (lo, hi) if lo else None, page)
+        form = filtered(
+            root_tree, brand, country, (lo, hi) if lo is not None else None, page
+        )
         body, record = request(form, url, budget)
         expected = check_filter(document(body), form)
         try:

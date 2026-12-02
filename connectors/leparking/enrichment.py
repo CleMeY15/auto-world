@@ -10,7 +10,7 @@ from typing import Any
 def clean(value):
     if not isinstance(value, str):
         return None
-    return " ".join(re.sub(r"[\x00-\x1f]", " ", value).split()) or None
+    return " ".join(re.sub(r"[\x00-\x1f]", " ", unescape(value)).split()) or None
 
 
 def get(obj, *path):
@@ -83,11 +83,13 @@ def extract(card, meta, row):
     v = meta.get("vehicle", {})
     anomalies = int(meta.get("invalid", False))
     key = row.source_listing_id
-    offer_url = get(v, "offers", "url")
-    if isinstance(offer_url, str):
-        offer_url = unescape(offer_url)
-    verified = LINK.fullmatch(offer_url) if isinstance(offer_url, str) else None
-    if verified and verified[1] != key:
+    raw_url = clean(get(v, "offers", "url"))
+    try:
+        offer_url = urljoin(BASE, raw_url) if raw_url else ""
+        verified = LINK.fullmatch(offer_url)
+    except ValueError:
+        verified = None
+    if raw_url and (not verified or (verified[1] or verified[2]) != key):
         v, verified = {}, None
         anomalies += 1
     addr = get(v, "offers", "availableAtOrFrom", "address")
@@ -155,7 +157,7 @@ def extract(card, meta, row):
     )
     detail = (
         offer_url
-        if verified
+        if verified and verified[1]
         else (row.url if "/voiture-occasion-detail/" in row.url else None)
     )
     if detail and not re.fullmatch(

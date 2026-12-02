@@ -115,7 +115,8 @@ def reload_fields(tree, page):
             tabs = {tab_id: {k: context[k] for k in TAB_KEYS if k in context}}
         if not isinstance(tabs, dict) or not isinstance(tabs.get(tab_id), dict):
             return None
-        context["cur_page"] = tabs[tab_id]["cur_page"] = page
+        if page is not None:
+            context["cur_page"] = tabs[tab_id]["cur_page"] = page
         fields.update(ajax=json.dumps(context), tab=json.dumps(tabs))
         return fields
     except ValueError:

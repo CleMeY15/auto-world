@@ -10,8 +10,9 @@ Depuis connectors/leparking, exécuter
 `python archive_coverage.py "$HOME/.local/share/aw-leparking/archive"`.
 La mesure suit les reçus par date, applique leur budget restant et conserve la
 dernière observation admise de chaque identifiant distinct. Les pages répétées
-vides sont ignorées. L'archive est privée et lue sur place. Dénominateur
-5 371 identifiants distincts. Anomalies de parsing JSON-LD ou de contradiction
+vides sont ignorées. L'archive est privée et lue sur place. Mesure répétée après le tour de corrections 1 sur
+5 371 identifiants distincts. **0 champ texte** des observations courantes
+contient une entité HTML décodable (0,00 %). Anomalies de parsing JSON-LD ou de contradiction
 détectées sur les observations admises : **0**. Le taux indique une valeur
 non NULL. Pour sponsored il inclut les valeurs false.
 
@@ -76,10 +77,10 @@ $ mypy --check-untyped-defs --ignore-missing-imports .
 Success: no issues found in 11 source files
 $ python -m compileall -q .
 $ python -m unittest -q test_connector test_regressions test_full_listing
-Ran 24 tests
+Ran 27 tests
 OK
 $ PG_TEST_IMAGE=67f41722b7a8 bash test-postgres.sh
-Ran 3 tests
+Ran 6 tests
 OK
 ```
 
@@ -89,6 +90,20 @@ et le suivant zéro. Le quota initial est conservé. Un budget de un interrompt
 une page de deux annonces ; la relance admet la seconde et termine le segment.
 Le down conserve les trois lignes du catalogue. Le conteneur temporaire est
 supprimé à la sortie.
+
+Le tour 1 reproduit sur la révision relue le FileNotFoundError après expiration,
+les exceptions HTTP et transport, le mauvais pays issu du JSON-LD et les
+erreurs d’association du Vehicle. Le test du planificateur échoue aussi avec
+l’ancienne version de segments.py sur un millésime maximal nul. La procédure
+initiale du README laisse la table segment absente sur base neuve.
+
+Les contrôles corrigés exercent le code de sortie et le statut SQL du run,
+les reçus par tentative, les trois fins de segment (répétition, pagination
+partielle, plafond 80), les réponses hors filtres et le curseur après refus
+de quota. Le test de base neuve joue les migrations et droits du README.
+Le scénario d’expiration conserve les dates du catalogue et l’observation
+sans corps, enrichit la page conservée et rapporte une page manquante aux
+deux passages.
 
 Depuis la racine, `pnpm --filter @auto-world/source-registry lint` et
 `pnpm --filter @auto-world/source-registry typecheck` sortent avec 0.

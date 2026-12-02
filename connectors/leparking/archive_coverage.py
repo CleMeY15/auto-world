@@ -3,6 +3,7 @@
 import argparse
 import json
 from dataclasses import fields
+from html import unescape
 from pathlib import Path
 
 import archive
@@ -36,6 +37,11 @@ def coverage(root):
     return {
         "distinct": len(latest),
         "anomalies": anomalies,
+        "residual_html_fields": sum(
+            isinstance(value, str) and unescape(value) != value
+            for row in latest.values()
+            for value in vars(row).values()
+        ),
         "non_null": {
             f.name: sum(getattr(row, f.name) is not None for row in latest.values())
             for f in fields(Listing)
