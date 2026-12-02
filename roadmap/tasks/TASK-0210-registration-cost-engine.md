@@ -2,8 +2,8 @@
 
 P1, jalon M2 « Connaître le vrai coût ». Voie complète : règle fiscale. Statut au 2 décembre 2026 :
 
-- **Étape A — livré pour revue** : sources officielles, cas de référence et [ADR-0044](../../docs/decisions/ADR-0044-registration-cost-engine.md). Revue indépendante d’architecture et de provenance par Astra en attente. C'est la preuve qu'[ADR-0019](../../docs/decisions/ADR-0019-fiscal-rule-versioning-readiness.md) exige avant tout travail exécutable.
-- **Étape B — NOT_READY** jusqu'à l'acceptation de l'étape A : paquet `packages/fiscal-rules`, calculateur et interface.
+- **Étape A — ACCEPTÉE** le 2 décembre 2026 : sources officielles, 53 cas de référence et [ADR-0044](../../docs/decisions/ADR-0044-registration-cost-engine.md), rédigés par GPT-6.2 Sol. Après une première revue CHANGES_REQUIRED (fait générateur CPI, territoire), la revue d'Astra sur `eed65c56` est PASS, avec les 53 totaux recalculés. Intégrée par la PR 367. Elle satisfait ADR-0019.
+- **Étape B — READY** : paquet `packages/fiscal-rules`, calculateur et interface, conformes à ADR-0044. Les 53 cas de `docs/fiscal/registration-fr-reference-cases.md` servent de tests « golden ». Développement : GPT-6.2 Sol (crédits Claude et Antigravity épuisés).
 Pilotage : Claude Opus 5.5. Développement : Claude Opus 5.5 dans un worktree T3 dédié. Revue : GPT-6.2 Astra (architecture, plus fidélité aux sources officielles). Charte : [TEAM.md](../../TEAM.md).
 Base : branche de la révision du 2 décembre (PR 364). Branches : `feat/task-0210a-registration-sources` (étape A), puis `feat/task-0210-registration-cost-engine` (étape B).
 
