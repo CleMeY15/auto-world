@@ -156,8 +156,8 @@ test("copy is neutral, French and never repeats listing text in questions", () =
   const declared = analysed("Imaginaut Orbis 2017, 120 kW (163 ch), 64,000 miles, Prix : 9 800 €, mise en circulation : 06/2017");
   assert.equal(formatFieldValue(declared.fields.registration), "juin 2017");
   assert.equal(formatFieldValue(declared.fields.power), "120 kW (163 ch)");
-  assert.match(formatFieldValue(declared.fields.mileage), /^64 000 miles \(soit environ 102 998 km\)$/u);
-  assert.match(formatFieldValue(declared.fields.price), /^9 800 €$/u);
+  assert.match(formatFieldValue(declared.fields.mileage), /^64\u202F000 miles \(soit environ 102\u202F998 km\)$/u);
+  assert.match(formatFieldValue(declared.fields.price), /^9\u202F800\u00A0€$/u);
 });
 
 test("only http(s) source links expose a host", () => {
