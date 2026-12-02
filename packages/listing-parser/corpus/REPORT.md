@@ -24,7 +24,7 @@ Seuil de précision par champ : 0.95. Champs sous le seuil : aucun.
 
 Contrôles « À vérifier » attendus et absents : 0. Extraits justificatifs incohérents : 0.
 
-Latence de l'analyse (Node v22.23.2, 1280 analyses) : p50 0.19 ms, p95 0.30 ms, max 0.94 ms. Budget p95 : 50 ms.
+Latence de l'analyse (Node v22.23.2, 1280 analyses) : p50 0.21 ms, p95 0.35 ms, max 1.09 ms. Budget p95 : 50 ms.
 
 ## Écarts
 

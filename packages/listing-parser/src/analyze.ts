@@ -117,8 +117,9 @@ function record<K extends ListingFieldName>(
   extraction.checks.push({ id: "conflicting_values", fields: [field], evidence: spans, params: { count: decision.groups.length } });
 }
 
-const NOT_FOR_SALE = /(?<![\p{L}])(?:nicht\s+(?:zum\s+verkauf|zu\s+verkaufen|im\s+(?:angebot|preis)|inbegriffen|enthalten)|not\s+(?:for\s+sale|included|part\s+of\s+the\s+sale)|(?:pas|non|plus)\s+(?:à|a)\s+vendre|(?:pas|non)\s+(?:inclus|comprise?)|ne\s+fait\s+pas\s+partie\s+de\s+la\s+vente|hors\s+vente)(?![\p{L}])/u;
-const SENTENCE = /[^.!?;\n]+[.!?;\n]?/gu;
+const NOT_FOR_SALE = /(?<![\p{L}])(?:nicht\s+(?:zum\s+verkauf|zu\s+verkaufen)|(?:wird|werden)\s+nicht\s+verkauft|bleibt\s+bei\s+(?:mir|uns)|behalte(?:n)?|not\s+for\s+sale|not\s+(?:being\s+)?sold|(?:i'm|we're|i\s+am|we\s+are)?\s*keeping|(?:pas|non|plus|jamais)\s+(?:à|a)\s+vendre|ne\s+(?:sera|seront|est|sont)\s+(?:pas|jamais|plus)\s+vendue?s?|n'est\s+pas\s+(?:à|a)\s+vendre|(?:je|nous)\s+(?:garde|gardons|conserve|conservons)|ne\s+fait\s+pas\s+partie\s+de\s+la\s+vente|hors\s+vente)(?![\p{L}])/u;
+// A dot inside a number (31.500 km) or an abbreviation does not end the sentence.
+const SENTENCE = /(?:[^.!?;\n]|[.!?](?=\S))+(?:[.!?;\n]|$)/gu;
 
 /**
  * A sentence that says its vehicle is not for sale ("Zugfahrzeug … steht nicht zum

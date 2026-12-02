@@ -151,14 +151,14 @@ export function AnalyserApp() {
     if (field === "make") delete next.model;
     const result = runAnalysis(current.text, current.reference, next);
     setCurrent({ ...current, corrections: next, result });
-    if (storedMatch !== undefined) store.updateCorrections(storedMatch.id, next);
+    if (storedMatch !== undefined) void store.updateCorrections(storedMatch.id, next);
     recordAnalyserEvent({ eventName: "value_corrected", outcome: "success" });
     focusTarget.current = `edit-${field}`;
   }
 
-  function addToComparison() {
+  async function addToComparison() {
     if (current === undefined) return;
-    const added = store.add({ text: current.text, ...(current.sourceUrl ? { sourceUrl: current.sourceUrl } : {}), corrections: current.corrections });
+    const added = await store.add({ text: current.text, ...(current.sourceUrl ? { sourceUrl: current.sourceUrl } : {}), corrections: current.corrections });
     if (!added.ok) {
       setComparisonNotice(added.reason === "full"
         ? `La comparaison contient déjà ${BROUGHT_LISTINGS_LIMIT} annonces. Retirez-en une pour ajouter celle-ci.`
@@ -181,8 +181,8 @@ export function AnalyserApp() {
     startAnalysis(listing.text, listing.sourceUrl ?? "", listing.corrections);
   }
 
-  function removeStored(listing: BroughtListing, position: number) {
-    store.remove(listing.id);
+  async function removeStored(listing: BroughtListing, position: number) {
+    await store.remove(listing.id);
     recordAnalyserEvent({ eventName: "comparison_removed", outcome: "success" });
     const remaining = store.getSnapshot().listings;
     setAnnouncement(`Annonce retirée de la comparaison. ${remaining.length} sur ${BROUGHT_LISTINGS_LIMIT}.`);

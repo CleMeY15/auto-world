@@ -31,6 +31,9 @@ export interface BroughtSnapshot {
 }
 
 export interface BroughtStorage { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }
+/** The subset of the Web Locks API the store needs; shared by every tab of the origin. */
+export interface BroughtLocks { request<T>(name: string, callback: () => T | Promise<T>): Promise<T> }
+export const BROUGHT_LISTINGS_LOCK = "auto-world.analyser.comparison";
 export interface BroughtStorageEvent { readonly key: string | null }
 
 export type AddResult = { readonly ok: true; readonly id: string } | { readonly ok: false; readonly reason: "full" | "duplicate" | "locked" | "invalid" };
@@ -40,9 +43,9 @@ export interface BroughtListingsStore {
   getServerSnapshot(): BroughtSnapshot;
   subscribe(listener: () => void): () => void;
   hydrate(): BroughtSnapshot;
-  add(input: { readonly text: string; readonly sourceUrl?: string; readonly corrections?: CorrectionInputs }): AddResult;
-  remove(id: string): boolean;
-  updateCorrections(id: string, corrections: CorrectionInputs): boolean;
+  add(input: { readonly text: string; readonly sourceUrl?: string; readonly corrections?: CorrectionInputs }): Promise<AddResult>;
+  remove(id: string): Promise<boolean>;
+  updateCorrections(id: string, corrections: CorrectionInputs): Promise<boolean>;
   reset(): boolean;
   reconcileStorageEvent(event: BroughtStorageEvent): void;
 }
@@ -132,10 +135,30 @@ export function createBroughtListingsStore(options: {
   readonly storageProvider?: () => BroughtStorage;
   readonly now?: () => Date;
   readonly newId?: () => string;
+  /** Defaults to `navigator.locks`. Without it (old browsers, tests), changes run directly. */
+  readonly locks?: BroughtLocks | null;
 } = {}): BroughtListingsStore {
   const storageProvider = options.storageProvider ?? (() => window.localStorage);
   const now = options.now ?? (() => new Date());
   const newId = options.newId ?? randomId;
+  const locks = options.locks !== undefined
+    ? options.locks
+    : (globalThis as { navigator?: { locks?: BroughtLocks } }).navigator?.locks ?? null;
+
+  /**
+   * Read, change and write as one step across tabs: without the lock, a tab paused
+   * between its read and its write would overwrite what another tab saved meanwhile.
+   */
+  function exclusive<T>(change: () => T): Promise<T> {
+    if (locks === null) {
+      try {
+        return Promise.resolve(change());
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    }
+    return locks.request(BROUGHT_LISTINGS_LOCK, change);
+  }
   let snapshot: BroughtSnapshot = SERVER_SNAPSHOT;
   const listeners = new Set<() => void>();
 
@@ -203,6 +226,7 @@ export function createBroughtListingsStore(options: {
     },
     hydrate,
     add(input) {
+      return exclusive((): AddResult => {
       if (snapshot.status === "corrupt" || snapshot.status === "unhydrated") return { ok: false, reason: "locked" };
       const text = input.text;
       if (text.trim() === "" || text.length > LISTING_TEXT_MAX_LENGTH) return { ok: false, reason: "invalid" };
@@ -226,8 +250,10 @@ export function createBroughtListingsStore(options: {
       });
       write([...current, listing]);
       return { ok: true, id: listing.id };
+      });
     },
     remove(id) {
+      return exclusive(() => {
       const current = latest();
       if (current === undefined) return false;
       if (!current.some((listing) => listing.id === id)) {
@@ -236,8 +262,10 @@ export function createBroughtListingsStore(options: {
       }
       write(current.filter((listing) => listing.id !== id));
       return true;
+      });
     },
     updateCorrections(id, corrections) {
+      return exclusive(() => {
       const clean = sanitizeCorrections(corrections);
       if (clean === undefined) return false;
       const current = latest();
@@ -248,6 +276,7 @@ export function createBroughtListingsStore(options: {
       }
       write(current.map((listing) => listing.id === id ? Object.freeze({ ...listing, corrections: clean }) : listing));
       return true;
+      });
     },
     reset() {
       if (snapshot.status !== "corrupt") return false;

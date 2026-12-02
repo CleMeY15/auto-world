@@ -42,17 +42,17 @@ test("the route flag hides the analyser only when explicitly set to 0", () => {
   assert.equal(listingCopilotEnabled({ AUTO_WORLD_LISTING_COPILOT: "0" }), false);
 });
 
-test("the store keeps up to three brought listings and rejects duplicates", () => {
+test("the store keeps up to three brought listings and rejects duplicates", async () => {
   const storage = memory();
   const store = createBroughtListingsStore(options(storage));
-  assert.equal(store.add({ text: "Fictiva Ondine" }).reason, "locked", "nothing is written before hydration");
+  assert.equal((await store.add({ text: "Fictiva Ondine" })).reason, "locked", "nothing is written before hydration");
   assert.equal(store.hydrate().status, "saved");
-  assert.equal(store.add({ text: "Fictiva Ondine 2018", sourceUrl: " https://exemple.invalid/1 " }).ok, true);
-  assert.equal(store.add({ text: "  Fictiva Ondine 2018 " }).reason, "duplicate");
-  assert.equal(store.add({ text: "Imaginaut Orbis" }).ok, true);
-  assert.equal(store.add({ text: "Synthetica Brume" }).ok, true);
-  assert.equal(store.add({ text: "Exemplar Pivot" }).reason, "full");
-  assert.equal(store.add({ text: "x".repeat(20_001) }).reason, "invalid");
+  assert.equal((await store.add({ text: "Fictiva Ondine 2018", sourceUrl: " https://exemple.invalid/1 " })).ok, true);
+  assert.equal((await store.add({ text: "  Fictiva Ondine 2018 " })).reason, "duplicate");
+  assert.equal((await store.add({ text: "Imaginaut Orbis" })).ok, true);
+  assert.equal((await store.add({ text: "Synthetica Brume" })).ok, true);
+  assert.equal((await store.add({ text: "Exemplar Pivot" })).reason, "full");
+  assert.equal((await store.add({ text: "x".repeat(20_001) })).reason, "invalid");
   const stored = JSON.parse(storage.value);
   assert.equal(stored.schemaVersion, 1);
   assert.equal(stored.listings.length, 3);
@@ -61,22 +61,22 @@ test("the store keeps up to three brought listings and rejects duplicates", () =
 
   const reopened = createBroughtListingsStore(options(storage));
   assert.equal(reopened.hydrate().listings.length, 3);
-  assert.equal(reopened.updateCorrections(stored.listings[1].id, { mileage: { text: "85 000" } }), true);
-  assert.equal(reopened.updateCorrections(stored.listings[1].id, { notAField: { text: "x" } }), false);
-  assert.equal(reopened.remove(stored.listings[0].id), true);
+  assert.equal(await reopened.updateCorrections(stored.listings[1].id, { mileage: { text: "85 000" } }), true);
+  assert.equal(await reopened.updateCorrections(stored.listings[1].id, { notAField: { text: "x" } }), false);
+  assert.equal(await reopened.remove(stored.listings[0].id), true);
   assert.deepEqual(JSON.parse(storage.value).listings.map((listing) => listing.text), ["Imaginaut Orbis", "Synthetica Brume"]);
   assert.deepEqual(JSON.parse(storage.value).listings[0].corrections, { mileage: { text: "85 000" } });
-  reopened.remove(JSON.parse(storage.value).listings[0].id);
-  reopened.remove(JSON.parse(storage.value).listings[0].id);
+  await reopened.remove(JSON.parse(storage.value).listings[0].id);
+  await reopened.remove(JSON.parse(storage.value).listings[0].id);
   assert.equal(storage.value, null, "an empty comparison leaves no key behind");
 });
 
-test("unreadable, future and refused storage are explicit and never overwritten silently", () => {
+test("unreadable, future and refused storage are explicit and never overwritten silently", async () => {
   for (const source of ["{bad", JSON.stringify({ schemaVersion: 1, listings: [{ id: "bl_x" }] }), JSON.stringify({ schemaVersion: 1, listings: [], extra: 1 })]) {
     const storage = memory(source);
     const store = createBroughtListingsStore(options(storage));
     assert.equal(store.hydrate().status, "corrupt");
-    assert.equal(store.add({ text: "Fictiva Ondine" }).reason, "locked");
+    assert.equal((await store.add({ text: "Fictiva Ondine" })).reason, "locked");
     assert.equal(storage.value, source);
     assert.equal(store.reset(), true);
     assert.equal(storage.value, null);
@@ -86,14 +86,14 @@ test("unreadable, future and refused storage are explicit and never overwritten 
   const futureStorage = memory(future);
   const futureStore = createBroughtListingsStore(options(futureStorage));
   assert.equal(futureStore.hydrate().status, "future");
-  assert.equal(futureStore.add({ text: "Fictiva Ondine" }).ok, true);
+  assert.equal((await futureStore.add({ text: "Fictiva Ondine" })).ok, true);
   assert.equal(futureStorage.value, future, "a newer format is never overwritten");
   assert.equal(futureStore.reset(), false);
 
   const refusing = { getItem: () => null, setItem: () => { throw Object.assign(new Error("full"), { name: "QuotaExceededError" }); }, removeItem: () => {} };
   const store = createBroughtListingsStore(options(refusing));
   store.hydrate();
-  assert.equal(store.add({ text: "Fictiva Ondine" }).ok, true);
+  assert.equal((await store.add({ text: "Fictiva Ondine" })).ok, true);
   assert.deepEqual([store.getSnapshot().status, store.getSnapshot().failure, store.getSnapshot().listings.length], ["session", "quota", 1]);
 
   const denied = createBroughtListingsStore(options({ getItem: () => { throw new Error("SecurityError"); }, setItem() {}, removeItem() {} }));
@@ -130,25 +130,72 @@ test("cross-tab changes are reloaded", () => {
   assert.equal(store.getSnapshot().listings.length, 1);
 });
 
-test("two tabs adding before the storage event both keep their listing", () => {
+test("two tabs adding before the storage event both keep their listing", async () => {
   const storage = memory();
   const first = createBroughtListingsStore(options(storage));
   const second = createBroughtListingsStore(options(storage));
   first.hydrate();
   second.hydrate();
-  assert.equal(first.add({ text: "Fictiva Ondine 2018" }).ok, true);
-  assert.equal(second.add({ text: "Imaginaut Quill 2021" }).ok, true);
+  assert.equal((await first.add({ text: "Fictiva Ondine 2018" })).ok, true);
+  assert.equal((await second.add({ text: "Imaginaut Quill 2021" })).ok, true);
   const reopened = createBroughtListingsStore(options(storage));
   reopened.hydrate();
   assert.deepEqual(reopened.getSnapshot().listings.map((listing) => listing.text), ["Fictiva Ondine 2018", "Imaginaut Quill 2021"]);
   // A stale tab removing or correcting works on what is stored now, never on its old copy.
   const quill = reopened.getSnapshot().listings[1].id;
-  assert.equal(first.updateCorrections(quill, { price: { text: "9000" } }), true);
+  assert.equal(await first.updateCorrections(quill, { price: { text: "9000" } }), true);
   assert.equal(first.getSnapshot().listings.length, 2);
-  assert.equal(second.remove(first.getSnapshot().listings[0].id), true);
+  assert.equal(await second.remove(first.getSnapshot().listings[0].id), true);
   const last = createBroughtListingsStore(options(storage));
   last.hydrate();
   assert.deepEqual(last.getSnapshot().listings.map((listing) => [listing.text, listing.corrections.price?.text]), [["Imaginaut Quill 2021", "9000"]]);
+});
+
+/** One lock manager shared by every "tab", like navigator.locks for an origin. */
+function sharedLocks() {
+  let tail = Promise.resolve();
+  return {
+    request(_name, callback) {
+      const run = tail.then(() => callback());
+      tail = run.catch(() => undefined);
+      return run;
+    },
+  };
+}
+
+/** Tab A pauses between its read and its write; tab B acts during that pause. */
+async function interleave(locks, actB) {
+  const shared = memory();
+  let pending;
+  const tabA = {
+    getItem: (key) => shared.getItem(key),
+    removeItem: (key) => shared.removeItem(key),
+    setItem(key, value) {
+      if (pending === undefined) pending = actB();
+      shared.setItem(key, value);
+    },
+  };
+  const first = createBroughtListingsStore({ ...options(tabA), locks });
+  const second = createBroughtListingsStore({ ...options(shared), locks });
+  first.hydrate();
+  second.hydrate();
+  return { shared, first, second, run: async (actA) => { const a = await actA(first); const b = await pending; return { a, b }; } };
+}
+
+test("without a lock a paused tab overwrites the other tab; with the lock both changes survive", async () => {
+  for (const locks of [null, sharedLocks()]) {
+    let second;
+    const setup = await interleave(locks, () => second.add({ text: "beta" }));
+    second = setup.second;
+    const { a, b } = await setup.run((first) => first.add({ text: "alpha" }));
+    assert.equal(a.ok, true);
+    assert.equal(b.ok, true);
+    const reopened = createBroughtListingsStore(options(setup.shared));
+    reopened.hydrate();
+    const texts = reopened.getSnapshot().listings.map((listing) => listing.text).sort();
+    if (locks === null) assert.deepEqual(texts, ["alpha"], "the harness reproduces the lost write");
+    else assert.deepEqual(texts, ["alpha", "beta"]);
+  }
 });
 
 test("comparison rows separate same, different, incomplete and incompatible values", () => {
@@ -209,13 +256,13 @@ test("analyser events carry no listing data", () => {
   assert.deepEqual(seen, [{ eventName: "analysis_completed", outcome: "partial" }]);
 });
 
-test("the comparison receives the corrected value, not the extracted one", () => {
+test("the comparison receives the corrected value, not the extracted one", async () => {
   const storage = memory();
   const store = createBroughtListingsStore(options(storage));
   store.hydrate();
   const text = "Fictiva Ondine, Kilométrage : 86 400 km, Prix : 12 900 €";
-  const { id } = store.add({ text, corrections: { mileage: { text: "88 000" } } });
-  store.updateCorrections(id, { mileage: { text: "88 000" }, price: { text: "12 400", option: "EUR" } });
+  const { id } = await store.add({ text, corrections: { mileage: { text: "88 000" } } });
+  await store.updateCorrections(id, { mileage: { text: "88 000" }, price: { text: "12 400", option: "EUR" } });
   const [stored] = createBroughtListingsStore(options(storage)).hydrate().listings;
   const analysis = analysed(stored.text, stored.corrections);
   assert.equal(comparisonKey(analysis, "mileage"), "88000");

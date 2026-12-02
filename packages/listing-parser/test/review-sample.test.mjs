@@ -60,3 +60,42 @@ test("accessories, purchase-when-new and quoted amounts are not the asking price
   }
   assert.equal(analyzeListing("Fictiva Ondine, prix 12 900 €, jantes hiver offertes.", options).analysis.fields.price?.value.amountMinor, 1_290_000);
 });
+
+// Second independent sample (33 listings) from the re-review of PR 366, same reviewer,
+// annotated before the parser saw it. Format: text|space-separated expected values.
+test("the second reviewer sample yields no wrong value", () => {
+  const lines = readFileSync(new URL("../corpus/review-astra-2026-12-02-b.txt", import.meta.url), "utf8").trimEnd().split("\n");
+  assert.equal(lines.length, 33);
+  const wrong = [];
+  for (const [index, line] of lines.entries()) {
+    const [text, annotations] = line.split("|");
+    const expected = {};
+    for (const token of annotations.split(" ").filter(Boolean)) {
+      const field = /^(Fictiva|Synthetica|Exemplar|Imaginaut)$/u.test(token) ? "make"
+        : token.startsWith("#") ? "postalCode"
+        : /^(GB|FR|DE)$/u.test(token) ? "country"
+        : /^(GBP|EUR)/u.test(token) ? "price"
+        : token.endsWith("km") ? "mileage"
+        : token.endsWith("kW") ? "power"
+        : token.includes("/") ? "registration"
+        : /^(manual|automatic)$/u.test(token) ? "gearbox"
+        : /^(petrol|electric|diesel)$/u.test(token) ? "fuel"
+        : /^[a-z]/u.test(token) ? "body" : "model";
+      expected[field] = token;
+    }
+    const { analysis } = analyzeListing(text, { taxonomy, reference: { year: 2026, month: 12 } });
+    for (const field of LISTING_FIELDS) {
+      const extracted = analysis.fields[field];
+      if (extracted === undefined) continue;
+      const value = extracted.value;
+      const actual = field === "make" || field === "model" ? value.label
+        : field === "price" ? value.currency + (value.amountMinor / 100)
+        : field === "power" ? `${value.kw}kW`
+        : field === "mileage" ? `${value.km}km`
+        : field === "registration" ? `${value.year}/${String(value.month).padStart(2, "0")}${value.kind === "first_registration" ? "" : value.kind}`
+        : field === "postalCode" ? `#${value}` : value;
+      if (actual !== expected[field]) wrong.push(`${index + 1} ${field}: expected ${expected[field] ?? "nothing"}, got ${actual}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
