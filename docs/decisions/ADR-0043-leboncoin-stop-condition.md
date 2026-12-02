@@ -1,6 +1,6 @@
 # ADR-0043 — Gel de la voie Leboncoin
 
-Statut : **ACCEPTED par le pilotage, exécution sur le VPS soumise au propriétaire**, 2 décembre 2026.
+Statut : **PROPOSÉ par le pilotage, en attente de décision du propriétaire**, 2 décembre 2026. Le propriétaire indique que la collecte passe par ScraperAPI et la considère légale. Aucune action n’est exécutée sans sa décision.
 Contexte : [audit du 2 décembre](../audit/AUDIT-2026-12-02.md#constat-bloquant--la-voie-leboncoin).
 
 ## Décision
