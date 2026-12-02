@@ -7,7 +7,7 @@ Pilotage : Claude Opus 5.5. Lire d'abord la [révision de roadmap](../ROADMAP.md
 | Voie | Prochaine action | Responsable |
 | --- | --- | --- |
 | Conformité (M0) | Arrêter `autofind-rust-exports.timer`, retirer Leboncoin du catalogue membre, sortir `services/scraper/` et `docs/legal/` du checkout | Propriétaire, puis PR de retrait par le pilotage |
-| Revue (M0/M3) | Revue Astra des PR 360 à 363, corrections, fusion | Astra, puis pilotage |
+| Catalogue indépendant de la source (M0) | Rendre le lecteur du catalogue membre indépendant de Leboncoin (jeu de données du registre, synthétique pour l'instant), puis y porter 361 et 362 avec les corrections de revue. Ne pas fusionner 361 à 363 en l'état : CHANGES_REQUIRED par Astra le 2 décembre, et la PR 363 étend le pipeline gelé | Pilotage, après accord du propriétaire sur ADR-0043 |
 | Analyse d'annonce (M1) | Réaliser [TASK-0209](tasks/TASK-0209-listing-copilot.md) | Développement Claude, worktree dédié |
 | Coût réel (M2) | ADR du moteur de règles et premier corridor : immatriculation d'un véhicule d'occasion en France | Pilotage |
 | Recette J0 (0199/0200) | Verdict d'utilisabilité sur téléphone | Propriétaire |
