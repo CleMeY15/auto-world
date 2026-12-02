@@ -7,7 +7,7 @@ Pilotage : Claude Opus 5.5. Lire d'abord la [révision de roadmap](../ROADMAP.md
 | Voie | Prochaine action | Responsable |
 | --- | --- | --- |
 | Voie Leboncoin | Laissée en l'état par décision du propriétaire du 2 décembre ; l'équipe T3 ne la modifie pas et ne la développe pas | Propriétaire |
-| Analyse d'annonce (M1) | Finaliser [TASK-0209](tasks/TASK-0209-listing-copilot.md) (branche poussée `feat/task-0209-listing-copilot`) : gates, validation, PR | Développement Claude Opus 5.5 via Antigravity |
+| Analyse d'annonce (M1) | [TASK-0209](tasks/TASK-0209-listing-copilot.md) acceptée par le propriétaire et intégrée (PR 366), avec un risque résiduel documenté sur le prix. Suivi : intitulé perdu sur certaines suggestions, question « plusieurs valeurs » erronée, « manual » seul | Développement GPT-6.2 Astra (TEAM.md) |
 | Coût réel (M2) | [TASK-0210](tasks/TASK-0210-registration-cost-engine.md) étape A acceptée (PR 367) ; étape B (moteur et interface) en développement | Développement GPT-6.2 Sol, revue Astra |
 | Nom du produit | **AutoFindex**, décision du propriétaire du 2 décembre. Unifier Auto World, AutoFind et AutoFindex dans l'interface, les métadonnées et la documentation, en conservant les identifiants techniques (paquets `@auto-world/*`, dépôt, domaine) | Développement, tâche à ouvrir |
 | Recette J0 (0199/0200) | Verdict d'utilisabilité sur téléphone | Propriétaire |
