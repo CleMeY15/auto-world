@@ -1,6 +1,6 @@
 # ADR-0043 — Gel de la voie Leboncoin
 
-Statut : **ACCEPTED par le pilotage, exécution sur le VPS soumise au propriétaire**, 2 décembre 2026.
+Statut : **ACCEPTED**, actions réversibles exécutées avec l'accord du propriétaire, 2 décembre 2026.
 Contexte : [audit du 2 décembre](../audit/AUDIT-2026-12-02.md#constat-bloquant--la-voie-leboncoin).
 
 ## Décision
@@ -15,13 +15,17 @@ La source Leboncoin a un `legal_status` **non établi**. Conformément aux règl
 
 ## Actions de mise en œuvre
 
-| Action | Responsable | Réversible |
+État au 2 décembre 2026, après l'accord du propriétaire (« toutes les commandes en accès complet »).
+
+| Action | Responsable | État |
 | --- | --- | --- |
-| `systemctl --user disable --now autofind-rust-exports.timer` | Propriétaire (VPS) | Oui |
-| Basculer le lecteur `/catalogue` du profil privé vers le catalogue synthétique, ou désactiver la route | Propriétaire, sur proposition d'une PR pilotée | Oui |
-| Déplacer `services/scraper/` et `docs/legal/` du checkout principal vers une archive privée hors dépôt ; ne pas les pousser | Propriétaire | Oui |
-| Décider de la conservation ou de la purge des tables `aw_acquisition_trial` et de leurs sauvegardes, après inventaire exact | Propriétaire | Purge : non |
-| Retirer `connectors/leboncoin-spike/`, `services/private-catalog/` et `apps/web/src/app/catalogue/` de `main` | Pilotage, PR dédiée après les deux premières actions | Oui (revert) |
+| Arrêter l'import utilisateur `autofind-rust-exports.timer` | Pilotage | **Fait** : désactivé et arrêté. Réversible : `systemctl --user enable --now autofind-rust-exports.timer` |
+| Sortir `services/scraper/` et `docs/legal/` du checkout principal | Pilotage | **Fait** : déplacés dans `/home/autoworld/quarantine/leboncoin-20261202/` (mode 0700), retirés de l'index. Aucune collecte ne tournait (ni processus, ni minuteur, ni cron) |
+| Couper l'exposition du catalogue membre | Pilotage | **Fait** de façon conservatoire : `aw-private-edge@online`, `aw-private-product` et `aw-private-auth` arrêtés avec la commande sudo déléguée. Le site privé ne répond plus. Réversible : `sudo systemctl start aw-private-edge@online.service` |
+| Arrêter l'admission root `autofind-catalog-auto.timer` et le lecteur `aw-private-catalog.socket/.service` | Propriétaire (root) | À faire : `systemctl disable --now autofind-catalog-auto.timer aw-private-catalog.socket aw-private-catalog.service`. Sans ses exports, l'admission ne trouve déjà plus rien |
+| Retirer l'admission et le justificatif installés dans `/etc/aw-private-web/` (`catalog-admission.json`, `catalog-authorization`, `src_leboncoin_fr.json`) | Propriétaire (root) | À faire, en les archivant plutôt qu'en les supprimant |
+| Décider de la conservation ou de la purge des tables `aw_acquisition_trial` et de leurs sauvegardes, après inventaire exact | Propriétaire | À décider. Purge irréversible |
+| Rendre le catalogue indépendant de la source, retirer `connectors/leboncoin-spike/` et le code spécifique, puis republier le site privé sur le corpus synthétique | Pilotage | [TASK-0210](../../roadmap/tasks/TASK-0210-source-agnostic-catalogue.md) |
 
 ## Conséquences
 
