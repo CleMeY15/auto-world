@@ -1,0 +1,24 @@
+{
+  "name": "@auto-world/listing-parser",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "pnpm --filter @auto-world/vehicle-taxonomy build && tsc -p tsconfig.json",
+    "lint": "eslint src test scripts corpus --max-warnings=0",
+    "typecheck": "pnpm --filter @auto-world/vehicle-taxonomy build && tsc -p tsconfig.test.json --noEmit",
+    "test": "pnpm run build && node --test test/*.test.mjs",
+    "eval": "pnpm run build && node scripts/evaluate.mjs --write"
+  },
+  "dependencies": {
+    "@auto-world/vehicle-taxonomy": "workspace:*"
+  }
+}
