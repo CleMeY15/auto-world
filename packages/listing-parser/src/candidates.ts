@@ -1,4 +1,4 @@
-import { evidence, lastMatch, type TextContext } from "./text.js";
+import { evidence, lastMatch, sentenceEvidence, type TextContext } from "./text.js";
 import type { ListingEvidence, ListingFieldName } from "./types.js";
 
 export interface Candidate<T> {
@@ -29,7 +29,10 @@ export function candidateEvidence<T>(context: TextContext, candidate: Candidate<
   const start = candidate.labelStart !== undefined && candidate.end - candidate.labelStart <= MAX_LABELED_SPAN
     ? candidate.labelStart
     : candidate.start;
-  return evidence(context, start, candidate.end);
+  return Object.freeze({
+    ...evidence(context, start, candidate.end),
+    sentence: sentenceEvidence(context, candidate.start, candidate.end),
+  });
 }
 
 /**

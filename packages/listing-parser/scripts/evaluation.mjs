@@ -43,6 +43,7 @@ function reviewProjection(field, value, format) {
     case "make":
     case "model": return value.label;
     case "registration": {
+      if (format === "d") return `${value.year}-${value.month}`;
       const month = value.month === undefined ? "" : String(value.month).padStart(2, "0");
       return format === "b"
         ? `${value.year}/${month}${value.kind === "first_registration" ? "" : value.kind}`
@@ -73,19 +74,31 @@ const GOLDS = {
   a: "review-astra-2026-12-02.tsv",
   b: "review-astra-2026-12-02-b.txt",
   c: "review-astra-2026-12-02-c.tsv",
+  d: "review-astra-2026-12-02-d.txt",
 };
+
+// D uses the reviewer's explicit split. The earlier untagged samples are
+// classified by content: competing vehicles, unrelated specifications, finance,
+// prior prices, negation, and quoted or hostile text are stress cases.
+function isOrdinary(format, id) {
+  if (format === "a") return ["FR01", "DE01", "DE06", "EN01", "EN10"].includes(id);
+  const number = Number(/\d+$/u.exec(id)[0]);
+  if (format === "b") return number <= 9;
+  if (format === "c") return number <= 3 || number === 10;
+  return number <= 5;
+}
 
 function readReview(format) {
   const source = readFileSync(new URL(`../corpus/${GOLDS[format]}`, import.meta.url), "utf8");
   return source.trimEnd().split("\n").map((row, index) => {
     const [id, text, gold = ""] = format === "b" ? [`B${index + 1}`, ...row.split("|")] : row.split("|");
-    const tokens = gold.trim().split(/\s+/u).filter(Boolean);
+    const tokens = gold === "-" ? [] : gold.trim().split(format === "d" ? ";" : /\s+/u).filter(Boolean);
     const expected = Object.fromEntries(tokens.map((token) => {
       if (format === "b") return [reviewBField(token), token];
       const [field, value] = token.split("=");
       return [field === "power" ? "powerKw" : field, value];
     }));
-    return { id, text, expected };
+    return { id, text: format === "d" ? text.replaceAll("\\n", "\n") : text, expected, ordinary: isOrdinary(format, id) };
   });
 }
 
@@ -99,11 +112,18 @@ function percentile(values, p) {
 }
 
 export function evaluateCorpus({ repetitions = 20 } = {}) {
-  return evaluate(corpus, undefined, repetitions);
+  return { name: "Corpus du dépôt", ordinary: true, ...evaluate(corpus, undefined, repetitions) };
 }
 
 export function evaluateReviews({ repetitions = 20 } = {}) {
-  return Object.keys(GOLDS).map((format) => ({ name: `Revue Astra ${format.toUpperCase()}`, ...evaluate(readReview(format), format, repetitions) }));
+  return Object.keys(GOLDS).flatMap((format) => {
+    const entries = readReview(format);
+    return [true, false].map((ordinary) => ({
+      name: `Revue Astra ${format.toUpperCase()}`,
+      ordinary,
+      ...evaluate(entries.filter((entry) => entry.ordinary === ordinary), format, repetitions),
+    }));
+  });
 }
 
 function evaluate(entries, format, repetitions) {
@@ -112,11 +132,21 @@ function evaluate(entries, format, repetitions) {
   const errors = [];
   const missingChecks = [];
   const evidenceViolations = [];
+  let suggested = 0;
+  let irrelevantSuggestions = 0;
   for (const entry of entries) {
     const result = analyzeListing(entry.text, options);
     if (result.status !== "analyzed") throw new Error(`${entry.id}: not analyzed (${result.status})`);
     const { analysis } = result;
     const actual = format === undefined ? project(analysis) : undefined;
+    const projectSuggestion = (suggestion, field) => format === undefined
+      ? project({ fields: { [suggestion.field]: suggestion } })[field]
+      : reviewProjection(field, suggestion.value, format);
+    for (const suggestion of analysis.suggestions) {
+      suggested++;
+      const field = suggestion.field === "power" ? "powerKw" : suggestion.field;
+      if (!same(projectSuggestion(suggestion, field), entry.expected[field] ?? null)) irrelevantSuggestions++;
+    }
     for (const field of EVALUATED_FIELDS) {
       const expected = entry.expected[field] ?? null;
       const name = field === "powerKw" ? "power" : field;
@@ -133,10 +163,7 @@ function evaluate(entries, format, repetitions) {
       }
       if (expected !== null && !same(value, expected) && analysis.suggestions.some((suggestion) => {
         if (suggestion.field !== name) return false;
-        const proposed = format === undefined
-          ? project({ fields: { [name]: suggestion } })[field]
-          : reviewProjection(field, suggestion.value, format);
-        return same(proposed, expected);
+        return same(projectSuggestion(suggestion, field), expected);
       })) metric.suggestionCorrect++;
     }
     const checkIds = new Set(analysis.checks.map((check) => check.id));
@@ -147,6 +174,12 @@ function evaluate(entries, format, repetitions) {
       for (const span of field.evidence) {
         if (span.source !== "listing" || analysis.normalizedText.slice(span.start, span.end) !== span.excerpt || span.excerpt.trim() === "") {
           evidenceViolations.push({ id: entry.id, field: field.field });
+        }
+        const window = span.sentence;
+        if (!window || analysis.normalizedText.slice(window.start, window.end) !== window.excerpt
+          || window.start > window.valueStart || window.valueEnd > window.end
+          || window.valueStart >= window.valueEnd || window.valueEnd !== span.end) {
+          evidenceViolations.push({ id: entry.id, field: field.field, evidence: "sentence" });
         }
       }
     }
@@ -177,6 +210,9 @@ function evaluate(entries, format, repetitions) {
   });
   return {
     listings: entries.length,
+    ids: entries.map((entry) => entry.id),
+    suggested,
+    irrelevantSuggestions,
     fields,
     errors,
     missingChecks,
@@ -193,7 +229,7 @@ function evaluate(entries, format, repetitions) {
 const format = (value) => value === null ? "—" : value.toFixed(3);
 
 export function passesPrecision(report) {
-  return report.fields.every((item) => (item.precision === null || item.precision >= PRECISION_THRESHOLD)
+  return report.fields.every((item) => (!report.ordinary || item.precision === null || item.precision >= PRECISION_THRESHOLD)
     && (item.field !== "price" || item.wrong === 0));
 }
 
@@ -201,6 +237,8 @@ function renderSample(name, report) {
   const { fields, latency } = report;
   return [
     `## ${name} (${report.listings} annonces)`,
+    "",
+    `Suggestions : ${(report.suggested / report.listings).toFixed(2)} par annonce, ${report.irrelevantSuggestions} hors annotation sur ${report.suggested}.`,
     "",
     "| Champ | Annotées | Déclarées exactes | Déclarées fausses | Suggestions correctes en plus | Précision déclarée | Couverture déclarée | Couverture avec suggestions |",
     "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
@@ -227,13 +265,17 @@ export function renderReport(report, reviews, environment) {
     "",
     `Généré par \x60pnpm --filter @auto-world/listing-parser eval\x60 (Node ${process.version}, ${environment}). Référence d’âge : décembre 2026.`,
     "",
-    "Les quatre jeux fictifs sont mesurés séparément. Les trois jeux de revue ont été rédigés et annotés par GPT-6.2 Astra le 2 décembre 2026 pour la PR 366. Le troisième conserve le fichier `gold.tsv` de la revue (source `/tmp/astra366.4zIryi/gold.tsv`). Ces jeux servent désormais de garde-fous de régression.",
+    "Le corpus du dépôt et les quatre jeux de revue sont fictifs. GPT-6.2 Astra a rédigé et annoté les jeux de revue le 2 décembre 2026 pour la PR 366. C conserve `/tmp/astra366.4zIryi/gold.tsv`. D conserve `/tmp/revue366-z0rmNr/gold.txt`. Ces jeux servent de garde-fous de régression.",
+    "",
+    "D reprend le classement du relevé Astra. A, B et C ont été ventilés à partir du texte selon la présence de pièges ciblés. Les lignes ordinaires retenues sont listées ci-dessous. Le reste de chaque jeu constitue les pièges.",
+    "",
+    ...reviews.filter((sample) => sample.ordinary).map((sample) => `- ${sample.name} : ${sample.ids.join(", ")}`),
     "",
     "Précision déclarée = déclarations exactes / déclarations produites. « — » signifie qu’aucune valeur n’a été déclarée pour ce champ. Couverture déclarée = déclarations exactes / valeurs annotées. La couverture avec suggestions ajoute une valeur par annonce et par champ si au moins une suggestion correspond à l’annotation et si le champ n’était pas déjà couvert. Elle ne mesure pas la précision des suggestions.",
     "",
-    `Seuil : précision déclarée ≥ ${PRECISION_THRESHOLD} par champ déclaré, zéro prix déclaré faux par jeu. Budget p95 : ${LATENCY_P95_BUDGET_MS} ms.`,
+    `Corpus du dépôt et annonces ordinaires : précision déclarée ≥ ${PRECISION_THRESHOLD} par champ déclaré. Tous les jeux, pièges compris : zéro prix déclaré faux. Budget p95 : ${LATENCY_P95_BUDGET_MS} ms.`,
     "",
     ...renderSample("Corpus du dépôt", report),
-    ...reviews.flatMap((review) => renderSample(review.name, review)),
+    ...reviews.flatMap((review) => renderSample(`${review.name} — ${review.ordinary ? "ordinaires" : "pièges"}`, review)),
   ].join("\n");
 }

@@ -53,10 +53,27 @@ export function clauseAt(clauses: readonly Clause[], offset: number): Clause {
   return { start: offset, end: offset };
 }
 
+// A semicolon can introduce a restriction on the preceding value. A dot within
+// a number, initialism or common listing abbreviation does not end a sentence.
+const SENTENCE_BREAK = /\n|(?<!(?<![\p{L}\p{N}])(?:ca|env|approx|ez|bj|reg|immat|sfr|fr|[a-z]))\.(?=\s|$)|[!?]+(?=\s|$)/giu;
+
+function splitSentences(text: string): readonly Clause[] {
+  const sentences: Clause[] = [];
+  let start = 0;
+  for (const match of text.matchAll(SENTENCE_BREAK)) {
+    const end = match.index + (match[0] === "\n" ? 0 : match[0].length);
+    if (start < end) sentences.push({ start, end });
+    start = match.index + match[0].length;
+  }
+  if (start < text.length) sentences.push({ start, end: text.length });
+  return sentences;
+}
+
 export interface TextContext {
   readonly text: string;
   readonly folded: string;
   readonly clauses: readonly Clause[];
+  readonly sentences: readonly Clause[];
   readonly firstLineEnd: number;
   readonly admit?: ReturnType<typeof attribution>["admit"];
   readonly language: ListingLanguage;
@@ -88,11 +105,34 @@ export function createContext(text: string): TextContext {
     const index = text.indexOf("\n", firstContent);
     return index < 0 ? text.length : index;
   })();
-  return { text, folded, clauses: splitClauses(text), firstLineEnd, language: detectLanguage(folded) };
+  return { text, folded, clauses: splitClauses(text), sentences: splitSentences(text), firstLineEnd, language: detectLanguage(folded) };
 }
 
 export function evidence(context: TextContext, start: number, end: number): ListingEvidence {
   return Object.freeze({ source: "listing" as const, start, end, excerpt: context.text.slice(start, end) });
+}
+
+export function sentenceEvidence(context: TextContext, valueStart: number, valueEnd: number): NonNullable<ListingEvidence["sentence"]> {
+  const sentence = clauseAt(context.sentences, valueStart);
+  let start = sentence.start;
+  let end = Math.max(sentence.end, valueEnd);
+  while (start < valueStart && /\s/u.test(context.text[start]!)) start++;
+  while (end > valueEnd && /\s/u.test(context.text[end - 1]!)) end--;
+  const wholeStart = start;
+  const wholeEnd = end;
+  const limit = 160;
+  if (end - start > limit) {
+    // Keep the value in view and leave room for trailing qualifications.
+    const size = Math.max(limit, valueEnd - valueStart);
+    start = Math.max(start, Math.min(valueStart - 32, end - size));
+    end = Math.min(end, start + size);
+    if (/[\uDC00-\uDFFF]/u.test(context.text[start] ?? "")) start--;
+    if (/[\uDC00-\uDFFF]/u.test(context.text[end] ?? "")) end++;
+  }
+  return Object.freeze({
+    start, end, excerpt: context.text.slice(start, end), valueStart, valueEnd,
+    clippedStart: start > wholeStart, clippedEnd: end < wholeEnd,
+  });
 }
 
 /** Folded text of the clause before `offset`, limited to `limit` code units. */

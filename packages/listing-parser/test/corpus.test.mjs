@@ -23,8 +23,8 @@ test("the corpus holds at least 60 written listings with the required traps", ()
 const report = evaluateCorpus({ repetitions: 5 });
 const reviews = evaluateReviews({ repetitions: 5 });
 
-test("declared precision and zero false prices hold separately across all four samples", () => {
-  assert.deepEqual(reviews.map((sample) => sample.listings), [31, 33, 30]);
+test("declared precision and zero false prices hold separately across the corpus and each review partition", () => {
+  assert.deepEqual(reviews.map((sample) => sample.listings), [5, 26, 9, 24, 12, 18, 15, 15]);
   for (const sample of [report, ...reviews]) {
     assert.ok(passesPrecision(sample), JSON.stringify(sample.errors));
     assert.deepEqual(sample.evidenceViolations, []);
@@ -37,6 +37,7 @@ test("declared precision and zero false prices hold separately across all four s
 test("historical checks are suppressed only when they depend on unattributed values", () => {
   assert.deepEqual(report.missingChecks.map(({ id, check }) => [id, check]), [
     ["fr-09", "power_units_mismatch"],
+    ["fr-17", "mileage_per_year_high"],
     ["fr-18", "mileage_per_year_low"],
     ["fr-19", "registration_outside_model_range"],
     ["fr-21", "conflicting_values"],

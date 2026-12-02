@@ -65,7 +65,7 @@ const FUEL_LABEL = /(?<![\p{L}])(énergie|energie|carburant|motorisation|moteur|
 const FUEL_RULES: readonly KeywordRule<FuelType>[] = [
   { value: "plug_in_hybrid", pattern: w("hybride rechargeable|plug-in-hybrid|plug-in hybrid|plug-in|phev|hybride plug-in") },
   { value: "hybrid", pattern: w("hybride|hybrid|vollhybrid|mild[- ]hybrid|full hybrid|hybride léger|hybride non rechargeable|mhev|hev"), excludeAfter: /^\s*(rechargeable|plug)/u },
-  { value: "electric", pattern: w("100 ?% électrique|100 ?% electrique|tout électrique|tout-électrique|voiture électrique|véhicule électrique|vehicule electrique|citadine électrique|suv électrique|elektroauto|elektrofahrzeug|elektro|vollelektrisch|electric car|electric vehicle|fully electric|all-electric|ev|bev"), excludeAfter: /^-/u },
+  { value: "electric", pattern: w("100 ?% électrique|100 ?% electrique|tout électrique|tout-électrique|voiture électrique|véhicule électrique|vehicule electrique|citadine électrique|suv électrique|elektroauto|elektrofahrzeug|elektro[- ]?motor(?:en)?|elektro|vollelektrisch|electric car|electric vehicle|fully electric|all-electric|ev|bev"), excludeAfter: /^-/u },
   {
     value: "electric",
     pattern: w("électrique|electrique|elektrisch|electric"),
@@ -74,8 +74,8 @@ const FUEL_RULES: readonly KeywordRule<FuelType>[] = [
     excludeBefore: /(vitres?|rétroviseurs?|retroviseurs?|sièges?|sieges?|hayon|toit|frein à main|fenêtres|lève-vitres|fensterheber|spiegel|sitze|heckklappe|réglage|chauffage|direction)\s*$/u,
     excludeAfter: /^\s*(windows?|mirrors?|seats?|tailgate|sunroof|handbrake|parking|fensterheber|spiegel|sitze|heckklappe|assist|steering)/u,
   },
-  { value: "diesel", pattern: w("diesel|gazole|gasoil") },
-  { value: "petrol", pattern: w("essence|sans plomb|sp95|sp98|benzin|benziner|petrol|gasoline") },
+  { value: "diesel", pattern: w("diesel[- ]?motor(?:en)?|diesel|gazole|gasoil") },
+  { value: "petrol", pattern: w("essence|sans plomb|sp95|sp98|benzin[- ]?motor(?:en)?|benzin|benziner|petrol|gasoline") },
   { value: "lpg", pattern: w("gpl|lpg|autogas|autogaz") },
   { value: "cng", pattern: w("gnv|cng|erdgas") },
   { value: "ethanol", pattern: w("e85|flexfuel|flex-fuel|superéthanol|bioéthanol") },

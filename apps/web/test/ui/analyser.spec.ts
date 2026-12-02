@@ -10,9 +10,9 @@ const LISTING = `Fictiva Ondine 1.6 essence 2018
 Kilométrage : 86 400 km
 Mise en circulation : 03/2018
 Boîte manuelle, 120 ch
-Elle est annoncée à 118 000 km dans un message.
 Prix : 12 900 € au lieu de 13 900 €
-Localisation : 69003 Lyon`;
+Localisation : 69003 Lyon
+Kilométrage : 118 000 km selon la fiche de l’ancien véhicule.`;
 
 const SECOND = `Imaginaut Orbis diesel, EZ 05/2017, 110 kW (150 PS), Automatikgetriebe, Kombi.
 Kilometerstand: 142.000 km
@@ -86,8 +86,13 @@ test("keyboard flow produces the five blocks with excerpts and announces the res
   const declared = page.locator(".analysis-field");
   await expect(declared.filter({ hasText: "Kilométrage" })).toContainText("86 400 km");
   await expect(declared.filter({ hasText: "Kilométrage" }).locator(".analysis-excerpt")).toHaveText("Kilométrage : 86 400 km");
+  await expect(declared.filter({ hasText: "Kilométrage" }).locator("mark")).toHaveText("86 400 km");
+  const suggestion = page.locator('.analysis-suggestion[data-field="mileage"]');
+  await expect(suggestion.locator(".analysis-excerpt")).toHaveText("Kilométrage : 118 000 km selon la fiche de l’ancien véhicule.");
+  await expect(suggestion.locator("mark")).toHaveText("118 000 km");
   await expect(declared.filter({ hasText: "Prix" })).toContainText("12 900 €");
-  await expect(declared.filter({ hasText: "Prix" })).not.toContainText("13 900");
+  await expect(declared.filter({ hasText: "Prix" }).locator(".analysis-excerpt")).toHaveText("Prix : 12 900 € au lieu de 13 900 €");
+  await expect(declared.filter({ hasText: "Prix" }).locator("mark")).toHaveText("12 900 €");
   for (const field of await declared.all()) {
     await expect(field.getByText("Déclaré par l’annonce")).toBeVisible();
     await expect(field.locator(".analysis-excerpt").first()).not.toBeEmpty();
@@ -327,7 +332,8 @@ test("confirming and ignoring via keyboard persist for this listing and update t
   await analyse(page, SUGGESTIONS);
   const review = page.locator('[aria-labelledby="block-suggestions"]');
   await expect(review.locator(".analysis-suggestion")).toHaveCount(2);
-  await expect(review.locator('[data-field="price"] .analysis-excerpt')).toHaveText("7 980 €");
+  await expect(review.locator('[data-field="price"] .analysis-excerpt')).toHaveText("Elle est à prendre pour 7 980 € avec les deux clés.");
+  await expect(review.locator('[data-field="price"] mark')).toHaveText("7 980 €");
   await expect(review.getByText("Montant sans libellé de prix de vente.")).toBeVisible();
   await expect(page.locator('[data-check="mileage_per_year_high"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Ajouter à la comparaison" }).click();
@@ -460,4 +466,38 @@ test("late add and remove leave the replacement sheet’s focus and live announc
   await expect(header).toHaveCount(0);
   await expect(live).toContainText("Analyse terminée");
   await expect(page.locator("#analysis-title")).toBeFocused();
+});
+
+
+test("a removal after a quota failure is announced as session-only", async ({ page }) => {
+  await page.goto("/analyser");
+  await analyse(page, LISTING);
+  await page.getByRole("button", { name: "Ajouter à la comparaison" }).click();
+  await expect(page.locator("#analysis-in-comparison")).toBeFocused();
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); };
+  });
+  await page.getByRole("button", { name: "Corriger : Prix" }).click();
+  await page.getByRole("textbox", { name: "Prix" }).fill("8 900");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.locator(".analyser-live")).toContainText("n’a pas été enregistrée");
+  const remove = page.getByRole("button", { name: "Retirer l’annonce 1 de la comparaison" });
+  await remove.click();
+  await expect(page.locator(".analyser-live")).toHaveText("Annonce retirée pour cette session seulement. Le retrait n’a pas été enregistré.");
+  await expect(remove).toHaveCount(0);
+  await page.reload();
+  await expect(remove).toBeVisible();
+  await expect(page.locator('#comparaison tr[data-row="price"] td')).toContainText("12 900 €");
+});
+
+test("an unreadable envelope discovered during remove reports its cause and is preserved", async ({ page }) => {
+  await page.goto("/analyser");
+  await analyse(page, LISTING);
+  await page.getByRole("button", { name: "Ajouter à la comparaison" }).click();
+  await expect(page.locator("#analysis-in-comparison")).toBeFocused();
+  await page.evaluate((key) => localStorage.setItem(key, "{broken"), KEY);
+  await page.getByRole("button", { name: "Retirer l’annonce 1 de la comparaison" }).click();
+  await expect(page.locator(".analyser-live")).toHaveText("La comparaison enregistrée est illisible. Rien n’a été retiré.");
+  await expect(page.getByRole("button", { name: "Réinitialiser la comparaison" })).toBeVisible();
+  expect(await page.evaluate((key) => localStorage.getItem(key), KEY)).toBe("{broken");
 });

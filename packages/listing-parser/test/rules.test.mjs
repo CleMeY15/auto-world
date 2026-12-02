@@ -153,3 +153,51 @@ test("only attributed or buyer-confirmed values drive derived checks", () => {
   assert.ok(!result.suggestions.some((item) => item.field === "mileage"));
   assert.equal(analyze("Mise en circulation : 01/2024.", { corrections }).fields.mileage, undefined);
 });
+
+
+test("sentence and block qualifications keep labeled candidates pending", () => {
+  for (const [text, field, suffix] of [
+    ["Prix : 740 € pour les barres de toit seules. Le tarif du véhicule sera donné au téléphone.", "price", "pour les barres de toit seules."],
+    ["Kilométrage : 900 km depuis le remplacement, kilométrage total inconnu.", "mileage", "kilométrage total inconnu."],
+    ["Erstzulassung: 02/2018 laut Musterpapier des Nachbarstands.", "registration", "laut Musterpapier des Nachbarstands."],
+    ["Country: France is the destination. Car location by appointment.", "country", "is the destination."],
+    ["Fiche du véhicule de courtoisie\nKilométrage : 6 320 km\nCarburant : essence.", "fuel", "Carburant : essence."],
+    ["Données selon la fiche du vendeur précédent\nPuissance : 90 kW\n\nVéhicule proposé\nPuissance : 100 kW", "power", "Puissance : 90 kW"],
+    ["Fictiva Selva\nJe cède uniquement les jantes, sans véhicule.", "make", "Fictiva Selva"],
+  ]) {
+    const analysis = analyze(text);
+    const item = analysis.suggestions.find((suggestion) => suggestion.field === field);
+    assert.ok(item, text);
+    assert.equal(item.reason, "limited_scope", text);
+    assert.ok(item.evidence[0].sentence.excerpt.endsWith(suffix), text);
+    if (text.includes("100 kW")) assert.equal(analysis.fields.power?.value.kw, 100);
+    else assert.equal(analysis.fields[field], undefined, text);
+  }
+  for (const [text, fuel] of [
+    ["Fuel: electric once converted; currently petrol.", "petrol"],
+    ["Carburant : électrique après conversion, actuellement diesel.", "diesel"],
+    ["Kraftstoff: Elektro nach Umbau; derzeit Benzinmotor.", "petrol"],
+  ]) {
+    const analysis = analyze(text);
+    assert.equal(analysis.fields.fuel?.value, fuel, text);
+    assert.equal(analysis.suggestions.find((item) => item.field === "fuel")?.reason, "limited_scope", text);
+  }
+  assert.equal(analyze("Loaner specifications:\nFuel: electric once converted; currently petrol.").fields.fuel, undefined);
+  assert.equal(analyze("Fuel: electric once converted; currently petrol, on the loaner.").fields.fuel, undefined);
+  assert.equal(analyze("Loaner fuel is electric once converted; currently petrol.").fields.fuel, undefined);
+});
+
+test("sentence evidence clips with exact offsets and retains the matched value", () => {
+  const text = `Prix : 740 € pour les barres de toit seules, ${"avec fixation ".repeat(20)}. Prix : 12 000 €.`;
+  const analysis = analyze(text);
+  const [unconfirmed] = analysis.suggestions.filter((item) => item.field === "price");
+  const window = unconfirmed.evidence[0].sentence;
+  assert.ok(window.clippedEnd);
+  assert.equal(window.excerpt.length, 160);
+  assert.equal(text.slice(window.start, window.end), window.excerpt);
+  assert.equal(text.slice(window.valueStart, window.valueEnd), "740 €");
+  assert.equal(analysis.fields.price.value.amountMinor, 1_200_000);
+  assert.equal(analysis.fields.price.evidence[0].sentence.excerpt, "Prix : 12 000 €.");
+  const accented = analyze("Prix : 7 980 € avec les deux clés. Appelez le samedi.");
+  assert.equal(accented.fields.price.evidence[0].sentence.excerpt, "Prix : 7 980 € avec les deux clés.");
+});

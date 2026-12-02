@@ -39,13 +39,15 @@ export interface BroughtStorageEvent { readonly key: string | null }
 
 export type AddResult = { readonly ok: true; readonly id: string } | { readonly ok: false; readonly reason: "full" | "duplicate" | "locked" | "invalid" | "unsaved" };
 
+export type RemoveResult = "saved" | "session" | "missing" | "corrupt" | "failed";
+
 export interface BroughtListingsStore {
   getSnapshot(): BroughtSnapshot;
   getServerSnapshot(): BroughtSnapshot;
   subscribe(listener: () => void): () => void;
   hydrate(): BroughtSnapshot;
   add(input: { readonly text: string; readonly sourceUrl?: string; readonly corrections?: CorrectionInputs; readonly ignoredSuggestions?: readonly string[] }): Promise<AddResult>;
-  remove(id: string): Promise<boolean>;
+  remove(id: string): Promise<RemoveResult>;
   updateCorrections(id: string, patch: CorrectionPatch): Promise<boolean>;
   ignoreSuggestion(id: string, suggestionId: string): Promise<boolean>;
   reset(): Promise<boolean>;
@@ -296,15 +298,17 @@ export function createBroughtListingsStore(options: {
       });
     },
     remove(id) {
-      return exclusive(false, () => {
+      return exclusive<RemoveResult>("failed", () => {
         const current = latest();
-        if (current === undefined) return false;
+        if (snapshot.status === "corrupt") return "corrupt";
+        if (current === undefined) return "failed";
         const remaining = current.filter((listing) => listing.id !== id);
         if (remaining.length === current.length) {
           if (current !== snapshot.listings) publish({ ...snapshot, listings: current });
-          return false;
+          return "missing";
         }
-        return write(remaining);
+        if (!write(remaining)) return "failed";
+        return snapshot.status === "saved" ? "saved" : "session";
       });
     },
     updateCorrections(id, patch) {

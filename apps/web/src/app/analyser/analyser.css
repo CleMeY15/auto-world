@@ -70,6 +70,7 @@
 .analysis-origin--user { color: var(--aw-color-action); font-weight: 650; }
 .analysis-excerpts { color: var(--aw-color-text-muted); display: flex; flex-basis: 100%; flex-wrap: wrap; font-size: var(--aw-font-size-small); gap: .25rem .75rem; margin: 0; min-inline-size: 0; }
 .analysis-excerpt { font-style: italic; overflow-wrap: anywhere; white-space: pre-wrap; }
+.analysis-excerpt mark { background: var(--aw-color-surface-subtle); color: var(--aw-color-text); font-weight: 650; }
 .analysis-excerpt::before { content: "« "; }
 .analysis-excerpt::after { content: " »"; }
 

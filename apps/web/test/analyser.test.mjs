@@ -63,7 +63,7 @@ test("the store keeps up to three brought listings and rejects duplicates", asyn
   assert.equal(reopened.hydrate().listings.length, 3);
   assert.equal(await reopened.updateCorrections(stored.listings[1].id, { mileage: { text: "85 000" } }), true);
   assert.equal(await reopened.updateCorrections(stored.listings[1].id, { notAField: { text: "x" } }), false);
-  assert.equal(await reopened.remove(stored.listings[0].id), true);
+  assert.equal(await reopened.remove(stored.listings[0].id), "saved");
   assert.deepEqual(JSON.parse(storage.value).listings.map((listing) => listing.text), ["Imaginaut Orbis", "Synthetica Brume"]);
   assert.deepEqual(JSON.parse(storage.value).listings[0].corrections, { mileage: { text: "85 000" } });
   await reopened.remove(JSON.parse(storage.value).listings[0].id);
@@ -145,7 +145,7 @@ test("two tabs adding before the storage event both keep their listing", async (
   const quill = reopened.getSnapshot().listings[1].id;
   assert.equal(await first.updateCorrections(quill, { price: { text: "9000" } }), true);
   assert.equal(first.getSnapshot().listings.length, 2);
-  assert.equal(await second.remove(first.getSnapshot().listings[0].id), true);
+  assert.equal(await second.remove(first.getSnapshot().listings[0].id), "saved");
   const last = createBroughtListingsStore(options(storage));
   last.hydrate();
   assert.deepEqual(last.getSnapshot().listings.map((listing) => [listing.text, listing.corrections.price?.text]), [["Imaginaut Quill 2021", "9000"]]);
@@ -297,16 +297,16 @@ test("lock and storage failures resolve explicitly and failed removals keep the 
     store.hydrate();
     assert.deepEqual(await store.add({ text: "Fictiva Ondine" }), { ok: false, reason: "unsaved" });
     assert.equal(await store.updateCorrections("missing", { price: { text: "1" } }), false);
-    assert.equal(await store.remove("missing"), false);
+    assert.equal(await store.remove("missing"), "failed");
     assert.equal(store.getSnapshot().failure, "lock");
   }
   const storage = memory();
   const store = createBroughtListingsStore(options(storage));
   store.hydrate();
   const { id } = await store.add({ text: "Fictiva Ondine" });
-  assert.equal(await store.remove("missing"), false);
+  assert.equal(await store.remove("missing"), "missing");
   storage.removeItem = () => { throw new Error("denied"); };
-  assert.equal(await store.remove(id), false);
+  assert.equal(await store.remove(id), "failed");
   assert.equal(store.getSnapshot().listings[0].id, id);
   assert.equal(JSON.parse(storage.value).listings[0].id, id);
   storage.getItem = () => { throw new Error("read denied"); };
@@ -335,4 +335,24 @@ test("confirming a suggestion uses the original evidence and persists across sto
   assert.deepEqual(result.fields.price.evidence, price.evidence);
   assert.deepEqual(stored.ignoredSuggestions, [mileage.id]);
   assert.equal(analysed(text, { price: { text: "", suggestionId: "price:1:2" } }).fields.price, undefined);
+});
+
+
+test("removal distinguishes session-only, unreadable storage and persisted effects", async () => {
+  const storage = memory();
+  const store = createBroughtListingsStore(options(storage));
+  store.hydrate();
+  const { id } = await store.add({ text: "Fictiva Ondine" });
+  const persisted = storage.value;
+  storage.setItem = () => { throw Object.assign(new Error("full"), { name: "QuotaExceededError" }); };
+  assert.equal(await store.updateCorrections(id, { price: { text: "8 000", option: "EUR" } }), false);
+  assert.equal(await store.remove(id), "session");
+  assert.equal(store.getSnapshot().listings.length, 0);
+  assert.equal(storage.value, persisted);
+  const reopened = createBroughtListingsStore(options(storage));
+  reopened.hydrate();
+  storage.getItem = () => "{broken";
+  storage.removeItem = () => assert.fail("corrupt bytes must be preserved");
+  assert.equal(await reopened.remove(id), "corrupt");
+  assert.equal(reopened.getSnapshot().status, "corrupt");
 });

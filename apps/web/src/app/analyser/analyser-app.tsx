@@ -258,18 +258,25 @@ export function AnalyserApp() {
   async function removeStored(listing: BroughtListing, position: number) {
     const sequence = analysisSequence.current;
     const removed = await store.remove(listing.id);
-    recordAnalyserEvent({ eventName: "comparison_removed", outcome: removed ? "success" : "error" });
+    recordAnalyserEvent({ eventName: "comparison_removed", outcome: removed === "saved" ? "success" : "error" });
     if (analysisSequence.current !== sequence) return;
-    if (!removed) {
-      const currentSnapshot = store.getSnapshot();
-      const message = currentSnapshot.failure !== undefined ? "Le retrait n’a pas été enregistré." : "Cette annonce ne figure plus dans votre comparaison.";
+    if (removed !== "saved" && removed !== "session") {
+      const message = removed === "corrupt"
+        ? "La comparaison enregistrée est illisible. Rien n’a été retiré."
+        : removed === "failed" ? "Le retrait n’a pas été enregistré." : "Cette annonce ne figure plus dans votre comparaison.";
       setStorageNotice(message);
       setAnnouncement(message);
       return;
     }
-    setStorageNotice(undefined);
     const remaining = store.getSnapshot().listings;
-    setAnnouncement(`Annonce retirée de la comparaison. ${remaining.length} sur ${BROUGHT_LISTINGS_LIMIT}.`);
+    if (removed === "session") {
+      const message = "Annonce retirée pour cette session seulement. Le retrait n’a pas été enregistré.";
+      setStorageNotice(message);
+      setAnnouncement(message);
+    } else {
+      setStorageNotice(undefined);
+      setAnnouncement(`Annonce retirée de la comparaison. ${remaining.length} sur ${BROUGHT_LISTINGS_LIMIT}.`);
+    }
     const next = remaining[Math.min(position, remaining.length - 1)];
     focusTarget.current = next ? `comparison-remove-${next.id}` : "comparison-title";
   }

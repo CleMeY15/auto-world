@@ -12,6 +12,7 @@ import {
   type CorrectionInput,
   type ExtractedField,
   type ListingAnalysisV1,
+  type ListingEvidence,
   type ListingFieldName,
   type ListingSuggestion,
   type SuggestionReason,
@@ -54,6 +55,7 @@ const CONFIRM_ACTION: Readonly<Record<ListingFieldName, string>> = {
 };
 
 const SUGGESTION_REASON: Readonly<Record<SuggestionReason, string>> = {
+  limited_scope: "La phrase restreint ou met en doute cette valeur.",
   unlabeled_amount: "Montant sans libellé de prix de vente.",
   unlabeled_value: "Le contexte ne suffit pas à rattacher cette valeur au véhicule vendu.",
   several_vehicles: "Plusieurs véhicules sont mentionnés.",
@@ -172,8 +174,18 @@ function CorrectionEditor({ field, analysis, reference, onSave, onCancel, onReve
   );
 }
 
-function Excerpt({ text }: { readonly text: string }) {
-  return <q className="analysis-excerpt">{text}</q>;
+function Excerpt({ span }: { readonly span: ListingEvidence }) {
+  const { sentence } = span;
+  if (!sentence) return <q className="analysis-excerpt">{span.excerpt}</q>;
+  const start = sentence.valueStart - sentence.start;
+  const end = sentence.valueEnd - sentence.start;
+  return (
+    <q className="analysis-excerpt">
+      {sentence.clippedStart ? "…" : null}{sentence.excerpt.slice(0, start)}
+      <mark>{sentence.excerpt.slice(start, end)}</mark>
+      {sentence.excerpt.slice(end)}{sentence.clippedEnd ? "…" : null}
+    </q>
+  );
 }
 
 function DeclaredRow({ field, analysis, reference, editing, onEdit, onCancel, onCorrect }: {
@@ -200,7 +212,7 @@ function DeclaredRow({ field, analysis, reference, editing, onEdit, onCancel, on
         {listingExcerpts.length > 0 ? (
           <span className="analysis-excerpts">
             {corrected ? "Dans l’annonce : " : null}
-            {listingExcerpts.map((span, index) => <Excerpt key={`${span.start}-${index}`} text={span.excerpt} />)}
+            {listingExcerpts.map((span, index) => <Excerpt key={`${span.start}-${index}`} span={span} />)}
           </span>
         ) : null}
         {editing ? (
@@ -359,7 +371,7 @@ export function AnalysisSheet({ analysis, reference, analyzedAt, sourceUrl, stal
               return (
                 <li className="analysis-suggestion" key={item.id} data-field={item.field}>
                   <p><strong>{label}</strong> · {value}</p>
-                  <p className="analysis-excerpts">{item.evidence.map((span) => <Excerpt key={span.start} text={span.excerpt} />)}</p>
+                  <p className="analysis-excerpts">{item.evidence.map((span) => <Excerpt key={span.start} span={span} />)}</p>
                   <p className="analysis-muted" id={`reason-${item.id}`}>
                     {incompatible ? "Ce modèle ne correspond pas à la marque indiquée." : SUGGESTION_REASON[item.reason]}
                   </p>
@@ -406,7 +418,7 @@ export function AnalysisSheet({ analysis, reference, analyzedAt, sourceUrl, stal
               <li key={`${check.id}-${index}`} className="analysis-check" data-check={check.id}>
                 <p>{checkMessage(check)}</p>
                 {check.evidence.length > 0 ? (
-                  <p className="analysis-excerpts">{check.evidence.map((span, spanIndex) => <Excerpt key={`${span.start}-${spanIndex}`} text={span.excerpt} />)}</p>
+                  <p className="analysis-excerpts">{check.evidence.map((span, spanIndex) => <Excerpt key={`${span.start}-${spanIndex}`} span={span} />)}</p>
                 ) : null}
               </li>
             ))}

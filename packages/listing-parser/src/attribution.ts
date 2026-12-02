@@ -1,4 +1,4 @@
-import { clauseAt, type TextContext } from "./text.js";
+import { clauseAt, type Clause, type TextContext } from "./text.js";
 import type { ListingEvidence, ListingFieldName, SuggestionReason } from "./types.js";
 
 export interface CandidateSpan {
@@ -31,7 +31,28 @@ const LOCATION_GAP = /^[\s:=-]*(?:(?:en|à|in|au|at)\s+)?(?:[\p{L}-]+(?:\s+[\p{L
 const LEADING_MARKS = /^[\s\p{S}•*>#_-]*/u;
 const GEARBOX_VALUE_LABEL = /^(?:(?:automatic|manual) (?:gearbox|transmission)|automatikgetriebe|schaltgetriebe)(?![\p{L}])/u;
 const TITLE_PRICE_TRAIL = /^[\s*]*(?:(?:ttc|vb|ono|ovno|négociable|ferme|festpreis)\s*)?\**$/u;
-const SENTENCE = /(?:[^.!?;\n]|[.!?](?=\S))+(?:[.!?;\n]|$)/gu;
+const SCOPE = /(?<![\p{L}])(?:seule?s?|uniquement|only|just|nur|(?:pour (?:les|le|la)|für (?:die|den|das)|for the)\s+\p{L}+|inconnu\p{L}*|unknown|unbekannt|fehlen\p{L}*|missing|depuis|since|seit|selon|laut(?! tacho\b)|according to|une fois|once|nach (?:dem )?umbau|apr[eè]s conversion|currently|actuellement|derzeit|aktuell|gegenwärtig|destination|ziel|donneuse|donneur|donor|spender\p{L}*|austausch\p{L}*|remplacement|replacement|optional\p{L}*|courtoisie|leihwagen|loaner|ancien(?:ne)?s?|früher\p{L}*|previous|former|for scale|à titre d'illustration|sans véhicule|ohne fahrzeug|without the car|this listing is for)(?![\p{L}])/u;
+const OTHER_BLOCK = /(?<![\p{L}])(?:accessoires?|zubehör|accessor(?:y|ies)|courtoisie|leihwagen|loaner|austausch\p{L}*|donneur|donor|spender\p{L}*|muster(?:papier|daten)|optionale?s?)(?![\p{L}])/u;
+const TITLE_DISCLAIMER = /sans véhicule|ohne fahrzeug|without the car|for scale|à titre d'illustration|so hieß (?:mein|unser) früher\p{L}* (?:wagen|auto|fahrzeug)|(?:c'était|nom de|modèle de) (?:mon|ma|notre) ancien(?:ne)? (?:véhicule|voiture|auto)|(?:that was|shown from) (?:my|our) (?:old|previous|former) (?:car|vehicle)|(?:this listing is for|je (?:cède|vends) uniquement|zum verkauf steht nur)\s+(?:(?:a|an|the|un|une|les|der|die|das)\s+)?(?:handmade\s+)?(?:trailers?|remorque|jantes?|wheels?|roof (?:rack|bars?)|anhänger|felgen|dachbox)\b/u;
+const CONVERSION = /(?<![\p{L}])(?:une fois|once|nach (?:dem )?umbau|apr[eè]s conversion)(?![\p{L}])/gu;
+const CURRENT = /^(?:currently|actuellement|derzeit|aktuell|gegenwärtig)\s*[:=–-]?\s*$/u;
+
+function restrictedBlocks(folded: string): readonly Clause[] {
+  const result: Clause[] = [];
+  let restricted = false;
+  let previousRestricted = false;
+  let start = 0;
+  for (const raw of folded.split("\n")) {
+    const end = start + raw.length;
+    const line = raw.replace(LEADING_MARKS, "").trimEnd();
+    const labeled = Object.values(LABELS).some((label) => label.test(line));
+    if (labeled && (restricted || previousRestricted)) result.push({ start, end });
+    previousRestricted = !labeled && SCOPE.test(line);
+    if (!labeled) restricted = OTHER_BLOCK.test(line) || (line.endsWith(":") && previousRestricted);
+    start = end + 1;
+  }
+  return result;
+}
 
 export function attribution(context: TextContext, identity: {
   readonly severalVehicles: boolean;
@@ -45,14 +66,19 @@ export function attribution(context: TextContext, identity: {
   const titleLike = startsWithMake || /^\p{Lu}[\p{L}\p{N}-]+\s+\p{Lu}[\p{L}\p{N}-]+\s+(?:19|20)\d{2}\b/u.test(context.text.slice(titleStart, firstLineEnd));
   const titleEnd = titleLike && firstLine.length <= 100 && !PROSE_TITLE.test(firstLine)
     && folded.slice(firstLineEnd).trim() !== "" ? firstLineEnd : 0;
-  const sentences = [...folded.matchAll(SENTENCE)];
-  const retained = sentences.filter((sentence) => RETAINED.test(sentence[0]) || KEEPING.test(sentence[0].trim()));
-  const otherSubjects = sentences.filter((sentence) => OTHER_SUBJECT.test(sentence[0].trim()));
-  const several = identity.severalVehicles || SEVERAL.test(folded) || otherSubjects.length > 0;
-  const contains = (part: RegExpMatchArray, start: number) => start >= part.index! && start < part.index! + part[0].length;
+  const sentences = context.sentences;
+  const textOf = (span: Clause) => folded.slice(span.start, span.end);
+  const retained = sentences.filter((sentence) => RETAINED.test(textOf(sentence)) || KEEPING.test(textOf(sentence).trim()));
+  const restricted = sentences.filter((sentence) => SCOPE.test(textOf(sentence)));
+  const blocks = restrictedBlocks(folded);
+  const several = identity.severalVehicles || SEVERAL.test(folded)
+    || sentences.some((sentence) => OTHER_SUBJECT.test(textOf(sentence).trim()));
+  const rejectsTitle = titleEnd > 0 && TITLE_DISCLAIMER.test(folded.slice(titleEnd));
+  const inside = (ranges: readonly Clause[], start: number) => clauseAt(ranges, start).end > start;
 
   function reason(field: ListingFieldName, start: number): SuggestionReason {
-    if (retained.some((part) => contains(part, start))) return "possibly_not_sold";
+    if (inside(restricted, start) || inside(blocks, start) || (rejectsTitle && start < titleEnd)) return "limited_scope";
+    if (inside(retained, start)) return "possibly_not_sold";
     if (several) return "several_vehicles";
     return field === "price" ? "unlabeled_amount" : "unlabeled_value";
   }
@@ -73,10 +99,21 @@ export function attribution(context: TextContext, identity: {
   }
 
   function admit(field: ListingFieldName, span: CandidateSpan): false | { readonly labelStart?: number } {
-    if (reason(field, span.start) === "possibly_not_sold" || several) return false;
+    const qualification = reason(field, span.start);
+    if (inside(retained, span.start) || several) return false;
+    const clause = clauseAt(context.clauses, span.start);
+    // A separate current-fuel clause can resolve the earlier conversion target.
+    const clausePrefix = folded.slice(clause.start, span.start).trimStart();
+    const currentPrefix = clausePrefix.replace(/^(?:fuel(?: type)?|carburant|énergie|kraftstoff)\s*:\s*/u, "").replace(/^but\s+/u, "");
+    if (field === "fuel" && CURRENT.test(currentPrefix) && !inside(blocks, span.start)) {
+      const sentence = clauseAt(sentences, span.start);
+      const currentStart = span.start - clausePrefix.length;
+      const previous = folded.slice(sentence.start, currentStart).replace(CONVERSION, "");
+      if (!SCOPE.test(previous) && !SCOPE.test(folded.slice(span.end, sentence.end))) return { labelStart: currentStart };
+    }
+    if (qualification === "limited_scope") return false;
     const label = labelStart(field, span.start);
     if (label !== undefined) return { labelStart: label };
-    const clause = clauseAt(context.clauses, span.start);
     if (field === "gearbox" && LEADING_MARKS.exec(folded.slice(clause.start, span.start))?.[0].length === span.start - clause.start
       && GEARBOX_VALUE_LABEL.test(folded.slice(span.start, span.end))) return {};
     if (span.end <= titleEnd) {
@@ -93,12 +130,11 @@ export function attribution(context: TextContext, identity: {
     const subject = field === "make" ? span : identity.makes.find((make) =>
       make.end < span.start && span.start - make.end <= 8 && /^\s+$/u.test(folded.slice(make.end, span.start)));
     if (!subject) return false;
-    const sentence = sentences.find((part) => contains(part, subject.start));
-    if (!sentence) return false;
-    const prefix = folded.slice(sentence.index, subject.start);
+    const sentence = clauseAt(sentences, subject.start);
+    const prefix = folded.slice(sentence.start, subject.start);
     return EXPLICIT_SALE.exec(prefix.trimStart())?.[0] === prefix.trimStart()
-      ? { labelStart: sentence.index! + prefix.length - prefix.trimStart().length } : false;
+      ? { labelStart: sentence.start + prefix.length - prefix.trimStart().length } : false;
   }
 
-  return { admit, reason: (field: ListingFieldName, evidence: ListingEvidence) => reason(field, evidence.start) };
+  return { admit, reason: (field: ListingFieldName, evidence: ListingEvidence) => reason(field, evidence.sentence?.valueStart ?? evidence.start) };
 }
