@@ -1,7 +1,8 @@
 import type { ModelId, TaxonomyReleaseV1 } from "@auto-world/vehicle-taxonomy";
 
+import { attribution } from "./attribution.js";
 import { candidateEvidence, type Candidate, type Decision } from "./candidates.js";
-import { extractIdentity, nameMatches } from "./extract-identity.js";
+import { extractIdentity, identityCandidates, nameMatches } from "./extract-identity.js";
 import { extractBody, extractFuel, extractGearbox } from "./extract-keywords.js";
 import { extractCountry, extractPostalCode, mentionsImport } from "./extract-location.js";
 import { extractMileage } from "./extract-mileage.js";
@@ -24,6 +25,7 @@ import {
   type ListingFieldName,
   type ListingFieldValues,
   type ListingFields,
+  type ListingSuggestion,
   type MissingReason,
   type ModelYearRange,
   type ReferenceMonth,
@@ -93,6 +95,7 @@ interface Extraction {
   readonly fields: Partial<Record<ListingFieldName, ExtractedField<ListingFieldName>>>;
   readonly checks: ListingCheck[];
   readonly reasons: Map<ListingFieldName, MissingReason>;
+  readonly decisions: Map<ListingFieldName, Decision<ListingFieldValues[ListingFieldName]>>;
 }
 
 function record<K extends ListingFieldName>(
@@ -100,12 +103,9 @@ function record<K extends ListingFieldName>(
   extraction: Extraction,
   field: K,
   decision: Decision<ListingFieldValues[K]>,
-  options: { readonly checkOnConflict?: boolean; readonly severalVehicles?: boolean } = {},
+  options: { readonly checkOnConflict?: boolean } = {},
 ): void {
-  if (decision.status === "value" && options.severalVehicles === true && VEHICLE_FIELDS.has(field)) {
-    extraction.reasons.set(field, "ambiguous");
-    return;
-  }
+  extraction.decisions.set(field, decision);
   if (decision.status === "value") {
     (extraction.fields as Record<string, unknown>)[field] = Object.freeze({ field, origin: "declared", value: decision.value, evidence: Object.freeze(decision.evidence) });
     return;
@@ -117,39 +117,15 @@ function record<K extends ListingFieldName>(
   extraction.checks.push({ id: "conflicting_values", fields: [field], evidence: spans, params: { count: decision.groups.length } });
 }
 
-const NOT_FOR_SALE = /(?<![\p{L}])(?:nicht\s+(?:zum\s+verkauf|zu\s+verkaufen)|(?:wird|werden)\s+nicht\s+verkauft|bleibt\s+bei\s+(?:mir|uns)|behalte(?:n)?|not\s+for\s+sale|not\s+(?:being\s+)?sold|(?:i'm|we're|i\s+am|we\s+are)?\s*keeping|(?:pas|non|plus|jamais)\s+(?:à|a)\s+vendre|ne\s+(?:sera|seront|est|sont)\s+(?:pas|jamais|plus)\s+vendue?s?|n'est\s+pas\s+(?:à|a)\s+vendre|(?:je|nous)\s+(?:garde|gardons|conserve|conservons)|ne\s+fait\s+pas\s+partie\s+de\s+la\s+vente|hors\s+vente)(?![\p{L}])/u;
-// A dot inside a number (31.500 km) or an abbreviation does not end the sentence.
-const SENTENCE = /(?:[^.!?;\n]|[.!?](?=\S))+(?:[.!?;\n]|$)/gu;
-
-/**
- * A sentence that says its vehicle is not for sale ("Zugfahrzeug … steht nicht zum
- * Verkauf") must not describe the listing. It is blanked in the folded text only, so
- * offsets and evidence excerpts still point at the original text.
- */
-export function withoutNotForSale(context: TextContext): TextContext {
-  let folded = context.folded;
-  for (const match of context.folded.matchAll(SENTENCE)) {
-    if (!NOT_FOR_SALE.test(match[0])) continue;
-    folded = folded.slice(0, match.index) + " ".repeat(match[0].length) + folded.slice(match.index + match[0].length);
-  }
-  return folded === context.folded ? context : Object.freeze({ ...context, folded });
-}
-
-const VEHICLE_FIELDS: ReadonlySet<ListingFieldName> = new Set(["registration", "mileage", "fuel", "gearbox", "power", "body"]);
-
-function extract(original: TextContext, options: AnalyzeListingOptions): Extraction {
-  const extraction: Extraction = { fields: {}, checks: [], reasons: new Map() };
-  const context = withoutNotForSale(original);
-
-  const identity = extractIdentity(context, options.taxonomy);
+function extract(context: TextContext, options: AnalyzeListingOptions, candidates: ReturnType<typeof identityCandidates>): Extraction {
+  const extraction: Extraction = { fields: {}, checks: [], reasons: new Map(), decisions: new Map() };
+  const identity = extractIdentity(context, candidates);
   record(context, extraction, "make", identity.make);
   record(context, extraction, "model", identity.model);
-  if (identity.make.status === "none" && identity.orphanModel) extraction.reasons.set("make", "unrecognized");
-  // Several vehicles named: a single gearbox, power or mileage cannot be attributed to the one on sale.
-  const severalVehicles = [identity.make.status, identity.model.status].some((status) => status === "conflicting" || status === "ambiguous");
+  if (identity.make.status === "none" && candidates.orphanModel) extraction.reasons.set("make", "unrecognized");
 
   const registration = extractRegistration(context, options.reference);
-  record(context, extraction, "registration", registration.decision, { severalVehicles });
+  record(context, extraction, "registration", registration.decision);
   if (registration.yearsDiffer) {
     extraction.checks.push({
       id: "registration_years_differ",
@@ -159,9 +135,10 @@ function extract(original: TextContext, options: AnalyzeListingOptions): Extract
     });
   }
 
-  record(context, extraction, "mileage", extractMileage(context), { severalVehicles });
+  record(context, extraction, "mileage", extractMileage(context));
 
   const price = extractPrice(context);
+  extraction.decisions.set("price", price.decision);
   if (price.decision.status === "ambiguous") {
     extraction.reasons.set("price", "ambiguous");
     const spans = price.decision.groups.slice(0, 3).map((group) => candidateEvidence(context, group[0]!));
@@ -180,11 +157,11 @@ function extract(original: TextContext, options: AnalyzeListingOptions): Extract
     }
   }
 
-  record(context, extraction, "fuel", extractFuel(context), { severalVehicles });
-  record(context, extraction, "gearbox", extractGearbox(context), { severalVehicles });
+  record(context, extraction, "fuel", extractFuel(context));
+  record(context, extraction, "gearbox", extractGearbox(context));
 
   const power = extractPower(context);
-  record(context, extraction, "power", power.decision, { severalVehicles });
+  record(context, extraction, "power", power.decision);
   if (power.mismatch) {
     extraction.checks.push({
       id: "power_units_mismatch",
@@ -194,15 +171,14 @@ function extract(original: TextContext, options: AnalyzeListingOptions): Extract
     });
   }
 
-  record(context, extraction, "body", extractBody(context), { severalVehicles });
+  record(context, extraction, "body", extractBody(context));
   record(context, extraction, "country", extractCountry(context));
   const postal = extractPostalCode(context);
   record(context, extraction, "postalCode", postal.decision);
   if (extraction.fields.country === undefined && !extraction.reasons.has("country") && postal.countryHint && postal.decision.status === "value") {
-    (extraction.fields as Record<string, unknown>).country = Object.freeze({ field: "country", origin: "declared", value: postal.countryHint, evidence: postal.decision.evidence });
+    record(context, extraction, "country", { status: "value", value: postal.countryHint, evidence: postal.decision.evidence });
   }
 
-  extraction.checks.push(...instructionChecks(original));
   return extraction;
 }
 
@@ -217,20 +193,64 @@ function applyGuard(context: TextContext, fields: Extraction["fields"], taxonomy
   }
 }
 
-function applyCorrections(extraction: Extraction, corrections: ListingCorrections | undefined): void {
+function collectSuggestions(
+  context: TextContext,
+  extraction: Extraction,
+  broad: Extraction,
+  scope: ReturnType<typeof attribution>,
+  taxonomy: TaxonomyReleaseV1 | undefined,
+): ListingSuggestion[] {
+  const suggestions: ListingSuggestion[] = [];
+  const offset = context.text.search(/\S/u);
+  for (const field of LISTING_FIELDS) {
+    const declared = extraction.fields[field];
+    const decision = broad.decisions.get(field);
+    if (!decision || decision.status === "none") continue;
+    const options = decision.status === "value" ? [decision] : decision.groups.map((group) => ({
+      value: group[0]!.value,
+      evidence: [candidateEvidence(context, group[0]!)] as const,
+    }));
+    for (const option of options.slice(0, 3)) {
+      if (declared && JSON.stringify(declared.value) === JSON.stringify(option.value)) continue;
+      if (!evidenceSupports(field, option.value as never, option.evidence.map((span) => span.excerpt), taxonomy)) continue;
+      const span = option.evidence[0];
+      suggestions.push(Object.freeze({
+        id: `${field}:${span.start - offset}:${span.end - offset}`,
+        field,
+        value: option.value,
+        evidence: option.evidence,
+        reason: scope.reason(field, span),
+      }));
+    }
+    if (!declared && !extraction.reasons.has(field) && suggestions.some((suggestion) => suggestion.field === field)) {
+      extraction.reasons.set(field, "ambiguous");
+    }
+  }
+  return suggestions;
+}
+
+function applyCorrections(extraction: Extraction, suggestions: readonly ListingSuggestion[], corrections: ListingCorrections | undefined): void {
   if (corrections === undefined) return;
   for (const field of LISTING_FIELDS) {
     const correction = corrections[field];
     if (correction === undefined) continue;
-    const input = correction.input.normalize("NFKC").replace(/\p{C}/gu, " ").trim().slice(0, 120);
-    const previous = extraction.fields[field];
-    (extraction.fields as Record<string, unknown>)[field] = Object.freeze({
-      field,
-      origin: "corrected",
-      value: correction.value,
-      evidence: Object.freeze([Object.freeze({ source: "user", excerpt: input })]),
-      replaced: previous?.origin === "declared" ? previous.evidence : Object.freeze([]),
-    });
+    if (correction.suggestionId !== undefined) {
+      const match = suggestions.find((suggestion) => suggestion.id === correction.suggestionId && suggestion.field === field);
+      if (!match) continue;
+      (extraction.fields as Record<string, unknown>)[field] = Object.freeze({
+        field, origin: "confirmed", value: match.value, evidence: match.evidence,
+      });
+    } else {
+      const input = correction.input.normalize("NFKC").replace(/\p{C}/gu, " ").trim().slice(0, 120);
+      const previous = extraction.fields[field];
+      (extraction.fields as Record<string, unknown>)[field] = Object.freeze({
+        field,
+        origin: "corrected",
+        value: correction.value,
+        evidence: Object.freeze([Object.freeze({ source: "user", excerpt: input })]),
+        replaced: previous?.origin === "declared" ? previous.evidence : Object.freeze([]),
+      });
+    }
     extraction.reasons.delete(field);
     // A buyer correction settles the field: its extraction-level doubts no longer apply.
     for (let index = extraction.checks.length - 1; index >= 0; index--) {
@@ -250,9 +270,18 @@ export function analyzeListing(raw: string, options: AnalyzeListingOptions): Lis
   const text = normalizeListingText(raw);
   if (text.trim() === "") return { status: "empty" };
   const context = createContext(text);
-  const extraction = extract(context, options);
+  const candidates = identityCandidates(context, options.taxonomy);
+  const scope = attribution(context, candidates);
+  const extraction = extract({ ...context, admit: scope.admit }, options, candidates);
+  const broad = extract(context, options, candidates);
   applyGuard(context, extraction.fields, options.taxonomy);
-  applyCorrections(extraction, options.corrections);
+  const suggestions = collectSuggestions(context, extraction, broad, scope, options.taxonomy);
+  if (suggestions.some((suggestion) => suggestion.field === "price")) {
+    const absent = extraction.checks.findIndex((check) => check.id === "price_absent");
+    if (absent >= 0) extraction.checks.splice(absent, 1);
+  }
+  extraction.checks.push(...instructionChecks(context));
+  applyCorrections(extraction, suggestions, options.corrections);
   const fields = extraction.fields as ListingFields;
   const importMentioned = mentionsImport(context);
   const derivation = {
@@ -272,6 +301,10 @@ export function analyzeListing(raw: string, options: AnalyzeListingOptions): Lis
     language: context.language,
     normalizedText: text,
     fields: Object.freeze({ ...fields }),
+    suggestions: Object.freeze(suggestions.filter((suggestion) => {
+      const origin = fields[suggestion.field]?.origin;
+      return origin === undefined || origin === "declared";
+    })),
     missing: Object.freeze(missing),
     checks: Object.freeze(checks),
     requests: Object.freeze(requests),

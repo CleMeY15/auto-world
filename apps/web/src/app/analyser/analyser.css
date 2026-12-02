@@ -84,6 +84,11 @@
 .analysis-list { display: grid; gap: 0; list-style: none; margin: 0; padding: 0; }
 .analysis-list > li { border-bottom: 1px solid var(--aw-color-border); padding-block: .625rem; }
 .analysis-list > li:last-child { border-bottom: 0; }
+.analysis-suggestion { display: grid; gap: .375rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.analysis-suggestion p { margin: 0; }
+.analysis-suggestion-actions { margin-top: .25rem; }
+.analysis-suggestion-actions > button { white-space: normal; }
+#block-suggestions:focus-visible { outline: 3px solid var(--aw-color-focus); outline-offset: 3px; }
 .analysis-missing { align-items: center; display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
 .analysis-missing-label { font-weight: 650; }
 .analysis-check { border-inline-start: 3px solid var(--aw-color-warning); padding-inline-start: .875rem; }

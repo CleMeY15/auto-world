@@ -1,4 +1,4 @@
-import { decideAll, type Candidate, type Decision } from "./candidates.js";
+import { admitted, decideAll, type Candidate, type Decision } from "./candidates.js";
 import { clausePrefix, lastMatch, type TextContext } from "./text.js";
 import type { CountryCode } from "./types.js";
 
@@ -19,7 +19,7 @@ const COUNTRY_NAMES: readonly (readonly [CountryCode, string])[] = [
 const COUNTRY = new RegExp(`(?<![\\p{L}])(${COUNTRY_NAMES.map(([, names]) => names).join("|")})(?![\\p{L}])`, "gu");
 const CODE_BY_NAME = new Map<string, CountryCode>(COUNTRY_NAMES.flatMap(([code, names]) => names.split("|").map((name) => [name, code] as const)));
 
-const LOCATION_LABEL = /(?<![\p{L}])(for sale in|à vendre à|a vendre a|zu verkaufen in|localisation|lieu|ville|situé[e]?|située|visible|basé[e]?|disponible|pays|région|region|adresse|code postal|cp|standort|ort|land|fahrzeugstandort|besichtigung|abholung|steht in|location|located|based|address|postcode|zip|collection|viewing|plz|npa)(?![\p{L}])/gu;
+const LOCATION_LABEL = /(?<![\p{L}])(for sale in|à vendre à|a vendre a|zu verkaufen in|localisation|lieu|ville|situé[e]?|située|visible|basé[e]?|disponible|pays|région|region|adresse|code postal|cp|standort|ort|land|fahrzeugstandort|besichtigung|abholung|steht in|location|located|based|address|country|postal code|postcode|zip|collection|viewing|plz|npa)(?![\p{L}])/gu;
 const ORIGIN = /(?<![\p{L}])(import|importée?|importé|importation|provenance|origine|en provenance|venant|venue|importiert|reimport|re-import|eu-fahrzeug|aus|from|imported|origin|ex-|nach|vers|to|pour|für|for|livraison|delivery|lieferung|export|exportation|lhd|rhd|immatriculée|immatriculé|zugelassen|registered|plaques?|papiers?|titre|kennzeichen)(?![\p{L}])/gu;
 const POSTAL = /(?<![\p{L}\p{N}-])(?:(f|d|ch|a|b|l)-)?(\d{4,5})(?![\p{N}])(?!\s?(?:km|€|eur|chf|ch|kw|cv|ps|cc|mi))/gu;
 const IMPORT_MENTION = /(?<![\p{L}])(importée?|importé|importation|import|importiert|reimport|re-import|eu-import|imported|import vehicle)(?![\p{L}])/u;
@@ -42,20 +42,19 @@ export function extractCountry(context: TextContext): Decision<CountryCode> {
     const end = start + match[0].length;
     const prefix = linePrefix(context, start, 60);
     const label = lastMatch(prefix.text, LOCATION_LABEL);
-    if (!label) continue;
     const origin = lastMatch(prefix.text, ORIGIN);
-    if (origin && origin.end > label.index) continue;
+    if (origin && (!label || origin.end > label.index)) continue;
     const code = CODE_BY_NAME.get(match[1]!)!;
-    candidates.push({ value: code, key: code, start, end, labelStart: prefix.start + label.index });
+    candidates.push({ value: code, key: code, start, end, ...(label ? { labelStart: prefix.start + label.index } : {}) });
   }
-  return decideAll(context, candidates);
+  return decideAll(context, admitted(context, "country", candidates));
 }
 
 const PREFIX_COUNTRY: Readonly<Record<string, CountryCode>> = { f: "FR", d: "DE", ch: "CH", a: "AT", b: "BE", l: "LU" };
 
 export function extractPostalCode(context: TextContext): { readonly decision: Decision<string>; readonly countryHint?: CountryCode } {
   const candidates: Candidate<string>[] = [];
-  let hint: CountryCode | undefined;
+  const hints = new Map<number, CountryCode>();
   for (const match of context.folded.matchAll(POSTAL)) {
     const start = match.index;
     const end = start + match[0].length;
@@ -68,9 +67,12 @@ export function extractPostalCode(context: TextContext): { readonly decision: De
     if (/^(?:19|20)\d{2}$/u.test(digits) && countryPrefix === undefined) continue;
     const origin = lastMatch(prefix.text, ORIGIN);
     if (origin && (!label || origin.end > label.index)) continue;
-    if (countryPrefix !== undefined) hint = PREFIX_COUNTRY[countryPrefix];
+    const country = countryPrefix === undefined ? undefined : PREFIX_COUNTRY[countryPrefix];
+    if (country !== undefined) hints.set(start, country);
     candidates.push({ value: digits, key: digits, start, end, ...(label ? { labelStart: prefix.start + label.index } : {}) });
   }
-  const decision = decideAll(context, candidates);
+  const accepted = admitted(context, "postalCode", candidates);
+  const decision = decideAll(context, accepted);
+  const hint = accepted.length === 1 ? hints.get(accepted[0]!.start) : undefined;
   return decision.status === "value" && hint !== undefined ? { decision, countryHint: hint } : { decision };
 }

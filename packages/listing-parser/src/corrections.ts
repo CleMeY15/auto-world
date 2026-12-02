@@ -2,7 +2,7 @@ import { findTaxonomyMake, findTaxonomyModel, type MakeId, type ModelId, type Ta
 
 import { KW_PER_CH } from "./extract-power.js";
 import { NUMBER_SOURCE, parseLocaleNumberHundredths } from "./numbers.js";
-import { LISTING_FIELDS, type BodyType, type CountryCode, type Currency, type FuelType, type Gearbox, type ListingCorrections, type ListingFieldName, type ListingFieldValues, type ReferenceMonth } from "./types.js";
+import { LISTING_FIELDS, type BodyType, type CountryCode, type Currency, type FuelType, type Gearbox, type ListingCorrections, type ListingFieldName, type ListingFieldValues, type ListingSuggestion, type ReferenceMonth } from "./types.js";
 
 export const FUEL_TYPES: readonly FuelType[] = ["petrol", "diesel", "hybrid", "plug_in_hybrid", "electric", "lpg", "cng", "ethanol", "hydrogen"];
 export const GEARBOXES: readonly Gearbox[] = ["manual", "automatic"];
@@ -14,6 +14,7 @@ export const CURRENCIES: readonly Currency[] = ["EUR", "CHF", "GBP", "KRW", "USD
 export interface CorrectionInput {
   readonly text: string;
   readonly option?: string;
+  readonly suggestionId?: string;
 }
 
 export type CorrectionInputs = { readonly [K in ListingFieldName]?: CorrectionInput };
@@ -41,6 +42,7 @@ export function parseCorrection<K extends ListingFieldName>(
   input: CorrectionInput,
   context: { readonly taxonomy?: TaxonomyReleaseV1; readonly reference: ReferenceMonth; readonly makeId?: string },
 ): Parsed<K> {
+  if (input?.suggestionId !== undefined) return undefined;
   if (typeof input?.text !== "string" || (input.option !== undefined && typeof input.option !== "string")) return undefined;
   const text = input.text.trim();
   const result = ((): { readonly value: unknown; readonly input: string } | undefined => {
@@ -117,18 +119,24 @@ export function parseCorrection<K extends ListingFieldName>(
 /** Re-parses stored inputs; invalid entries are dropped, never trusted. */
 export function toCorrections(
   inputs: CorrectionInputs,
-  context: { readonly taxonomy?: TaxonomyReleaseV1; readonly reference: ReferenceMonth; readonly declaredMakeId?: string },
+  context: { readonly taxonomy?: TaxonomyReleaseV1; readonly reference: ReferenceMonth; readonly declaredMakeId?: string; readonly suggestions?: readonly ListingSuggestion[] },
 ): ListingCorrections {
   const corrections: Record<string, unknown> = {};
-  const make = inputs.make ? parseCorrection("make", inputs.make, context) : undefined;
-  if (make) corrections.make = make;
+  let makeId = context.declaredMakeId;
   for (const field of LISTING_FIELDS) {
-    if (field === "make") continue;
     const input = Object.hasOwn(inputs, field) ? inputs[field] : undefined;
     if (input === undefined) continue;
-    const makeId = field === "model" ? (make?.value.makeId ?? context.declaredMakeId) : undefined;
-    const parsed = parseCorrection(field, input, { ...context, ...(makeId === undefined ? {} : { makeId }) });
-    if (parsed) corrections[field] = parsed;
+    const match = input.suggestionId === undefined ? undefined : context.suggestions?.find((item) => item.id === input.suggestionId && item.field === field);
+    const parsed = match
+      ? { value: match.value, input: match.evidence[0].excerpt, suggestionId: match.id }
+      : parseCorrection(field, input, { ...context, ...(makeId === undefined ? {} : { makeId }) });
+    if (!parsed) continue;
+    if (field === "make" && typeof parsed.value === "object" && "makeId" in parsed.value) makeId = parsed.value.makeId;
+    if (field === "model" && makeId !== undefined && typeof parsed.value === "object" && "modelId" in parsed.value) {
+      const { modelId } = parsed.value;
+      if (!context.taxonomy?.models.some((model) => model.modelId === modelId && model.makeId === makeId)) continue;
+    }
+    corrections[field] = parsed;
   }
   return corrections as ListingCorrections;
 }

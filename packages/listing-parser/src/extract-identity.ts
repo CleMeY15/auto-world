@@ -1,10 +1,8 @@
 import type { TaxonomyReleaseV1 } from "@auto-world/vehicle-taxonomy";
 
-import { candidateEvidence, dedupeEvidence, groupByKey, type Candidate, type Decision } from "./candidates.js";
-import { clausePrefix, escapeRegExp, foldForMatch, normalizeListingText, type TextContext } from "./text.js";
+import { admitted, candidateEvidence, dedupeEvidence, groupByKey, type Candidate, type Decision } from "./candidates.js";
+import { escapeRegExp, foldForMatch, normalizeListingText, type TextContext } from "./text.js";
 import type { MakeValue, ModelValue } from "./types.js";
-
-const OTHER_VEHICLE = /(?<![\p{L}])(comme|comme une?|tel(?:le)? qu'une?|plutôt qu'une?|qu'une?|que la|que ma|que mon|contre|échange|echange|reprise|ancienne?|précédente?|mon autre|ma précédente|pas une?|ni|ou|vs|versus|like|than|instead of|unlike|trade|swap|part-exchange|previous|old|my other|not an?|wie|als|statt|anstatt|tausch|inzahlungnahme|vorher|früher|kein|keine|nicht|passend für|compatible|für|for|pour|fits)\s*(?:une?|la|le|les|ma|mon|the|an?|der|die|das|einen?|meine?n?)?\s*$/u;
 
 interface NameMatcher<T> { readonly value: T; readonly pattern: RegExp }
 
@@ -48,7 +46,6 @@ function mentions<T>(context: TextContext, matchers: readonly NameMatcher<T>[], 
   for (const { value, pattern } of matchers) {
     for (const match of context.folded.matchAll(pattern)) {
       const start = match.index;
-      if (OTHER_VEHICLE.test(clausePrefix(context, start, 30).text)) continue;
       found.push({ value, key: key(value), start, end: start + match[0].length });
     }
   }
@@ -57,31 +54,27 @@ function mentions<T>(context: TextContext, matchers: readonly NameMatcher<T>[], 
 
 function choose<T>(context: TextContext, candidates: readonly Candidate<T>[]): Decision<T> {
   if (candidates.length === 0) return { status: "none" };
-  const inTitle = candidates.filter((candidate) => candidate.start < context.firstLineEnd);
-  const titleGroups = groupByKey(inTitle);
-  const groups = titleGroups.length === 1 ? groupByKey(candidates).filter((group) => group[0]!.key === titleGroups[0]![0]!.key) : groupByKey(candidates);
+  const groups = groupByKey(candidates);
   if (groups.length > 1) return { status: "conflicting", groups };
   const group = groups[0]!;
   return { status: "value", value: group[0]!.value, evidence: dedupeEvidence(group.map((candidate) => candidateEvidence(context, candidate))) };
 }
 
-export interface IdentityExtraction {
-  readonly make: Decision<MakeValue>;
-  readonly model: Decision<ModelValue>;
-  /** A model name was found for a make that the listing does not name. */
-  readonly orphanModel: boolean;
+export function identityCandidates(context: TextContext, release: TaxonomyReleaseV1 | undefined) {
+  const index = release === undefined ? undefined : identityIndex(release);
+  const makes = mentions(context, index?.makes ?? [], (value) => value.makeId);
+  const makeIds = [...new Set(makes.map((make) => make.value.makeId))];
+  const models = makeIds.flatMap((id) => mentions(context, index?.models.get(id) ?? [], (value) => value.modelId));
+  const orphanModel = makeIds.length === 0 && [...(index?.models.values() ?? [])].some((list) =>
+    mentions(context, list, (value) => value.modelId).length > 0);
+  return { makes, models, orphanModel, severalVehicles: makeIds.length > 1 || new Set(models.map((model) => model.key)).size > 1 };
 }
 
-export function extractIdentity(context: TextContext, release: TaxonomyReleaseV1 | undefined): IdentityExtraction {
-  if (release === undefined) return { make: { status: "none" }, model: { status: "none" }, orphanModel: false };
-  const index = identityIndex(release);
-  const make = choose(context, mentions(context, index.makes, (value) => value.makeId));
-  if (make.status !== "value") {
-    const anyModel = [...index.models.values()].some((list) => mentions(context, list, (value) => value.modelId).length > 0);
-    return { make, model: { status: "none" }, orphanModel: anyModel };
-  }
-  const model = choose(context, mentions(context, index.models.get(make.value.makeId) ?? [], (value) => value.modelId));
-  return { make, model, orphanModel: false };
+export function extractIdentity(context: TextContext, { makes, models }: ReturnType<typeof identityCandidates>) {
+  return {
+    make: choose(context, admitted(context, "make", makes)),
+    model: choose(context, admitted(context, "model", models)),
+  };
 }
 
 /** True when the excerpt names this exact make or model (zero-invention guard). */

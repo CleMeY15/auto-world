@@ -47,15 +47,16 @@ function Cell({ analysis, row }: { readonly analysis: ListingAnalysisV1; readonl
   return (
     <>
       <span>{formatFieldValue(field)}</span>
-      {field.origin === "corrected" ? <span className="comparison-meta">Corrigé par vous</span> : null}
+      {field.origin !== "declared" ? <span className="comparison-meta">{field.origin === "confirmed" ? "Confirmé par vous" : "Corrigé par vous"}</span> : null}
     </>
   );
 }
 
-export function BroughtComparison({ snapshot, onOpen, onRemove, onReset }: {
+export function BroughtComparison({ snapshot, onOpen, onRemove, onReset, notice }: {
   readonly snapshot: BroughtSnapshot;
   readonly onOpen: (listing: BroughtListing) => void;
   readonly onRemove: (listing: BroughtListing, position: number) => void;
+  readonly notice?: string | undefined;
   readonly onReset: () => void;
 }) {
   const [differencesOnly, setDifferencesOnly] = useState(false);
@@ -77,6 +78,10 @@ export function BroughtComparison({ snapshot, onOpen, onRemove, onReset }: {
           {snapshot.status === "saved" ? " · conservées dans ce navigateur" : null}
         </p>
       </div>
+      {notice ? <Banner tone="warning">{notice}</Banner> : null}
+      {snapshot.failure && snapshot.status !== "session" && !notice ? (
+        <Banner tone="warning">La dernière modification n’a pas été enregistrée. Réessayez.</Banner>
+      ) : null}
       {snapshot.status === "session" ? (
         <Banner tone="warning">
           {snapshot.failure === "quota"
@@ -94,7 +99,7 @@ export function BroughtComparison({ snapshot, onOpen, onRemove, onReset }: {
         </div>
       ) : null}
       {entries.length === 0 ? (
-        snapshot.status === "unhydrated" ? null : <p className="comparison-empty">Ajoutez jusqu’à trois annonces analysées pour comparer leurs valeurs déclarées côte à côte. Chacune reste marquée « apportée par vous ».</p>
+        snapshot.status === "unhydrated" ? null : <p className="comparison-empty">Ajoutez jusqu’à trois annonces analysées pour comparer leurs caractéristiques côte à côte. Chacune reste marquée « apportée par vous ».</p>
       ) : (
         <>
           <div className="comparison-tools">

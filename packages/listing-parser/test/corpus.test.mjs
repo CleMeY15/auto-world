@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { corpus } from "../corpus/listings.mjs";
-import { evaluateCorpus, LATENCY_P95_BUDGET_MS, PRECISION_THRESHOLD } from "../scripts/evaluation.mjs";
+import { evaluateCorpus, evaluateReviews, LATENCY_P95_BUDGET_MS, passesPrecision, renderReport } from "../scripts/evaluation.mjs";
 
 test("the corpus holds at least 60 written listings with the required traps", () => {
   assert.ok(corpus.length >= 60, `${corpus.length} listings`);
@@ -20,22 +20,32 @@ test("the corpus holds at least 60 written listings with the required traps", ()
   }
 });
 
-test("every extracted field reaches the precision threshold, with evidence and expected checks", () => {
-  const report = evaluateCorpus({ repetitions: 5 });
-  for (const field of report.fields) {
-    assert.ok(field.extracted > 0, `${field.field} is exercised`);
-    assert.ok(field.precision >= PRECISION_THRESHOLD, `${field.field} precision ${field.precision}`);
+const report = evaluateCorpus({ repetitions: 5 });
+const reviews = evaluateReviews({ repetitions: 5 });
+
+test("declared precision and zero false prices hold separately across all four samples", () => {
+  assert.deepEqual(reviews.map((sample) => sample.listings), [31, 33, 30]);
+  for (const sample of [report, ...reviews]) {
+    assert.ok(passesPrecision(sample), JSON.stringify(sample.errors));
+    assert.deepEqual(sample.evidenceViolations, []);
+    assert.ok(sample.latency.p95 < LATENCY_P95_BUDGET_MS, `p95 ${sample.latency.p95} ms`);
+    assert.ok(sample.fields.some((field) => field.suggestionCorrect > 0));
   }
-  assert.deepEqual(report.missingChecks, []);
-  assert.deepEqual(report.evidenceViolations, []);
-  assert.ok(report.latency.p95 < LATENCY_P95_BUDGET_MS, `p95 ${report.latency.p95} ms`);
+  assert.ok(report.fields.every((field) => field.extracted > 0));
 });
 
-test("the versioned report matches the current precision table", () => {
-  const report = evaluateCorpus({ repetitions: 1 });
+test("historical checks are suppressed only when they depend on unattributed values", () => {
+  assert.deepEqual(report.missingChecks.map(({ id, check }) => [id, check]), [
+    ["fr-09", "power_units_mismatch"],
+    ["fr-18", "mileage_per_year_low"],
+    ["fr-19", "registration_outside_model_range"],
+    ["fr-21", "conflicting_values"],
+    ["en-09", "power_units_mismatch"],
+  ]);
+});
+
+test("the versioned report matches the current per-sample tables", () => {
   const markdown = readFileSync(new URL("../corpus/REPORT.md", import.meta.url), "utf8");
-  for (const field of report.fields) {
-    const row = `| ${field.field} | ${field.annotated} | ${field.extracted} | ${field.correct} | ${field.wrong} | ${field.abstained} |`;
-    assert.ok(markdown.includes(row), `REPORT.md is stale for ${field.field}; run pnpm --filter @auto-world/listing-parser eval`);
-  }
+  const tableLines = (value) => value.split("\n").filter((line) => line.startsWith("| ") || line.startsWith("## "));
+  assert.deepEqual(tableLines(markdown), tableLines(renderReport(report, reviews, "test")));
 });

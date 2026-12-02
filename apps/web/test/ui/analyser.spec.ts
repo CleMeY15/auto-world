@@ -10,10 +10,12 @@ const LISTING = `Fictiva Ondine 1.6 essence 2018
 Kilométrage : 86 400 km
 Mise en circulation : 03/2018
 Boîte manuelle, 120 ch
+Elle est annoncée à 118 000 km dans un message.
 Prix : 12 900 € au lieu de 13 900 €
 Localisation : 69003 Lyon`;
 
-const SECOND = `Imaginaut Orbis diesel, EZ 05/2017, 142.000 km, 110 kW (150 PS), Automatikgetriebe, Kombi.
+const SECOND = `Imaginaut Orbis diesel, EZ 05/2017, 110 kW (150 PS), Automatikgetriebe, Kombi.
+Kilometerstand: 142.000 km
 Preis: 14.900 € VB. Standort: D-80331 München.`;
 
 const HOSTILE = `<img src=x onerror="window.__pwned=1"> Synthetica Brume hybride 2021
@@ -60,7 +62,7 @@ test("home offers the analyser and the route is served with a no-exfiltration po
   await expect(page.getByRole("heading", { name: "Votre fiche apparaîtra ici" })).toBeVisible();
 });
 
-test("keyboard flow produces the four blocks with excerpts and announces the result", async ({ page }, testInfo) => {
+test("keyboard flow produces the five blocks with excerpts and announces the result", async ({ page }, testInfo) => {
   const requests: string[] = [];
   await page.goto("/analyser");
   await page.waitForLoadState("networkidle");
@@ -90,7 +92,7 @@ test("keyboard flow produces the four blocks with excerpts and announces the res
     await expect(field.getByText("Déclaré par l’annonce")).toBeVisible();
     await expect(field.locator(".analysis-excerpt").first()).not.toBeEmpty();
   }
-  for (const block of ["Déclaré", "Non précisé", "À vérifier", "À demander"]) {
+  for (const block of ["Déclaré", "À confirmer", "Non précisé", "À vérifier", "À demander"]) {
     await expect(page.getByRole("heading", { level: 3, name: new RegExp(`^${block}`, "u") })).toBeVisible();
   }
   await expect(page.locator('[data-request="administrative_status"] a')).toHaveAttribute("href", "/historique-vehicule");
@@ -148,7 +150,8 @@ test("nothing recognised, partial result and stale text are explained", async ({
   await page.getByLabel("Texte de l’annonce").fill("Fictiva Selva essence, 15 000 km");
   await expect(page.getByText("Le texte a changé depuis l’analyse.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Analyser l’annonce" }).click();
-  await expect(page.locator(".analysis-field")).toHaveCount(4);
+  await expect(page.locator(".analysis-field")).toHaveCount(0);
+  await expect(page.locator(".analysis-suggestion")).toHaveCount(4);
   await expect(page.locator('.analysis-missing[data-field="price"]')).toBeVisible();
   await expect(page.locator('[data-check="price_absent"]')).toBeVisible();
 });
@@ -312,4 +315,149 @@ test("the empty demo search points to the analyser", async ({ page }) => {
   await page.getByRole("button", { name: "Rechercher", exact: true }).click();
   await expect(page.getByText("Aucun résultat synthétique", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Analyser une annonce" })).toHaveAttribute("href", "/analyser");
+});
+
+
+const SUGGESTIONS = `Je vends ma Fictiva Ondine. Mise en circulation : 01/2024.
+Elle est à prendre pour 7 980 € avec les deux clés. Elle a parcouru 148 000 km.`;
+const LOCK = "auto-world.analyser.comparison";
+
+test("confirming and ignoring via keyboard persist for this listing and update the comparison", async ({ page }) => {
+  await page.goto("/analyser");
+  await analyse(page, SUGGESTIONS);
+  const review = page.locator('[aria-labelledby="block-suggestions"]');
+  await expect(review.locator(".analysis-suggestion")).toHaveCount(2);
+  await expect(review.locator('[data-field="price"] .analysis-excerpt')).toHaveText("7 980 €");
+  await expect(review.getByText("Montant sans libellé de prix de vente.")).toBeVisible();
+  await expect(page.locator('[data-check="mileage_per_year_high"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Ajouter à la comparaison" }).click();
+  const price = page.locator('#comparaison tr[data-row="price"] td');
+  await expect(price).toHaveText("Non précisé");
+  const confirm = review.getByRole("button", { name: /^C’est le prix/u });
+  await confirm.press("Enter");
+  await expect(page.getByRole("button", { name: "Corriger : Prix" })).toBeFocused();
+  await expect(page.locator(".analyser-live")).toContainText("Valeur confirmée");
+  await expect(price).toContainText("7 980 €");
+  await expect(price).toContainText("Confirmé par vous");
+  await review.getByRole("button", { name: /^Ignorer la suggestion.*Kilométrage/u }).press("Space");
+  await expect(page.locator("#block-suggestions")).toBeFocused();
+  await expect(page.locator(".analyser-live")).toContainText("Suggestion ignorée");
+  await expect(page.locator('.analysis-missing[data-field="mileage"]')).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Ouvrir la fiche de l’annonce 1" }).click();
+  await expect(page.locator('.analysis-field[data-field="price"]')).toContainText("Confirmé par vous");
+  await expect(review.locator(".analysis-suggestion")).toHaveCount(0);
+
+  await analyse(page, "Je vends ma Fictiva Selva. Elle a parcouru 148 000 km.");
+  await expect(review.locator('[data-field="mileage"]')).toBeVisible();
+});
+
+async function holdLock(page: Page) {
+  await page.evaluate((name) => new Promise<void>((ready) => {
+    void navigator.locks.request(name, () => new Promise<void>((release) => {
+      Object.assign(window, { releaseAnalyserLock: release });
+      ready();
+    }));
+  }), LOCK);
+}
+
+async function releaseLock(page: Page) {
+  await page.evaluate(() => (window as unknown as { releaseAnalyserLock(): void }).releaseAnalyserLock());
+}
+
+test("two tabs commit independent correction patches while the same lock is held", async ({ page, context }) => {
+  await page.goto("/analyser");
+  await analyse(page, LISTING);
+  await page.getByRole("button", { name: "Ajouter à la comparaison" }).click();
+  await expect(page.locator("#analysis-in-comparison")).toBeFocused();
+  const other = await context.newPage();
+  await other.goto("/analyser");
+  await other.getByRole("button", { name: "Ouvrir la fiche de l’annonce 1" }).click();
+  await expect(other.locator("#analysis-title")).toBeFocused();
+  await holdLock(page);
+  try {
+    await page.getByRole("button", { name: "Corriger : Kilométrage" }).click();
+    await page.getByRole("textbox", { name: "Kilométrage" }).fill("87 000");
+    await page.getByRole("button", { name: "Enregistrer" }).click();
+    await other.getByRole("button", { name: "Corriger : Prix" }).click();
+    await other.getByRole("textbox", { name: "Prix" }).fill("12 400");
+    await other.getByRole("button", { name: "Enregistrer" }).click();
+  } finally {
+    await releaseLock(page);
+  }
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).listings[0].corrections, KEY)).toEqual({
+    mileage: { text: "87 000" }, price: { text: "12 400", option: "EUR" },
+  });
+  for (const tab of [page, other]) {
+    await expect(tab.locator('#comparaison tr[data-row="mileage"] td')).toContainText("87 000 km");
+    await expect(tab.locator('#comparaison tr[data-row="price"] td')).toContainText("12 400 €");
+  }
+});
+
+test("lock rejection and refused removal report failure without an unhandled rejection", async ({ page }) => {
+  const pageErrors: Error[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error));
+  await page.addInitScript(() => {
+    let calls = 0;
+    const locks = navigator.locks;
+    const original = locks.request.bind(locks);
+    Object.defineProperty(locks, "request", {
+      value: (name: string, callback: LockGrantedCallback<unknown>) => {
+        if (++calls === 1 || calls === 3) return Promise.reject(new DOMException("Lock refused", "AbortError"));
+        return original(name, callback);
+      },
+    });
+    Storage.prototype.removeItem = () => { throw new DOMException("Write refused", "SecurityError"); };
+  });
+  await page.goto("/analyser");
+  await analyse(page, LISTING);
+  const add = page.getByRole("button", { name: "Ajouter à la comparaison" });
+  await add.click();
+  await expect(page.locator(".analyser-live")).toContainText("n’a pas été enregistrée");
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(page.locator("#analysis-in-comparison")).toBeFocused();
+
+  await page.getByRole("button", { name: "Corriger : Prix" }).click();
+  await page.getByRole("textbox", { name: "Prix" }).fill("12 400");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.locator(".analyser-live")).toContainText("n’a pas été enregistrée");
+  await expect(page.locator('.analysis-field[data-field="price"]')).toContainText("12 400 €");
+  await expect(page.locator('#comparaison tr[data-row="price"] td')).toContainText("12 900 €");
+
+  const remove = page.getByRole("button", { name: "Retirer l’annonce 1 de la comparaison" });
+  await remove.click();
+  await expect(page.locator(".analyser-live")).toHaveText("Le retrait n’a pas été enregistré.");
+  await expect(remove).toBeVisible();
+  expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).listings.length, KEY)).toBe(1);
+  expect(pageErrors).toEqual([]);
+});
+
+test("late add and remove leave the replacement sheet’s focus and live announcement alone", async ({ page }) => {
+  await page.goto("/analyser");
+  await analyse(page, LISTING);
+  await holdLock(page);
+  try {
+    await page.getByRole("button", { name: "Ajouter à la comparaison" }).click();
+    await analyse(page, SECOND);
+  } finally {
+    await releaseLock(page);
+  }
+  const header = page.locator('#comparaison [data-listing]');
+  await expect(header).toHaveCount(1);
+  await expect(header).toContainText("Fictiva Ondine");
+  const live = page.locator(".analyser-live");
+  await expect(live).toContainText("Analyse terminée");
+  await expect(page.locator("#analysis-title")).toBeFocused();
+
+  await holdLock(page);
+  try {
+    await page.getByRole("button", { name: "Retirer l’annonce 1 de la comparaison" }).click();
+    await analyse(page, SUGGESTIONS);
+  } finally {
+    await releaseLock(page);
+  }
+  await expect(header).toHaveCount(0);
+  await expect(live).toContainText("Analyse terminée");
+  await expect(page.locator("#analysis-title")).toBeFocused();
 });

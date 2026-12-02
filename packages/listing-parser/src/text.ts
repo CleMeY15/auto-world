@@ -1,3 +1,4 @@
+import type { attribution } from "./attribution.js";
 import type { ListingEvidence, ListingLanguage } from "./types.js";
 
 /**
@@ -57,6 +58,7 @@ export interface TextContext {
   readonly folded: string;
   readonly clauses: readonly Clause[];
   readonly firstLineEnd: number;
+  readonly admit?: ReturnType<typeof attribution>["admit"];
   readonly language: ListingLanguage;
 }
 

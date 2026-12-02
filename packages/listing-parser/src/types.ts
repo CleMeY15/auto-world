@@ -2,7 +2,7 @@ import type { MakeId, ModelId } from "@auto-world/vehicle-taxonomy";
 
 /** Maximum accepted listing length, in UTF-16 code units (the unit used by HTML `maxlength`). */
 export const LISTING_TEXT_MAX_LENGTH = 20_000;
-export const LISTING_PARSER_VERSION = "listing-parser/1";
+export const LISTING_PARSER_VERSION = "listing-parser/2";
 
 export type ListingLanguage = "fr" | "de" | "en" | "unknown";
 
@@ -68,7 +68,18 @@ export type Evidence = ListingEvidence | UserEvidence;
 
 export type ExtractedField<K extends ListingFieldName> =
   | { readonly field: K; readonly origin: "declared"; readonly value: ListingFieldValues[K]; readonly evidence: readonly [ListingEvidence, ...ListingEvidence[]] }
+  | { readonly field: K; readonly origin: "confirmed"; readonly value: ListingFieldValues[K]; readonly evidence: readonly [ListingEvidence, ...ListingEvidence[]] }
   | { readonly field: K; readonly origin: "corrected"; readonly value: ListingFieldValues[K]; readonly evidence: readonly [UserEvidence]; readonly replaced: readonly ListingEvidence[] };
+
+export type SuggestionReason = "unlabeled_amount" | "unlabeled_value" | "several_vehicles" | "possibly_not_sold";
+
+export interface ListingSuggestion<K extends ListingFieldName = ListingFieldName> {
+  readonly id: string;
+  readonly field: K;
+  readonly value: ListingFieldValues[K];
+  readonly evidence: readonly [ListingEvidence, ...ListingEvidence[]];
+  readonly reason: SuggestionReason;
+}
 
 export type ListingFields = { readonly [K in ListingFieldName]?: ExtractedField<K> };
 
@@ -135,6 +146,7 @@ export interface ListingAnalysisV1 {
   /** NFKC-normalized, control-stripped text. All listing evidence offsets refer to it. */
   readonly normalizedText: string;
   readonly fields: ListingFields;
+  readonly suggestions: readonly ListingSuggestion[];
   readonly missing: readonly MissingField[];
   readonly checks: readonly ListingCheck[];
   readonly requests: readonly ListingRequest[];
@@ -148,6 +160,6 @@ export type ListingAnalysisResult =
 
 export interface ModelYearRange { readonly from: number; readonly to: number }
 
-export type ListingCorrections = { readonly [K in ListingFieldName]?: { readonly value: ListingFieldValues[K]; readonly input: string } };
+export type ListingCorrections = { readonly [K in ListingFieldName]?: { readonly value: ListingFieldValues[K]; readonly input: string; readonly suggestionId?: string } };
 
 export interface ReferenceMonth { readonly year: number; readonly month: number }

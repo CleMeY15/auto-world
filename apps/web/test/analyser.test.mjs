@@ -78,22 +78,22 @@ test("unreadable, future and refused storage are explicit and never overwritten 
     assert.equal(store.hydrate().status, "corrupt");
     assert.equal((await store.add({ text: "Fictiva Ondine" })).reason, "locked");
     assert.equal(storage.value, source);
-    assert.equal(store.reset(), true);
+    assert.equal(await store.reset(), true);
     assert.equal(storage.value, null);
     assert.equal(store.getSnapshot().status, "saved");
   }
-  const future = JSON.stringify({ schemaVersion: 2, listings: [] });
+  const future = JSON.stringify({ schemaVersion: 3, listings: [] });
   const futureStorage = memory(future);
   const futureStore = createBroughtListingsStore(options(futureStorage));
   assert.equal(futureStore.hydrate().status, "future");
   assert.equal((await futureStore.add({ text: "Fictiva Ondine" })).ok, true);
   assert.equal(futureStorage.value, future, "a newer format is never overwritten");
-  assert.equal(futureStore.reset(), false);
+  assert.equal(await futureStore.reset(), false);
 
   const refusing = { getItem: () => null, setItem: () => { throw Object.assign(new Error("full"), { name: "QuotaExceededError" }); }, removeItem: () => {} };
   const store = createBroughtListingsStore(options(refusing));
   store.hydrate();
-  assert.equal((await store.add({ text: "Fictiva Ondine" })).ok, true);
+  assert.deepEqual(await store.add({ text: "Fictiva Ondine" }), { ok: false, reason: "unsaved" });
   assert.deepEqual([store.getSnapshot().status, store.getSnapshot().failure, store.getSnapshot().listings.length], ["session", "quota", 1]);
 
   const denied = createBroughtListingsStore(options({ getItem: () => { throw new Error("SecurityError"); }, setItem() {}, removeItem() {} }));
@@ -199,9 +199,9 @@ test("without a lock a paused tab overwrites the other tab; with the lock both c
 });
 
 test("comparison rows separate same, different, incomplete and incompatible values", () => {
-  const first = analysed("Fictiva Ondine essence 2018, Kilométrage : 86 400 km, Prix : 12 900 €");
-  const second = analysed("Fictiva Ondine essence 2018, Kilométrage : 92 000 km, Prix : 12 900 €");
-  const third = analysed("Fictiva Ondine diesel 2018, Kilométrage : 92 000 km, Prix : CHF 14'000");
+  const first = analysed("Fictiva Ondine essence 2018\nKilométrage : 86 400 km, Prix : 12 900 €");
+  const second = analysed("Fictiva Ondine essence 2018\nKilométrage : 92 000 km, Prix : 12 900 €");
+  const third = analysed("Fictiva Ondine diesel 2018\nKilométrage : 92 000 km, Prix : CHF 14'000");
   const status = (rows) => Object.fromEntries(rows.map((row) => [row.id, row.status]));
   assert.equal(status(comparisonRows([first])).make, "insufficient");
   assert.deepEqual(status(comparisonRows([first, second])), {
@@ -221,7 +221,7 @@ test("copy is neutral, French and never repeats listing text in questions", () =
   for (const check of analysis.checks) assert.ok(checkMessage(check).length > 20);
   assert.equal(requestCopy({ id: "administrative_status", kind: "document" }).link.href, "/historique-vehicule");
   assert.equal(requestCopy({ id: "import_documents", kind: "document" }).link.href, "/importation");
-  const declared = analysed("Imaginaut Orbis 2017, 120 kW (163 ch), 64,000 miles, Prix : 9 800 €, mise en circulation : 06/2017");
+  const declared = analysed("Imaginaut Orbis 2017\nPuissance : 120 kW (163 ch). Mileage: 64,000 miles. Prix : 9 800 €, mise en circulation : 06/2017");
   assert.equal(formatFieldValue(declared.fields.registration), "juin 2017");
   assert.equal(formatFieldValue(declared.fields.power), "120 kW (163 ch)");
   assert.match(formatFieldValue(declared.fields.mileage), /^64\u202F000 miles \(soit environ 102\u202F998 km\)$/u);
@@ -269,4 +269,70 @@ test("the comparison receives the corrected value, not the extracted one", async
   assert.equal(comparisonKey(analysis, "price"), "EUR:1240000");
   assert.equal(analysis.fields.mileage.origin, "corrected");
   assert.equal(comparisonKey(analysed(text), "mileage"), "86400");
+});
+
+
+test("stale tabs patch independent fields and clearing one leaves the other intact", async () => {
+  const storage = memory();
+  const locks = sharedLocks();
+  const first = createBroughtListingsStore({ ...options(storage), locks });
+  const second = createBroughtListingsStore({ ...options(storage), locks });
+  first.hydrate();
+  const { id } = await first.add({ text: "Fictiva Ondine" });
+  second.hydrate();
+  assert.deepEqual(await Promise.all([
+    first.updateCorrections(id, { mileage: { text: "88 000" } }),
+    second.updateCorrections(id, { price: { text: "9000", option: "EUR" } }),
+  ]), [true, true]);
+  assert.deepEqual(JSON.parse(storage.value).listings[0].corrections, {
+    mileage: { text: "88 000" }, price: { text: "9000", option: "EUR" },
+  });
+  assert.equal(await first.updateCorrections(id, { mileage: undefined }), true);
+  assert.deepEqual(JSON.parse(storage.value).listings[0].corrections, { price: { text: "9000", option: "EUR" } });
+});
+
+test("lock and storage failures resolve explicitly and failed removals keep the stored entry", async () => {
+  for (const request of [() => { throw new Error("blocked"); }, () => Promise.reject(new Error("blocked"))]) {
+    const store = createBroughtListingsStore({ ...options(memory()), locks: { request } });
+    store.hydrate();
+    assert.deepEqual(await store.add({ text: "Fictiva Ondine" }), { ok: false, reason: "unsaved" });
+    assert.equal(await store.updateCorrections("missing", { price: { text: "1" } }), false);
+    assert.equal(await store.remove("missing"), false);
+    assert.equal(store.getSnapshot().failure, "lock");
+  }
+  const storage = memory();
+  const store = createBroughtListingsStore(options(storage));
+  store.hydrate();
+  const { id } = await store.add({ text: "Fictiva Ondine" });
+  assert.equal(await store.remove("missing"), false);
+  storage.removeItem = () => { throw new Error("denied"); };
+  assert.equal(await store.remove(id), false);
+  assert.equal(store.getSnapshot().listings[0].id, id);
+  assert.equal(JSON.parse(storage.value).listings[0].id, id);
+  storage.getItem = () => { throw new Error("read denied"); };
+  storage.setItem = () => assert.fail("must not write from a stale snapshot");
+  assert.equal(await store.updateCorrections(id, { price: { text: "12 000", option: "EUR" } }), false);
+  assert.equal(store.getSnapshot().failure, "denied");
+});
+
+test("confirming a suggestion uses the original evidence and persists across store instances", async () => {
+  const storage = memory();
+  const store = createBroughtListingsStore(options(storage));
+  const text = "Je vends ma Fictiva Ondine. Elle est à prendre pour 7 980 € avec les deux clés. 85 000 km.";
+  const initial = analysed(text);
+  const price = initial.suggestions.find((item) => item.field === "price");
+  const mileage = initial.suggestions.find((item) => item.field === "mileage");
+  assert.equal(comparisonKey(initial, "price"), undefined);
+  store.hydrate();
+  const { id } = await store.add({ text });
+  assert.equal(await store.updateCorrections(id, { price: { text: "", suggestionId: price.id } }), true);
+  assert.equal(await store.ignoreSuggestion(id, mileage.id), true);
+  assert.equal(JSON.parse(storage.value).schemaVersion, 2);
+  const [stored] = createBroughtListingsStore(options(storage)).hydrate().listings;
+  const result = analysed(text, stored.corrections);
+  assert.equal(comparisonKey(result, "price"), "EUR:798000");
+  assert.equal(result.fields.price.origin, "confirmed");
+  assert.deepEqual(result.fields.price.evidence, price.evidence);
+  assert.deepEqual(stored.ignoredSuggestions, [mileage.id]);
+  assert.equal(analysed(text, { price: { text: "", suggestionId: "price:1:2" } }).fields.price, undefined);
 });

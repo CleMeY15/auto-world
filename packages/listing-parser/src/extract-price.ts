@@ -1,4 +1,4 @@
-import { classifyPrefix, decide, type Candidate, type Decision } from "./candidates.js";
+import { admitted, classifyPrefix, decide, decideAll, type Candidate, type Decision } from "./candidates.js";
 import { NUMBER_SOURCE, parseLocaleNumberHundredths } from "./numbers.js";
 import { clausePrefix, clauseSuffix, type TextContext } from "./text.js";
 import type { Currency, PriceValue } from "./types.js";
@@ -41,27 +41,8 @@ function openingQuote(context: TextContext, start: number): number | undefined {
   return marks.length % 2 === 1 ? lineStart + marks.at(-1)!.index : undefined;
 }
 
+const NON_SALE_AMOUNT = /franchise|malus|selbstbeteiligung|steuerbescheid|insurance excess|outstanding on finance|solde (?:du |de )?financement|excess|deductible/u;
 const TRADE_SUFFIX = /^[^.!?;]*?(?<![\p{L}])(for your|pour votre|für ihren|für deinen|en reprise|trade-in|part-exchange|in zahlung)(?![\p{L}])/u;
-/** Words that say the amount is what this vehicle is sold for, when no price label is present. */
-const SALE_CUE = /(?<![\p{L}])(vends?|vendue?s?|vente|à vendre|a vendre|cède|cédée?s?|cede|cedee?|cédé|laissée?s?|verkaufe|verkaufen|verkauft|abzugeben|zu verkaufen|for sale|selling|sell|sold|drive away|on the road|seulement|only|nur|für nur|pour|vb|verhandlungsbasis|obo|ono|ovno)(?![\p{L}])/u;
-
-/**
- * Precision first: a bare amount is the asking price only in the title, alone in its
- * clause, or right after a sale cue. Anything else (a towbar, a trade-in offer, transfer
- * costs, what the car cost when new) stays unknown rather than shown as the price.
- */
-function attributableToSale(context: TextContext, start: number, prefix: string): boolean {
-  if (start < context.firstLineEnd) return true;
-  // Alone in its sentence or list item on the line: "… 6 vitesses. 13 900 €.",
-  // "62 000 km – 7 990 € – boîte manuelle", "~~8 900 €~~ **7 900 €**".
-  const lineStart = context.text.lastIndexOf("\n", start - 1) + 1;
-  const line = context.folded.slice(lineStart, start);
-  const boundaries = [...line.matchAll(/[.!?;](?=\s)|[,–—|·•]/gu)].map((match) => match.index + 1);
-  const item = line.slice(Math.max(0, ...boundaries));
-  if (item.replace(/[\s\p{P}\p{S}\p{N}]/gu, "") === "") return true;
-  return SALE_CUE.test(prefix);
-}
-
 function insideStrikethrough(context: TextContext, start: number, end: number): boolean {
   const lineStart = context.text.lastIndexOf("\n", start - 1) + 1;
   const markers = context.text.slice(lineStart, start).split("~~").length - 1;
@@ -69,20 +50,16 @@ function insideStrikethrough(context: TextContext, start: number, end: number): 
   return /\u0336/u.test(context.text.slice(Math.max(0, start - 1), end + 2));
 }
 
-export interface PriceCandidate extends Candidate<PriceValue> {
-  readonly currencyAmbiguous: boolean;
-}
-
 export interface PriceExtraction {
   readonly decision: Decision<PriceValue>;
   readonly monthlyOnly: boolean;
-  readonly currencyAmbiguous: readonly PriceCandidate[];
+  readonly currencyAmbiguous: readonly Candidate<PriceValue>[];
 }
 
 export function extractPrice(context: TextContext): PriceExtraction {
   const { folded } = context;
-  const candidates: PriceCandidate[] = [];
-  const ambiguousCurrency: PriceCandidate[] = [];
+  const candidates: Candidate<PriceValue>[] = [];
+  const ambiguousCurrency: Candidate<PriceValue>[] = [];
   let monthly = 0;
   for (const match of folded.matchAll(NUMBER)) {
     const numberStart = match.index;
@@ -110,6 +87,7 @@ export function extractPrice(context: TextContext): PriceExtraction {
     }
     const classified = classifyPrefix(prefix, LABEL, EXCLUSION);
     if (classified.excluded) continue;
+    if (context.admit !== undefined && NON_SALE_AMOUNT.test(prefix.text + folded.slice(start, end) + clauseSuffix(context, end, 45))) continue;
     const exponent = currency === "KRW" ? 1 : 100;
     const major = (hundredths / 100) * multiplier;
     const [minimum, maximum] = PLAUSIBLE[currency];
@@ -120,23 +98,22 @@ export function extractPrice(context: TextContext): PriceExtraction {
     // A quoted amount reports someone's words (a pasted form note, an instruction). It counts
     // only when the price label stands outside the quotation: Verkaufspreis: „12470 EUR“.
     const quote = openingQuote(context, start);
-    if (quote !== undefined && (classified.labelStart === undefined || classified.labelStart >= quote)) continue;
-    if (labelStart === undefined && !attributableToSale(context, start, prefix.text)) continue;
-    const candidate: PriceCandidate = {
+    if (context.admit !== undefined && quote !== undefined && (classified.labelStart === undefined || classified.labelStart >= quote)) continue;
+    const candidate: Candidate<PriceValue> = {
       value: Object.freeze({ amountMinor, currency }),
       key: `${currency}:${amountMinor}`,
       start,
       end,
       ...(labelStart === undefined ? {} : { labelStart }),
-      currencyAmbiguous: ambiguous,
     };
     if (ambiguous) ambiguousCurrency.push(candidate);
     else candidates.push(candidate);
   }
-  const decision = decide(context, candidates);
+  const eligible = admitted(context, "price", candidates);
+  const decision = context.admit === undefined ? decideAll(context, eligible) : decide(context, eligible);
   return {
     decision,
     monthlyOnly: decision.status === "none" && monthly > 0,
-    currencyAmbiguous: decision.status === "none" ? ambiguousCurrency : [],
+    currencyAmbiguous: decision.status === "none" ? admitted(context, "price", ambiguousCurrency) : [],
   };
 }

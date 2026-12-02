@@ -1,5 +1,5 @@
 import { evidence, lastMatch, type TextContext } from "./text.js";
-import type { ListingEvidence } from "./types.js";
+import type { ListingEvidence, ListingFieldName } from "./types.js";
 
 export interface Candidate<T> {
   readonly value: T;
@@ -8,6 +8,15 @@ export interface Candidate<T> {
   readonly start: number;
   readonly end: number;
   readonly labelStart?: number;
+}
+
+export function admitted<T>(context: TextContext, field: ListingFieldName, candidates: readonly Candidate<T>[]): Candidate<T>[] {
+  const admit = context.admit;
+  if (admit === undefined) return [...candidates];
+  return candidates.flatMap(({ value, key, start, end }) => {
+    const attribution = admit(field, { start, end });
+    return attribution === false ? [] : [{ value, key, start, end, ...attribution }];
+  });
 }
 
 export function isLabeled<T>(candidate: Candidate<T>): boolean {

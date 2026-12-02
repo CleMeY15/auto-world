@@ -24,7 +24,7 @@ export function runAnalysis(text: string, reference: ReferenceMonth, inputs: Cor
   const base = analyzeListing(text, options);
   if (base.status !== "analyzed" || Object.keys(inputs).length === 0) return base;
   const declaredMakeId = base.analysis.fields.make?.value.makeId;
-  const corrections = toCorrections(inputs, { taxonomy: ANALYSER_TAXONOMY, reference, ...(declaredMakeId === undefined ? {} : { declaredMakeId }) });
+  const corrections = toCorrections(inputs, { taxonomy: ANALYSER_TAXONOMY, reference, suggestions: base.analysis.suggestions, ...(declaredMakeId === undefined ? {} : { declaredMakeId }) });
   return analyzeListing(text, { ...options, corrections });
 }
 
@@ -34,6 +34,6 @@ export function analysisOutcome(result: ListingAnalysisResult): AnalysisOutcome 
   if (result.status === "too_long") return "too_long";
   if (result.status === "empty") return "empty";
   const declared = Object.keys(result.analysis.fields).length;
-  if (declared === 0) return "empty";
+  if (declared === 0 && result.analysis.suggestions.length === 0) return "empty";
   return result.analysis.missing.length === 0 ? "success" : "partial";
 }

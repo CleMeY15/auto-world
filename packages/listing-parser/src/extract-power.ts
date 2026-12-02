@@ -1,4 +1,4 @@
-import { candidateEvidence, dedupeEvidence, groupByKey, type Candidate, type Decision } from "./candidates.js";
+import { admitted, candidateEvidence, dedupeEvidence, groupByKey, type Candidate, type Decision } from "./candidates.js";
 import { clausePrefix, lastMatch, type TextContext } from "./text.js";
 import type { ListingEvidence, PowerUnit, PowerValue } from "./types.js";
 
@@ -33,7 +33,7 @@ export interface PowerExtraction {
 }
 
 export function extractPower(context: TextContext): PowerExtraction {
-  const mentions: Candidate<{ readonly amount: number; readonly unit: PowerUnit }>[] = [];
+  const candidates: Candidate<{ readonly amount: number; readonly unit: PowerUnit }>[] = [];
   for (const match of context.folded.matchAll(POWER)) {
     const start = match.index;
     const end = start + match[0].length;
@@ -43,7 +43,16 @@ export function extractPower(context: TextContext): PowerExtraction {
     const amount = Number(match[1]);
     const [minimum, maximum] = RANGE[unit];
     if (amount < minimum || amount > maximum) continue;
-    mentions.push({ value: { amount, unit }, key: `${unit}:${amount}`, start, end });
+    candidates.push({ value: { amount, unit }, key: `${unit}:${amount}`, start, end });
+  }
+  const mentions = admitted(context, "power", candidates);
+  // A second unit immediately beside a labeled power expresses the same specification.
+  if (context.admit !== undefined) {
+    for (const mention of [...mentions]) {
+      const pair = candidates.find((candidate) => candidate.start > mention.end && candidate.start - mention.end <= 6
+        && candidate.value.unit !== mention.value.unit && /^[\s(/]+$/u.test(context.folded.slice(mention.end, candidate.start)));
+      if (pair && !mentions.some((item) => item.start === pair.start)) mentions.push(pair);
+    }
   }
   if (mentions.length === 0) return { decision: { status: "none" } };
   const kwMentions = mentions.filter((mention) => mention.value.unit === "kW");
@@ -61,7 +70,7 @@ export function extractPower(context: TextContext): PowerExtraction {
     const kw = declared[0]!.amount;
     const other = declared[1]!;
     if (!compatible(kw, toKw(other.amount, other.unit))) {
-      return { decision: { status: "conflicting", groups: [] }, mismatch: { kw, ch: other.amount, unit: other.unit, evidence: spans } };
+      return { decision: { status: "conflicting", groups: mentions.map((item) => [{ ...item, value: toPowerValue([item.value]) }]) }, mismatch: { kw, ch: other.amount, unit: other.unit, evidence: spans } };
     }
   }
   return { decision: { status: "value", value: toPowerValue(declared), evidence: spans } };

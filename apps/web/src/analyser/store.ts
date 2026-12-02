@@ -17,6 +17,7 @@ export interface BroughtListing {
   readonly text: string;
   readonly sourceUrl?: string;
   readonly corrections: CorrectionInputs;
+  readonly ignoredSuggestions?: readonly string[];
 }
 
 export type BroughtStorageStatus = "unhydrated" | "saved" | "session" | "corrupt" | "future";
@@ -25,7 +26,7 @@ export interface BroughtSnapshot {
   readonly listings: readonly BroughtListing[];
   readonly status: BroughtStorageStatus;
   /** Why the browser refused the last write, when it did. */
-  readonly failure?: "quota" | "denied";
+  readonly failure?: "quota" | "denied" | "lock";
   /** Month used for age rules when the stored listings are analysed again. Set on hydration. */
   readonly reference?: ReferenceMonth;
 }
@@ -36,18 +37,34 @@ export interface BroughtLocks { request<T>(name: string, callback: () => T | Pro
 export const BROUGHT_LISTINGS_LOCK = "auto-world.analyser.comparison";
 export interface BroughtStorageEvent { readonly key: string | null }
 
-export type AddResult = { readonly ok: true; readonly id: string } | { readonly ok: false; readonly reason: "full" | "duplicate" | "locked" | "invalid" };
+export type AddResult = { readonly ok: true; readonly id: string } | { readonly ok: false; readonly reason: "full" | "duplicate" | "locked" | "invalid" | "unsaved" };
 
 export interface BroughtListingsStore {
   getSnapshot(): BroughtSnapshot;
   getServerSnapshot(): BroughtSnapshot;
   subscribe(listener: () => void): () => void;
   hydrate(): BroughtSnapshot;
-  add(input: { readonly text: string; readonly sourceUrl?: string; readonly corrections?: CorrectionInputs }): Promise<AddResult>;
+  add(input: { readonly text: string; readonly sourceUrl?: string; readonly corrections?: CorrectionInputs; readonly ignoredSuggestions?: readonly string[] }): Promise<AddResult>;
   remove(id: string): Promise<boolean>;
-  updateCorrections(id: string, corrections: CorrectionInputs): Promise<boolean>;
-  reset(): boolean;
+  updateCorrections(id: string, patch: CorrectionPatch): Promise<boolean>;
+  ignoreSuggestion(id: string, suggestionId: string): Promise<boolean>;
+  reset(): Promise<boolean>;
   reconcileStorageEvent(event: BroughtStorageEvent): void;
+}
+
+export type CorrectionPatch = Partial<Record<ListingFieldName, CorrectionInput | undefined>>;
+
+const FIELD_NAMES = new Set<string>(LISTING_FIELDS);
+const SUGGESTION_ID = /^([a-zA-Z]+):[0-9]{1,6}:[0-9]{1,6}$/u;
+const MAX_IGNORED = LISTING_FIELDS.length * 3;
+
+function validSuggestionId(value: unknown): value is string {
+  return typeof value === "string" && FIELD_NAMES.has(SUGGESTION_ID.exec(value)?.[1] ?? "");
+}
+
+function decodeIgnored(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value) || value.length > MAX_IGNORED || !value.every(validSuggestionId)) return undefined;
+  return Object.freeze([...new Set<string>(value)]);
 }
 
 const SERVER_SNAPSHOT: BroughtSnapshot = Object.freeze({ listings: Object.freeze([]), status: "unhydrated" });
@@ -59,6 +76,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function decodeCorrection(value: unknown): CorrectionInput | undefined {
   if (!isRecord(value)) return undefined;
   const keys = Object.keys(value).sort().join();
+  if (keys === "suggestionId,text" && value.text === "" && validSuggestionId(value.suggestionId)) {
+    return Object.freeze({ text: "", suggestionId: value.suggestionId });
+  }
   if (keys !== "text" && keys !== "option,text") return undefined;
   if (typeof value.text !== "string" || value.text.length > 40) return undefined;
   if (value.option !== undefined && (typeof value.option !== "string" || value.option.length > 64)) return undefined;
@@ -67,10 +87,9 @@ function decodeCorrection(value: unknown): CorrectionInput | undefined {
 
 export function sanitizeCorrections(value: unknown): CorrectionInputs | undefined {
   if (!isRecord(value)) return undefined;
-  const allowed = new Set<string>(LISTING_FIELDS);
   const output: Partial<Record<ListingFieldName, CorrectionInput>> = {};
   for (const key of Object.keys(value)) {
-    if (!allowed.has(key)) return undefined;
+    if (!FIELD_NAMES.has(key)) return undefined;
     const correction = decodeCorrection(value[key]);
     if (correction === undefined) return undefined;
     output[key as ListingFieldName] = correction;
@@ -78,22 +97,25 @@ export function sanitizeCorrections(value: unknown): CorrectionInputs | undefine
   return Object.freeze(output);
 }
 
-function decodeListing(value: unknown): BroughtListing | undefined {
+function decodeListing(value: unknown, version: 1 | 2): BroughtListing | undefined {
   if (!isRecord(value)) return undefined;
-  const keys = Object.keys(value).sort().join();
-  if (keys !== "addedAt,corrections,id,text" && keys !== "addedAt,corrections,id,sourceUrl,text") return undefined;
+  const keys = Object.keys(value);
+  if (!keys.every((key) => ["addedAt", "corrections", "id", "sourceUrl", "text", ...(version === 2 ? ["ignoredSuggestions"] : [])].includes(key))) return undefined;
   if (typeof value.id !== "string" || !ID.test(value.id)) return undefined;
   if (typeof value.addedAt !== "string" || !ISO.test(value.addedAt) || Number.isNaN(Date.parse(value.addedAt))) return undefined;
   if (typeof value.text !== "string" || value.text.trim() === "" || value.text.length > LISTING_TEXT_MAX_LENGTH) return undefined;
   if (value.sourceUrl !== undefined && (typeof value.sourceUrl !== "string" || value.sourceUrl.length > SOURCE_URL_MAX_LENGTH)) return undefined;
   const corrections = sanitizeCorrections(value.corrections);
-  if (corrections === undefined) return undefined;
+  if (corrections === undefined || (version === 1 && Object.values(corrections).some((item) => item?.suggestionId))) return undefined;
+  const ignored = value.ignoredSuggestions === undefined ? undefined : decodeIgnored(value.ignoredSuggestions);
+  if (value.ignoredSuggestions !== undefined && ignored === undefined) return undefined;
   return Object.freeze({
     id: value.id,
     addedAt: value.addedAt,
     text: value.text,
     ...(value.sourceUrl === undefined ? {} : { sourceUrl: value.sourceUrl }),
     corrections,
+    ...(ignored === undefined ? {} : { ignoredSuggestions: ignored }),
   });
 }
 
@@ -101,15 +123,15 @@ type Decoded = { readonly kind: "valid"; readonly listings: readonly BroughtList
 
 export function decodeBroughtListings(source: string | null): Decoded {
   if (source === null) return { kind: "valid", listings: Object.freeze([]) };
-  const envelope = readStoredEnvelope(source, 1, ADMISSION_BYTES, INSPECTION_BYTES);
+  const envelope = readStoredEnvelope(source, 2, ADMISSION_BYTES, INSPECTION_BYTES);
   if (envelope.kind !== "object") return envelope;
   const value = envelope.value;
-  if (Object.keys(value).sort().join() !== "listings,schemaVersion" || value.schemaVersion !== 1 || !Array.isArray(value.listings)) return { kind: "corrupt" };
+  if (Object.keys(value).sort().join() !== "listings,schemaVersion" || (value.schemaVersion !== 1 && value.schemaVersion !== 2) || !Array.isArray(value.listings)) return { kind: "corrupt" };
   if (value.listings.length > BROUGHT_LISTINGS_LIMIT) return { kind: "corrupt" };
   const listings: BroughtListing[] = [];
   const ids = new Set<string>();
   for (const item of value.listings) {
-    const listing = decodeListing(item);
+    const listing = decodeListing(item, value.schemaVersion);
     if (listing === undefined || ids.has(listing.id)) return { kind: "corrupt" };
     ids.add(listing.id);
     listings.push(listing);
@@ -118,7 +140,9 @@ export function decodeBroughtListings(source: string | null): Decoded {
 }
 
 export function encodeBroughtListings(listings: readonly BroughtListing[]): string {
-  return JSON.stringify({ schemaVersion: 1, listings });
+  const extended = listings.some((listing) => listing.ignoredSuggestions !== undefined
+    || Object.values(listing.corrections).some((input) => input?.suggestionId !== undefined));
+  return JSON.stringify({ schemaVersion: extended ? 2 : 1, listings });
 }
 
 function failureOf(error: unknown): "quota" | "denied" {
@@ -145,26 +169,34 @@ export function createBroughtListingsStore(options: {
     ? options.locks
     : (globalThis as { navigator?: { locks?: BroughtLocks } }).navigator?.locks ?? null;
 
-  /**
-   * Read, change and write as one step across tabs: without the lock, a tab paused
-   * between its read and its write would overwrite what another tab saved meanwhile.
-   */
-  function exclusive<T>(change: () => T): Promise<T> {
-    if (locks === null) {
+  // Legacy browsers without Web Locks still get synchronous read/modify/write in
+  // one tab. They cannot serialize that sequence across multiple tabs.
+  async function exclusive<T>(failure: T, change: () => T): Promise<T> {
+    function mutate(): T {
       try {
-        return Promise.resolve(change());
+        return change();
       } catch (error) {
-        return Promise.reject(error);
+        publish({ ...snapshot, failure: failureOf(error) });
+        return failure;
       }
     }
-    return locks.request(BROUGHT_LISTINGS_LOCK, change);
+    try {
+      return locks === null ? mutate() : await locks.request(BROUGHT_LISTINGS_LOCK, mutate);
+    } catch {
+      publish({ ...snapshot, failure: "lock" });
+      return failure;
+    }
   }
+
   let snapshot: BroughtSnapshot = SERVER_SNAPSHOT;
   const listeners = new Set<() => void>();
 
   function publish(next: BroughtSnapshot) {
     snapshot = Object.freeze(next);
-    for (const listener of listeners) listener();
+    for (const listener of listeners) {
+      // A subscriber is outside the storage transaction.
+      try { listener(); } catch { /* Continue notifying the other subscribers. */ }
+    }
   }
 
   function hydrate(): BroughtSnapshot {
@@ -189,32 +221,40 @@ export function createBroughtListingsStore(options: {
    */
   function latest(): readonly BroughtListing[] | undefined {
     if (snapshot.status !== "saved") return snapshot.listings;
-    let source: string | null;
-    try {
-      source = storageProvider().getItem(BROUGHT_LISTINGS_KEY);
-    } catch {
-      return snapshot.listings;
-    }
-    const decoded = decodeBroughtListings(source);
+    const decoded = decodeBroughtListings(storageProvider().getItem(BROUGHT_LISTINGS_KEY));
     if (decoded.kind === "valid") return decoded.listings;
     publish({ ...snapshot, listings: Object.freeze([]), status: decoded.kind });
     return undefined;
   }
 
-  function write(listings: readonly BroughtListing[]): void {
+  function write(listings: readonly BroughtListing[], keepInSession = false): boolean {
     const frozen = Object.freeze([...listings]);
     if (snapshot.status === "saved") {
       try {
         if (frozen.length === 0) storageProvider().removeItem(BROUGHT_LISTINGS_KEY);
         else storageProvider().setItem(BROUGHT_LISTINGS_KEY, encodeBroughtListings(frozen));
       } catch (error) {
-        publish({ ...snapshot, listings: frozen, status: "session", failure: failureOf(error) });
-        return;
+        if (keepInSession) publish({ ...snapshot, listings: frozen, status: "session", failure: failureOf(error) });
+        else publish({ ...snapshot, failure: failureOf(error) });
+        return false;
       }
-      publish({ ...snapshot, listings: frozen, status: "saved" });
-      return;
+      publish({ status: "saved", listings: frozen, ...(snapshot.reference ? { reference: snapshot.reference } : {}) });
+      return true;
     }
     publish({ ...snapshot, listings: frozen });
+    return true;
+  }
+
+  function update(id: string, change: (listing: BroughtListing) => BroughtListing | undefined): boolean {
+    const current = latest();
+    if (current === undefined) return false;
+    const listing = current.find((item) => item.id === id);
+    if (!listing) {
+      if (current !== snapshot.listings) publish({ ...snapshot, listings: current });
+      return false;
+    }
+    const next = change(listing);
+    return next === undefined ? false : write(current.map((item) => item === listing ? Object.freeze(next) : item), true);
   }
 
   return {
@@ -226,68 +266,83 @@ export function createBroughtListingsStore(options: {
     },
     hydrate,
     add(input) {
-      return exclusive((): AddResult => {
-      if (snapshot.status === "corrupt" || snapshot.status === "unhydrated") return { ok: false, reason: "locked" };
-      const text = input.text;
-      if (text.trim() === "" || text.length > LISTING_TEXT_MAX_LENGTH) return { ok: false, reason: "invalid" };
-      const current = latest();
-      if (current === undefined) return { ok: false, reason: "locked" };
-      if (current.some((listing) => listing.text.trim() === text.trim())) {
-        if (current !== snapshot.listings) publish({ ...snapshot, listings: current });
-        return { ok: false, reason: "duplicate" };
-      }
-      if (current.length >= BROUGHT_LISTINGS_LIMIT) {
-        if (current !== snapshot.listings) publish({ ...snapshot, listings: current });
-        return { ok: false, reason: "full" };
-      }
-      const sourceUrl = input.sourceUrl?.trim().slice(0, SOURCE_URL_MAX_LENGTH);
-      const listing: BroughtListing = Object.freeze({
-        id: newId(),
-        addedAt: now().toISOString(),
-        text,
-        ...(sourceUrl ? { sourceUrl } : {}),
-        corrections: sanitizeCorrections(input.corrections ?? {}) ?? Object.freeze({}),
-      });
-      write([...current, listing]);
-      return { ok: true, id: listing.id };
+      return exclusive<AddResult>({ ok: false, reason: "unsaved" }, () => {
+        if (snapshot.status === "corrupt" || snapshot.status === "unhydrated") return { ok: false, reason: "locked" };
+        const text = input.text;
+        if (text.trim() === "" || text.length > LISTING_TEXT_MAX_LENGTH) return { ok: false, reason: "invalid" };
+        const current = latest();
+        if (current === undefined) return { ok: false, reason: "locked" };
+        if (current.some((listing) => sameListingText(listing.text, text))) {
+          if (current !== snapshot.listings) publish({ ...snapshot, listings: current });
+          return { ok: false, reason: "duplicate" };
+        }
+        if (current.length >= BROUGHT_LISTINGS_LIMIT) {
+          if (current !== snapshot.listings) publish({ ...snapshot, listings: current });
+          return { ok: false, reason: "full" };
+        }
+        const corrections = sanitizeCorrections(input.corrections ?? {});
+        const ignored = decodeIgnored(input.ignoredSuggestions ?? []);
+        if (corrections === undefined || ignored === undefined) return { ok: false, reason: "invalid" };
+        const sourceUrl = input.sourceUrl?.trim().slice(0, SOURCE_URL_MAX_LENGTH);
+        const listing: BroughtListing = Object.freeze({
+          id: newId(),
+          addedAt: now().toISOString(),
+          text,
+          ...(sourceUrl ? { sourceUrl } : {}),
+          corrections,
+          ...(ignored.length > 0 ? { ignoredSuggestions: ignored } : {}),
+        });
+        return write([...current, listing], true) ? { ok: true, id: listing.id } : { ok: false, reason: "unsaved" };
       });
     },
     remove(id) {
-      return exclusive(() => {
-      const current = latest();
-      if (current === undefined) return false;
-      if (!current.some((listing) => listing.id === id)) {
-        if (current !== snapshot.listings) publish({ ...snapshot, listings: current });
-        return false;
-      }
-      write(current.filter((listing) => listing.id !== id));
-      return true;
+      return exclusive(false, () => {
+        const current = latest();
+        if (current === undefined) return false;
+        const remaining = current.filter((listing) => listing.id !== id);
+        if (remaining.length === current.length) {
+          if (current !== snapshot.listings) publish({ ...snapshot, listings: current });
+          return false;
+        }
+        return write(remaining);
       });
     },
-    updateCorrections(id, corrections) {
-      return exclusive(() => {
-      const clean = sanitizeCorrections(corrections);
-      if (clean === undefined) return false;
-      const current = latest();
-      if (current === undefined) return false;
-      if (!current.some((listing) => listing.id === id)) {
-        if (current !== snapshot.listings) publish({ ...snapshot, listings: current });
-        return false;
-      }
-      write(current.map((listing) => listing.id === id ? Object.freeze({ ...listing, corrections: clean }) : listing));
-      return true;
-      });
+    updateCorrections(id, patch) {
+      return exclusive(false, () => update(id, (listing) => {
+        const corrections: CorrectionPatch = { ...listing.corrections };
+        for (const [field, input] of Object.entries(patch)) {
+          if (!FIELD_NAMES.has(field)) return undefined;
+          const name = field as ListingFieldName;
+          if (input === undefined) delete corrections[name];
+          else {
+            const decoded = decodeCorrection(input);
+            if (!decoded || (decoded.suggestionId && !decoded.suggestionId.startsWith(`${name}:`))) return undefined;
+            corrections[name] = decoded;
+          }
+        }
+        return { ...listing, corrections: Object.freeze(corrections) as CorrectionInputs };
+      }));
+    },
+    ignoreSuggestion(id, suggestionId) {
+      return exclusive(false, () => update(id, (listing) => {
+        if (!validSuggestionId(suggestionId)) return undefined;
+        const ignoredSuggestions = decodeIgnored([...(listing.ignoredSuggestions ?? []).filter((item) => item !== suggestionId), suggestionId]);
+        return ignoredSuggestions === undefined ? undefined : { ...listing, ignoredSuggestions };
+      }));
     },
     reset() {
-      if (snapshot.status !== "corrupt") return false;
-      try {
+      return exclusive(false, () => {
+        if (snapshot.status !== "corrupt") return false;
+        // Recheck after acquiring the lock: another tab may already have reset it.
+        const decoded = decodeBroughtListings(storageProvider().getItem(BROUGHT_LISTINGS_KEY));
+        if (decoded.kind !== "corrupt") {
+          hydrate();
+          return false;
+        }
         storageProvider().removeItem(BROUGHT_LISTINGS_KEY);
-      } catch (error) {
-        publish({ ...snapshot, listings: Object.freeze([]), status: "session", failure: failureOf(error) });
+        publish({ listings: Object.freeze([]), status: "saved", ...(snapshot.reference ? { reference: snapshot.reference } : {}) });
         return true;
-      }
-      publish({ ...snapshot, listings: Object.freeze([]), status: "saved" });
-      return true;
+      });
     },
     reconcileStorageEvent(event) {
       if (snapshot.status !== "saved" && snapshot.status !== "unhydrated") return;

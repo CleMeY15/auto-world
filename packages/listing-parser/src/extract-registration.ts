@@ -1,4 +1,4 @@
-import { candidateEvidence, dedupeEvidence, type Candidate, type Decision } from "./candidates.js";
+import { admitted, candidateEvidence, dedupeEvidence, type Candidate, type Decision } from "./candidates.js";
 import { clausePrefix, lastMatch, type TextContext } from "./text.js";
 import type { ListingEvidence, ListingLanguage, ReferenceMonth, RegistrationKind, RegistrationValue } from "./types.js";
 
@@ -31,7 +31,7 @@ const NAMED = new RegExp(`^(?:(\\d{1,2})\\.?\\s+)?(${MONTH_SOURCE})\\.?\\s+(${YE
 
 const GAP = "[\\s:=.\\-–]*(?:(?:le|en|in|im|am|on|du|des|depuis|since|seit|ab)\\s+)?";
 const FIRST_REGISTRATION = new RegExp(
-  `(?:mise en circulation|mise en service|(?<![\\p{L}])mec|1(?:ère|ere|re|è|er)\\s?immat(?:riculation)?\\.?|premi[eè]re immatriculation|date d'immatriculation|immatricul[ée]e?|erstzulassung|inverkehrsetzung|(?<![\\p{L}])ez|erstzul\\.?|zugelassen|first registration|first registered|date of first registration|(?<![\\p{L}])registered|(?<![\\p{L}])reg(?:istration)? date)${GAP}$`,
+  `(?:mise en circulation|mise en service|(?<![\\p{L}])mec|1(?:ère|ere|re|è|er)\\s?immat(?:riculation)?\\.?|premi[eè]re immatriculation|date d'immatriculation|immatricul[ée]e?|erstzulassung|inverkehrsetzung|(?<![\\p{L}])ez|erstzul\\.?|zugelassen|registration(?=\\s*:)|immatriculation(?=\\s*:)|first registration|first registered|date of first registration|(?<![\\p{L}])registered|(?<![\\p{L}])reg(?:istration)? date)${GAP}$`,
   "u",
 );
 const MODEL_YEAR = new RegExp(`(?:année[- ]mod[èe]le|millésime|millesime|modelljahr|model year|(?<![\\p{L}])my)${GAP}$`, "u");
@@ -112,11 +112,10 @@ export function extractRegistration(context: TextContext, reference: ReferenceMo
     const yearLabel = firstRegistration || modelYear ? null : YEAR_LABEL.exec(prefix.text);
     if (firstRegistration) { kind = "first_registration"; labelStart = prefix.start + firstRegistration.index; }
     else if (modelYear) { kind = "model_year"; labelStart = prefix.start + modelYear.index; }
-    else if (yearLabel || start < context.firstLineEnd) {
+    else if (yearLabel || context.admit === undefined || start < context.firstLineEnd) {
       kind = "year";
       if (yearLabel && !/^(?:de|d'|aus|von|from|du)/u.test(yearLabel[0].trim())) labelStart = prefix.start + yearLabel.index;
       if (lastMatch(prefix.text, EXCLUSION)) continue;
-      if (!yearLabel && !/^\d{4}$/u.test(match[0]) && start >= context.firstLineEnd) continue;
     }
     if (kind === undefined) continue;
     if (UNIT_AFTER.test(folded.slice(end, end + 8))) continue;
@@ -128,9 +127,9 @@ export function extractRegistration(context: TextContext, reference: ReferenceMo
     const value: RegistrationValue = Object.freeze({ ...parsed, kind });
     byKind[kind].push({ value, key: `${parsed.year}`, start, end, ...(labelStart === undefined ? {} : { labelStart }) });
   }
-  const first = decideKind(context, byKind.first_registration);
-  const year = decideKind(context, byKind.year);
-  const model = decideKind(context, byKind.model_year);
+  const first = decideKind(context, admitted(context, "registration", byKind.first_registration));
+  const year = decideKind(context, admitted(context, "registration", byKind.year));
+  const model = decideKind(context, admitted(context, "registration", byKind.model_year));
   const decision = first.status !== "none" ? first : year.status !== "none" ? year : model;
   if (decision.status !== "value") return { decision };
   const other = [year, model].find((item) => item !== decision && item.status === "value" && Math.abs(item.value.year - decision.value.year) >= 2);

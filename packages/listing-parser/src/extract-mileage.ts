@@ -1,4 +1,4 @@
-import { classifyPrefix, decide, type Candidate, type Decision } from "./candidates.js";
+import { admitted, classifyPrefix, decide, decideAll, type Candidate, type Decision } from "./candidates.js";
 import { NUMBER_SOURCE, parseLocaleNumberHundredths } from "./numbers.js";
 import { clausePrefix, type TextContext } from "./text.js";
 import type { MileageValue } from "./types.js";
@@ -8,7 +8,7 @@ const NUMBER = new RegExp(NUMBER_SOURCE, "gu");
 const UNIT = /^\s?(tkm|tsd\.?\s?km|tausend km|km|kms|kilom[eè]tres?|kilometer|mi|miles|meilen)(?![\p{L}/])/u;
 const LABELED_NUMBER = /(?:(kilom[eé]trage|km au compteur|compteur|kilometerstand|km-stand|laufleistung|gefahren|mileage|odometer)\s*(?:[:=-]|de|d'environ)?|(?<![\p{L}])kms?\s*[:=])\s*(?:ca\.?|env\.?|environ|approx\.?)?\s*$/u;
 
-const LABEL = /(?<![\p{L}])(kilom[eé]trage|km au compteur|au compteur|compteur|kilometerstand|km-stand|laufleistung|gefahren|mileage|odometer|affiche|totalise|a parcouru|has done|covered)(?![\p{L}])/gu;
+const LABEL = /(?<![\p{L}])(kilom[eé]trage|km au compteur|au compteur|compteur|kilometerstand|km-stand|laufleistung(?: laut tacho)?|gefahren|mileage|odometer|affiche|totalise|a parcouru|has done|covered)(?![\p{L}])/gu;
 const EXCLUSION = /(?<![\p{L}])(my old|my previous|mon ancienne|ma vieille|meine alte|mein alter|herstellergarantie|werksgarantie|anschlussgarantie|bis|bei|at|vers|avant|après|nach|tous les|toutes les|chaque|alle|every|autonomie|reichweite|range|jusqu'à|bis zu|up to|garantie|warranty|ancienne?|précédente?|mon autre|autre véhicule|vorherige[nrs]?|früher|previous|other|courroie|distribution|embrayage|vidange|révision|entretien|pneus|zahnriemen|steuerkette|kupplung|ölwechsel|inspektion|service|timing|clutch|tyres|tires|changée?s?|remplacée?s?|gewechselt|erneuert|replaced|done at|effectuée?|faite?s?|prochaine?|nächste|next|livraison|delivery|lieferung|rayon|umkreis|radius|distance|trajet|aller|trip|moteur échange|austauschmotor|neuer motor|new engine)(?![\p{L}])/gu;
 const DISTANCE_SUFFIX = /^\s*(de |du |des |d'ici|von |from |away|entfernt|vom |zum |to |jusqu|\/h|h\b|\/100|par jour|pro tag|a day|per day|à la charge|de route)/u;
 
@@ -72,5 +72,6 @@ export function extractMileage(context: TextContext): Decision<MileageValue> {
       ...(classified.labelStart === undefined ? {} : { labelStart: classified.labelStart }),
     });
   }
-  return decide(context, mergeEquivalent(candidates));
+  const eligible = mergeEquivalent(admitted(context, "mileage", candidates));
+  return context.admit === undefined ? decideAll(context, eligible) : decide(context, eligible);
 }

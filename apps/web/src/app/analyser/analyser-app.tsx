@@ -1,13 +1,13 @@
 "use client";
 
 import { Banner, Button, Field, Skeleton } from "@auto-world/design-system/primitives";
-import { LISTING_TEXT_MAX_LENGTH, type CorrectionInput, type CorrectionInputs, type ListingAnalysisResult, type ListingFieldName, type ReferenceMonth } from "@auto-world/listing-parser";
+import { LISTING_TEXT_MAX_LENGTH, type CorrectionInput, type CorrectionInputs, type ListingAnalysisResult, type ListingFieldName, type ListingSuggestion, type ReferenceMonth } from "@auto-world/listing-parser";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 
 import { recordAnalyserEvent } from "../../analyser/analytics";
 import { analysisOutcome, referenceMonth, runAnalysis } from "../../analyser/analysis";
-import { formatInteger, summaryText } from "../../analyser/copy";
+import { FIELD_LABELS, formatInteger, summaryText } from "../../analyser/copy";
 import { EXAMPLE_LISTING } from "../../analyser/example";
 import { BROUGHT_LISTINGS_LIMIT, createBroughtListingsStore, sameListingText, SOURCE_URL_MAX_LENGTH, type BroughtListing } from "../../analyser/store";
 import { AnalysisSheet } from "./analysis-sheet";
@@ -16,6 +16,8 @@ import { BroughtComparison } from "./brought-comparison";
 type InputError = "empty" | "too_long" | "url";
 
 interface CurrentAnalysis {
+  readonly sequence: number;
+  readonly ignoredSuggestions: readonly string[];
   readonly text: string;
   readonly sourceUrl: string;
   readonly analyzedAt: string;
@@ -44,6 +46,9 @@ function validUrl(value: string): boolean {
   }
 }
 
+const UNSAVED = "La modification n’a pas été enregistrée dans ce navigateur.";
+const NO_IGNORED: readonly string[] = [];
+
 const ERROR_COPY: Readonly<Record<InputError, string>> = {
   empty: "Collez le texte d’une annonce avant de lancer l’analyse.",
   too_long: `Le texte dépasse ${formatInteger(LISTING_TEXT_MAX_LENGTH)} caractères. Gardez le titre, la description et les caractéristiques.`,
@@ -61,6 +66,12 @@ export function AnalyserApp() {
   const [current, setCurrent] = useState<CurrentAnalysis>();
   const [announcement, setAnnouncement] = useState("");
   const [comparisonNotice, setComparisonNotice] = useState<string>();
+  const [failedEdits, setFailedEdits] = useState<ReadonlySet<string>>(() => new Set());
+  const [storageNotice, setStorageNotice] = useState<string>();
+  const [adding, setAdding] = useState(false);
+  const analysisSequence = useRef(0);
+  const addingSequence = useRef<number | undefined>(undefined);
+  const drafts = useRef(new Map<string, { corrections: CorrectionInputs; ignoredSuggestions: readonly string[] }>());
   const focusTarget = useRef<string | undefined>(undefined);
   const pendingAnalysis = useRef<number | undefined>(undefined);
 
@@ -70,6 +81,7 @@ export function AnalyserApp() {
     window.addEventListener("storage", onStorage);
     return () => {
       window.removeEventListener("storage", onStorage);
+      analysisSequence.current = -1;
       if (pendingAnalysis.current !== undefined) window.clearTimeout(pendingAnalysis.current);
     };
   }, [store]);
@@ -89,9 +101,16 @@ export function AnalyserApp() {
   const stale = current !== undefined && (current.text !== text || current.sourceUrl !== sourceUrl.trim());
   const storedMatch = current === undefined ? undefined : comparison.listings.find((listing) => sameListingText(listing.text, current.text));
 
-  function startAnalysis(nextText: string, nextUrl: string, corrections: CorrectionInputs) {
+  function startAnalysis(nextText: string, nextUrl: string, stored?: BroughtListing) {
+    const sequence = ++analysisSequence.current;
+    const draft = drafts.current.get(nextText.trim());
+    const corrections = stored?.corrections ?? draft?.corrections ?? {};
+    const ignoredSuggestions = stored ? stored.ignoredSuggestions ?? NO_IGNORED : draft?.ignoredSuggestions ?? NO_IGNORED;
+    setAdding(false);
+    setAnnouncement("");
     setAnalyzing(true);
     setComparisonNotice(undefined);
+    setFailedEdits(new Set());
     if (pendingAnalysis.current !== undefined) window.clearTimeout(pendingAnalysis.current);
     // Yield one task so the busy state paints before the (short) synchronous analysis.
     pendingAnalysis.current = window.setTimeout(() => {
@@ -101,14 +120,14 @@ export function AnalyserApp() {
       const reference = referenceMonth(now);
       const result = runAnalysis(nextText, reference, corrections);
       const durationMs = performance.now() - started;
-      setCurrent({ text: nextText, sourceUrl: nextUrl, analyzedAt: now.toISOString(), reference, corrections, durationMs, result });
+      setCurrent({ sequence, text: nextText, sourceUrl: nextUrl, analyzedAt: now.toISOString(), reference, corrections, ignoredSuggestions, durationMs, result });
       setAnalyzing(false);
       const outcome = analysisOutcome(result);
       recordAnalyserEvent({ eventName: "analysis_completed", outcome });
       if (result.status === "analyzed") {
         setAnnouncement(outcome === "empty"
           ? "Analyse terminée : aucune information reconnue."
-          : `Analyse terminée : ${summaryText(result.analysis)}.`);
+          : `Analyse terminée : ${summaryText(result.analysis, ignoredSuggestions)}.`);
       }
       focusTarget.current = "analysis-title";
     }, 0);
@@ -126,7 +145,7 @@ export function AnalyserApp() {
     }
     setInputError(undefined);
     const stored = comparison.listings.find((listing) => sameListingText(listing.text, text));
-    startAnalysis(text, sourceUrl.trim(), stored?.corrections ?? {});
+    startAnalysis(text, sourceUrl.trim(), stored);
   }
 
   function clearInput() {
@@ -143,34 +162,89 @@ export function AnalyserApp() {
     document.getElementById("listing-text")?.focus();
   }
 
-  function correct(field: ListingFieldName, input: CorrectionInput | undefined) {
-    if (current === undefined) return;
-    const next: Record<string, CorrectionInput> = { ...current.corrections };
+  function reportUnsaved() {
+    recordAnalyserEvent({ eventName: "storage_failed", outcome: "error" });
+    setComparisonNotice(UNSAVED);
+    setAnnouncement(UNSAVED);
+  }
+
+  function showEditState(key: string, saved: boolean) {
+    setFailedEdits((failures) => {
+      const next = new Set(failures);
+      if (saved) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+    if (!saved) {
+      recordAnalyserEvent({ eventName: "storage_failed", outcome: "error" });
+      setAnnouncement(UNSAVED);
+    }
+  }
+
+  async function correct(field: ListingFieldName, input: CorrectionInput | undefined) {
+    if (current === undefined || addingSequence.current === current.sequence) return;
+    const next = { ...current.corrections };
     if (input === undefined) delete next[field];
     else next[field] = input;
-    if (field === "make") delete next.model;
     const result = runAnalysis(current.text, current.reference, next);
+    const newField = result.status === "analyzed" ? result.analysis.fields[field] : undefined;
+    if (input?.suggestionId && newField?.origin !== "confirmed") {
+      setAnnouncement("Vérifiez d’abord que le modèle correspond à la marque indiquée.");
+      return;
+    }
     setCurrent({ ...current, corrections: next, result });
-    if (storedMatch !== undefined) void store.updateCorrections(storedMatch.id, next);
-    recordAnalyserEvent({ eventName: "value_corrected", outcome: "success" });
-    focusTarget.current = `edit-${field}`;
+    drafts.current.set(current.text.trim(), { corrections: next, ignoredSuggestions: current.ignoredSuggestions });
+    const remaining = result.status === "analyzed" ? result.analysis.suggestions.find((item) =>
+      item.field === field && !current.ignoredSuggestions.includes(item.id)) : undefined;
+    focusTarget.current = newField === undefined && remaining ? `confirm-${remaining.id}` : `edit-${field}`;
+    const confirmed = newField?.origin === "confirmed";
+    const updated = storedMatch === undefined || await store.updateCorrections(storedMatch.id, { [field]: input });
+    recordAnalyserEvent({ eventName: "value_corrected", outcome: updated ? "success" : "error" });
+    if (analysisSequence.current !== current.sequence) return;
+    showEditState(field, updated);
+    if (updated && confirmed) setAnnouncement(`Valeur confirmée pour le champ « ${FIELD_LABELS[field]} ».`);
+  }
+
+  async function ignore(suggestion: ListingSuggestion, nextFocus: string) {
+    if (current === undefined || addingSequence.current === current.sequence) return;
+    const ignoredSuggestions = [...current.ignoredSuggestions, suggestion.id];
+    setCurrent({ ...current, ignoredSuggestions });
+    drafts.current.set(current.text.trim(), { corrections: current.corrections, ignoredSuggestions });
+    focusTarget.current = nextFocus;
+    const updated = storedMatch === undefined || await store.ignoreSuggestion(storedMatch.id, suggestion.id);
+    if (analysisSequence.current !== current.sequence) return;
+    showEditState(suggestion.id, updated);
+    if (updated) setAnnouncement(`Suggestion ignorée pour le champ « ${FIELD_LABELS[suggestion.field]} ».`);
   }
 
   async function addToComparison() {
-    if (current === undefined) return;
-    const added = await store.add({ text: current.text, ...(current.sourceUrl ? { sourceUrl: current.sourceUrl } : {}), corrections: current.corrections });
+    if (current === undefined || addingSequence.current === current.sequence) return;
+    addingSequence.current = current.sequence;
+    setAdding(true);
+    const added = await store.add({
+      text: current.text,
+      ...(current.sourceUrl ? { sourceUrl: current.sourceUrl } : {}),
+      corrections: current.corrections,
+      ignoredSuggestions: current.ignoredSuggestions,
+    });
+    if (addingSequence.current === current.sequence) addingSequence.current = undefined;
+    recordAnalyserEvent({ eventName: "comparison_added", outcome: added.ok ? "success" : "error" });
+    if (analysisSequence.current !== current.sequence) return;
+    setAdding(false);
     if (!added.ok) {
-      setComparisonNotice(added.reason === "full"
+      if (added.reason === "unsaved") {
+        reportUnsaved();
+        return;
+      }
+      const message = added.reason === "full"
         ? `La comparaison contient déjà ${BROUGHT_LISTINGS_LIMIT} annonces. Retirez-en une pour ajouter celle-ci.`
-        : added.reason === "duplicate" ? "Cette annonce est déjà dans votre comparaison." : "La comparaison n’est pas disponible pour le moment.");
-      recordAnalyserEvent({ eventName: "comparison_added", outcome: "error" });
+        : added.reason === "duplicate" ? "Cette annonce est déjà dans votre comparaison." : "La comparaison n’est pas disponible pour le moment.";
+      setComparisonNotice(message);
+      setAnnouncement(message);
       return;
     }
-    const status = store.getSnapshot().status;
-    if (status === "session") recordAnalyserEvent({ eventName: "storage_failed", outcome: "error" });
-    recordAnalyserEvent({ eventName: "comparison_added", outcome: "success" });
     setComparisonNotice(undefined);
-    setAnnouncement(`Annonce ajoutée à votre comparaison (${store.getSnapshot().listings.length} sur ${BROUGHT_LISTINGS_LIMIT}).`);
+    setAnnouncement("Annonce ajoutée à votre comparaison.");
     focusTarget.current = "analysis-in-comparison";
   }
 
@@ -178,16 +252,39 @@ export function AnalyserApp() {
     setText(listing.text);
     setSourceUrl(listing.sourceUrl ?? "");
     setInputError(undefined);
-    startAnalysis(listing.text, listing.sourceUrl ?? "", listing.corrections);
+    startAnalysis(listing.text, listing.sourceUrl ?? "", listing);
   }
 
   async function removeStored(listing: BroughtListing, position: number) {
-    await store.remove(listing.id);
-    recordAnalyserEvent({ eventName: "comparison_removed", outcome: "success" });
+    const sequence = analysisSequence.current;
+    const removed = await store.remove(listing.id);
+    recordAnalyserEvent({ eventName: "comparison_removed", outcome: removed ? "success" : "error" });
+    if (analysisSequence.current !== sequence) return;
+    if (!removed) {
+      const currentSnapshot = store.getSnapshot();
+      const message = currentSnapshot.failure !== undefined ? "Le retrait n’a pas été enregistré." : "Cette annonce ne figure plus dans votre comparaison.";
+      setStorageNotice(message);
+      setAnnouncement(message);
+      return;
+    }
+    setStorageNotice(undefined);
     const remaining = store.getSnapshot().listings;
     setAnnouncement(`Annonce retirée de la comparaison. ${remaining.length} sur ${BROUGHT_LISTINGS_LIMIT}.`);
     const next = remaining[Math.min(position, remaining.length - 1)];
     focusTarget.current = next ? `comparison-remove-${next.id}` : "comparison-title";
+  }
+
+  async function resetComparison() {
+    const sequence = analysisSequence.current;
+    const reset = await store.reset();
+    if (analysisSequence.current !== sequence) return;
+    if (!reset && store.getSnapshot().failure !== undefined) {
+      setStorageNotice(UNSAVED);
+      setAnnouncement(UNSAVED);
+    } else {
+      setStorageNotice(undefined);
+      focusTarget.current = "comparison-title";
+    }
   }
 
   const counterId = "listing-text-counter";
@@ -265,6 +362,7 @@ export function AnalyserApp() {
             </div>
           ) : current?.result.status === "analyzed" ? (
             <AnalysisSheet
+              key={current.sequence}
               analysis={current.result.analysis}
               reference={current.reference}
               analyzedAt={current.analyzedAt}
@@ -272,16 +370,20 @@ export function AnalyserApp() {
               stale={stale}
               inComparison={storedMatch !== undefined}
               comparison={comparison}
-              notice={comparisonNotice}
+              notice={failedEdits.size > 0 ? UNSAVED : comparisonNotice}
               onAdd={addToComparison}
               onCorrect={correct}
+              onIgnore={ignore}
+              adding={adding}
+              ignoredSuggestions={current.ignoredSuggestions}
             />
           ) : (
             <div className="analyser-empty">
               <h2 id="analysis-empty-title">Votre fiche apparaîtra ici</h2>
-              <p>Elle range l’annonce en quatre parties :</p>
+              <p>La fiche vous aide à préparer la suite.</p>
               <ol className="analyser-empty-blocks">
                 <li><strong>Déclaré</strong> : ce que l’annonce affirme, avec l’extrait qui le montre.</li>
+                <li><strong>À confirmer</strong> : les valeurs à rattacher au véhicule vendu.</li>
                 <li><strong>Non précisé</strong> : ce qu’elle ne dit pas.</li>
                 <li><strong>À vérifier</strong> : les incohérences repérées dans le texte.</li>
                 <li><strong>À demander</strong> : les questions et documents pour le vendeur.</li>
@@ -290,7 +392,7 @@ export function AnalyserApp() {
           )}
         </section>
       </div>
-      <BroughtComparison snapshot={comparison} onOpen={openStored} onRemove={removeStored} onReset={() => store.reset()} />
+      <BroughtComparison snapshot={comparison} onOpen={openStored} onRemove={removeStored} onReset={resetComparison} notice={storageNotice} />
     </>
   );
 }

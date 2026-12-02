@@ -59,8 +59,11 @@ test("no field is ever filled without an excerpt that justifies it (2 000 random
   const seed = Number(process.env.LISTING_PARSER_SEED ?? 20261202);
   const random = generator(seed);
   let fieldsSeen = 0;
+  let suggestionsSeen = 0;
   for (let iteration = 0; iteration < 2_000; iteration++) {
-    const text = randomText(random);
+    const text = iteration % 5 === 0
+      ? `Marque : Fictiva\nModèle : Selva\nKilométrage : ${random.int(200_000)} km\nPrix : ${1_000 + random.int(30_000)} €`
+      : randomText(random);
     const result = analyzeListing(text, options);
     if (result.status !== "analyzed") continue;
     const { analysis } = result;
@@ -76,11 +79,17 @@ test("no field is ever filled without an excerpt that justifies it (2 000 random
       }
       assert.ok(evidenceSupports(name, field.value, field.evidence.map((span) => span.excerpt), taxonomy), context);
     }
+    for (const item of analysis.suggestions) {
+      suggestionsSeen++;
+      assert.ok(evidenceSupports(item.field, item.value, item.evidence.map((span) => span.excerpt), taxonomy));
+      for (const span of item.evidence) assert.equal(analysis.normalizedText.slice(span.start, span.end), span.excerpt);
+    }
     for (const check of analysis.checks) {
       for (const span of check.evidence) assert.equal(analysis.normalizedText.slice(span.start, span.end), span.excerpt);
     }
   }
   assert.ok(fieldsSeen > 500, `the generator exercises extraction (${fieldsSeen} fields)`);
+  assert.ok(suggestionsSeen > 500);
 });
 
 test("text without vehicle vocabulary yields no field", () => {

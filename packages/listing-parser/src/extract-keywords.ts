@@ -1,4 +1,4 @@
-import { decideAll, type Candidate, type Decision } from "./candidates.js";
+import { admitted, decideAll, type Candidate, type Decision } from "./candidates.js";
 import { clausePrefix, clauseSuffix, lastMatch, type TextContext } from "./text.js";
 import type { BodyType, FuelType, Gearbox, ListingLanguage } from "./types.js";
 
@@ -83,7 +83,7 @@ const FUEL_RULES: readonly KeywordRule<FuelType>[] = [
 ];
 
 export function extractFuel(context: TextContext): Decision<FuelType> {
-  const candidates = absorb(extractKeywords(context, FUEL_RULES, FUEL_LABEL), [
+  const candidates = absorb(admitted(context, "fuel", extractKeywords(context, FUEL_RULES, FUEL_LABEL)), [
     ["plug_in_hybrid", ["hybrid", "petrol", "diesel", "electric"]],
     ["hybrid", ["petrol", "diesel", "electric"]],
     ["lpg", ["petrol"]],
@@ -119,7 +119,7 @@ const GEARBOX_RULES: readonly KeywordRule<Gearbox>[] = [
 ];
 
 export function extractGearbox(context: TextContext): Decision<Gearbox> {
-  return decideAll(context, extractKeywords(context, GEARBOX_RULES, GEARBOX_LABEL));
+  return decideAll(context, admitted(context, "gearbox", extractKeywords(context, GEARBOX_RULES, GEARBOX_LABEL)));
 }
 
 const BODY_LABEL = /(?<![\p{L}])(carrosserie|catégorie|type de véhicule|karosserie|karosserieform|fahrzeugtyp|body|body type|bodystyle|style)(?![\p{L}])/gu;
@@ -138,7 +138,7 @@ const BODY_RULES: readonly KeywordRule<BodyType>[] = [
 ];
 
 export function extractBody(context: TextContext): Decision<BodyType> {
-  const candidates = extractKeywords(context, BODY_RULES, BODY_LABEL)
+  const candidates = admitted(context, "body", extractKeywords(context, BODY_RULES, BODY_LABEL))
     .filter((candidate) => !(candidate.value === "sedan" && /limousine/u.test(context.folded.slice(candidate.start, candidate.end)) && context.language !== "de"));
   return decideAll(context, candidates);
 }

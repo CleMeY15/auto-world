@@ -37,7 +37,7 @@ test("parses FR, DE, EN and CH number formats exactly", () => {
 });
 
 test("lists undeclared decision fields as not specified", () => {
-  const analysis = analyze("Fictiva Ondine essence, 85 000 km.");
+  const analysis = analyze("Fictiva Ondine essence, 85 000 km\nVisible samedi.");
   assert.deepEqual(analysis.missing.map((item) => item.field), ["registration", "price", "gearbox", "power", "body", "country", "postalCode"]);
   assert.ok(ids(analysis.requests).includes("ask_price"));
   assert.ok(ids(analysis.checks).includes("price_absent"));
@@ -48,19 +48,19 @@ test("contradictions leave the field unknown and ask for confirmation", () => {
   assert.equal(analysis.fields.mileage, undefined);
   assert.deepEqual(analysis.missing.find((item) => item.field === "mileage"), { field: "mileage", reason: "conflicting" });
   const check = analysis.checks.find((item) => item.id === "conflicting_values");
-  assert.deepEqual(check.evidence.map((span) => span.excerpt), ["Kilométrage : 85 000 km", "affiche 58 000 km"]);
+  assert.deepEqual(check.evidence.map((span) => span.excerpt), ["Kilométrage : 85 000 km", "Le compteur affiche 58 000 km"]);
   assert.ok(analysis.requests.some((request) => request.id === "confirm_value" && request.field === "mileage"));
 });
 
 test("annual mileage, future year and model years are checked deterministically", () => {
-  assert.ok(ids(analyze("Exemplar Tessel, MEC 01/2024, 148 000 km").checks).includes("mileage_per_year_high"));
-  assert.ok(ids(analyze("Synthetica Lyre de 2008, 19 000 km").checks).includes("mileage_per_year_low"));
-  const normal = analyze("Exemplar Tessel, MEC 01/2020, 90 000 km");
+  assert.ok(ids(analyze("Exemplar Tessel, MEC 01/2024, Kilométrage : 148 000 km").checks).includes("mileage_per_year_high"));
+  assert.ok(ids(analyze("Synthetica Lyre, Année : 2008, Kilométrage : 19 000 km").checks).includes("mileage_per_year_low"));
+  const normal = analyze("Exemplar Tessel, MEC 01/2020, Kilométrage : 90 000 km");
   assert.ok(!ids(normal.checks).some((id) => id.startsWith("mileage_per_year")));
   assert.ok(ids(analyze("Fictiva Selva, mise en circulation : 05/2027").checks).includes("registration_in_future"));
-  const outside = analyze("Imaginaut Quill, mise en circulation 2015");
+  const outside = analyze("Je vends mon Imaginaut Quill, mise en circulation 2015");
   assert.deepEqual(outside.checks.find((check) => check.id === "registration_outside_model_range").params, { year: 2015, from: 2020, to: 2026 });
-  assert.ok(!ids(analyze("Imaginaut Quill, mise en circulation 2015", { modelYearRanges: undefined }).checks).includes("registration_outside_model_range"));
+  assert.ok(!ids(analyze("Je vends mon Imaginaut Quill, mise en circulation 2015", { modelYearRanges: undefined }).checks).includes("registration_outside_model_range"));
 });
 
 test("kW and ch must describe the same engine", () => {
@@ -71,10 +71,10 @@ test("kW and ch must describe the same engine", () => {
 });
 
 test("requests follow the declared vehicle", () => {
-  const young = analyze("Exemplar Tessel électrique, mise en circulation : 06/2024, 30 000 km, prix 25 000 €");
+  const young = analyze("Exemplar Tessel électrique\nMise en circulation : 06/2024, Kilométrage : 30 000 km, prix 25 000 €");
   assert.ok(!ids(young.requests).includes("inspection_report"), "no inspection under four years");
   assert.ok(ids(young.requests).includes("battery_health_report"));
-  const old = analyze("Fictiva Ondine diesel de 2012, 168 000 km, 4 000 €. Importée d'Allemagne.");
+  const old = analyze("Fictiva Ondine diesel 2012\nKilométrage : 168 000 km. Prix : 4 000 €. Importée d'Allemagne.");
   for (const id of ["inspection_report", "timing_belt_proof", "import_documents", "administrative_status", "spare_key", "maintenance_invoices"]) {
     assert.ok(ids(old.requests).includes(id), id);
   }
@@ -109,4 +109,47 @@ test("stored corrections are parsed again and invalid ones are dropped", () => {
   assert.equal(parseCorrection("registration", { text: "03/2018" }, { reference }).value.month, 3);
   assert.equal(parseCorrection("power", { text: "150", option: "ch" }, { reference }).value.kw, 110);
   assert.equal(parseCorrection("mileage", { text: "52 000 miles" }, { reference }).value.km, 83_686);
+});
+
+
+test("a single line is prose, a separate short title may declare its specifications", () => {
+  const title = "Fictiva Ondine essence — 85 000 km — 9 250 €";
+  const singleLine = analyze(title);
+  assert.deepEqual(singleLine.fields, {});
+  assert.equal(singleLine.suggestions.find((item) => item.field === "price")?.reason, "unlabeled_amount");
+  assert.ok(!singleLine.checks.some((item) => item.fields.includes("price")));
+  const multiline = analyze(`${title}\nCarnet complet.`);
+  assert.equal(multiline.fields.price?.value.amountMinor, 925000);
+  assert.equal(multiline.fields.mileage?.value.km, 85000);
+  assert.equal(multiline.fields.make?.value.label, "Fictiva");
+  for (const line of ["Franchise — 600 €", "Fictiva Ondine — 600 € Selbstbeteiligung", "Fictiva Ondine — 950 € de malus"]) {
+    assert.equal(analyze(`${line}\nContactez-moi par téléphone.`).fields.price, undefined, line);
+  }
+});
+
+test("first-person sale language attributes identity only, unless another vehicle appears", () => {
+  for (const text of ["Je vends ma Fictiva Ondine, diesel.", "Verkaufe meinen Fictiva Ondine, Diesel.", "Selling my Fictiva Ondine, diesel."]) {
+    const analysis = analyze(text);
+    assert.equal(analysis.fields.make?.value.label, "Fictiva");
+    assert.equal(analysis.fields.model?.value.label, "Ondine");
+    assert.equal(analysis.fields.fuel, undefined);
+    assert.equal(analysis.suggestions.find((item) => item.field === "fuel")?.value, "diesel");
+  }
+  assert.equal(analyze("Je vends ma Fictiva Ondine. Nous gardons notre Exemplar Pivot.").fields.model, undefined);
+});
+
+test("only attributed or buyer-confirmed values drive derived checks", () => {
+  const text = "Mise en circulation : 01/2024. Elle a parcouru 148 000 km.";
+  const base = analyze(text);
+  const suggestion = base.suggestions.find((item) => item.field === "mileage");
+  assert.ok(suggestion);
+  assert.equal(base.fields.mileage, undefined);
+  assert.ok(!ids(base.checks).includes("mileage_per_year_high"));
+  const corrections = toCorrections({ mileage: { text: "", suggestionId: suggestion.id } }, { ...options, suggestions: base.suggestions });
+  const result = analyze(text, { corrections });
+  assert.equal(result.fields.mileage.origin, "confirmed");
+  assert.deepEqual(result.fields.mileage.evidence, suggestion.evidence);
+  assert.ok(ids(result.checks).includes("mileage_per_year_high"));
+  assert.ok(!result.suggestions.some((item) => item.field === "mileage"));
+  assert.equal(analyze("Mise en circulation : 01/2024.", { corrections }).fields.mileage, undefined);
 });

@@ -101,7 +101,7 @@ export function formatPrice(amountMinor: number, currency: string): string {
   }).format(amount);
 }
 
-export function formatFieldValue<K extends ListingFieldName>(field: ExtractedField<K>): string {
+export function formatFieldValue<K extends ListingFieldName>(field: Pick<ExtractedField<K>, "field" | "value">): string {
   const value = field.value as unknown;
   switch (field.field) {
     case "make":
@@ -146,7 +146,7 @@ export function formatFieldValue<K extends ListingFieldName>(field: ExtractedFie
 export const MISSING_REASON_COPY: Readonly<Record<MissingReason, string | undefined>> = {
   absent: undefined,
   conflicting: "Plusieurs valeurs différentes : voir « À vérifier ».",
-  ambiguous: "Plusieurs valeurs possibles : voir « À vérifier ».",
+  ambiguous: "Le texte ne permet pas de trancher.",
   unrecognized: "Nom non reconnu dans le référentiel.",
 };
 
@@ -230,12 +230,19 @@ export function vehicleTitle(analysis: ListingAnalysisV1): string | undefined {
   return make === undefined ? undefined : [make, model].filter(Boolean).join(" ");
 }
 
-export function summaryText(analysis: ListingAnalysisV1): string {
-  const declared = Object.keys(analysis.fields).length;
+export function summaryText(analysis: ListingAnalysisV1, ignored: readonly string[] = []): string {
+  const values = Object.values(analysis.fields);
+  const declared = values.filter((field) => field.origin === "declared").length;
+  const supplied = values.length - declared;
+  const pending = analysis.suggestions.filter((suggestion) => !ignored.includes(suggestion.id));
+  const pendingFields = new Set(pending.map((suggestion) => suggestion.field));
+  const missing = analysis.missing.filter((item) => !pendingFields.has(item.field)).length;
   const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
   return [
     plural(declared, "information déclarée", "informations déclarées"),
-    plural(analysis.missing.length, "non précisée", "non précisées"),
+    ...(supplied > 0 ? [plural(supplied, "valeur apportée par vous", "valeurs apportées par vous")] : []),
+    ...(pending.length > 0 ? [plural(pending.length, "suggestion à confirmer", "suggestions à confirmer")] : []),
+    plural(missing, "non précisée", "non précisées"),
     plural(analysis.checks.length, "point à vérifier", "points à vérifier"),
     plural(analysis.requests.length, "élément à demander", "éléments à demander"),
   ].join(" · ");

@@ -13,14 +13,14 @@ const result = analyzeListing(text, {
 // { status: "empty" } | { status: "too_long", length, maximum } | { status: "analyzed", analysis }
 ```
 
-`analysis` holds four blocks: `fields` (declared values), `missing` (with reason `absent`, `conflicting`, `ambiguous` or `unrecognized`), `checks` (neutral, deterministic inconsistencies) and `requests` (questions and documents). Copy is left to the consumer; the package returns codes and numbers only.
+`analysis` exposes attributed or buyer-supplied values in `fields`, unconfirmed candidates in `suggestions`, and the `missing`, `checks` and `requests` derived from the known fields. The consumer provides display copy.
 
 ## Guarantees
 
 - **Zero invention.** Every declared field carries one to three excerpts; `excerpt === normalizedText.slice(start, end)`. A final guard drops any value that cannot be read back from its own excerpts (`evidenceSupports`). A property test checks this on 2 000 random texts.
-- **Abstention over guessing.** Distinct labeled values are a contradiction, distinct unlabeled values an ambiguity: the field stays unknown and a check explains why. `k€`, a bare `$`, `cv` without `DIN`, and day/month order outside French or German text are not guessed.
+- **Attribution before selection.** Explicit labels and a short title on a multiline listing can attribute a value. A first-person sale statement can attribute the identity of a single vehicle. Other candidates carry excerpts and a reason for confirmation. Pending suggestions stay outside the field values used by consumers and derived checks. Ambiguous units and currencies require a manual entry.
 - **Inert, bounded input.** Text is NFKC-normalized, format and control characters are removed, and nothing in it is interpreted. Input over `LISTING_TEXT_MAX_LENGTH` (20 000 UTF-16 units) is refused without analysis. Instruction-like sentences only produce the `instruction_like_text` check.
-- **Buyer corrections** (`toCorrections`, `parseCorrection`) are parsed again on every read, marked `origin: "corrected"` and keep the replaced excerpts.
+- **Buyer corrections** (`toCorrections`, `parseCorrection`) are parsed again on every read. A manual correction keeps the replaced excerpts and uses `origin: "corrected"`. A confirmed suggestion is matched against the current candidates, keeps its listing evidence and uses `origin: "confirmed"`.
 
 ## Coverage
 
@@ -30,6 +30,6 @@ Make and model resolve only against the taxonomy release passed in. The bundled 
 
 ## Evaluation
 
-`corpus/listings.mjs` holds 64 listings written for this purpose (French, German, English), annotated field by field, with traps. `pnpm --filter @auto-world/listing-parser eval` rewrites [`corpus/REPORT.md`](corpus/REPORT.md) and fails below 0.95 precision on any field, on a missing expected check, an inconsistent excerpt or a p95 latency above 50 ms. `pnpm --filter @auto-world/listing-parser test` asserts the same thresholds and that the report is current. `node scripts/inspect.mjs "<text>"` prints one analysis.
+`corpus/listings.mjs` holds 64 listings written for this purpose (French, German, English), annotated field by field, with traps. `pnpm --filter @auto-world/listing-parser eval` rewrites [`corpus/REPORT.md`](corpus/REPORT.md) and evaluates the three Astra review samples separately from the original corpus. It fails below 0.95 precision on a field with declarations, for any false declared price, for an inconsistent excerpt or for p95 latency above 50 ms. It reports coverage both before and after including correct suggestions. `pnpm --filter @auto-world/listing-parser test` asserts the same thresholds and that the report is current. `node scripts/inspect.mjs "<text>"` prints one analysis.
 
-The corpus and the rules have the same author; an independent held-out corpus is still needed before claiming general accuracy.
+The review samples were consulted during development and now serve as regression guards. Performance on previously unseen listings remains unmeasured.

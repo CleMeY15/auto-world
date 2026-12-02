@@ -13,9 +13,11 @@ import {
   type ExtractedField,
   type ListingAnalysisV1,
   type ListingFieldName,
+  type ListingSuggestion,
+  type SuggestionReason,
   type ReferenceMonth,
 } from "@auto-world/listing-parser";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import { recordAnalyserEvent } from "../../analyser/analytics";
@@ -36,6 +38,27 @@ import {
   vehicleTitle,
 } from "../../analyser/copy";
 import { BROUGHT_LISTINGS_LIMIT, type BroughtSnapshot } from "../../analyser/store";
+
+const CONFIRM_ACTION: Readonly<Record<ListingFieldName, string>> = {
+  make: "C’est la marque",
+  model: "C’est le modèle",
+  registration: "C’est la date",
+  mileage: "C’est le kilométrage",
+  price: "C’est le prix",
+  fuel: "C’est l’énergie",
+  gearbox: "C’est la boîte",
+  power: "C’est la puissance",
+  body: "C’est la carrosserie",
+  country: "C’est le pays de vente",
+  postalCode: "C’est le code postal",
+};
+
+const SUGGESTION_REASON: Readonly<Record<SuggestionReason, string>> = {
+  unlabeled_amount: "Montant sans libellé de prix de vente.",
+  unlabeled_value: "Le contexte ne suffit pas à rattacher cette valeur au véhicule vendu.",
+  several_vehicles: "Plusieurs véhicules sont mentionnés.",
+  possibly_not_sold: "Ce véhicule est peut-être conservé par le vendeur.",
+};
 
 const dateTime = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -84,6 +107,8 @@ function CorrectionEditor({ field, analysis, reference, onSave, onCancel, onReve
   const [error, setError] = useState(false);
   const label = FIELD_LABELS[field];
   const inputId = `correction-${field}`;
+
+  useEffect(() => { document.getElementById(inputId)?.focus(); }, [inputId]);
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -161,6 +186,7 @@ function DeclaredRow({ field, analysis, reference, editing, onEdit, onCancel, on
   readonly onCorrect: (input: CorrectionInput | undefined) => void;
 }) {
   const label = FIELD_LABELS[field.field];
+  const buyerValue = field.origin !== "declared";
   const corrected = field.origin === "corrected";
   const listingExcerpts = corrected ? field.replaced : field.evidence;
   return (
@@ -168,8 +194,8 @@ function DeclaredRow({ field, analysis, reference, editing, onEdit, onCancel, on
       <dt>{label}</dt>
       <dd>
         <span className="analysis-value">{formatFieldValue(field)}</span>
-        <span className={`analysis-origin${corrected ? " analysis-origin--user" : ""}`}>
-          {corrected ? (field.replaced.length > 0 ? "Corrigé par vous" : "Renseigné par vous") : "Déclaré par l’annonce"}
+        <span className={`analysis-origin${buyerValue ? " analysis-origin--user" : ""}`}>
+          {field.origin === "confirmed" ? "Confirmé par vous" : corrected ? (field.replaced.length > 0 ? "Corrigé par vous" : "Renseigné par vous") : "Déclaré par l’annonce"}
         </span>
         {listingExcerpts.length > 0 ? (
           <span className="analysis-excerpts">
@@ -178,7 +204,7 @@ function DeclaredRow({ field, analysis, reference, editing, onEdit, onCancel, on
           </span>
         ) : null}
         {editing ? (
-          <CorrectionEditor field={field.field} analysis={analysis} reference={reference} onSave={onCorrect} onCancel={onCancel} {...(corrected ? { onRevert: () => onCorrect(undefined) } : {})} />
+          <CorrectionEditor field={field.field} analysis={analysis} reference={reference} onSave={onCorrect} onCancel={onCancel} {...(buyerValue ? { onRevert: () => onCorrect(undefined) } : {})} />
         ) : (
           <button type="button" className="analysis-edit" id={`edit-${field.field}`} aria-label={`Corriger : ${label}`} onClick={onEdit}>Corriger</button>
         )}
@@ -187,7 +213,7 @@ function DeclaredRow({ field, analysis, reference, editing, onEdit, onCancel, on
   );
 }
 
-export function AnalysisSheet({ analysis, reference, analyzedAt, sourceUrl, stale, inComparison, comparison, notice, onAdd, onCorrect }: {
+export function AnalysisSheet({ analysis, reference, analyzedAt, sourceUrl, stale, inComparison, comparison, notice, onAdd, onCorrect, onIgnore, adding, ignoredSuggestions }: {
   readonly analysis: ListingAnalysisV1;
   readonly reference: ReferenceMonth;
   readonly analyzedAt: string;
@@ -196,16 +222,26 @@ export function AnalysisSheet({ analysis, reference, analyzedAt, sourceUrl, stal
   readonly inComparison: boolean;
   readonly comparison: BroughtSnapshot;
   readonly notice?: string;
+  readonly adding: boolean;
+  readonly ignoredSuggestions: readonly string[];
+  readonly onIgnore: (suggestion: ListingSuggestion, nextFocus: string) => void;
   readonly onAdd: () => void;
   readonly onCorrect: (field: ListingFieldName, input: CorrectionInput | undefined) => void;
 }) {
   const [editing, setEditing] = useState<ListingFieldName>();
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
-  const declared = LISTING_FIELDS.flatMap((name) => {
+  const visibleFields = LISTING_FIELDS.flatMap((name) => {
     const field = analysis.fields[name];
     return field === undefined ? [] : [field as ExtractedField<ListingFieldName>];
   });
-  const nothingRecognized = declared.length === 0;
+  const declared = visibleFields.filter((field) => field.origin === "declared");
+  const supplied = visibleFields.filter((field) => field.origin !== "declared");
+  const suggestions = analysis.suggestions.filter((item) => !ignoredSuggestions.includes(item.id));
+  const suggestedFields = new Set(suggestions.map((item) => item.field));
+  const missing = analysis.missing.filter((item) => !suggestedFields.has(item.field));
+  const nothingRecognized = visibleFields.length === 0 && suggestions.length === 0;
+  const makeId = analysis.fields.make?.value.makeId;
+  const modelsForMake = makeId === undefined ? undefined : ANALYSER_TAXONOMY.models.filter((model) => model.makeId === makeId);
   const host = sourceHost(sourceUrl);
   const title = vehicleTitle(analysis);
   const questions = analysis.requests.filter((request) => request.kind === "question");
@@ -219,6 +255,32 @@ export function AnalysisSheet({ analysis, reference, analyzedAt, sourceUrl, stal
   function correct(field: ListingFieldName, input: CorrectionInput | undefined) {
     setEditing(undefined);
     onCorrect(field, input);
+  }
+
+  function cancel(field: ListingFieldName) {
+    setEditing(undefined);
+    // Keep the original row as the scope of the delayed focus.
+    const sheet = document.getElementById("analysis-title")?.closest("article");
+    requestAnimationFrame(() => sheet?.querySelector<HTMLElement>(`#edit-${field}`)?.focus());
+  }
+
+  function renderFields(fields: readonly ExtractedField<ListingFieldName>[]) {
+    return (
+      <dl className="analysis-fields">
+        {fields.map((field) => (
+          <DeclaredRow
+            key={field.field}
+            field={field}
+            analysis={analysis}
+            reference={reference}
+            editing={editing === field.field}
+            onEdit={() => { if (!adding) setEditing(field.field); }}
+            onCancel={() => cancel(field.field)}
+            onCorrect={(input) => correct(field.field, input)}
+          />
+        ))}
+      </dl>
+    );
   }
 
   async function copyQuestions() {
@@ -246,7 +308,7 @@ export function AnalysisSheet({ analysis, reference, analyzedAt, sourceUrl, stal
             <span className="analysis-muted"> · nouvel onglet, jamais ouvert par AutoFindex</span>
           </p>
         ) : null}
-        <p className="analysis-summary">{summaryText(analysis)}</p>
+        <p className="analysis-summary">{summaryText(analysis, ignoredSuggestions)}</p>
         {stale ? <Banner tone="info">Le texte a changé depuis l’analyse. Relancez l’analyse pour mettre la fiche à jour.</Banner> : null}
         <div className="site-actions analysis-actions">
           {inComparison ? (
@@ -254,7 +316,7 @@ export function AnalysisSheet({ analysis, reference, analyzedAt, sourceUrl, stal
               Dans votre comparaison · <a className="site-nav" href="#comparaison">Voir la comparaison</a>
             </p>
           ) : (
-            <Button onClick={onAdd} disabled={addReason !== undefined} aria-describedby={addReason ? "analysis-add-reason" : undefined}>Ajouter à la comparaison</Button>
+            <Button onClick={onAdd} disabled={addReason !== undefined || editing !== undefined} loading={adding} aria-describedby={addReason ? "analysis-add-reason" : undefined}>Ajouter à la comparaison</Button>
           )}
           <Button variant="secondary" onClick={copyQuestions}>Copier les questions</Button>
         </div>
@@ -279,37 +341,54 @@ export function AnalysisSheet({ analysis, reference, analyzedAt, sourceUrl, stal
       <section className="analysis-block" aria-labelledby="block-declared">
         <h3 id="block-declared">Déclaré <span className="analysis-count">{declared.length}</span></h3>
         <p className="analysis-block-hint">Valeurs écrites dans l’annonce, non vérifiées. L’extrait entre guillemets montre d’où vient chaque valeur.</p>
-        {declared.length === 0 ? <p className="analysis-muted">Aucune valeur déclarée reconnue.</p> : (
-          <dl className="analysis-fields">
-            {declared.map((field) => (
-              <DeclaredRow
-                key={field.field}
-                field={field}
-                analysis={analysis}
-                reference={reference}
-                editing={editing === field.field}
-                onEdit={() => setEditing(field.field)}
-                onCancel={() => { setEditing(undefined); requestAnimationFrame(() => document.getElementById(`edit-${field.field}`)?.focus()); }}
-                onCorrect={(input) => correct(field.field, input)}
-              />
-            ))}
-          </dl>
+        {declared.length === 0 ? <p className="analysis-muted">Aucune valeur déclarée reconnue.</p> : renderFields(declared)}
+        {supplied.length > 0 ? <><h4>Vos valeurs</h4>{renderFields(supplied)}</> : null}
+      </section>
+
+      <section className="analysis-block" aria-labelledby="block-suggestions">
+        <h3 id="block-suggestions" tabIndex={-1}>À confirmer <span className="analysis-count">{suggestions.length}</span></h3>
+        {suggestions.length === 0 ? <p className="analysis-muted">Aucune suggestion à examiner.</p> : (
+          <ul className="analysis-list">
+            {suggestions.map((item, index) => {
+              const value = formatFieldValue(item);
+              const label = FIELD_LABELS[item.field];
+              const action = CONFIRM_ACTION[item.field];
+              const modelId = item.field === "model" && typeof item.value === "object" && "modelId" in item.value ? item.value.modelId : undefined;
+              const incompatible = modelId !== undefined && modelsForMake !== undefined && !modelsForMake.some((model) => model.modelId === modelId);
+              const next = suggestions[index + 1] ?? suggestions[index - 1];
+              return (
+                <li className="analysis-suggestion" key={item.id} data-field={item.field}>
+                  <p><strong>{label}</strong> · {value}</p>
+                  <p className="analysis-excerpts">{item.evidence.map((span) => <Excerpt key={span.start} text={span.excerpt} />)}</p>
+                  <p className="analysis-muted" id={`reason-${item.id}`}>
+                    {incompatible ? "Ce modèle ne correspond pas à la marque indiquée." : SUGGESTION_REASON[item.reason]}
+                  </p>
+                  <div className="site-actions analysis-suggestion-actions">
+                    <Button disabled={adding || incompatible} id={`confirm-${item.id}`} aria-label={`${action} — ${value}`} aria-describedby={`reason-${item.id}`}
+                      onClick={() => correct(item.field, { text: "", suggestionId: item.id })}>{action}</Button>
+                    <Button variant="secondary" disabled={adding} id={`ignore-${item.id}`} aria-label={`Ignorer la suggestion « ${label} · ${value} »`}
+                      onClick={() => onIgnore(item, next ? `ignore-${next.id}` : "block-suggestions")}>Ignorer</Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </section>
 
       <section className="analysis-block" aria-labelledby="block-missing">
-        <h3 id="block-missing">Non précisé <span className="analysis-count">{analysis.missing.length}</span></h3>
-        {analysis.missing.length === 0 ? <p className="analysis-muted">L’annonce renseigne toutes les informations suivies.</p> : (
+        <h3 id="block-missing">Non précisé <span className="analysis-count">{missing.length}</span></h3>
+        {missing.length === 0 ? <p className="analysis-muted">Aucun autre champ à renseigner.</p> : (
           <ul className="analysis-list">
-            {analysis.missing.map((item) => (
+            {missing.map((item) => (
               <li key={item.field} className="analysis-missing" data-field={item.field} data-reason={item.reason}>
                 <span className="analysis-missing-label">{FIELD_LABELS[item.field]}</span>
                 {MISSING_REASON_COPY[item.reason] ? <span className="analysis-muted">{MISSING_REASON_COPY[item.reason]}</span> : null}
                 {item.field === "make" && item.reason !== "conflicting" ? <span className="analysis-muted">Le référentiel de démonstration ne contient que des marques fictives.</span> : null}
                 {editing === item.field ? (
-                  <CorrectionEditor field={item.field} analysis={analysis} reference={reference} onSave={(input) => correct(item.field, input)} onCancel={() => { setEditing(undefined); requestAnimationFrame(() => document.getElementById(`edit-${item.field}`)?.focus()); }} />
+                  <CorrectionEditor field={item.field} analysis={analysis} reference={reference} onSave={(input) => correct(item.field, input)} onCancel={() => cancel(item.field)} />
                 ) : (
-                  <button type="button" className="analysis-edit" id={`edit-${item.field}`} aria-label={`Renseigner : ${FIELD_LABELS[item.field]}`} onClick={() => setEditing(item.field)}>Renseigner</button>
+                  <button type="button" className="analysis-edit" id={`edit-${item.field}`} disabled={adding} aria-label={`Renseigner : ${FIELD_LABELS[item.field]}`} onClick={() => setEditing(item.field)}>Renseigner</button>
                 )}
               </li>
             ))}
