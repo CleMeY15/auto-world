@@ -1,10 +1,10 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { evaluateCorpus, evaluateReviews, LATENCY_P95_BUDGET_MS, passesPrecision, renderReport } from "./evaluation.mjs";
+import { evaluateCorpus, evaluateCorpusPartitions, evaluateReviews, LATENCY_P95_BUDGET_MS, passesPrecision, renderReport } from "./evaluation.mjs";
 
 const report = evaluateCorpus();
-const reviews = evaluateReviews();
+const reviews = [...evaluateCorpusPartitions(), ...evaluateReviews()];
 const markdown = renderReport(report, reviews, `${process.platform}/${process.arch}`);
 if (process.argv.includes("--write")) {
   writeFileSync(fileURLToPath(new URL("../corpus/REPORT.md", import.meta.url)), markdown);

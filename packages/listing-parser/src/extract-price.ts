@@ -1,11 +1,11 @@
 import { admitted, classifyPrefix, decide, decideAll, type Candidate, type Decision } from "./candidates.js";
 import { NUMBER_SOURCE, parseLocaleNumberHundredths } from "./numbers.js";
-import { clausePrefix, clauseSuffix, type TextContext } from "./text.js";
-import type { Currency, PriceValue } from "./types.js";
+import { clauseAt, clausePrefix, clauseSuffix, type TextContext } from "./text.js";
+import type { CountryCode, Currency, PriceValue } from "./types.js";
 
 const NUMBER = new RegExp(NUMBER_SOURCE, "gu");
 const SUFFIX_CURRENCY = /^(?:[.,]-{1,2})?\s?(€|euros?(?![\p{L}])|eur(?![\p{L}])|chf(?![\p{L}])|sfr\.?|fr\.|francs? suisses|£|gbp(?![\p{L}])|pounds?(?![\p{L}])|₩|krw(?![\p{L}])|won(?![\p{L}])|만\s?원|원|us\$|usd(?![\p{L}])|\$|dollars?(?![\p{L}]))/u;
-const PREFIX_CURRENCY = /(€|eur|chf|sfr\.?|fr\.|£|gbp|₩|krw|us\$|usd|\$)\s?$/u;
+const PREFIX_CURRENCY = /(€|£|₩|(?<![\p{L}\p{N}])(?:eur|chf|sfr\.?|fr\.|gbp|krw|us\$|usd)|(?<![\p{L}]us)\$)\s?$/u;
 
 const LABEL = /(?<![\p{L}])(prix|prix de vente|tarif|preis|verkaufspreis|kaufpreis|festpreis|price|asking price|asking|offers? over|maintenant|now|jetzt)(?![\p{L}])/gu;
 const LABEL_SUFFIX = /^\s*(vb|verhandlungsbasis|à débattre|a debattre|négociable|negociable|ferme|ttc|net|ono|ovno|o\.n\.o|fix|festpreis|verhandelbar|negotiable)(?![\p{L}])/u;
@@ -41,6 +41,22 @@ function openingQuote(context: TextContext, start: number): number | undefined {
   return marks.length % 2 === 1 ? lineStart + marks.at(-1)!.index : undefined;
 }
 
+const PRICE_TERMS = String.raw`ttc|net|ferme|[àa] débattre|négociable|negociable|vb|festpreis|verhandelbar|ono|obo|ovno|o\.n\.o|o\.b\.o|negotiable|fixed`;
+const CURRENCY_TOKEN = String.raw`€|eur(?:os?)?|chf|sfr|fr|£|gbp|₩|krw|won|원|usd|us\$|\$`;
+const PRICE_DECORATION = String.raw`(?:[\s\p{P}]|(?:${PRICE_TERMS}|${CURRENCY_TOKEN})(?![\p{L}\p{N}]))*`;
+const OLD_PRICE = String.raw`(?:au lieu de|statt|was)\s+(?:(?:${CURRENCY_TOKEN})\s*)?${NUMBER_SOURCE}`;
+const SALE_PRICE_TAIL = new RegExp(String.raw`^${PRICE_DECORATION}(?:${OLD_PRICE}${PRICE_DECORATION}|~~\s*(?:(?:${CURRENCY_TOKEN})\s*)?${NUMBER_SOURCE}\s*(?:${CURRENCY_TOKEN})?\s*~~${PRICE_DECORATION})?$`, "u");
+const CONTRADICTORY_PRICE = /(?<![\p{L}])(?:sur demande|auf anfrage|on request|gegen gebot|faire (?:une )?offre|offers?|gebote?|(?:appelez|appeler)(?:-moi)?\s+pour\s+(?:le prix|la voiture|le véhicule)|pour\s+(?:le prix|la voiture|le véhicule)\s*,?\s*(?:appelez|appeler)|n'est plus disponible|nicht mehr verfügbar|no longer available|wiederbeschaffungswert|valeur (?:de remplacement|à neuf)|insured value|replacement value)(?![\p{L}])/u;
+
+export function priceScope(context: TextContext) {
+  const contradictory = CONTRADICTORY_PRICE.test(context.folded);
+  return (start: number, end: number) => {
+    const sentence = clauseAt(context.sentences, start);
+    if (!SALE_PRICE_TAIL.test(context.folded.slice(end, sentence.end))) return "qualified_price" as const;
+    return contradictory ? "contradictory_price_signal" as const : undefined;
+  };
+}
+
 const NON_SALE_AMOUNT = /franchise|malus|selbstbeteiligung|steuerbescheid|insurance excess|outstanding on finance|solde (?:du |de )?financement|excess|deductible/u;
 const TRADE_SUFFIX = /^[^.!?;]*?(?<![\p{L}])(for your|pour votre|für ihren|für deinen|en reprise|trade-in|part-exchange|in zahlung)(?![\p{L}])/u;
 function insideStrikethrough(context: TextContext, start: number, end: number): boolean {
@@ -56,7 +72,7 @@ export interface PriceExtraction {
   readonly currencyAmbiguous: readonly Candidate<PriceValue>[];
 }
 
-export function extractPrice(context: TextContext): PriceExtraction {
+export function extractPrice(context: TextContext, declaredCountry?: CountryCode): PriceExtraction {
   const { folded } = context;
   const candidates: Candidate<PriceValue>[] = [];
   const ambiguousCurrency: Candidate<PriceValue>[] = [];
@@ -106,7 +122,7 @@ export function extractPrice(context: TextContext): PriceExtraction {
       end,
       ...(labelStart === undefined ? {} : { labelStart }),
     };
-    if (ambiguous) ambiguousCurrency.push(candidate);
+    if (ambiguous && !(declaredCountry === "US" && symbol === "$")) ambiguousCurrency.push(candidate);
     else candidates.push(candidate);
   }
   const eligible = admitted(context, "price", candidates);

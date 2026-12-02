@@ -16,6 +16,7 @@ import {
   LISTING_FIELDS,
   LISTING_PARSER_VERSION,
   LISTING_TEXT_MAX_LENGTH,
+  type CountryCode,
   type ExtractedField,
   type ListingAnalysisResult,
   type ListingAnalysisV1,
@@ -117,7 +118,7 @@ function record<K extends ListingFieldName>(
   extraction.checks.push({ id: "conflicting_values", fields: [field], evidence: spans, params: { count: decision.groups.length } });
 }
 
-function extract(context: TextContext, options: AnalyzeListingOptions, candidates: ReturnType<typeof identityCandidates>): Extraction {
+function extract(context: TextContext, options: AnalyzeListingOptions, candidates: ReturnType<typeof identityCandidates>, declaredCountry?: CountryCode): Extraction {
   const extraction: Extraction = { fields: {}, checks: [], reasons: new Map(), decisions: new Map() };
   const identity = extractIdentity(context, candidates);
   record(context, extraction, "make", identity.make);
@@ -137,7 +138,9 @@ function extract(context: TextContext, options: AnalyzeListingOptions, candidate
 
   record(context, extraction, "mileage", extractMileage(context));
 
-  const price = extractPrice(context);
+  record(context, extraction, "country", extractCountry(context));
+  const priceCountry = context.admit === undefined ? declaredCountry : (extraction.fields as ListingFields).country?.value;
+  const price = extractPrice(context, priceCountry);
   extraction.decisions.set("price", price.decision);
   if (price.decision.status === "ambiguous") {
     extraction.reasons.set("price", "ambiguous");
@@ -172,7 +175,6 @@ function extract(context: TextContext, options: AnalyzeListingOptions, candidate
   }
 
   record(context, extraction, "body", extractBody(context));
-  record(context, extraction, "country", extractCountry(context));
   const postal = extractPostalCode(context);
   record(context, extraction, "postalCode", postal.decision);
   if (extraction.fields.country === undefined && !extraction.reasons.has("country") && postal.countryHint && postal.decision.status === "value") {
@@ -269,11 +271,12 @@ export function analyzeListing(raw: string, options: AnalyzeListingOptions): Lis
   if (raw.length > LISTING_TEXT_MAX_LENGTH) return { status: "too_long", length: raw.length, maximum: LISTING_TEXT_MAX_LENGTH };
   const text = normalizeListingText(raw);
   if (text.trim() === "") return { status: "empty" };
-  const context = createContext(text);
-  const candidates = identityCandidates(context, options.taxonomy);
-  const scope = attribution(context, candidates);
+  const initialContext = createContext(text);
+  const candidates = identityCandidates(initialContext, options.taxonomy);
+  const scope = attribution(initialContext, candidates);
+  const context = { ...initialContext, headingAt: scope.headingAt };
   const extraction = extract({ ...context, admit: scope.admit }, options, candidates);
-  const broad = extract(context, options, candidates);
+  const broad = extract(context, options, candidates, (extraction.fields as ListingFields).country?.value);
   applyGuard(context, extraction.fields, options.taxonomy);
   const suggestions = collectSuggestions(context, extraction, broad, scope, options.taxonomy);
   if (suggestions.some((suggestion) => suggestion.field === "price")) {

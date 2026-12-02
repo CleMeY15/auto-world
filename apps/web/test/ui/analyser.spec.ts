@@ -334,7 +334,7 @@ test("confirming and ignoring via keyboard persist for this listing and update t
   await expect(review.locator(".analysis-suggestion")).toHaveCount(2);
   await expect(review.locator('[data-field="price"] .analysis-excerpt')).toHaveText("Elle est à prendre pour 7 980 € avec les deux clés.");
   await expect(review.locator('[data-field="price"] mark')).toHaveText("7 980 €");
-  await expect(review.getByText("Montant sans libellé de prix de vente.")).toBeVisible();
+  await expect(review.getByText("Le texte qui suit le montant empêche de l’identifier comme prix total.")).toBeVisible();
   await expect(page.locator('[data-check="mileage_per_year_high"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Ajouter à la comparaison" }).click();
   const price = page.locator('#comparaison tr[data-row="price"] td');
@@ -500,4 +500,21 @@ test("an unreadable envelope discovered during remove reports its cause and is p
   await expect(page.locator(".analyser-live")).toHaveText("La comparaison enregistrée est illisible. Rien n’a été retiré.");
   await expect(page.getByRole("button", { name: "Réinitialiser la comparaison" })).toBeVisible();
   expect(await page.evaluate((key) => localStorage.getItem(key), KEY)).toBe("{broken");
+});
+
+
+test("a restricted price suggestion displays the original block heading and the highlighted amount", async ({ page }, testInfo) => {
+  await page.goto("/analyser");
+  await analyse(page, "Galerie de toit vendue à part :\nPrix : 325 €\nPour la voiture, appelez-moi.");
+  const price = page.locator('.analysis-suggestion[data-field="price"]');
+  await expect(page.locator('.analysis-field[data-field="price"]')).toHaveCount(0);
+  await expect(price).toContainText("L’intitulé du bloc ne rattache pas cette valeur au véhicule vendu.");
+  await expect(price.locator("q")).toContainText("Galerie de toit vendue à part :");
+  await expect(price.locator("mark")).toHaveText("325 €");
+  for (const [width, height] of [[390, 844], [1280, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await noHorizontalOverflow(page);
+    await audit(page, `restricted price evidence at ${width}px`);
+    await capture(page, testInfo, `restricted-price-${width}`);
+  }
 });

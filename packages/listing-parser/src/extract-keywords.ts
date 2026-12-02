@@ -27,7 +27,6 @@ function lineOf(context: TextContext, start: number, end: number): string {
 function extractKeywords<T extends string>(context: TextContext, rules: readonly KeywordRule<T>[], label: RegExp): Candidate<T>[] {
   const candidates: Candidate<T>[] = [];
   for (const rule of rules) {
-    if (rule.languages && !rule.languages.includes(context.language)) continue;
     for (const match of context.folded.matchAll(rule.pattern)) {
       const start = match.index;
       const end = start + match[0].length;
@@ -36,6 +35,7 @@ function extractKeywords<T extends string>(context: TextContext, rules: readonly
       if (rule.excludeBefore && rule.excludeBefore.test(prefix.text)) continue;
       if (rule.excludeAfter && rule.excludeAfter.test(clauseSuffix(context, end, 30))) continue;
       const labelMatch = lastMatch(prefix.text, label);
+      if (rule.languages && !rule.languages.includes(context.language) && !labelMatch) continue;
       const standalone = lineOf(context, start, end).replace(/[\s.:;,!*•-]+/gu, " ").trim() === match[0].trim();
       if (rule.requiresLabel && !labelMatch && !standalone && !(rule.allowInTitle && start < context.firstLineEnd)) continue;
       candidates.push({
@@ -139,6 +139,7 @@ const BODY_RULES: readonly KeywordRule<BodyType>[] = [
 
 export function extractBody(context: TextContext): Decision<BodyType> {
   const candidates = admitted(context, "body", extractKeywords(context, BODY_RULES, BODY_LABEL))
-    .filter((candidate) => !(candidate.value === "sedan" && /limousine/u.test(context.folded.slice(candidate.start, candidate.end)) && context.language !== "de"));
+    .filter((candidate) => !(candidate.value === "sedan" && /limousine/u.test(context.folded.slice(candidate.start, candidate.end)) && context.language !== "de"
+      && !/karosserie(?:form)?/u.test(clausePrefix(context, candidate.start, 40).text)));
   return decideAll(context, candidates);
 }

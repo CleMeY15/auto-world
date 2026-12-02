@@ -75,6 +75,7 @@ export interface TextContext {
   readonly clauses: readonly Clause[];
   readonly sentences: readonly Clause[];
   readonly firstLineEnd: number;
+  readonly headingAt?: ReturnType<typeof attribution>["headingAt"];
   readonly admit?: ReturnType<typeof attribution>["admit"];
   readonly language: ListingLanguage;
 }

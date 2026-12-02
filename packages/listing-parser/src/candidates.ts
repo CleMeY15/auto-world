@@ -29,8 +29,10 @@ export function candidateEvidence<T>(context: TextContext, candidate: Candidate<
   const start = candidate.labelStart !== undefined && candidate.end - candidate.labelStart <= MAX_LABELED_SPAN
     ? candidate.labelStart
     : candidate.start;
+  const heading = context.headingAt?.(candidate.start);
   return Object.freeze({
     ...evidence(context, start, candidate.end),
+    ...(heading ? { heading: evidence(context, heading.start, heading.end) } : {}),
     sentence: sentenceEvidence(context, candidate.start, candidate.end),
   });
 }

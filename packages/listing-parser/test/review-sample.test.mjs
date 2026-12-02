@@ -22,7 +22,10 @@ test("accessories, purchase-when-new and quoted amounts are not the asking price
   ]) {
     assert.equal(analyzeListing(text, options).analysis.fields.price, undefined, text);
   }
-  assert.equal(analyzeListing("Fictiva Ondine, prix 12 900 €, jantes hiver offertes.", options).analysis.fields.price?.value.amountMinor, 1_290_000);
+  const sameSentence = analyzeListing("Fictiva Ondine, prix 12 900 €, jantes hiver offertes.", options).analysis;
+  assert.equal(sameSentence.fields.price, undefined);
+  assert.equal(sameSentence.suggestions.find((item) => item.field === "price")?.value.amountMinor, 1_290_000);
+  assert.equal(analyzeListing("Fictiva Ondine, prix 12 900 €. Jantes hiver offertes.", options).analysis.fields.price?.value.amountMinor, 1_290_000);
 });
 
 test("retained vehicles and ordinal or color references are tagged for confirmation in three languages", () => {

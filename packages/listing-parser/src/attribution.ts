@@ -1,3 +1,4 @@
+import { priceScope } from "./extract-price.js";
 import { clauseAt, type Clause, type TextContext } from "./text.js";
 import type { ListingEvidence, ListingFieldName, SuggestionReason } from "./types.js";
 
@@ -30,25 +31,45 @@ const LABELS: Readonly<Record<ListingFieldName, RegExp>> = {
 const LOCATION_GAP = /^[\s:=-]*(?:(?:en|à|in|au|at)\s+)?(?:[\p{L}-]+(?:\s+[\p{L}-]+){0,3},?\s+)?$/u;
 const LEADING_MARKS = /^[\s\p{S}•*>#_-]*/u;
 const GEARBOX_VALUE_LABEL = /^(?:(?:automatic|manual) (?:gearbox|transmission)|automatikgetriebe|schaltgetriebe)(?![\p{L}])/u;
-const TITLE_PRICE_TRAIL = /^[\s*]*(?:(?:ttc|vb|ono|ovno|négociable|ferme|festpreis)\s*)?\**$/u;
 const SCOPE = /(?<![\p{L}])(?:seule?s?|uniquement|only|just|nur|(?:pour (?:les|le|la)|für (?:die|den|das)|for the)\s+\p{L}+|inconnu\p{L}*|unknown|unbekannt|fehlen\p{L}*|missing|depuis|since|seit|selon|laut(?! tacho\b)|according to|une fois|once|nach (?:dem )?umbau|apr[eè]s conversion|currently|actuellement|derzeit|aktuell|gegenwärtig|destination|ziel|donneuse|donneur|donor|spender\p{L}*|austausch\p{L}*|remplacement|replacement|optional\p{L}*|courtoisie|leihwagen|loaner|ancien(?:ne)?s?|früher\p{L}*|previous|former|for scale|à titre d'illustration|sans véhicule|ohne fahrzeug|without the car|this listing is for)(?![\p{L}])/u;
 const OTHER_BLOCK = /(?<![\p{L}])(?:accessoires?|zubehör|accessor(?:y|ies)|courtoisie|leihwagen|loaner|austausch\p{L}*|donneur|donor|spender\p{L}*|muster(?:papier|daten)|optionale?s?)(?![\p{L}])/u;
 const TITLE_DISCLAIMER = /sans véhicule|ohne fahrzeug|without the car|for scale|à titre d'illustration|so hieß (?:mein|unser) früher\p{L}* (?:wagen|auto|fahrzeug)|(?:c'était|nom de|modèle de) (?:mon|ma|notre) ancien(?:ne)? (?:véhicule|voiture|auto)|(?:that was|shown from) (?:my|our) (?:old|previous|former) (?:car|vehicle)|(?:this listing is for|je (?:cède|vends) uniquement|zum verkauf steht nur)\s+(?:(?:a|an|the|un|une|les|der|die|das)\s+)?(?:handmade\s+)?(?:trailers?|remorque|jantes?|wheels?|roof (?:rack|bars?)|anhänger|felgen|dachbox)\b/u;
 const CONVERSION = /(?<![\p{L}])(?:une fois|once|nach (?:dem )?umbau|apr[eè]s conversion)(?![\p{L}])/gu;
 const CURRENT = /^(?:currently|actuellement|derzeit|aktuell|gegenwärtig)\s*[:=–-]?\s*$/u;
 
-function restrictedBlocks(folded: string): readonly Clause[] {
-  const result: Clause[] = [];
-  let restricted = false;
+const SEPARATE_ITEM = /vendue?s? à part|verkauf\p{L}* separat|separat\s+verkauft|sold separately/u;
+const VEHICLE_HEADER = /^(?:caract[ée]ristiques(?: du v[ée]hicule)?|fiche technique|fiche du v[ée]hicule|informations(?: du v[ée]hicule)?|d[ée]tails(?: du v[ée]hicule)?|[ée]quipements?|technische daten|fahrzeugdaten|details|ausstattung|specs|specifications|vehicle (?:details|specifications))\s*:$/u;
+
+interface RestrictedLine extends Clause {
+  readonly heading?: Clause;
+}
+
+function restrictedBlocks(folded: string, titleEnd: number): readonly RestrictedLine[] {
+  const result: RestrictedLine[] = [];
+  let heading: Clause | undefined;
+  let hasLabeledBody = false;
+  let previousOtherBlock = false;
   let previousRestricted = false;
   let start = 0;
   for (const raw of folded.split("\n")) {
     const end = start + raw.length;
     const line = raw.replace(LEADING_MARKS, "").trimEnd();
     const labeled = Object.values(LABELS).some((label) => label.test(line));
-    if (labeled && (restricted || previousRestricted)) result.push({ start, end });
+    if (line === "") {
+      // A blank between a heading and its first field is common Markdown spacing.
+      if (hasLabeledBody) heading = undefined;
+    } else if (line.endsWith(":")) {
+      hasLabeledBody = false;
+      const vehicleTitle = end === titleEnd && !SCOPE.test(line) && !OTHER_BLOCK.test(line) && !SEPARATE_ITEM.test(line);
+      heading = vehicleTitle || VEHICLE_HEADER.test(line) ? undefined : { start, end };
+    } else if (heading) {
+      result.push({ start, end, heading });
+      hasLabeledBody ||= labeled;
+    } else if (labeled && (previousRestricted || previousOtherBlock)) {
+      result.push({ start, end });
+    }
     previousRestricted = !labeled && SCOPE.test(line);
-    if (!labeled) restricted = OTHER_BLOCK.test(line) || (line.endsWith(":") && previousRestricted);
+    if (!labeled) previousOtherBlock = OTHER_BLOCK.test(line);
     start = end + 1;
   }
   return result;
@@ -70,13 +91,20 @@ export function attribution(context: TextContext, identity: {
   const textOf = (span: Clause) => folded.slice(span.start, span.end);
   const retained = sentences.filter((sentence) => RETAINED.test(textOf(sentence)) || KEEPING.test(textOf(sentence).trim()));
   const restricted = sentences.filter((sentence) => SCOPE.test(textOf(sentence)));
-  const blocks = restrictedBlocks(folded);
+  const blocks = restrictedBlocks(folded, titleEnd);
+  const priceReason = priceScope(context);
+  const blockAt = (start: number) => clauseAt(blocks, start) as RestrictedLine;
   const several = identity.severalVehicles || SEVERAL.test(folded)
     || sentences.some((sentence) => OTHER_SUBJECT.test(textOf(sentence).trim()));
   const rejectsTitle = titleEnd > 0 && TITLE_DISCLAIMER.test(folded.slice(titleEnd));
   const inside = (ranges: readonly Clause[], start: number) => clauseAt(ranges, start).end > start;
 
-  function reason(field: ListingFieldName, start: number): SuggestionReason {
+  function reason(field: ListingFieldName, { start, end }: CandidateSpan): SuggestionReason {
+    if (blockAt(start).heading) return "restricted_block";
+    if (field === "price") {
+      const qualification = priceReason(start, end);
+      if (qualification) return qualification;
+    }
     if (inside(restricted, start) || inside(blocks, start) || (rejectsTitle && start < titleEnd)) return "limited_scope";
     if (inside(retained, start)) return "possibly_not_sold";
     if (several) return "several_vehicles";
@@ -99,7 +127,7 @@ export function attribution(context: TextContext, identity: {
   }
 
   function admit(field: ListingFieldName, span: CandidateSpan): false | { readonly labelStart?: number } {
-    const qualification = reason(field, span.start);
+    const qualification = reason(field, span);
     if (inside(retained, span.start) || several) return false;
     const clause = clauseAt(context.clauses, span.start);
     // A separate current-fuel clause can resolve the earlier conversion target.
@@ -111,7 +139,7 @@ export function attribution(context: TextContext, identity: {
       const previous = folded.slice(sentence.start, currentStart).replace(CONVERSION, "");
       if (!SCOPE.test(previous) && !SCOPE.test(folded.slice(span.end, sentence.end))) return { labelStart: currentStart };
     }
-    if (qualification === "limited_scope") return false;
+    if (qualification !== "unlabeled_amount" && qualification !== "unlabeled_value") return false;
     const label = labelStart(field, span.start);
     if (label !== undefined) return { labelStart: label };
     if (field === "gearbox" && LEADING_MARKS.exec(folded.slice(clause.start, span.start))?.[0].length === span.start - clause.start
@@ -123,8 +151,7 @@ export function attribution(context: TextContext, identity: {
       const prefix = folded.slice(clause.start, span.start);
       const followsModel = startsWithMake && identity.models.some((model) => model.start >= clause.start
         && model.end < span.start && GAP.test(folded.slice(model.end, span.start)));
-      if ((GAP.test(prefix.replace(LEADING_MARKS, "")) || followsModel)
-        && TITLE_PRICE_TRAIL.test(folded.slice(span.end, clause.end))) return {};
+      if (GAP.test(prefix.replace(LEADING_MARKS, "")) || followsModel) return {};
     }
     if (field !== "make" && field !== "model") return false;
     const subject = field === "make" ? span : identity.makes.find((make) =>
@@ -136,5 +163,10 @@ export function attribution(context: TextContext, identity: {
       ? { labelStart: sentence.start + prefix.length - prefix.trimStart().length } : false;
   }
 
-  return { admit, reason: (field: ListingFieldName, evidence: ListingEvidence) => reason(field, evidence.sentence?.valueStart ?? evidence.start) };
+  return {
+    admit,
+    headingAt: (start: number) => blockAt(start).heading,
+    reason: (field: ListingFieldName, evidence: ListingEvidence) =>
+      reason(field, { start: evidence.sentence?.valueStart ?? evidence.start, end: evidence.end }),
+  };
 }

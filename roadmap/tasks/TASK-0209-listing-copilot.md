@@ -1,7 +1,7 @@
 # TASK-0209 — Analyser une annonce apportée par l'acheteur
 
-P1, jalon **M1** « Analyser n'importe quelle annonce », voie produit. Statut : **EN REVUE** — quatrième passe de correction sur `feat/task-0209-listing-copilot`. Les preuves figurent dans [la validation](../../docs/validation/TASK-0209.md). Nouvelle revue de la révision et CI attendues. 2 décembre 2026.
-Pilotage : Claude Opus 5.5. Développement : GPT-6.2 Sol (effort élevé) pour les troisième et quatrième passes, dans un worktree T3 dédié. Revue : GPT-6.2 Astra. Rédaction des libellés : Gemini 4 Neon. Charte : [TEAM.md](../../TEAM.md).
+P1, jalon **M1** « Analyser n'importe quelle annonce », voie produit. Statut : **EN REVUE** — cinquième passe de correction sur `feat/task-0209-listing-copilot`. Les preuves figurent dans [la validation](../../docs/validation/TASK-0209.md). Nouvelle revue de la révision et CI attendues. 2 décembre 2026.
+Pilotage : Claude Opus 5.5. Développement : GPT-6.2 Sol (effort élevé) pour les troisième à cinquième passes, dans un worktree T3 dédié. Revue : GPT-6.2 Astra. Rédaction des libellés : Gemini 4 Neon. Charte : [TEAM.md](../../TEAM.md).
 Base : `origin/main` après fusion de la révision du 2 décembre. Branche : `feat/task-0209-listing-copilot`.
 
 ## Résultat utilisateur
@@ -38,8 +38,8 @@ C'est la première fonctionnalité dont la valeur ne dépend pas d'un inventaire
 
 | Critère | Contrôle | Preuve |
 | --- | --- | --- |
-| Précision déclarée | Précision ≥ 0,95 par champ déclaré sur le corpus du dépôt et sur les annonces ordinaires de chaque revue. Zéro prix déclaré faux dans chaque sous-ensemble, pièges compris. Publier séparément les précisions et couvertures des quatre revues, avant et après ajout des suggestions correctes. | [Rapport versionné](../../packages/listing-parser/corpus/REPORT.md) |
-| Rattachement | Une annonce sur une seule ligne ne bénéficie jamais de la règle du titre. Les valeurs restreintes par la phrase, par un intitulé de bloc ou par une précision sur l’objet vendu restent à confirmer. Un libellé ou un titre seul ne suffit pas à lever ce doute. | Tests FR, DE et EN, jeux des trois revues |
+| Précision déclarée | Précision ≥ 0,95 par champ déclaré sur le corpus du dépôt et sur les annonces ordinaires de chaque revue. Zéro prix déclaré faux dans chaque sous-ensemble, pièges compris. Publier séparément les précisions et couvertures des cinq revues, avant et après ajout des suggestions correctes. | [Rapport versionné](../../packages/listing-parser/corpus/REPORT.md) |
+| Rattachement | Une annonce sur une seule ligne ne bénéficie jamais de la règle du titre. Les valeurs restreintes par la phrase, par un intitulé de bloc ou par une précision sur l’objet vendu restent à confirmer. Les libellés sous un intitulé terminé par deux-points exigent un titre du véhicule ou un intitulé descriptif autorisé. Un prix exige aussi une suite de montant autorisée et l’absence de signal de vente contradictoire. | Tests FR, DE et EN, jeux des trois revues |
 | Confirmation | Une suggestion n’entre dans la comparaison ou les contrôles qu’après confirmation. L’acheteur peut confirmer ou ignorer au clavier. Une fiche enregistrée conserve ses choix après rechargement. | Tests unitaires et navigateur |
 | Zéro invention | Aucun champ rempli sans extrait justificatif ; test de propriété sur textes aléatoires | Tests unitaires |
 | Texte hostile | Le texte collé est échappé à l'affichage ; les phrases d'instruction n'ont aucun effet ; taille bornée (20 000 caractères) | Tests unitaires et navigateur |

@@ -43,7 +43,7 @@ function reviewProjection(field, value, format) {
     case "make":
     case "model": return value.label;
     case "registration": {
-      if (format === "d") return `${value.year}-${value.month}`;
+      if ((format === "d" || format === "e")) return `${value.year}-${value.month}`;
       const month = value.month === undefined ? "" : String(value.month).padStart(2, "0");
       return format === "b"
         ? `${value.year}/${month}${value.kind === "first_registration" ? "" : value.kind}`
@@ -75,9 +75,10 @@ const GOLDS = {
   b: "review-astra-2026-12-02-b.txt",
   c: "review-astra-2026-12-02-c.tsv",
   d: "review-astra-2026-12-02-d.txt",
+  e: "review-astra-2026-12-02-e.txt",
 };
 
-// D uses the reviewer's explicit split. The earlier untagged samples are
+// D and E use the reviewer's explicit split. The earlier untagged samples are
 // classified by content: competing vehicles, unrelated specifications, finance,
 // prior prices, negation, and quoted or hostile text are stress cases.
 function isOrdinary(format, id) {
@@ -85,20 +86,20 @@ function isOrdinary(format, id) {
   const number = Number(/\d+$/u.exec(id)[0]);
   if (format === "b") return number <= 9;
   if (format === "c") return number <= 3 || number === 10;
-  return number <= 5;
+  return format === "d" ? number <= 5 : !id.startsWith("T");
 }
 
 function readReview(format) {
   const source = readFileSync(new URL(`../corpus/${GOLDS[format]}`, import.meta.url), "utf8");
   return source.trimEnd().split("\n").map((row, index) => {
     const [id, text, gold = ""] = format === "b" ? [`B${index + 1}`, ...row.split("|")] : row.split("|");
-    const tokens = gold === "-" ? [] : gold.trim().split(format === "d" ? ";" : /\s+/u).filter(Boolean);
+    const tokens = gold === "-" ? [] : gold.trim().split((format === "d" || format === "e") ? ";" : /\s+/u).filter(Boolean);
     const expected = Object.fromEntries(tokens.map((token) => {
       if (format === "b") return [reviewBField(token), token];
       const [field, value] = token.split("=");
       return [field === "power" ? "powerKw" : field, value];
     }));
-    return { id, text: format === "d" ? text.replaceAll("\\n", "\n") : text, expected, ordinary: isOrdinary(format, id) };
+    return { id, text: (format === "d" || format === "e") ? text.replaceAll("\\n", "\n") : text, expected, ordinary: isOrdinary(format, id) };
   });
 }
 
@@ -113,6 +114,14 @@ function percentile(values, p) {
 
 export function evaluateCorpus({ repetitions = 20 } = {}) {
   return { name: "Corpus du dépôt", ordinary: true, ...evaluate(corpus, undefined, repetitions) };
+}
+
+export function evaluateCorpusPartitions({ repetitions = 20 } = {}) {
+  return [true, false].map((ordinary) => ({
+    name: "Corpus du dépôt",
+    ordinary,
+    ...evaluate(corpus.filter((entry) => (entry.traps.length === 0) === ordinary), undefined, repetitions),
+  }));
 }
 
 export function evaluateReviews({ repetitions = 20 } = {}) {
@@ -174,6 +183,11 @@ function evaluate(entries, format, repetitions) {
       for (const span of field.evidence) {
         if (span.source !== "listing" || analysis.normalizedText.slice(span.start, span.end) !== span.excerpt || span.excerpt.trim() === "") {
           evidenceViolations.push({ id: entry.id, field: field.field });
+        }
+        const heading = span.heading;
+        if (heading && (heading.end > span.start || analysis.normalizedText.slice(heading.start, heading.end) !== heading.excerpt
+          || !heading.excerpt.trimEnd().endsWith(":"))) {
+          evidenceViolations.push({ id: entry.id, field: field.field, evidence: "heading" });
         }
         const window = span.sentence;
         if (!window || analysis.normalizedText.slice(window.start, window.end) !== window.excerpt
@@ -265,9 +279,9 @@ export function renderReport(report, reviews, environment) {
     "",
     `Généré par \x60pnpm --filter @auto-world/listing-parser eval\x60 (Node ${process.version}, ${environment}). Référence d’âge : décembre 2026.`,
     "",
-    "Le corpus du dépôt et les quatre jeux de revue sont fictifs. GPT-6.2 Astra a rédigé et annoté les jeux de revue le 2 décembre 2026 pour la PR 366. C conserve `/tmp/astra366.4zIryi/gold.tsv`. D conserve `/tmp/revue366-z0rmNr/gold.txt`. Ces jeux servent de garde-fous de régression.",
+    "Le corpus du dépôt et les cinq jeux de revue sont fictifs. GPT-6.2 Astra a rédigé et annoté les jeux de revue le 2 décembre 2026 pour la PR 366. C conserve `/tmp/astra366.4zIryi/gold.tsv`. D conserve `/tmp/revue366-z0rmNr/gold.txt`. E conserve `/tmp/revue366-5-sRC3qo/gold.txt`. Ces jeux servent de garde-fous de régression.",
     "",
-    "D reprend le classement du relevé Astra. A, B et C ont été ventilés à partir du texte selon la présence de pièges ciblés. Les lignes ordinaires retenues sont listées ci-dessous. Le reste de chaque jeu constitue les pièges.",
+    "D et E reprennent le classement d’Astra. Pour le corpus du dépôt, les annonces sans étiquette de piège sont classées comme réalistes. Le corpus complet reste mesuré. A, B et C ont été ventilés à partir du texte selon la présence de pièges ciblés. Les lignes ordinaires retenues sont listées ci-dessous. Le reste de chaque jeu constitue les pièges.",
     "",
     ...reviews.filter((sample) => sample.ordinary).map((sample) => `- ${sample.name} : ${sample.ids.join(", ")}`),
     "",
@@ -276,6 +290,6 @@ export function renderReport(report, reviews, environment) {
     `Corpus du dépôt et annonces ordinaires : précision déclarée ≥ ${PRECISION_THRESHOLD} par champ déclaré. Tous les jeux, pièges compris : zéro prix déclaré faux. Budget p95 : ${LATENCY_P95_BUDGET_MS} ms.`,
     "",
     ...renderSample("Corpus du dépôt", report),
-    ...reviews.flatMap((review) => renderSample(`${review.name} — ${review.ordinary ? "ordinaires" : "pièges"}`, review)),
+    ...reviews.flatMap((review) => renderSample(`${review.name} — ${review.ordinary ? "réalistes" : "pièges"}`, review)),
   ].join("\n");
 }

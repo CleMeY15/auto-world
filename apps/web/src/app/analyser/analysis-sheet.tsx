@@ -55,6 +55,9 @@ const CONFIRM_ACTION: Readonly<Record<ListingFieldName, string>> = {
 };
 
 const SUGGESTION_REASON: Readonly<Record<SuggestionReason, string>> = {
+  restricted_block: "L’intitulé du bloc ne rattache pas cette valeur au véhicule vendu.",
+  qualified_price: "Le texte qui suit le montant empêche de l’identifier comme prix total.",
+  contradictory_price_signal: "Un autre passage met en doute ce prix de vente.",
   limited_scope: "La phrase restreint ou met en doute cette valeur.",
   unlabeled_amount: "Montant sans libellé de prix de vente.",
   unlabeled_value: "Le contexte ne suffit pas à rattacher cette valeur au véhicule vendu.",
@@ -175,12 +178,13 @@ function CorrectionEditor({ field, analysis, reference, onSave, onCancel, onReve
 }
 
 function Excerpt({ span }: { readonly span: ListingEvidence }) {
-  const { sentence } = span;
+  const { heading, sentence } = span;
   if (!sentence) return <q className="analysis-excerpt">{span.excerpt}</q>;
   const start = sentence.valueStart - sentence.start;
   const end = sentence.valueEnd - sentence.start;
   return (
     <q className="analysis-excerpt">
+      {heading ? <>{heading.excerpt}<br /></> : null}
       {sentence.clippedStart ? "…" : null}{sentence.excerpt.slice(0, start)}
       <mark>{sentence.excerpt.slice(start, end)}</mark>
       {sentence.excerpt.slice(end)}{sentence.clippedEnd ? "…" : null}

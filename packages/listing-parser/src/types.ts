@@ -2,7 +2,7 @@ import type { MakeId, ModelId } from "@auto-world/vehicle-taxonomy";
 
 /** Maximum accepted listing length, in UTF-16 code units (the unit used by HTML `maxlength`). */
 export const LISTING_TEXT_MAX_LENGTH = 20_000;
-export const LISTING_PARSER_VERSION = "listing-parser/3";
+export const LISTING_PARSER_VERSION = "listing-parser/4";
 
 export type ListingLanguage = "fr" | "de" | "en" | "unknown";
 
@@ -56,6 +56,7 @@ export interface ListingEvidence {
   readonly start: number;
   readonly end: number;
   readonly excerpt: string;
+  readonly heading?: Pick<ListingEvidence, "start" | "end" | "excerpt">;
   /** Display span and matched value, in UTF-16 offsets into normalizedText. */
   readonly sentence?: {
     readonly start: number;
@@ -81,7 +82,7 @@ export type ExtractedField<K extends ListingFieldName> =
   | { readonly field: K; readonly origin: "confirmed"; readonly value: ListingFieldValues[K]; readonly evidence: readonly [ListingEvidence, ...ListingEvidence[]] }
   | { readonly field: K; readonly origin: "corrected"; readonly value: ListingFieldValues[K]; readonly evidence: readonly [UserEvidence]; readonly replaced: readonly ListingEvidence[] };
 
-export type SuggestionReason = "unlabeled_amount" | "unlabeled_value" | "several_vehicles" | "possibly_not_sold" | "limited_scope";
+export type SuggestionReason = "unlabeled_amount" | "unlabeled_value" | "several_vehicles" | "possibly_not_sold" | "limited_scope" | "restricted_block" | "qualified_price" | "contradictory_price_signal";
 
 export interface ListingSuggestion<K extends ListingFieldName = ListingFieldName> {
   readonly id: string;

@@ -156,19 +156,19 @@ test("only attributed or buyer-confirmed values drive derived checks", () => {
 
 
 test("sentence and block qualifications keep labeled candidates pending", () => {
-  for (const [text, field, suffix] of [
-    ["Prix : 740 € pour les barres de toit seules. Le tarif du véhicule sera donné au téléphone.", "price", "pour les barres de toit seules."],
+  for (const [text, field, suffix, reason = "limited_scope"] of [
+    ["Prix : 740 € pour les barres de toit seules. Le tarif du véhicule sera donné au téléphone.", "price", "pour les barres de toit seules.", "qualified_price"],
     ["Kilométrage : 900 km depuis le remplacement, kilométrage total inconnu.", "mileage", "kilométrage total inconnu."],
     ["Erstzulassung: 02/2018 laut Musterpapier des Nachbarstands.", "registration", "laut Musterpapier des Nachbarstands."],
     ["Country: France is the destination. Car location by appointment.", "country", "is the destination."],
     ["Fiche du véhicule de courtoisie\nKilométrage : 6 320 km\nCarburant : essence.", "fuel", "Carburant : essence."],
-    ["Données selon la fiche du vendeur précédent\nPuissance : 90 kW\n\nVéhicule proposé\nPuissance : 100 kW", "power", "Puissance : 90 kW"],
+    ["Données selon la fiche du vendeur précédent\nPuissance : 90 kW\n\nCaractéristiques :\nPuissance : 100 kW", "power", "Puissance : 90 kW"],
     ["Fictiva Selva\nJe cède uniquement les jantes, sans véhicule.", "make", "Fictiva Selva"],
   ]) {
     const analysis = analyze(text);
     const item = analysis.suggestions.find((suggestion) => suggestion.field === field);
     assert.ok(item, text);
-    assert.equal(item.reason, "limited_scope", text);
+    assert.equal(item.reason, reason, text);
     assert.ok(item.evidence[0].sentence.excerpt.endsWith(suffix), text);
     if (text.includes("100 kW")) assert.equal(analysis.fields.power?.value.kw, 100);
     else assert.equal(analysis.fields[field], undefined, text);
@@ -199,5 +199,72 @@ test("sentence evidence clips with exact offsets and retains the matched value",
   assert.equal(analysis.fields.price.value.amountMinor, 1_200_000);
   assert.equal(analysis.fields.price.evidence[0].sentence.excerpt, "Prix : 12 000 €.");
   const accented = analyze("Prix : 7 980 € avec les deux clés. Appelez le samedi.");
-  assert.equal(accented.fields.price.evidence[0].sentence.excerpt, "Prix : 7 980 € avec les deux clés.");
+  assert.equal(accented.suggestions.find((item) => item.field === "price").evidence[0].sentence.excerpt, "Prix : 7 980 € avec les deux clés.");
+});
+
+
+test("the fifth review's false prices stay pending with their reason and original text", () => {
+  for (const [text, reason, amount, heading] of [
+    ["Vends ma citadine sans les accessoires.\nGalerie de toit vendue à part :\nPrix : 325 €\nPour la voiture, appelez-moi.", "restricted_block", 32500, "Galerie de toit vendue à part :"],
+    ["Le véhicule n’est plus disponible, il reste le jeu de jantes.\nPrix : 680 € la paire.", "qualified_price", 68000],
+    ["Verkauf gegen Gebot. Hier die Angaben vom Gutachter:\nWiederbeschaffungswert\nPreis: 18.670 €\nBitte realistisches Angebot senden.", "restricted_block", 1867000, "Verkauf gegen Gebot. Hier die Angaben vom Gutachter:"],
+    ["Preis: 7.480 € zuzüglich zwingender Batterieablöse von 2.000 €. Nur komplett abzugeben.", "qualified_price", 748000],
+    ["Price: £5,830 per half share. Two owners selling jointly, both shares required.", "qualified_price", 583000],
+    ["Fiche assurance du véhicule\nValeur de remplacement\nPrix : 17 490 €\nJe prendrai la meilleure offre.", "contradictory_price_signal", 1749000],
+  ]) {
+    const analysis = analyze(text);
+    assert.equal(analysis.fields.price, undefined, text);
+    const item = analysis.suggestions.find((candidate) => candidate.field === "price" && candidate.value.amountMinor === amount);
+    assert.ok(item, text);
+    assert.equal(item.reason, reason, text);
+    assert.equal(item.evidence[0].heading?.excerpt, heading, text);
+    if (heading !== undefined) {
+      const span = item.evidence[0].heading;
+      assert.equal(text.slice(span.start, span.end), heading);
+    }
+  }
+});
+
+test("explicit price terms are accepted and unfamiliar suffixes and sale signals stay pending", () => {
+  for (const price of ["Prix : 8 930 € TTC, négociable", "Preis: 8.930 € VB statt 9.200 €",
+    "Price: £8,930 OBO (was £9,200).", "Prix : 8 930 € ~~9 200 €~~", "Price: £8,930 fixed."]) {
+    assert.equal(analyze(price).fields.price?.value.amountMinor, 893000, price);
+  }
+  for (const suffix of ["each", "la paire", "per quarter", "– applies to the wheels", "incl. a mandatory membership", "+ 1 800 €", "mit zusätzlicher Ablöse"]) {
+    const analysis = analyze(`Price: £8,930 ${suffix}`);
+    assert.equal(analysis.fields.price, undefined, suffix);
+    assert.equal(analysis.suggestions.find((item) => item.field === "price")?.reason, "qualified_price", suffix);
+  }
+  for (const signal of ["Prix sur demande", "Fahrzeugpreis auf Anfrage", "Vehicle no longer available.", "Offers invited.", "Pour la voiture, appelez-moi."]) {
+    const analysis = analyze(`Prix : 8 930 €\n${signal}`);
+    assert.equal(analysis.fields.price, undefined, signal);
+    assert.equal(analysis.suggestions.find((item) => item.field === "price")?.reason, "contradictory_price_signal", signal);
+  }
+});
+
+test("the block introducer applies to every field until the next heading or blank line", () => {
+  const analysis = analyze("Galerie de toit vendue à part :\nWerte für das Zubehör\nPrix : 325 €\nPuissance : 90 kW\nCaractéristiques :\nKilométrage : 75 000 km\nPuissance : 100 kW");
+  assert.equal(analysis.fields.mileage?.value.km, 75000);
+  assert.equal(analysis.fields.power?.value.kw, 100);
+  const suggestion = analysis.suggestions.find((item) => item.field === "power");
+  assert.equal(suggestion.reason, "restricted_block");
+  assert.equal(suggestion.evidence[0].heading.excerpt, "Galerie de toit vendue à part :");
+  assert.equal(analyze("Fictiva Ondine :\nPrix : 8 930 €").fields.price?.value.amountMinor, 893000);
+  assert.equal(analyze("Prix du porte-vélos :\nPrix : 325 €").fields.price, undefined);
+  assert.equal(analyze("Prix du porte-vélos :\n\nPrix : 325 €").fields.price, undefined);
+  assert.equal(analyze("Fictiva Selva — Galerie de toit vendue à part :\nPrix : 325 €").fields.price, undefined);
+});
+
+test("currency prefixes do not match inside words and a declared US country resolves a dollar sign", () => {
+  const analysis = analyze("Notre Imaginaut Orbis essence roule encore tous les jours. Compteur 147 620 km. À débattre sur place.");
+  assert.equal(analysis.fields.mileage?.value.km, 147620);
+  assert.equal(analysis.fields.price, undefined);
+  assert.ok(!analysis.suggestions.some((item) => item.field === "price"));
+  for (const prefix of ["ailleursEUR", "exCHF", "auditGBP", "dontUSD", "trucKRW", "transfr."]) {
+    assert.deepEqual(analyze(`Prix : ${prefix} 8 930`).suggestions.filter((item) => item.field === "price"), [], prefix);
+  }
+  assert.deepEqual(analyze("Price: $9,735\nLocation: United States").fields.price?.value, { amountMinor: 973500, currency: "USD" });
+  assert.equal(analyze("Price: $9,735\nUS destination.").fields.price, undefined);
+  assert.equal(analyze("Carrosserie : break").fields.body?.value, "wagon");
+  assert.equal(analyze("Karosserie: Limousine").fields.body?.value, "sedan");
 });

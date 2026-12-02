@@ -221,7 +221,7 @@ test("copy is neutral, French and never repeats listing text in questions", () =
   for (const check of analysis.checks) assert.ok(checkMessage(check).length > 20);
   assert.equal(requestCopy({ id: "administrative_status", kind: "document" }).link.href, "/historique-vehicule");
   assert.equal(requestCopy({ id: "import_documents", kind: "document" }).link.href, "/importation");
-  const declared = analysed("Imaginaut Orbis 2017\nPuissance : 120 kW (163 ch). Mileage: 64,000 miles. Prix : 9 800 €, mise en circulation : 06/2017");
+  const declared = analysed("Imaginaut Orbis 2017\nPuissance : 120 kW (163 ch). Mileage: 64,000 miles. Mise en circulation : 06/2017. Prix : 9 800 €");
   assert.equal(formatFieldValue(declared.fields.registration), "juin 2017");
   assert.equal(formatFieldValue(declared.fields.power), "120 kW (163 ch)");
   assert.match(formatFieldValue(declared.fields.mileage), /^64\u202F000 miles \(soit environ 102\u202F998 km\)$/u);
