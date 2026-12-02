@@ -204,6 +204,32 @@ test("tout doublon divergent laisse le formulaire et le calcul vides", async ({ 
   await expect(result(page).getByText(total)).toBeVisible();
 });
 
+test("« Aller au contenu » au clavier conserve le lien partagé et l’avis de ressaisie", async ({ page }) => {
+  const valid = `/carte-grise#carte-grise?${new URLSearchParams(sharedOrdinary)}`;
+  await page.goto(valid);
+  await expect(result(page).getByText(total)).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Aller au contenu" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main#main")).toBeFocused();
+  expect(new URL(page.url()).hash).toContain("carte-grise?");
+  await expect(result(page).getByText(total)).toBeVisible();
+
+  const contradictory = new URLSearchParams(sharedOrdinary);
+  contradictory.append("power", "6");
+  // A fragment-only navigation keeps focus on <main>; start from a fresh document.
+  await page.goto("about:blank");
+  await page.goto(`/carte-grise#carte-grise?${contradictory}`);
+  const notice = page.getByRole("status").filter({ hasText: "Ce lien contient des valeurs contradictoires. Vérifiez et ressaisissez votre situation." });
+  await expect(notice).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Aller au contenu" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main#main")).toBeFocused();
+  expect(new URL(page.url()).hash).toContain("power=6");
+  await expect(notice).toBeVisible();
+});
+
 test("l’envoi antérieur à la délivrance reste indéterminé sans type de date", async ({ page }) => {
   const params = new URLSearchParams({ ...sharedOrdinary, issue: "2026-12-03" });
   params.delete("timing");

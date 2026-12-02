@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ProductWordmark } from "../product-wordmark";
 import "../guide.css";
 import { RegistrationCalculator } from "./registration-calculator";
+import { SkipToMain } from "./skip-to-main";
 
 export const metadata: Metadata = {
   title: "Estimer ma carte grise — AutoFindex",
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 export default function RegistrationGuidePage() {
   return (
     <>
-      <a className="site-skip" href="#main">Aller au contenu</a>
+      <SkipToMain />
       <header className="site-header site-container guide-header">
         <ProductWordmark />
         <a className="site-nav" href="/">Accueil</a>
