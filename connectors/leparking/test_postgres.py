@@ -456,6 +456,39 @@ class Database(unittest.TestCase):
             self.assertEqual(invoke([*args, "priority"])["status"], "complete")
             self.assertEqual(requested, ["2", "3", "1"])
 
+    def test_next_segment_interleaves_brands(self):
+        with self.private_service() as (db, _root, _invoke, _fetch):
+            with db, db.cursor() as cur:
+                cur.execute("SET search_path=aw_leparking,pg_catalog")
+                cur.execute(
+                    """INSERT INTO segment (month,brand,country,brand_id,country_id,year_min,year_max,
+                                            expected,capped,status,previous_ids)
+                       SELECT date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC')::date,
+                              brand, country, brand_id, country_id, NULL, NULL, 100, false, status, ids
+                         FROM (VALUES
+                           ('AUDI','FRANCE','1','10','active',ARRAY['A1','A2','A3']),
+                           ('BMW','FRANCE','2','10','pending','{}'::text[]),
+                           ('ZOE','FRANCE','3','10','done',ARRAY['Z1']),
+                           ('CUPRA','ESPAGNE','4','20','pending','{}'::text[])
+                         ) v(brand,country,brand_id,country_id,status,ids)"""
+                )
+
+            def pick(order):
+                with db, db.cursor() as cur:
+                    cur.execute("SET search_path=aw_leparking,pg_catalog")
+                    cur.execute(segments.next_segment_sql(), (order,))
+                    return cur.fetchone()[1]
+
+            # The least advanced French brand goes first, whatever its brand_id.
+            self.assertEqual(pick(["FRANCE"]), "BMW")
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "UPDATE aw_leparking.segment SET previous_ids=ARRAY['B1','B2','B3','B4'] WHERE brand='BMW'"
+                )
+            self.assertEqual(pick(["FRANCE"]), "AUDI")
+            # Country priority still comes before brand progress.
+            self.assertEqual(pick(["ESPAGNE", "FRANCE"]), "CUPRA")
+
     def test_plan_writer_privileges(self):
         with self.private_service() as (db, _, _, _):
             statements = ["UPDATE segment SET model_id='0'"]
