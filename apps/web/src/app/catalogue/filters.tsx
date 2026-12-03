@@ -87,17 +87,25 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
   useEffect(() => {
     if (!needsModels) return;
     const controller = new AbortController();
-    if (!navigator.onLine) {
+    const offline = () => {
+      controller.abort();
       setFailedBrand(brand);
-      return;
+    };
+    async function loadModels() {
+      if (!navigator.onLine) throw new Error();
+      const response = await fetch("/catalogue/apercu?" + new URLSearchParams({ facet: "models", brand }), {
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (!controller.signal.aborted) setLoaded({ brand, models: data.models });
     }
-    fetch("/catalogue/apercu?" + new URLSearchParams({ facet: "models", brand }), { signal: controller.signal })
-      .then(async response => {
-        if (!response.ok) throw new Error();
-        const data = await response.json();
-        if (!controller.signal.aborted) setLoaded({ brand, models: data.models });
-      }).catch(() => { if (!controller.signal.aborted) setFailedBrand(brand); });
-    return () => controller.abort();
+    window.addEventListener("offline", offline);
+    loadModels().catch(() => { if (!controller.signal.aborted) setFailedBrand(brand); });
+    return () => {
+      controller.abort();
+      window.removeEventListener("offline", offline);
+    };
   }, [brand, needsModels, attempt]);
 
   useEffect(() => {

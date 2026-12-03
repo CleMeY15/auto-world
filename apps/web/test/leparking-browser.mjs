@@ -140,27 +140,30 @@ try {
         await expect(page.locator('[name="upholstery"], [name="doors"], [name="seatsMin"], [name="firstOwner"], [name="serviceBook"], [name="inspectionValid"]')).toHaveCount(0);
         await expect(page.locator('a[href*="/tools/"], a[href*="leboncoin"]')).toHaveCount(0);
         await expect(page.getByRole("link", { name: /Voir l'annonce sur Le Parking/ }).first()).toHaveAttribute("href", rows[0].detail_url);
+        await page.keyboard.press("Tab");
         await capture("liste");
         assert.deepEqual(await page.locator("#catalogue-brand option").allTextContents(), ["Toutes les marques", ...Object.keys(taxonomy)]);
-        await page.locator("#priceMax").click();
         assert.equal(previews.length, 0);
         const status = page.locator(".catalogue-count [role=status]");
         await expect(status).toBeEmpty();
         await expect(status).toHaveAttribute("aria-atomic", "true");
         const previewRoute = "**/catalogue/apercu?**";
-        let pendingModels;
+        let failModels, failCount;
+        const modelsResponse = new Promise(resolve => { failModels = resolve; });
+        const countResponse = new Promise(resolve => { failCount = resolve; });
         await page.route(previewRoute, async route => {
-          if (new URL(route.request().url()).searchParams.has("facet")) {
-            await new Promise(resolve => { pendingModels = resolve; });
-          }
+          await (new URL(route.request().url()).searchParams.has("facet") ? modelsResponse : countResponse);
           await route.fulfill({ status: 503 });
         });
         await page.locator("#catalogue-brand").selectOption("Renault");
         const modelSelect = page.locator("#catalogue-model");
         await expect(modelSelect).toHaveAttribute("aria-busy", "true");
         await expect(modelSelect.locator("option:checked")).toHaveText("Chargement des modèles…");
+        await expect(page.locator(".catalogue-count [aria-hidden=true]")).toHaveText("Calcul en cours…");
+        await expect(status).toBeEmpty();
+        failCount();
         await expect(status).toHaveText("Nombre indisponible — les filtres restent applicables");
-        pendingModels();
+        failModels();
         const retryModels = page.getByRole("button", { name: "Réessayer" });
         await expect(retryModels).toBeVisible();
         await expect(page.getByRole("button", { name: "Appliquer les filtres" })).toBeEnabled();
