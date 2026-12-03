@@ -52,7 +52,7 @@ def display_name(brand, index_label=""):
         return word.title()
 
     display = re.sub(r"[^\W_]+", format_word, brand)
-    return re.sub(r"\bM[cC][ -]?([A-Za-z])", lambda m: "Mc" + m[1].upper(), display)
+    return re.sub(r"\bMc[ -]?([A-Za-z])", lambda m: "Mc" + m[1].upper(), display)
 
 
 def models(body, brand, url, index_label=""):

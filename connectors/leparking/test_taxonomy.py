@@ -110,12 +110,19 @@ class DirectoryEvidence(unittest.TestCase):
             ).read_bytes()
             url = taxonomy.BASE + slug + ".html"
             self.assertEqual(len(taxonomy.models(body, slug.upper(), url)[1]), count)
-            with self.assertRaisesRegex(ValueError, "unrecognized_page"):
-                taxonomy.models(
-                    body.replace(f"{count} modèle".encode(), b"0 modele"),
-                    slug.upper(),
-                    url,
-                )
+            marker = f"{count} modèle".encode()
+            first = body.index(b"<li")
+            second = body.index(b"<li", first + 3)
+            for damaged in (
+                body.replace(marker, f"{count - 1} modèle".encode()),
+                body.replace(marker, f"{count + 1} modèle".encode()),
+                body[:first] + body[second:],
+            ):
+                with (
+                    self.subTest(slug=slug),
+                    self.assertRaisesRegex(ValueError, "unrecognized_page"),
+                ):
+                    taxonomy.models(damaged, slug.upper(), url)
 
     def test_archived_brand_displays(self):
         fixture = Path(__file__).parent / "fixtures/taxonomy/display-index.html"
@@ -183,6 +190,9 @@ class DirectoryEvidence(unittest.TestCase):
             "MAN",
             "DAF",
             "McLaren",
+            "MCC",
+            "MCW",
+            "MV Agusta",
             "Mercedes-Benz",
             "Land Rover",
             "Alfa Romeo",

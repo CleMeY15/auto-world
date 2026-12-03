@@ -12,4 +12,5 @@ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
  WITH old AS (DELETE FROM aw_leparking.taxonomy RETURNING *)
  SELECT brand, brand_display, model, brand_slug, model_id, seen_at FROM old WHERE brand = ANY(failed)
 $$;
+DROP FUNCTION IF EXISTS aw_leparking.taxonomy_brand_display(text);
 COMMIT;
