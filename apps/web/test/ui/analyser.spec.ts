@@ -282,8 +282,11 @@ test("an unreadable stored comparison can be reset", async ({ page }, testInfo) 
   await capture(page, testInfo, "storage-error");
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Réinitialiser la comparaison" }).click();
+  // The empty hint is already visible next to the corrupt banner, so wait for the
+  // asynchronous reset itself: the banner's button disappears, then storage is cleared.
+  await expect(page.getByRole("button", { name: "Réinitialiser la comparaison" })).toBeHidden();
   await expect(page.getByText(/Ajoutez jusqu’à trois annonces analysées/u)).toBeVisible();
-  expect(await page.evaluate((key) => localStorage.getItem(key), KEY)).toBeNull();
+  await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), KEY)).toBeNull();
 });
 
 test("captures and audits light, dark and 200 % text at phone and desktop widths", async ({ page }, testInfo) => {
