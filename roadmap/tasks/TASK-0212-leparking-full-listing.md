@@ -20,4 +20,4 @@ premier lot appartiennent au pilote après revue.
 
 Développement : GPT-6.2 Astra via Codex direct VPS. Correctif N-1/N-2 : Claude Opus 5.5 (pilote).
 
-Défaut mineur restant, soumis au propriétaire après le dernier tour de revue autorisé : si `nb_results` vaut le nombre JSON `1e309`, `segments.context()` lève `OverflowError`. Le run se termine alors en `interrupted` au lieu de `unrecognized_page`, et la page n'est pas persistée. Aucune écriture d'annonce n'a lieu. Correctif possible : ajouter `OverflowError` aux exceptions interceptées dans `segments.py`.
+Défaut mineur restant, soumis au propriétaire après le dernier tour de revue autorisé : si `nb_results` vaut le nombre JSON `1e309`, `segments.context()` lève `OverflowError`. Le run se termine alors en `interrupted` au lieu de `unrecognized_page`, et la page n'est pas persistée. Aucune écriture d'annonce n'a lieu. Le 3 décembre 2026, le propriétaire a demandé de le corriger sans nouvelle revue. `OverflowError` est maintenant intercepté, avec un sous-test `nb_results overflow`. Ce correctif n'a pas été relu par un relecteur indépendant.

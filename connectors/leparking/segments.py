@@ -61,7 +61,7 @@ def context(tree):
     try:
         years = ctx["sliders"]["millesime"]
         int(ctx["nb_results"]), int(years["min"]), int(years["max"])
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, OverflowError):
         raise ValueError("unrecognized_page") from None
     return ctx
 

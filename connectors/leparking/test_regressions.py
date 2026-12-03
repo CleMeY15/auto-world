@@ -187,6 +187,7 @@ class Regressions(unittest.TestCase):
             "no sliders": good.replace(',"sliders":{"millesime":{"min":"2000","max":"2020"}}', ""),
             "nb_results not numeric": good.replace('"nb_results":"2"', '"nb_results":"beaucoup"'),
             "max not numeric": good.replace('"max":"2020"', '"max":null'),
+            "nb_results overflow": good.replace('"nb_results":"2"', '"nb_results":1e309'),
         }
         form = {"ajax": good, "tab": "{}"}
         tree = segments.document(page(FORM.replace(base, good)))
