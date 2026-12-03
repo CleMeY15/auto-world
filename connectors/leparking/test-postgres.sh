@@ -47,10 +47,21 @@ fi
 grep -F 'apply 005.down.sql before 004.down.sql' "$tmp/rollback.log"
 rm "$tmp/rollback.log"
 psql_test -c "SELECT 'aw_leparking.current_identity'::regclass, 'aw_leparking.choices_identity'::regclass"
+if psql_test < migrations/006.up.sql >"$tmp/missing-role.log" 2>&1; then exit 1; fi
+grep -F 'missing role aw_leparking_writer' "$tmp/missing-role.log"
+rm "$tmp/missing-role.log"
 psql_test -c "CREATE ROLE aw_leparking_writer LOGIN; CREATE ROLE af_rust_export_reader LOGIN; GRANT USAGE ON SCHEMA aw_leparking TO aw_leparking_writer, af_rust_export_reader"
 psql_test < migrations/006.up.sql
+psql_test < migrations/006.up.sql
+psql_test -c "SELECT 1 / (has_table_privilege('aw_leparking_writer','aw_leparking.taxonomy','INSERT') AND NOT has_table_privilege('aw_leparking_writer','aw_leparking.taxonomy','UPDATE'))::int"
+for n in 005 004; do
+  if psql_test < "migrations/$n.down.sql" >"$tmp/rollback.log" 2>&1; then exit 1; fi
+  grep -F "apply 006.down.sql before $n.down.sql" "$tmp/rollback.log"
+done
+rm "$tmp/rollback.log"
 python -m unittest -v test_taxonomy
 psql_test < migrations/006.down.sql
-psql_test -c "SELECT 1 / (to_regclass('aw_leparking.taxonomy') IS NULL AND to_regprocedure('aw_leparking.clear_taxonomy()') IS NULL)::int"
+psql_test < migrations/006.down.sql
+psql_test -c "SELECT 1 / (to_regclass('aw_leparking.taxonomy') IS NULL AND to_regprocedure('aw_leparking.clear_taxonomy(text[])') IS NULL)::int"
 psql_test < migrations/005.down.sql
 psql_test < migrations/004.down.sql

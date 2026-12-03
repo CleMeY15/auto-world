@@ -236,7 +236,10 @@ def segmented(db, args, root, run):
         brand = criteria["id_marque"][0]
         country = criteria.get("id_pays", ["all"])[0]
         years = ctx["sliders"]["millesime"]
-        url = segments.ROOT + f"plan-{brand}-{country}-{years.get('cur_min') or 0}-{years.get('cur_max') or 0}.html"
+        url = (
+            segments.ROOT
+            + f"plan-{brand}-{country}-{years.get('cur_min') or 0}-{years.get('cur_max') or 0}.html"
+        )
         return request(form, url=url)[0]
 
     try:
@@ -356,6 +359,7 @@ def main():
             print(json.dumps(storage.reenrich(db, roots, runs)))
             return 0
         root = archive.archive_root(args.archive)
+        details: dict = {}
         if args.command == "import-archive":
             run = str(args.run)
             outcome = replay(db, root, run, args.max_listings)
@@ -367,17 +371,31 @@ def main():
                 if args.command == "taxonomy":
 
                     def request(url):
-                        body, record = request_page(
-                            db, root, run, url, None, 0, 1.5, attempts=1
-                        )
+                        try:
+                            body, record = request_page(
+                                db, root, run, url, None, 0, 1.5, attempts=1
+                            )
+                        except RequestFailure as exc:
+                            raise ValueError(str(exc)) from exc
                         storage.save(db, record, [], 0)
                         return body, record
 
                     try:
-                        taxonomy.refresh(db, root, request)
+                        taxonomy.refresh(db, root, request, details)
                         outcome = "complete"
-                    except (RequestFailure, ValueError) as error:
+                    except ValueError as error:
                         outcome = str(error)
+                        if outcome not in {
+                            "blocked",
+                            "unrecognized_page",
+                            "archive_integrity",
+                            "too_many_failed_brands",
+                            "http_error",
+                            "network_error",
+                            "server_error",
+                            "tls_error",
+                        }:
+                            raise
                 elif args.command in ("plan", "collect-segments"):
                     outcome = segmented(db, args, root, run)
                 else:
@@ -386,7 +404,7 @@ def main():
                 storage.finish(db, run, "interrupted")
                 raise
         storage.finish(db, run, outcome)
-        print(json.dumps({"run": run, "status": outcome}))
+        print(json.dumps({"run": run, "status": outcome, **details}))
         return (
             0
             if outcome in {"complete", "limit_reached", "archive_imported", "planned"}

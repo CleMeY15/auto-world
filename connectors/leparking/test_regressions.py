@@ -184,10 +184,16 @@ class Regressions(unittest.TestCase):
         base = '{"tab_id":"t0","query":"critères réels","cur_page":1}'
         variants = {
             "no nb_results": good.replace(',"nb_results":"2"', ""),
-            "no sliders": good.replace(',"sliders":{"millesime":{"min":"2000","max":"2020"}}', ""),
-            "nb_results not numeric": good.replace('"nb_results":"2"', '"nb_results":"beaucoup"'),
+            "no sliders": good.replace(
+                ',"sliders":{"millesime":{"min":"2000","max":"2020"}}', ""
+            ),
+            "nb_results not numeric": good.replace(
+                '"nb_results":"2"', '"nb_results":"beaucoup"'
+            ),
             "max not numeric": good.replace('"max":"2020"', '"max":null'),
-            "nb_results overflow": good.replace('"nb_results":"2"', '"nb_results":1e309'),
+            "nb_results overflow": good.replace(
+                '"nb_results":"2"', '"nb_results":1e309'
+            ),
         }
         form = {"ajax": good, "tab": "{}"}
         tree = segments.document(page(FORM.replace(base, good)))
@@ -197,4 +203,3 @@ class Regressions(unittest.TestCase):
                 tree = segments.document(page(FORM.replace(base, ctx)))
                 with self.assertRaisesRegex(ValueError, "^unrecognized_page$"):
                     segments.check_filter(tree, form)
-

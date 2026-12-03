@@ -28,9 +28,9 @@ LABEL = """<li data-id-modele="42"><div class="btn-view-link">
 class Directory(unittest.TestCase):
     def test_normal_and_empty(self):
         self.assertEqual(
-            taxonomy.models(page(1, LABEL), "AUDI", URL), [("A4 AVANT", "42")]
+            taxonomy.models(page(1, LABEL), "AUDI", URL)[1], [("A4 AVANT", "42")]
         )
-        self.assertEqual(taxonomy.models(page(0), "AUDI", URL), [(None, None)])
+        self.assertEqual(taxonomy.models(page(0), "AUDI", URL)[1], [(None, None)])
 
     def test_unrecognized(self):
         for body in (b"<main/>", page(2, LABEL), page(0).replace(b"AUDI", b"AC")):
@@ -39,7 +39,7 @@ class Directory(unittest.TestCase):
 
     def test_blocked(self):
         with self.assertRaisesRegex(ValueError, "blocked"):
-            taxonomy.models(page(0) + b"challenge-form", "AUDI", URL)
+            taxonomy.models(b"<main>challenge-form</main>", "AUDI", URL)
 
     @unittest.skipUnless(os.environ.get("AW0211_TEST_SOCKET"), "run test-postgres.sh")
     def test_resume_and_replace_as_writer(self):
@@ -88,3 +88,177 @@ class Directory(unittest.TestCase):
                     "SELECT brand_key, model_key, model FROM aw_leparking.taxonomy"
                 )
                 self.assertEqual(cur.fetchall(), [("audi", None, None)])
+
+
+class DirectoryEvidence(unittest.TestCase):
+    def test_december_captures(self):
+        for slug, count, first in (("audi", 62, "100 AVANT"), ("acrea", 1, "ZEST")):
+            body = (
+                Path(__file__).parent / "fixtures/taxonomy" / (slug + ".html")
+            ).read_bytes()
+            display, labels = taxonomy.models(
+                body + b"captcha", slug.upper(), taxonomy.BASE + slug + ".html"
+            )
+            self.assertEqual(
+                (display, len(labels), labels[0]), (slug.title(), count, (first, None))
+            )
+
+    def test_display(self):
+        self.assertEqual(
+            taxonomy.models(page(0).replace(b"AUDI", b"AuDi"), "AUDI", URL)[0], "AuDi"
+        )
+        for acronym in ("BMW", "MG", "DS", "GMC"):
+            self.assertEqual(taxonomy.display_name(acronym), acronym)
+
+    def test_expired_checkpoint(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkpoint = root / "taxonomy.checkpoint"
+            checkpoint.write_text("obsolete contents")
+            os.utime(checkpoint, (1, 1))
+
+            def request(url):
+                self.assertEqual(url, taxonomy.segments.INDEX)
+                raise ValueError("blocked")
+
+            with self.assertRaisesRegex(ValueError, "blocked"):
+                taxonomy.refresh(None, root, request)
+
+    def test_cli_wiring(self):
+        import json
+        from unittest.mock import MagicMock, patch
+
+        import cli
+
+        with (
+            TemporaryDirectory() as tmp,
+            (
+                patch(
+                    "sys.argv",
+                    ["cli", "--service", "example", "taxonomy", "--archive", tmp],
+                )
+            ),
+            patch.object(cli.psycopg2, "connect", return_value=MagicMock()),
+            patch.object(cli.storage, "start"),
+            patch.object(cli.storage, "save"),
+            patch.object(cli.storage, "finish"),
+            patch.object(cli.time, "sleep") as sleep,
+            patch.object(cli.Fetcher, "get") as get,
+        ):
+            get.side_effect = [
+                type("Response", (), {"body": body, "status": status})
+                for body, status in [
+                    (b'<a href="modeles/audi.html">AUDI</a>', 200),
+                    (b"", 503),
+                ]
+            ]
+            self.assertEqual(cli.main(), 2)
+            self.assertEqual(
+                [call.args[0] for call in get.call_args_list],
+                [taxonomy.segments.INDEX, URL],
+            )
+            self.assertTrue(
+                all(call.kwargs["retries"] == 1 for call in get.call_args_list)
+            )
+            self.assertEqual(sleep.call_count, 2)
+            self.assertTrue(all(call.args[0] >= 1.5 for call in sleep.call_args_list))
+            (Path(tmp) / "taxonomy.checkpoint").write_text("{")
+            with self.assertRaises(json.JSONDecodeError):
+                cli.main()
+
+
+@unittest.skipUnless(os.environ.get("AW0211_TEST_SOCKET"), "run test-postgres.sh")
+class Publication(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+        def connect(user):
+            db = psycopg2.connect(
+                host=os.environ["AW0211_TEST_SOCKET"],
+                dbname="aw0211_disposable",
+                user=user,
+            )
+            self.addCleanup(db.close)
+            return db
+
+        self.writer = connect("aw_leparking_writer")
+        self.reader = connect("af_rust_export_reader")
+        self.pages: dict[str, bytes] = {}
+        self.receipt: dict = {}
+        self.brands: dict[str, str] = {}
+
+    def add_brand(self, slug, name, labels=LABEL):
+        self.brands[slug] = name
+        url = taxonomy.BASE + slug + ".html"
+        self.pages[url] = (
+            page(labels.count("<li"), labels)
+            .replace(URL.encode(), url.encode())
+            .replace(b"AUDI", name.encode())
+        )
+
+    def publish(self):
+        self.pages[taxonomy.segments.INDEX] = (
+            "".join(
+                f'<a href="modeles/{slug}.html">{name}</a>'
+                for slug, name in self.brands.items()
+            ).encode()
+            + b"captcha"
+        )
+
+        def request(url):
+            if url not in self.pages:
+                raise ValueError("http_error")
+            body = self.pages[url]
+            return body, archive.capture(self.root, str(uuid4()), body, url, 200, 0)
+
+        taxonomy.refresh(self.writer, self.root, request, self.receipt)
+
+    def snapshot(self):
+        with self.reader.cursor() as cur:
+            cur.execute(
+                "SELECT brand,brand_display,model,seen_at FROM aw_leparking.taxonomy ORDER BY brand,model"
+            )
+            return cur.fetchall()
+
+    def test_model_collision(self):
+        self.add_brand(
+            "bmw",
+            "BMW",
+            LABEL.replace("A4 AVANT", "SÉRIE 3") + LABEL.replace("A4 AVANT", "SERIE 3"),
+        )
+        self.publish()
+        self.assertEqual([r[:3] for r in self.snapshot()], [("BMW", "BMW", "SÉRIE 3")])
+        self.assertEqual(self.receipt["collisions"], 1)
+
+    def test_brand_collision(self):
+        self.add_brand("ac", "ÁC", "")
+        self.add_brand("ac-two", "AC", "")
+        self.publish()
+        self.assertEqual([r[:3] for r in self.snapshot()], [("ÁC", "Ác", None)])
+        self.assertEqual(self.receipt["collisions"], 1)
+
+    def test_failure_threshold_and_preservation(self):
+        for i in range(20):
+            self.add_brand(f"brand-{i}", f"BRAND {i}")
+        self.publish()
+        original = self.snapshot()
+        del self.pages[taxonomy.BASE + "brand-0.html"]
+        self.publish()
+        self.assertEqual(self.receipt["failed_brands"], ["BRAND 0"])
+        self.assertEqual(original[0], self.snapshot()[0])
+        del self.brands["brand-0"]
+        self.brands["new"] = "NEW"
+        self.publish()
+        self.assertEqual(self.snapshot()[-1][:3], ("NEW", "New", None))
+        before = self.snapshot()
+        self.pages[taxonomy.BASE + "brand-1.html"] = b"<main>unknown</main>"
+        with self.assertRaisesRegex(ValueError, "too_many_failed_brands"):
+            self.publish()
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.receipt["failed_brands"], ["BRAND 1", "NEW"])
+        self.pages[taxonomy.BASE + "brand-1.html"] = b"captcha"
+        with self.assertRaisesRegex(ValueError, "blocked"):
+            self.publish()
+        self.assertEqual(self.snapshot(), before)

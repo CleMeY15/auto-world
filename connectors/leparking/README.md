@@ -217,12 +217,16 @@ python cli.py --service aw_leparking_writer taxonomy --archive "$ARCHIVE"
 
 La commande lit l’index A–Z et une page par marque, archive chaque réponse
 et attend au moins 1,5 s avant chaque GET. Elle utilise le verrou du collecteur.
-Les pages sont hors quota d’annonces. Une interruption, un défi, une erreur
-HTTP ou une structure inconnue laisse le dernier référentiel publié accessible.
-Après examen du reçu, relancer avec la même archive privée pour reprendre
-les pages validées. La publication remplace le contenu de
-`aw_leparking.taxonomy` dans une transaction. Une marque dont le compteur
-indique zéro possède une ligne avec modèle NULL. Les lecteurs peuvent
-joindre les clés aux projections du catalogue. Pour revenir à 005, arrêter
+Les pages sont hors quota d’annonces. Un défi arrête le run. Si au plus 5 %
+des marques ont une erreur HTTP de page ou une structure inconnue, la publication
+conserve leurs lignes précédentes, ou produit une ligne marque seule pour une
+nouvelle marque. Au-delà du seuil, le référentiel reste intact. Le reçu JSON
+liste les marques en échec et compte les collisions de clés ; le premier
+libellé dans l’ordre des pages gagne. Les erreurs de transport, TLS et serveur
+interrompent le run. Relancer avec la même archive privée pour reprendre les
+pages validées. Après sept jours, la reprise expire et l’index est relu.
+La publication remplace le contenu de `aw_leparking.taxonomy` dans une transaction.
+Un compteur de zéro donne un modèle NULL. Les filtres affichent `brand_display`
+et joignent les clés du catalogue ; `brand` conserve le libellé en majuscules. Pour revenir à 005, arrêter
 la commande, sauvegarder le référentiel si nécessaire et appliquer
 `migrations/006.down.sql`.

@@ -1,5 +1,10 @@
 \set ON_ERROR_STOP on
 DO $$ BEGIN
+ IF to_regclass('aw_leparking.taxonomy') IS NOT NULL THEN
+   RAISE EXCEPTION 'apply 006.down.sql before 004.down.sql';
+ END IF;
+END $$;
+DO $$ BEGIN
  IF to_regclass('aw_leparking.catalog_refresh_metrics') IS NOT NULL THEN
    RAISE EXCEPTION 'apply 005.down.sql before 004.down.sql';
  END IF;
