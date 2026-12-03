@@ -37,6 +37,7 @@ const modelTerms = new Set(Object.values(vocabulary).flat().flatMap(model => fol
 const socketDir = await mkdtemp(join(tmpdir(), "catalogue-browser-"));
 const socket = join(socketDir, "reader.sock");
 process.env.NODE_ENV = "production";
+process.env.LEBONCOIN_CATALOGUE_ENABLED = "1"; // Exercise the reactivated catalogue with synthetic fixtures.
 process.env.AUTOFIND_PRIVATE_CATALOG = "1";
 const nextApp = next({ dir: fileURLToPath(new URL("../", import.meta.url)), dev: false, hostname: "127.0.0.1" });
 const directory = new URL("../test-results/catalogue-prive/", import.meta.url);

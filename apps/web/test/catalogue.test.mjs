@@ -139,7 +139,7 @@ test("the private release uses the Unix reader and disables every demo backend",
     assert.equal(resolveDemoBackendMode({ ...environment, AUTO_WORLD_WEB_BACKEND: backend }), "disabled");
   }
 
-  const saved = { NODE_ENV: process.env.NODE_ENV, AUTOFIND_PRIVATE_CATALOG: process.env.AUTOFIND_PRIVATE_CATALOG };
+  const saved = { LEBONCOIN_CATALOGUE_ENABLED: process.env.LEBONCOIN_CATALOGUE_ENABLED, NODE_ENV: process.env.NODE_ENV, AUTOFIND_PRIVATE_CATALOG: process.env.AUTOFIND_PRIVATE_CATALOG };
   const temp = await mkdtemp(join(tmpdir(), "autofind-reader-test-"));
   const socket = join(temp, "reader.sock");
   let status = 200;
@@ -166,6 +166,7 @@ test("the private release uses the Unix reader and disables every demo backend",
     return get({ ...options, socketPath: socket }, callback);
   });
   process.env.NODE_ENV = "production";
+  process.env.LEBONCOIN_CATALOGUE_ENABLED = "1";
   delete process.env.AUTOFIND_PRIVATE_CATALOG;
   await assert.rejects(fetchDetail("42"), /catalog_disabled/);
   assert.equal(request, undefined);

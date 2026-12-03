@@ -29,6 +29,7 @@ jobs:
           sudo apt-get install -y python3-psycopg2 python3-django python3-gunicorn nginx
       - name: Test native export ingestion with synthetic files
         env:
+          LEBONCOIN_CATALOGUE_ENABLED: "1"
           AUTOFIND_TEST_POSTGRES_IMAGE: postgres@sha256:67f41722b7a8cbdb868a44a4995c846eddfdc2973bccb291ce937dce88ad5675
         working-directory: connectors/leboncoin-spike/rust-export
         run: |

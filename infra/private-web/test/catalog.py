@@ -108,14 +108,34 @@ class Gateway(unittest.TestCase):
 class Preflight(unittest.TestCase):
     rendered = b'<section data-catalog-dataset="autoworld/leboncoin"></section><a href="/acces/deconnexion">Sortir</a>'
 
-    def probe(self, payload, rendered=None, session=401, api=200):
-        replies = [(session, b""), (api, json.dumps(payload).encode()), (200, self.rendered if rendered is None else rendered)]
+    def probe(self, payload, rendered=None, session=401, api=200, parking=None):
+        replies = [(session, b""), (200, self.rendered if rendered is None else rendered), (api, json.dumps(payload).encode())]
+        if parking is not None:
+            replies[-1] = (200, json.dumps(parking).encode())
         with patch.object(preflight, "get", side_effect=replies):
             return preflight.ready("auth", "reader", "product")
 
     def test_project_and_empty_database(self):
         for items in ([], [{"source_listing_id": "42", "source_label": "Leboncoin"}]):
             self.assertTrue(self.probe({"dataset": "autoworld/leboncoin", "items": items}))
+
+    def test_parking_mode(self):
+        rendered = self.rendered.replace(b"leboncoin", b"leparking")
+        url = "https://www.leparking.fr/voiture-occasion-detail/auto/0000ABCD.html"
+        row = {"source_listing_id": "lp-0000ABCD", "detail_url": url}
+        def probe(items, dataset="autoworld/leparking", **kwargs):
+            return self.probe(None, rendered, parking={"dataset": dataset, "items": items}, **kwargs)
+        self.assertTrue(probe([row]))
+        self.assertTrue(probe([]))
+        self.assertFalse(probe([row, row]))
+        self.assertFalse(probe([row], dataset="unknown"))
+        self.assertFalse(probe([row], session=200))
+        self.assertFalse(probe([{**row, "source_listing_id": "lp-0000abcd"}]))
+        for bad in (None, "", url.replace("www.", ""), url.replace("auto/", "auto//"), url + "?", url + "#x", url.replace("https:", "http:"), url.replace(".fr/", ".fr.evil/"),
+                    url.replace("auto/", ""), url.replace("auto", "%2e%2e"), url.replace("auto", ".."),
+                    url.replace("auto", "a%2fb"), url.replace("ABCD", "ABCE")):
+            with self.subTest(url=bad):
+                self.assertTrue(probe([{**row, "detail_url": bad}]))
 
     def test_requests_over_private_socket(self):
         page = self.rendered

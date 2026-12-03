@@ -38,7 +38,7 @@ class Acceptance(unittest.TestCase):
                 return 307, redirects, b""
             if path == "/api/demo/v2/catalog":
                 return demo, "", b""
-            return 200, "", index if "?q=" in path else detail
+            return 200, "", index if path.startswith("/catalogue?") else detail
         return release.accept(reader, edge)
 
     def test_verified_admitted_row(self):
@@ -51,6 +51,73 @@ class Acceptance(unittest.TestCase):
                      {"items": [{**ROW, "source_url": "https://other.invalid/"}]}):
             with self.subTest(case=case.keys()), self.assertRaises(release.Rejected):
                 self.accept(**case)
+
+    def test_parking_acceptance(self):
+        identifier = "lp-0000000A"
+        source = "https://www.leparking.fr/voiture-occasion-detail/test/0000000A.html"
+        row = {"source_listing_id": identifier, "detail_url": source, "observed_at": ROW["observed_at"], "images": []}
+        page = LIST.replace(b"leboncoin", b"leparking").replace(b"123?limit=20", b"11?source=leparking")
+        page += f'<a href="{source}">Annonce</a>'.encode()
+        detail = DETAIL.replace(SOURCE.encode(), source.encode())
+        def check(**changes):
+            denied = set()
+            def reader(path):
+                if path == "/internal/catalog?limit=1":
+                    return changes.get("legacy", (404, b'{"error":"not_found"}'))
+                payload = {"/internal/leparking?limit=1": {"dataset": changes.get("dataset", release.PARKING),
+                           "items": changes.get("items", [row])}, "/internal/leparking/" + identifier: changes.get("row", row)}
+                return 200, json.dumps(payload[path]).encode()
+            def edge(path, signed):
+                if not signed:
+                    denied.add(path)
+                    return changes.get("anon", 401), "", changes.get("anonymous_body", b"")
+                if path in ("/", "/demo"):
+                    return 302, "/catalogue", b""
+                if path == "/api/demo/v2/catalog":
+                    return 403, "", b""
+                return 200, "", {"/catalogue?limit=1": page, "/catalogue?q=0000000A": changes.get("results", page),
+                                 "/catalogue/11?source=leparking": changes.get("detail", detail)}[path]
+            dataset = release.accept(reader, edge)
+            self.assertTrue({"/catalogue", "/catalogue/" + identifier, "/catalogue/11",
+                             "/api/demo/v2/catalog", "/api/demo/v2/listings/" + identifier,
+                             "/catalogue/favoris/lecture"} <= denied)
+            return dataset
+        self.assertEqual(check(), release.PARKING)
+        photo = "https://img.leparking.fr/photo.jpg"
+        anchor = f'<a href="{photo}">Photo</a>'.encode()
+        image = f'<img src="{photo}">'.encode()
+        button = f'<button data-photo-src="{photo}">Photo</button>'.encode()
+        for url, accepted, rejected in ((source, (anchor,), (image, button)), (None, (image, button), (anchor,))):
+            sample = {**row, "detail_url": url, "images": [photo]}
+            results = page if url else page.replace(source.encode(), b"/catalogue")
+            base = detail if url else detail.replace(source.encode(), b"/catalogue")
+            for ref in (*accepted, *rejected, b""):
+                with self.subTest(url=url, ref=ref):
+                    case = dict(row=sample, items=[sample], results=results, detail=base + ref)
+                    if ref in accepted:
+                        self.assertEqual(check(**case), release.PARKING)
+                    else:
+                        with self.assertRaises(release.Rejected):
+                            check(**case)
+        with self.assertRaises(release.Rejected):
+            check(results=page.replace(source.encode(), b"/catalogue"))
+        for url, valid in json.loads((Path(__file__).resolve().parents[3] / "apps/web/test/fixtures/parking-urls.json").read_text()):
+            sample = {**row, "detail_url": url, "images": ["https://img.leparking.fr/a/../b", "https://img.leparking.fr/%2e/a"]}
+            replacement = (url if valid else "/catalogue").encode()
+            pages = dict(row=sample, items=[sample], results=page.replace(source.encode(), replacement),
+                         detail=detail.replace(source.encode(), replacement))
+            with self.subTest(url=url):
+                self.assertEqual(check(**pages), release.PARKING)
+                if not valid:
+                    for field in ("results", "detail"):
+                        with self.assertRaises(release.Rejected):
+                            check(**{**pages, field: pages[field] + f'<a href="{source}">Annonce</a>'.encode()})
+        for changes in ({"items": []}, {"row": {**row, "images": ["different"]}}, {"dataset": "other"},
+                        {"items": [{**row, "source_listing_id": "11"}]}, {"items": [{**row, "detail_url": source + "?"}]},
+                        {"legacy": (200, json.dumps({"dataset": release.LEBONCOIN, "items": [ROW]}).encode())},
+                        {"anon": 200}, {"anonymous_body": source.encode()}, {"detail": DETAIL}):
+            with self.subTest(changes=changes), self.assertRaises(release.Rejected):
+                check(**changes)
 
     def test_operator_cookie_file(self):
         cookie = "#HttpOnly_autofind.tech\tFALSE\t/\tTRUE\t0\t__Host-aw-session\t" + "a"*32 + "\n"
