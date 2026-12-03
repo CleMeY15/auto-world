@@ -102,6 +102,32 @@ def partitions(low, high, threshold, count):
             low = end + 1
 
 
+def next_segment_sql():
+    """Next segment to read. Country priority first; within a country, the brand
+    with the fewest listings read this month goes next, page by page, so that every
+    brand reaches the catalogue early instead of one brand after another
+    (owner request, 3 Dec 2026)."""
+    import storage
+
+    return (
+        """SELECT s.* FROM segment s JOIN (
+               SELECT country_id,sum(expected) AS volume FROM segment WHERE month="""
+        + storage.MONTH
+        + """ AND model_id IS NULL GROUP BY country_id
+             ) totals USING(country_id) JOIN (
+               SELECT country_id,brand_id,sum(cardinality(previous_ids)) AS done
+                 FROM segment WHERE month="""
+        + storage.MONTH
+        + """ GROUP BY country_id,brand_id
+             ) progress USING(country_id,brand_id) WHERE month="""
+        + storage.MONTH
+        + """ AND status IN ('pending','active') AND coalesce(model_sum,0)=0
+              ORDER BY array_position(%s::text[],upper(country)) NULLS LAST, volume DESC,
+                       country_id,progress.done,brand_id,year_min NULLS FIRST,
+                       model_id NULLS FIRST LIMIT 1"""
+    )
+
+
 INDEX = "https://www.leparking.fr/marque.html"
 PRIORITY = (
     "FRANCE",
@@ -363,15 +389,7 @@ def collect(db, root_tree, request, run, budget, priority=None):
     while budget:
         with db, db.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
-                """SELECT s.* FROM segment s JOIN (
-                       SELECT country_id,sum(expected) AS volume FROM segment WHERE month="""
-                + storage.MONTH
-                + """ AND model_id IS NULL GROUP BY country_id
-                     ) totals USING(country_id) WHERE month="""
-                + storage.MONTH
-                + """ AND status IN ('pending','active') AND coalesce(model_sum,0)=0
-                      ORDER BY array_position(%s::text[],upper(country)) NULLS LAST, volume DESC,
-                               country_id,brand_id,year_min NULLS FIRST,model_id NULLS FIRST LIMIT 1""",
+                next_segment_sql(),
                 (country_order,),
             )
             segment = cur.fetchone()
