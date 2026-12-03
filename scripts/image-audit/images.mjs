@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 function entries(file, key) {
   const values = JSON.parse(readFileSync(file, "utf8"))[key];
@@ -8,20 +9,25 @@ function entries(file, key) {
   return Object.entries(values);
 }
 
-const images = new Map();
-function add(service, image) {
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(service) ||
-      typeof image !== "string" || !/^[a-z0-9][a-zA-Z0-9./:_-]*@sha256:[0-9a-f]{64}$/.test(image)) {
-    throw new Error(`Invalid service or missing sha256-pinned image for ${service}`);
+export function inventory(composeFile = "infra/compose.json", imagesFile = "infra/images.json") {
+  const images = new Map();
+  function add(service, image) {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(service) ||
+        typeof image !== "string" || !/^[a-z0-9][a-zA-Z0-9./:_-]*@sha256:[0-9a-f]{64}$/.test(image)) {
+      throw new Error(`Invalid service or missing sha256-pinned image for ${service}`);
+    }
+    if (!images.has(image)) images.set(image, { service, image });
   }
-  if (!images.has(image)) images.set(image, { service, image });
+  for (const [service, config] of entries(composeFile, "services")) {
+    add(service, config?.image);
+  }
+  for (const [service, pin] of entries(imagesFile, "images")) {
+    if (typeof pin?.repository !== "string" || !pin.repository) throw new Error(`Missing repository for ${service}`);
+    add(service, `${pin.repository}@${pin.manifestDigest}`);
+  }
+  return [...images.values()];
 }
 
-for (const [service, config] of entries(process.argv[2] ?? "infra/compose.json", "services")) {
-  add(service, config?.image);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  console.log(JSON.stringify({ include: inventory(process.argv[2], process.argv[3]) }));
 }
-for (const [service, pin] of entries(process.argv[3] ?? "infra/images.json", "images")) {
-  if (typeof pin?.repository !== "string" || !pin.repository) throw new Error(`Missing repository for ${service}`);
-  add(service, `${pin.repository}@${pin.manifestDigest}`);
-}
-console.log(JSON.stringify({ include: [...images.values()] }));

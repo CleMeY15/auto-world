@@ -30,7 +30,7 @@ jobs:
     outputs:
       matrix: ${{ steps.images.outputs.matrix }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: images
@@ -48,11 +48,9 @@ jobs:
     env:
       IMAGE: ${{ matrix.image }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Validate dated exceptions
-        run: node scripts/image-audit/exceptions.mjs "$IMAGE" > "$RUNNER_TEMP/.trivyignore"
       - name: Install verified Trivy
         env:
           VERSION: 0.76.2
@@ -63,6 +61,8 @@ jobs:
           echo "$SHA256  trivy.tgz" | sha256sum --check
           tar -xzf trivy.tgz trivy
       - name: Scan immutable image and summarize findings
+        # Trivy runs outside the checkout so that no repository trivy.yaml can change its settings.
+        working-directory: ${{ runner.temp }}
         run: |
           "$RUNNER_TEMP/trivy" image --image-src remote --platform linux/amd64 --scanners vuln \
             --ignorefile /dev/null --severity HIGH,CRITICAL --format json --output report.json "$IMAGE"
@@ -70,12 +70,15 @@ jobs:
           jq -r '[.Results[]?.Vulnerabilities[]?] |
             "CRITICAL: \(map(select(.Severity == "CRITICAL")) | length); with a fix: \(map(select(.Severity == "CRITICAL" and (.FixedVersion // "") != "")) | length); HIGH: \(map(select(.Severity == "HIGH")) | length)"' \
             report.json >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: image-audit-${{ matrix.service }}-${{ strategy.job-index }}-${{ github.run_attempt }}
-          path: report.json
+          path: ${{ runner.temp }}/report.json
           if-no-files-found: error
+      - name: Validate dated exceptions
+        run: node scripts/image-audit/exceptions.mjs "$IMAGE" > "$RUNNER_TEMP/.trivyignore"
       - name: Reject fixed critical vulnerabilities
+        working-directory: ${{ runner.temp }}
         run: |
           "$RUNNER_TEMP/trivy" image --image-src remote --platform linux/amd64 --scanners vuln \
             --ignorefile "$RUNNER_TEMP/.trivyignore" --skip-db-update --skip-java-db-update --severity CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE"
