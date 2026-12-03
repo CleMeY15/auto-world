@@ -1,4 +1,5 @@
 """Authenticated AutoFindex site's internal PostgreSQL reader, served over a Unix socket."""
+import fcntl
 import json
 from threading import BoundedSemaphore
 import logging
@@ -116,7 +117,7 @@ def listing(row):
 
 def taxonomy_label(value):
     # Labels are bound SQL values and rendered as text in native options.
-    if len(value) > 100 or any(unicodedata.category(c)[0] == "C" or c in "<>" for c in value):
+    if not isinstance(value, str) or not value or len(value) > 100 or any(unicodedata.category(c)[0] == "C" or c in "<>" for c in value):
         raise ValueError
     return value
 
@@ -168,8 +169,16 @@ def page_cursor(sort, row):
 
 
 def filter_params(params, id_pattern=LISTING_ID):
-    brand = taxonomy_label(params.get("brand", "")) if id_pattern == PARKING_ID else filter_label(params.get("brand", ""), " .&-")
-    model = (taxonomy_label if id_pattern == PARKING_ID else filter_label)(params.get("model", ""))
+    brand = params.get("brand", "")
+    model = params.get("model", "")
+    if id_pattern == PARKING_ID:
+        if brand:
+            taxonomy_label(brand)
+        if model:
+            taxonomy_label(model)
+    else:
+        filter_label(brand, " .&-")
+        filter_label(model)
     if model and not brand:
         raise ValueError
     filters = {**page_position(params.get("sort", "default"), params.get("after"), id_pattern),
@@ -241,15 +250,29 @@ PARKING_LABELS = {"electrique": "Électrique", "ethanol": "Éthanol", "citroen":
 
 _taxonomy_cache = None
 _count_slot = BoundedSemaphore(1)
+_count_file = None
+_count_pid = None
+
+
+def count_file():
+    # A fork inherits the parent's open file description, including its flock.
+    global _count_file, _count_pid
+    if _count_pid != os.getpid():
+        if _count_file is not None:
+            _count_file.close()
+        _count_file = Path(__file__).with_name("leparking.sql").open("rb")
+        _count_pid = os.getpid()
+    return _count_file
 
 
 def parking_taxonomy(grant):
     global _taxonomy_cache
     if _taxonomy_cache and monotonic() < _taxonomy_cache[0] and grant == _taxonomy_cache[1]:
         return _taxonomy_cache[2]
-    rows = query_rows("""SELECT brand_display, brand_key, model, model_key
+    rows = query_rows("""SELECT brand_display, brand_key, model, model_key, source
         FROM aw_leparking.taxonomy ORDER BY brand_display, model""", {}, timeout_ms=1000)
     brands, models, keys = {}, {}, {}
+    site_brands = set()
     rejected = 0
     for row in rows:
         try:
@@ -258,18 +281,32 @@ def parking_taxonomy(grant):
             rejected += 1
             continue
         brand_key = row["brand_key"]
+        if row["source"] == "site":
+            site_brands.add(label)
         brands[label] = brand_key
         keys[fold_search(label)] = brand_key
         group = models.setdefault(brand_key, {})
         try:
-            model = taxonomy_label(row["model"] or "")
+            model = taxonomy_label(row["model"])
         except ValueError:
             rejected += 1
             continue
-        if model:
-            group[model] = row["model_key"]
+        group[model] = row["model_key"]
     if rejected:
         LOG.warning("parking_taxonomy_rejected rows=%d", rejected)
+    if len(brands) > 1000:
+        LOG.warning("parking_taxonomy_brand_count brands=%d limit=1024", len(brands))
+    if len(brands) > 1024:
+        counts = {row["brand_key"]: row["total"] for row in query_rows("""
+            SELECT brand_key, count(*) AS total FROM aw_leparking.catalog_current
+            WHERE eligible AND now() < %(valid_until)s::timestamptz
+              AND last_seen BETWEEN %(valid_from)s::timestamptz AND now()
+              AND last_seen >= now() - %(seconds)s * interval '1 second'
+            GROUP BY brand_key""", grant, timeout_ms=1000)}
+        ordered = sorted(brands, key=lambda b: (b not in site_brands, -counts.get(brands[b], 0), b))
+        brands = {b: brands[b] for b in ordered[:1024]}
+        keys = {fold_search(b): k for b, k in brands.items()}
+        models = {k: models[k] for k in brands.values()}
     result = brands, models, keys
     _taxonomy_cache = (monotonic() + 60, grant, result)
     return result
@@ -400,7 +437,15 @@ def read(path, query):
     if not _count_slot.acquire(blocking=False):
         return "503 Service Unavailable", {"error": "count_busy"}
     try:
-        return read_catalog(path, query)
+        lock = count_file()
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return "503 Service Unavailable", {"error": "count_busy"}
+        try:
+            return read_catalog(path, query)
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
     finally:
         _count_slot.release()
 

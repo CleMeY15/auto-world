@@ -165,6 +165,8 @@ try {
         await expect(status).toHaveText("Nombre indisponible — les filtres restent applicables");
         failModels();
         const retryModels = page.getByRole("button", { name: "Réessayer" });
+        await expect(page.getByRole("status").filter({ hasText: "Modèles indisponibles" })).toHaveCount(1);
+        await expect(modelSelect.locator("option:checked")).toHaveText("Tous les modèles");
         await expect(retryModels).toBeVisible();
         await expect(page.getByRole("button", { name: "Appliquer les filtres" })).toBeEnabled();
         await capture("apercu-indisponible");

@@ -56,3 +56,27 @@ test("Le Parking taxonomy labels round-trip through the member URL", () => {
     assert.equal(pageWindow({ ...criteria, model }), null);
   }
 });
+
+test("aborting a member preview aborts the reader HTTP request", async (t) => {
+  const { GET } = await import("../.test-dist/src/app/catalogue/apercu/route.js");
+  const { default: http } = await import("node:http");
+  const { EventEmitter } = await import("node:events");
+  const previous = process.env;
+  process.env = { ...previous, NODE_ENV: "production", AUTOFIND_PRIVATE_CATALOG: "1" };
+  t.after(() => { process.env = previous; });
+  let transportSignal;
+  t.mock.method(http, "get", ({ signal }) => {
+    transportSignal = signal;
+    const transport = new EventEmitter();
+    signal.addEventListener("abort", () => transport.emit("error", signal.reason), { once: true });
+    return transport;
+  });
+  const controller = new globalThis.AbortController();
+  const response = GET(new globalThis.Request("https://example.invalid/catalogue/apercu", {
+    signal: controller.signal, headers: { "x-aw-favorites-scope": "a".repeat(64) },
+  }));
+  assert.equal(transportSignal.aborted, false);
+  controller.abort();
+  assert.equal(transportSignal.reason, controller.signal.reason);
+  assert.equal((await response).status, 503);
+});

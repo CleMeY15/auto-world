@@ -1,6 +1,6 @@
-import { validScope } from "../../../catalogue/favorites";
-import { privateCatalogEnabled } from "../../../catalogue/mode";
-import { pageWindow, parkingPreview } from "../../../catalogue/reader";
+import { validScope } from "../../../catalogue/favorites.ts";
+import { privateCatalogEnabled } from "../../../catalogue/mode.ts";
+import { pageWindow, parkingPreview } from "../../../catalogue/reader.ts";
 
 export async function GET(request: Request) {
   const headers = { "Cache-Control": "private, no-store" };

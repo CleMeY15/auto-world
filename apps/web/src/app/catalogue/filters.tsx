@@ -191,11 +191,11 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
         <label htmlFor="catalogue-model">Modèle</label>
         <select id="catalogue-model" className="site-select" name="model" value={model}
           aria-busy={modelBusy} disabled={!brand || needsModels} onChange={event => setModel(event.currentTarget.value)}>
-          <option value="">{modelBusy ? "Chargement des modèles…" : modelError ? "Modèles indisponibles" : brand ? "Tous les modèles" : "Choisir une marque"}</option>
+          <option value="">{modelBusy ? "Chargement des modèles…" : brand ? "Tous les modèles" : "Choisir une marque"}</option>
           {model && !models.includes(model) && <option>{model}</option>}
           {models.map(option => <option key={option}>{option}</option>)}
         </select>
-        {modelError && <div>Modèles indisponibles. <Button type="button" variant="secondary" onClick={() => {
+        {modelError && <div className="aw-field__hint" role="status">Modèles indisponibles. <Button type="button" variant="secondary" onClick={() => {
           setFailedBrand(""); setAttempt(value => value + 1);
         }}>Réessayer</Button></div>}
       </div>

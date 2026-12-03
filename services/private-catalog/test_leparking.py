@@ -2,6 +2,7 @@
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import multiprocessing
 import os
 import sys
 import subprocess
@@ -131,10 +132,10 @@ class ParkingTests(fixtures.NativeMigrationTests):
 
 class GrantTests(TestCase):
     def test_invalid_taxonomy_labels_are_filtered_once(self):
-        for invalid in ("Clio\u200b", "<", ">", "Clio\t", "Clio\u00ad", "x" * 101):
+        for invalid in ("", None, 42, False, [], "Clio\u200b", "<", ">", "Clio\t", "Clio\u00ad", "x" * 101):
             with self.subTest(invalid=invalid):
-                rows = [dict(brand_display="Renault", brand_key="renault", model=invalid, model_key="bad"),
-                        dict(brand_display=invalid, brand_key="bad", model="Valid", model_key="valid")]
+                rows = [dict(source="site", brand_display="Renault", brand_key="renault", model=invalid, model_key="bad"),
+                        dict(source="site", brand_display=invalid, brand_key="bad", model="Valid", model_key="valid")]
                 with patch.object(catalog, "_taxonomy_cache", None), patch.object(
                         catalog, "parking_grant", return_value={}), patch.object(catalog, "parking_rows", return_value=[]), patch.object(
                         catalog, "query_rows", side_effect=[rows, [], []]) as query, self.assertLogs(catalog.LOG) as logs:
@@ -145,6 +146,49 @@ class GrantTests(TestCase):
                         self.assertEqual(payload["modelsByBrand"], {"Renault": []})
                     self.assertEqual(query.call_count, 3)
                     self.assertEqual([r.getMessage() for r in logs.records], ["parking_taxonomy_rejected rows=2"])
+
+    def test_brand_limit(self):
+        for size in (1000, 1001, 1024, 1026):
+            rows = [dict(source="site" if n == 0 else "listing", brand_display=str(n),
+                         brand_key=str(n), model="M", model_key="m") for n in range(size)]
+            counts = [dict(brand_key=str(n), total=n) for n in range(size)]
+            with self.subTest(size=size), patch.object(catalog, "_taxonomy_cache", None), patch.object(
+                    catalog, "query_rows", side_effect=[rows, counts]) as query, patch.object(catalog.LOG, "warning") as warn:
+                brands, models, keys = catalog.parking_taxonomy({})
+                expected = set(map(str, range(size))) - ({"1", "2"} if size > 1024 else set())
+                for mapping in (brands, models, keys):
+                    self.assertEqual(set(mapping), expected)
+                self.assertEqual(warn.call_count, int(size > 1000))
+                self.assertEqual(query.call_count, 1 + int(size > 1024))
+
+    def test_process_contention_and_release_on_exception(self):
+        ctx = multiprocessing.get_context("fork")
+        entered, release = ctx.Event(), ctx.Event()
+        path = catalog.PARKING + "/count"
+        catalog.count_file()  # Exercise a preloaded parent as well.
+
+        def slow_read(*args):
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError
+            raise catalog.CatalogUnavailable
+
+        def worker():
+            with patch.object(catalog, "read_catalog", slow_read), self.assertRaises(catalog.CatalogUnavailable):
+                catalog.read(path, "")
+
+        child = ctx.Process(target=worker)
+        child.start()
+        try:
+            self.assertTrue(entered.wait(5))
+            with patch.object(catalog, "read_catalog", side_effect=AssertionError):
+                self.assertEqual(catalog.read(path, ""), ("503 Service Unavailable", {"error": "count_busy"}))
+        finally:
+            release.set()
+            child.join(6)
+        self.assertEqual(child.exitcode, 0)
+        with patch.object(catalog, "read_catalog", return_value=("200 OK", {})):
+            self.assertEqual(catalog.read(path, "")[0], "200 OK")
 
     def test_busy_count_skips_database(self):
         with catalog._count_slot, patch.object(catalog, "parking_grant") as grant:
