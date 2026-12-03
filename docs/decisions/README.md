@@ -3,6 +3,7 @@ Create an ADR before introducing a cross-service contract or changing a previous
 
 ## Accepted decisions
 
+- [ADR-0047 — Clore TASK-0005/0005A et remplacer l'admission d'images par une hygiène proportionnée](ADR-0047-close-image-admission.md). Décision du propriétaire du 3 décembre 2026 ; remplace ADR-0007 et la qualification différée des images d'ADR-0027/0028.
 - [ADR-0039 — Accès privé au prototype synthétique](ADR-0039-recette-privee-synthetique.md). Périmètre autorisé par le propriétaire, mise en service suivie dans TASK-0200.
 
 - [ADR-0028 — V1 prototype functional gate](ADR-0028-v1-prototype-functional-gate.md): sequencing authorized by the user; independent contract review APPROVE, local checks passed, exact-source CI/repository delivery pending. TASK-0005's functional milestone satisfies the isolated prototype dependency; image/security qualification is deferred until the usable V1, never declared passed. TASK-0104→0105→0106 stay sequential; production and real data remain unauthorized.
@@ -11,7 +12,7 @@ Create an ADR before introducing a cross-service contract or changing a previous
 - [ADR-0002 — Source registry contract](ADR-0002-source-registry-contract.md)
 - [ADR-0003 — Connector SDK contract](ADR-0003-connector-sdk-contract.md) and its [API appendix](ADR-0003-connector-sdk-api.md)
 - [ADR-0006 — Public attestation canary](ADR-0006-public-attestation-canary.md): bounded diagnostic PASS; producer retired after 2/2 runs; no image architecture accepted
-- [ADR-0007 — Private image admission with managed GitHub tooling](ADR-0007-private-image-admission.md): contract and scanner preparation accepted; activation BLOCKED
+- [ADR-0007 — Private image admission with managed GitHub tooling](ADR-0007-private-image-admission.md): **remplacé par ADR-0047 le 3 décembre 2026** ; historique : contract and scanner preparation accepted; activation BLOCKED
 
 - [ADR-0008 — Bounded SeaweedFS S3 derivative profile](ADR-0008-seaweed-s3-derivative-profile.md): profile contract accepted; concrete recipe and all construction/admission gates remain pending
 

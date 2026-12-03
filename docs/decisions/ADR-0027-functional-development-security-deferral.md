@@ -1,6 +1,6 @@
 # ADR-0027 — Defer security qualification during bounded functional development
 
-Status: Accepted as a sequencing amendment after sequential independent Architecture CLEAR and distinct Critic OKAY review. Implementation review and a fresh Linux result remain required.
+Status: Qualification différée des images close par [ADR-0047](ADR-0047-close-image-admission.md) le 3 décembre 2026. Historique : Accepted as a sequencing amendment after sequential independent Architecture CLEAR and distinct Critic OKAY review. Implementation review and a fresh Linux result remain required.
 Date: 2026-11-05
 Scope: TASK-0005 synthetic development/CI diagnostics only.
 

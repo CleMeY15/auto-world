@@ -1,0 +1,33 @@
+# ADR-0047 — Clore TASK-0005/0005A et remplacer l'admission d'images par une hygiène proportionnée
+
+Statut : décision du propriétaire du 3 décembre 2026 (« Clore et remplacer »), rédigée par le pilote Claude Opus 5.5. Revue indépendante requise avant fusion.
+Remplace : [ADR-0007](ADR-0007-private-image-admission.md) et la qualification différée de [ADR-0027](ADR-0027-functional-development-security-deferral.md) et [ADR-0028](ADR-0028-v1-prototype-functional-gate.md) pour la partie images et scanner. [ADR-0006](ADR-0006-public-attestation-canary.md), [ADR-0011](ADR-0011-postgres-admission-runtime.md), [ADR-0015](ADR-0015-gosu-compiler-derivative.md) et [ADR-0026](ADR-0026-data-foundation-managed-tools.md) deviennent historiques.
+
+## Contexte
+
+**TASK-0005** devait fournir PostgreSQL, OpenSearch, Redis et un stockage S3 reproductibles, avec cycle de vie testé. Son objectif fonctionnel est atteint depuis [PR222](https://github.com/CleMeY15/auto-world/pull/222#issuecomment-6656692551) : dix-sept phases d'intégration réussies sur conteneurs réels. Le prototype, puis le catalogue privé, s'appuient dessus depuis novembre. Seul l'audit d'images restait ouvert, rattaché à TASK-0005A.
+
+**TASK-0005A** devait produire un scanner Trivy recompilé depuis les sources, des audits par digest exact, puis une admission d'images privées sur GHCR avec attestation, contrôle des consommateurs et rétention des preuves pendant la durée de support plus 365 jours. En trois mois, elle a produit environ 430 fichiers de scripts, tests et infrastructure, 36 des 45 workflows du dépôt et environ 120 fiches de validation. **Aucune image n'a été admise.** Son critère « toute vulnérabilité HIGH corrigeable fait échouer » bute sur 159 à 243 occurrences venues des images amont (OpenSearch, AWS CLI, PostgreSQL, SeaweedFS). Pour le satisfaire, il faudrait reconstruire et maintenir nous-mêmes ces logiciels. Les cinq PR brouillons de cette voie ont été fermées le 3 décembre.
+
+**L'exposition réelle a changé.** ADR-0028 imposait de reprendre la qualification « avant toute donnée réelle ou exploitation ». Ce seuil est franchi : le catalogue privé d'autofind.tech sert des annonces réelles lues dans PostgreSQL. Le risque principal constaté n'est pas une vulnérabilité d'image, mais la durabilité de ces données (voir [TASK-0217](../../roadmap/tasks/TASK-0217-real-data-runtime-protection.md)).
+
+## Décision
+
+1. **TASK-0005 est DONE sur son périmètre fonctionnel.** Les critères d'acceptation de la fiche sont couverts par PR222 et par l'exploitation du prototype. Le critère « audit des conteneurs » est remplacé par le point 3.
+2. **TASK-0005A est abandonnée.** Le scanner recompilé, l'admission GHCR, l'attestation, les dérivés Gosu et SeaweedFS, les copies et la rétention privées ne sont plus des exigences. Leurs workflows, scripts, tests et matériaux sont retirés du dépôt. L'historique Git et les fiches de validation conservent les preuves. Aucun résultat n'est réécrit en réussite : les constats restent ceux qui ont été mesurés.
+3. **Hygiène proportionnée des images**, pour les images réellement utilisées par `infra/compose.json` :
+   - images officielles amont épinglées par digest, services exposés seulement sur loopback ;
+   - scan par la release officielle de Trivy, version épinglée et somme de contrôle vérifiée, chaque semaine et à chaque modification de `infra/compose.json` ;
+   - une vulnérabilité CRITICAL corrigée dans une version publiée de l'image fait échouer le contrôle ; les HIGH sont rapportées sans bloquer ;
+   - mise à jour des digests par PR ordinaire, au moins une fois par mois ou dès une alerte CRITICAL, avec les tests d'intégration existants comme garde-fou.
+4. **Les données réelles relèvent de leur propre exploitation.** Sauvegarde, restauration et séparation du projet de test sont traitées par TASK-0217. Chaque action de production y attend l'accord explicite du propriétaire.
+
+## Conséquences
+
+- La CI perd environ 36 workflows, dont la plupart ne se déclenchaient plus. Les contrôles fonctionnels sont conservés : `ci`, `tooling-compatibility`, `data-integration-diagnostic`, `prototype-*`, `private-catalog-browser` et `autofind-rust-export`.
+- Une image amont peut contenir des vulnérabilités HIGH connues sans correctif. Ce risque est accepté pour un service privé sur un seul hôte, avec ports loopback. Il sera réévalué avant toute ouverture publique, tout environnement à plusieurs hôtes ou toute publication de nos propres images.
+- Les règles qui demeurent sont inchangées : secrets hors de Git, exécution non root, identités d'image immuables, nettoyage borné, audit des dépendances JavaScript par `pnpm run audit:dependencies`.
+
+## Retour arrière
+
+Revenir sur cette décision ne demande qu'un revert des PR de clôture : les fichiers retirés reviennent avec leur historique. Les résultats passés ne sont pas recalculés. Aucune donnée, image ou ressource GHCR n'est supprimée par cette décision.

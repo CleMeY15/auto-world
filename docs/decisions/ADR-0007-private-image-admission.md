@@ -1,6 +1,6 @@
 # ADR-0007 — Private image admission with managed GitHub tooling
 
-Status: Accepted for managed tooling; external fork access test waived by the user; activation gates remain pending.
+Status: **Remplacé par [ADR-0047](ADR-0047-close-image-admission.md) le 3 décembre 2026.** Historique : Accepted for managed tooling; external fork access test waived by the user; activation gates remain pending.
 Date: 2026-09-14
 Scope: local development and CI data infrastructure, TASK-0005.
 
