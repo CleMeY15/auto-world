@@ -39,7 +39,11 @@ export function OfferPriceHistory({ id }: { id: string }) {
     function expire(at: number) {
       const remaining = at - performance.now();
       if (remaining <= 0) {
-        clear();
+        pending?.abort();
+        window.clearTimeout(expiry);
+        // A refresh can itself expire before React changes the "expired" state.
+        // Hide stale evidence synchronously, but keep the existing retry UI visible.
+        if (content) content.hidden = Boolean(content.querySelector("[data-history-evidence]"));
         setState("expired");
         if (!autoRefreshed) {
           autoRefreshed = true;
