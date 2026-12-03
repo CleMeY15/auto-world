@@ -1,5 +1,7 @@
 # Auto World delivery ledger
 
+**Note du 3 décembre 2026 :** la qualification d'images TASK-0005/0005A que ce document décrit comme différée ou requise est close par [ADR-0047](../docs/decisions/ADR-0047-close-image-admission.md). Ces mentions décrivent l'état à la date de leur rédaction ; elles ne sont pas un PASS.
+
 ## TASK-0202 — Filtre des photos intégré sur main, 30 novembre 2026
 
 La fusion `2e32f481` a passé les trois workflows du push. Le filtre a réussi sur PostgreSQL synthétique. Le gestionnaire a refusé la préparation avant la bascule. [Checkpoint de PR354](https://github.com/CleMeY15/auto-world/pull/354#issuecomment-7276524642).

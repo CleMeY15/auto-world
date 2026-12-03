@@ -1,5 +1,7 @@
 # TASK-0119 — Interface du prototype persistant
 
+**Note du 3 décembre 2026 :** la qualification d'images TASK-0005/0005A que ce document décrit comme différée ou requise est close par [ADR-0047](../../docs/decisions/ADR-0047-close-image-admission.md). Ces mentions décrivent l'état à la date de leur rédaction ; elles ne sont pas un PASS.
+
 Status: IN_PROGRESS, 2026-11-09. Priority P1. Owner: application lead; backend and web executors, independent architecture/critic/code/visual reviewers. PR228 merged; follow-up branch `codex/fix-comparison-open-budget`. DoR satisfied; sequential Architect then distinct Critic APPROVE/CLEAR before execution.
 
 Merged-main checkpoint: five integration workflows PASS, including independently verified persistent-web9/9. Quality failed only comparison-open100ms (114.7ms, existing retry107.7ms). [PR229](https://github.com/CleMeY15/auto-world/pull/229) removes redundant empty UI state updates while retaining all cancellation, fragment-identity and functional controls. Its persistent-web run passed9/9; a separately exposed pre-existing dual-clock test fixture is repaired with deterministic RED/GREEN, unchanged assertions, independent approval and fresh native quality PASS. Exact new PR/main acceptance remains required. [Current correction evidence](../../docs/validation/TASK-0119.md#merged-main-comparison-performance-correction). No next task started; TASK-0005 remains deferred.

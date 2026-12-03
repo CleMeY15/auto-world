@@ -1,6 +1,6 @@
 # TASK-0005A — Managed image tooling and corrected scanner
 
-**Statut au 3 décembre 2026 : ABANDONNÉE**, par décision du propriétaire consignée dans [ADR-0047](../../docs/decisions/ADR-0047-close-image-admission.md). Aucune image n'a été admise ; les mesures, échecs et preuves ci-dessous restent valables comme historique et ne sont pas réécrits en réussite. Le scanner recompilé, l'admission GHCR, l'attestation et la rétention privée sont retirés du dépôt au profit d'un scan Trivy officiel des images réellement déployées.
+**Statut au 3 décembre 2026 : ABANDONNÉE**, par décision du propriétaire consignée dans [ADR-0047](../../docs/decisions/ADR-0047-close-image-admission.md). Aucune image privée n'est entrée en service : seule la génération 3 PostgreSQL a été marquée `ACTIVE` (PR141, 7 octobre 2026), puis son unique `SQL_CHECK` en runtime supporté a échoué à la création du conteneur ; les mesures, échecs et preuves ci-dessous restent valables comme historique et ne sont pas réécrits en réussite. Le scanner recompilé, l'admission GHCR, l'attestation et la rétention privée sont retirés du dépôt au profit d'un scan Trivy officiel des images réellement déployées.
 
 18 November 2026. The [first full OpenSearch 3.10 comparison](../../docs/validation/TASK-0005-opensearch-3.10.md#first-full-distribution-measurement-on-pr257) measured seven HIGH occurrences on the candidate and 82 on the 3.9 control using the same databases. Candidate inventory qualification failed. The five catalogue images reproduced all 110 ordered blockers. TASK-0005/A remain IN_PROGRESS.
 

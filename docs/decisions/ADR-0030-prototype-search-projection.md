@@ -1,5 +1,7 @@
 # ADR-0030 — Disposable OpenSearch generations for the V1 prototype
 
+**Note du 3 décembre 2026 :** la qualification d'images TASK-0005/0005A que ce document décrit comme différée ou requise est close par [ADR-0047](ADR-0047-close-image-admission.md). Ces mentions décrivent l'état à la date de leur rédaction ; elles ne sont pas un PASS.
+
 Status: Implemented decision, 2026-11-05; independent code review APPROVE and architecture review CLEAR after incorporated boundary repairs. Local real-service validation passes; exact-source CI and delivery acceptance remain required. No production approval is implied.
 Task: [TASK-0105](../../roadmap/tasks/TASK-0105-supported-search-projection.md), after TASK-0104's accepted [PR224 checkpoint](https://github.com/CleMeY15/auto-world/pull/224#issuecomment-6662552697).
 

@@ -2,6 +2,8 @@
 
 Status: Accepted on reviewed merge to `main`, 2026-10-08.
 
+Amendement du 3 décembre 2026 : [ADR-0047](ADR-0047-close-image-admission.md) clôt TASK-0005 (DONE fonctionnel) et abandonne TASK-0005A et ADR-0007. Les clauses ci-dessous qui en font des prérequis du runtime ou un cadre d'exécution des images sont historiques.
+
 Sequencing amendment, 2026-11-05: [ADR-0028](ADR-0028-v1-prototype-functional-gate.md) extends the prototype lane to explicitly isolated container-backed development on fabricated data, using TASK-0005's accepted functional milestone without waiting for its deferred image/security qualification. The no-container restriction below continues to describe the original offline lane, not the new prototype composition. Production import exclusion, source rights and non-prototype admission remain unchanged; TASK-0104→0105→0106 retain their functional dependency order.
 
 ## Context

@@ -7,7 +7,7 @@
 - **Résultat attendu.** Une perte du conteneur, du volume ou une commande de test mal ciblée ne fait perdre au plus qu'une journée d'annonces. La restauration est vérifiée chaque semaine. La base réelle ne partage plus un projet de test.
 - **Dépendances.** TASK-0005 (DONE fonctionnel), [ADR-0045](../../docs/decisions/ADR-0045-leparking-observations.md) et [ADR-0046](../../docs/decisions/ADR-0046-private-catalog-leparking.md) pour les rôles SQL, [procédure du catalogue](../../docs/operations/PRIVATE_CATALOG_RELEASE.md). Les composants Leboncoin relèvent d'[ADR-0043](../../docs/decisions/ADR-0043-leboncoin-stop-condition.md) : toute modification de leur configuration demande une décision du propriétaire.
 - **Type et risque.** Frontière sensible : données réelles et exploitation du VPS. Le code se développe et se teste sur conteneurs jetables ; aucune action sur la base en service sans accord.
-- **Rôles** ([TEAM.md](../../TEAM.md)) : pilotage Claude Opus 5.5 ; développement GPT-6.2 Astra (Codex direct VPS) ; revue Gemini 4 Carbon (Antigravity) ; exploitation par le pilote après accord du propriétaire. Modèles et efforts effectivement employés : à consigner dans la fiche de validation.
+- **Rôles** ([TEAM.md](../../TEAM.md)) : pilotage Claude Opus 5.5 ; développement GPT-6.2 Astra (Codex direct VPS) ; revue Gemini 4 Carbon (Antigravity) ; exploitation par le pilote après accord du propriétaire. Modèles et efforts effectivement employés : rédaction de la fiche par Claude Opus 5.5 (effort élevé), revues de cadrage par Gemini 4 Carbon puis GPT-6.2 Astra (effort élevé) en repli de quota ; développement et exploitation : `unknown`, pas encore commencés.
 - **Ressources.** Fichiers attribués au développement : `scripts/ops/catalog-backup/**`, ses tests, `docs/operations/CATALOG_BACKUP.md`, cette fiche et sa validation. Conteneurs PostgreSQL jetables sans port publié. Aucun accès à la base en service pendant le développement.
 - **Budget et réévaluation.** Coût inconnu ; changer d'hypothèse après deux échecs identiques sans information nouvelle.
 
@@ -26,7 +26,7 @@
 | Sauvegarde complète et cohérente | Dump d'une base jetable avec fixtures ; reçu dont les comptes égalent la source ; dossier refusé s'il est lisible par d'autres | Tests du script, exécution locale sur conteneur jetable |
 | Rotation bornée | Simulation de 40 jours de dumps : 7 quotidiens et 4 hebdomadaires restent | Test unitaire |
 | Restauration vérifiée | Restauration dans un conteneur neuf ; un dump tronqué ou un compte différent fait échouer | Tests et journal |
-| Aucun effet sur le service | Lecture seule sur la base en service, pas d'arrêt du lecteur ni des minuteurs | Revue du script ; premier lancement observé |
+| Aucun effet sur le service (lots A et B) | Lecture seule sur la base en service, pas d'arrêt du lecteur ni des minuteurs | Revue du script ; premier lancement observé |
 | Bascule sans perte (lot C) | Aucune écriture entre le dump final et la reprise ; comptes identiques avant et après | Reçu de bascule |
 | Secrets | Aucun mot de passe dans le dépôt, les arguments de processus ou les journaux | Revue, `pnpm run secrets:check` |
 
@@ -44,4 +44,4 @@ Tests du script (Node ou Python, comme les outils voisins), `pnpm run lint`, `pn
 
 ## Exploitation et retour arrière
 
-Retirer le minuteur et l'unité suffit à revenir en arrière. Les dumps restent dans leur dossier privé. La séparation (lot C) conserve l'ancien projet et son volume intacts jusqu'à la validation du propriétaire ; son retour arrière consiste à repointer lecteur et producteurs vers l'ancien projet. Aucune suppression de volume n'est prévue par cette tâche. Validation : `docs/validation/TASK-0217.md`, à créer avec le premier lot livré.
+Retirer le minuteur et l'unité suffit à revenir en arrière. Les dumps restent dans leur dossier privé. La séparation (lot C) conserve l'ancien projet et son volume intacts jusqu'à la validation du propriétaire ; avant la reprise des écritures, son retour arrière consiste à repointer lecteur et producteurs vers l'ancien projet. Après la reprise, un retour exige une nouvelle suspension des écrivains et le transfert vérifié, vers l'ancien projet, des écritures reçues depuis la bascule ; le runbook du lot C le décrit avant exécution. Aucune suppression de volume n'est prévue par cette tâche. Validation : `docs/validation/TASK-0217.md`, à créer avec le premier lot livré.
