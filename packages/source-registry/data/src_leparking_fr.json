@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "sourceId": "src_leparking_fr",
+  "revisions": [
+    {
+      "revision": 1,
+      "state": "disabled",
+      "event": {
+        "eventId": "aud_leparking_fr_genesis",
+        "kind": "create",
+        "actorRef": "actor_codex",
+        "at": "2026-12-02T00:00:00.000Z",
+        "reasonRef": "reason_ads4all_owner_declaration_20261202"
+      },
+      "configuration": {
+        "displayName": "Le Parking France",
+        "territories": [
+          "FR"
+        ],
+        "acquisitionMethods": [
+          "crawl"
+        ],
+        "credentials": {
+          "kind": "none"
+        },
+        "legalStatus": "licensed_partner",
+        "policy": null,
+        "operations": {
+          "incremental": false,
+          "fullReconcileIntervalSeconds": 604800,
+          "deletionMode": "full_reconciliation",
+          "deletionPropagationSeconds": 86400,
+          "freshnessSeconds": 3600,
+          "requestsPerMinute": 60,
+          "concurrency": 1,
+          "timeoutMs": 30000,
+          "maxRetries": 2
+        },
+        "healthPolicy": {
+          "maxSampleAgeSeconds": 300,
+          "maxSuccessAgeSeconds": 3600,
+          "maxErrorBps": 0,
+          "maxParseErrorBps": 0,
+          "maxStaleBps": 0,
+          "maxLatencyP95Ms": 5000
+        }
+      }
+    }
+  ]
+}
