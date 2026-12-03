@@ -9,7 +9,7 @@ Modèle à copier dans `roadmap/tasks/` ou champs manquants à intégrer dans un
 - Dépendances et checkpoints d'acceptation : liens vérifiés avant exécution.
 - Périmètre, exclusions, contrats et composants réutilisés : liens.
 - Type / risque / incertitude : local, parcours ou frontière sensible ; justification.
-- Rôles **Codex uniquement** : responsable/exécutant, reviewer distinct, spécialiste si nécessaire avec raison.
+- Rôles selon [TEAM.md](../../TEAM.md) : pilotage, développement, revue distincte, rédaction si nécessaire. Voie légère ou complète selon [DEVELOPMENT_WORKFLOW](../../docs/DEVELOPMENT_WORKFLOW.md#voie-légère).
 - Modèle et effort réellement employés par rôle : observés, ou `unknown` avec raison.
 - Ressources : checkout propriétaire, fichiers attribués, ports/processus, contraintes de concurrence.
 - Budget connu et point de réévaluation : pas de quota inventé ; réévaluer après deux essais sans nouvelle information.

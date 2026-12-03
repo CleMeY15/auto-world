@@ -1,26 +1,28 @@
 import type { Metadata } from "next";
 import { ProductWordmark } from "../product-wordmark";
 import "../guide.css";
+import { RegistrationCalculator } from "./registration-calculator";
+import { SkipToMain } from "./skip-to-main";
 
 export const metadata: Metadata = {
   title: "Estimer ma carte grise — AutoFindex",
-  description: "Préparez les informations utiles puis estimez votre carte grise sur le simulateur officiel de Service Public.",
+  description: "Estimez le coût détaillé de la carte grise d’une voiture d’occasion et retrouvez le simulateur officiel de Service Public.",
 };
 
 export default function RegistrationGuidePage() {
   return (
     <>
-      <a className="site-skip" href="#main">Aller au contenu</a>
+      <SkipToMain />
       <header className="site-header site-container guide-header">
         <ProductWordmark />
         <a className="site-nav" href="/">Accueil</a>
       </header>
       <main className="site-container guide" id="main" tabIndex={-1}>
+        <RegistrationCalculator />
         <div className="guide-layout">
-          <section className="guide-intro" aria-labelledby="registration-title">
-            <h1 id="registration-title">Estimer ma <span>carte grise</span></h1>
-            <p>Pour un véhicule déjà immatriculé en France, utilisez le simulateur officiel de Service Public.</p>
-            <p className="guide-muted">L’estimation se fait sur le site officiel. AutoFindex ne calcule pas de montant.</p>
+          <section className="guide-intro" aria-labelledby="registration-official">
+            <h2 id="registration-official">Simulateur officiel</h2>
+            <p>Vérifiez votre estimation sur Service Public ou calculez le coût d’une autre démarche.</p>
             <a
               className="aw-button guide-primary"
               id="registration-simulator"
@@ -49,8 +51,8 @@ export default function RegistrationGuidePage() {
           <a className="guide-help" href="/importation">Préparer mon dossier d’importation</a>
         </section>
         <section className="guide-support" aria-label="Informations pratiques">
-          <p>Aucune information sur votre véhicule n’est demandée ici. La saisie se fait directement sur Service Public, selon ses propres règles de confidentialité.</p>
-          <details>
+          <p>La saisie du calculateur reste sur cet appareil. Sur Service Public, saisissez vos informations selon les règles de confidentialité du service.</p>
+          <details id="registration-guide-help">
             <summary>Si le simulateur ne s’ouvre pas</summary>
             <p>Une connexion internet est nécessaire. Réessayez depuis le lien ci-dessus ou consultez la fiche officielle pour retrouver le simulateur et les contacts utiles.</p>
             <a
@@ -63,7 +65,7 @@ export default function RegistrationGuidePage() {
               aria-describedby="registration-help-destination"
             >Consulter la fiche officielle</a>
             <p className="guide-note" id="registration-help-destination">Service Public · Nouvel onglet</p>
-            <p>Si le service reste indisponible, revenez plus tard. AutoFindex ne peut ni vérifier son état ni récupérer votre estimation.</p>
+            <p>Si le service reste indisponible, revenez plus tard. Le calculateur ci-dessus reste utilisable après chargement de la page.</p>
           </details>
         </section>
       </main>
