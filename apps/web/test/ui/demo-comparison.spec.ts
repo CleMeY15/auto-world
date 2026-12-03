@@ -132,7 +132,7 @@ test("opening a local comparison does not repeat date formatting for unrelated e
     // Count actual production formatting work without React internals or timing assumptions.
     Intl.DateTimeFormat = new Proxy(Intl.DateTimeFormat, {
       construct(target, args, newTarget) {
-        if (args[0] === "fr-FR" && args[1]?.dateStyle === "medium" && args[1]?.timeStyle === "short") state.calls += 1;
+        if (args[0] === "fr-FR" && args[1]?.timeZone === "UTC" && args[1]?.second === "2-digit") state.calls += 1;
         return Reflect.construct(target, args, newTarget);
       },
     });
@@ -178,6 +178,71 @@ test("capacity, keyboard removal and below-minimum selection remain manageable",
   expect(source.calls()).toBe(1);
 });
 
+test("a comparison column opens its exact publication history and keeps keyboard focus on return", async ({ page, context, baseURL }, testInfo) => {
+  // publication-description-history in the local synthetic corpus.
+  const historyId = "lst_5696220ef97cf2af439e0279456ea36c70dd3df4e97b4455fc1577fa81aa8863";
+  const details: string[] = [];
+  context.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.includes("/api/demo/v2/listings/")) details.push(pathname);
+  });
+  await page.goto("/demo");
+  await page.getByLabel("Budget maximum (€)").fill("18000");
+  await page.getByRole("button", { name: "Afficher les critères avancés" }).click();
+  await page.getByLabel("Trier les résultats").selectOption("price_desc");
+  const [reply] = await Promise.all([
+    page.waitForResponse((res) => res.url().endsWith("/api/demo/v2/search")),
+    search(page),
+  ]);
+  const { data } = await reply.json() as { data: { results: { listingId: string }[] } };
+  const index = data.results.findIndex((result) => result.listingId === historyId);
+  expect(index).toBeGreaterThan(0);
+  await page.locator(`#demo-result-compare-${index}`).click();
+  await page.locator("#demo-result-compare-0").click();
+  await page.locator("#demo-comparison-open").click();
+  const filter = page.getByRole("checkbox", { name: "Différences uniquement" });
+  await filter.check();
+  const table = page.getByRole("table");
+  const label = `Publication ${String(index + 1).padStart(2, "0")}`;
+  const link = table.getByRole("columnheader", { name: label, exact: true })
+    .getByRole("link", { name: `Voir la fiche (nouvel onglet) — ${label}`, exact: true });
+  const destination = new URL(`/demo#detail/${historyId}`, baseURL).href;
+  const otherDestination = new URL(`/demo#detail/${data.results[0]!.listingId}`, baseURL).href;
+  const columnLinks = table.getByRole("link");
+  await expect(columnLinks).toHaveCount(2);
+  await expect(columnLinks.last()).toHaveAttribute("href", otherDestination);
+  await expect(link).toHaveAttribute("href", destination);
+  await page.locator(".demo-comparison-scroll").focus();
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toBeInViewport();
+    const bounds = await link.boundingBox();
+    expect(bounds?.height).toBeGreaterThanOrEqual(44);
+    expect(bounds?.width).toBeGreaterThanOrEqual(44);
+    if (process.env.AW_SCREENSHOT_DIR) {
+      await mkdir(process.env.AW_SCREENSHOT_DIR, { recursive: true });
+      await page.locator(".demo-comparison-scroll").screenshot({ path: path.join(process.env.AW_SCREENSHOT_DIR, `detail-${width}-${testInfo.project.name}.png`) });
+    }
+  }
+  expect(details).toEqual([]);
+  const [reader] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("Enter")]);
+  await expect(reader).toHaveURL(destination);
+  const prices = reader.locator('[data-history-field="price"]');
+  await prices.locator("summary").press("Enter");
+  await expect(prices.getByText(/16\s600,00\sEUR/)).toBeVisible();
+  await expect(prices.getByText(/16\s400,00\sEUR/)).toBeVisible();
+  expect(details).toEqual([`/api/demo/v2/listings/${historyId}`]);
+  await reader.close();
+  await expect(page).toHaveURL(/#compare$/);
+  await expect(link).toBeFocused();
+  await expect(filter).toBeChecked();
+  await expect(columnLinks).toHaveCount(2);
+  await expect(columnLinks.last()).toHaveAttribute("href", otherDestination);
+});
+
 test("unknown, incompatible, conflicting and offline observations are not invented", async ({ page, context }, testInfo) => {
   await fixture(page, { state: "stale", hostile: true });
   await openComparison(page, 3);
@@ -188,6 +253,7 @@ test("unknown, incompatible, conflicting and offline observations are not invent
   await expect(page.locator("main")).toContainText(/ancien/);
   await context.setOffline(true);
   await expect(page.locator("main")).toContainText(/hors connexion/i);
+  await expect(page.getByRole("table").getByRole("link")).toHaveCount(0);
   await capture(page, testInfo, `compare-hostile-${testInfo.project.name}.png`);
   await context.setOffline(false);
 });
@@ -379,3 +445,57 @@ test("comparison viewport matrix, keyboard scroll and enlarged text remain acces
     }
   }
 });
+
+for (const [timezoneId, width] of [["America/Los_Angeles", 390], ["Europe/Paris", 1440]] as const) {
+  test.describe(timezoneId, () => {
+    test.use({ timezoneId, viewport: { width, height: 900 } });
+
+    test("selected and linked comparisons show the exact UTC evidence instants", async ({ page }, testInfo) => {
+      const priceAt = "2026-11-20T00:00:01.400Z";
+      const mileageAt = "2026-11-20T00:00:01.700Z";
+      const capturedAt = "2026-11-20T00:00:00.125Z";
+      const dataAsOf = "2026-11-20T00:00:03.000Z";
+      await page.clock.setFixedTime(new Date(dataAsOf));
+      const item = publication(1, priceAt, { conflict: true });
+      const results = [{
+        ...item,
+        evidence: item.evidence.map((row) => row.field === "mileage" ? { ...row, observedAt: mileageAt } : row),
+        descriptionEvidence: item.descriptionEvidence.map((row) => row.evidenceId === item.description.evidenceId ? { ...row, capturedAt } : row),
+      }, publication(2, mileageAt, { missing: true })];
+      await mockDemoCatalog(page);
+      await page.route("**/api/demo/v2/search", (route) => fulfillJson(route, v2Envelope(v2Response(results, { dataAsOf }))));
+      for (const result of results) {
+        await page.route(`**/api/demo/v2/listings/${result.listingId}`, (route) => fulfillJson(route, v2Envelope(v2Response([result], { dataAsOf }))));
+      }
+      await page.goto("/demo");
+      await search(page);
+      await openComparison(page);
+      for (const mode of ["selection", "link"]) {
+        if (mode === "link") {
+          await page.locator("#demo-comparison-link-start").click();
+          await page.goto(await page.locator("#demo-comparison-link-url").inputValue());
+          await page.locator("#demo-comparison-link-load").click();
+        }
+        for (const [field, instant, expected] of [
+          ["price", priceAt, /20 nov\. 2026.*00:00:01,400 UTC/],
+          ["mileage", mileageAt, /20 nov\. 2026.*00:00:01,700 UTC/],
+          ["firstRegistrationYear", capturedAt, /20 nov\. 2026.*00:00:00,125 UTC/],
+        ] as const) {
+          const time = page.locator(`[data-comparison-field="${field}"] td`).first().locator("time");
+          await expect(time).toHaveAttribute("datetime", instant);
+          await expect(time).toHaveText(expected);
+        }
+        const missingPrice = page.locator('[data-comparison-field="price"] td').nth(1);
+        await expect(missingPrice).toHaveText("Prix non disponible");
+        await expect(missingPrice.locator("time")).toHaveCount(0);
+        const snapshot = page.locator(`time[datetime="${dataAsOf}"]`);
+        await expect(snapshot).toHaveCount(mode === "selection" ? 1 : 2);
+        await expect(snapshot.first()).toHaveText(/20 nov\. 2026.*00:00:03 UTC/);
+        const priceCell = page.locator('[data-comparison-field="price"] td').first();
+        await priceCell.evaluate((cell) => cell.scrollIntoView({ inline: "center", block: "center" }));
+        await expect(priceCell).toBeInViewport({ ratio: 1 });
+        await capture(page, testInfo, `comparison-proof-${width}-${mode}-${testInfo.project.name}.png`);
+      }
+    });
+  });
+}

@@ -33,6 +33,9 @@
     "prototype:application:start": "pnpm --filter @auto-world/search... build && node --conditions=auto-world-prototype --conditions=auto-world-demo scripts/prototype-application/server.mjs",
     "prototype:application:test": "pnpm --filter @auto-world/search... build && node --conditions=auto-world-prototype --conditions=auto-world-demo scripts/prototype-application/integration.mjs",
     "prototype:web:start": "pnpm --workspace-concurrency=1 --filter @auto-world/search... build && pnpm --workspace-concurrency=1 --filter @auto-world/web... build && node --conditions=auto-world-prototype --conditions=auto-world-demo scripts/prototype-web/server.mjs",
+    "prototype:web:api:start": "pnpm --workspace-concurrency=1 --filter @auto-world/search... build && node --conditions=auto-world-prototype --conditions=auto-world-demo scripts/prototype-web/server.mjs --api-only",
+    "prototype:web:ingestion": "node --conditions=auto-world-prototype --conditions=auto-world-demo scripts/prototype-web/inspect-ingestion.mjs",
+    "prototype:web:observation-values": "node --conditions=auto-world-prototype --conditions=auto-world-demo scripts/prototype-web/inspect-observation-values.mjs",
     "prototype:web:unit": "pnpm --workspace-concurrency=1 --filter @auto-world/search... build && node --conditions=auto-world-prototype --conditions=auto-world-demo --test scripts/prototype-web/*.test.mjs",
     "prototype:web:test": "pnpm --workspace-concurrency=1 --filter @auto-world/search... build && pnpm --workspace-concurrency=1 --filter @auto-world/web... build && node --conditions=auto-world-prototype --conditions=auto-world-demo scripts/prototype-web/integration.mjs"
   },
@@ -40,10 +43,11 @@
     "@auto-world/source-registry": "workspace:*",
     "@auto-world/vehicle-schema": "workspace:*",
     "@eslint/js": "10.0.1",
+    "@secretlint/node": "13.0.5",
     "@secretlint/secretlint-rule-preset-recommend": "13.0.5",
     "eslint": "10.10.0",
     "eslint-plugin-react-hooks": "7.1.1",
-    "secretlint": "13.0.5",
+    "ignore": "7.0.8",
     "turbo": "2.10.12",
     "typescript": "5.9.2",
     "typescript-eslint": "8.69.0"

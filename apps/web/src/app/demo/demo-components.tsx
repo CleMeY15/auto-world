@@ -1,23 +1,35 @@
+import Image from "next/image";
 import type { ReactNode } from "react";
 import { Banner, BookmarkIcon, Button, Card, ChevronLeftIcon, Skeleton } from "@auto-world/design-system/primitives";
 import type { DemoCatalogResponseV2, DemoResultV2, DemoSearchQueryV2, DemoSearchQueryV3 } from "@auto-world/demo-search-contract";
+import launchScene from "../../../../../infra/private-web/launch/launch.webp";
 import { resolveDescription } from "../../demo/catalog";
 import { formatExactNumber, formatObservedPrice } from "../../demo/observation-history";
 import type { SearchCriterion } from "../../demo/search-refinement";
+import { DescriptionEvidenceDetails } from "./description-history-components";
 import { ObservationHistory } from "./history-components";
 
 export function SyntheticDisclosure({ persistent = false }: { readonly persistent?: boolean }) {
   return <p className="demo-disclosure">{persistent ? "Prototype local persistant sur données entièrement synthétiques. Aucun véhicule à vendre." : "Données entièrement synthétiques. Aucun véhicule à vendre."}</p>;
 }
 
-export function NeutralIllustration() {
+export function SearchScene() {
   return (
-    <svg aria-label="Illustration de démonstration" className="demo-illustration" role="img" viewBox="0 0 320 160">
-      <rect x="1" y="1" width="318" height="158" rx="8" />
-      <path d="M56 104h208M78 103l18-36h119l28 36M109 67l15-21h57l24 21" />
-      <circle cx="105" cy="108" r="18" /><circle cx="220" cy="108" r="18" />
-      <path d="M37 126h246" />
-    </svg>
+    <div aria-hidden="true" className="demo-search-scene">
+      <Image alt="" src={launchScene} unoptimized />
+    </div>
+  );
+}
+
+export function DemoPhotoPlaceholder() {
+  return (
+    <p className="demo-photo-placeholder">
+      <svg aria-hidden="true" className="aw-icon" fill="none" viewBox="0 0 24 24">
+        <path d="M3 7h4l2-3h6l2 3h4v13H3z" />
+        <circle cx="12" cy="13" r="3.5" />
+      </svg>
+      Aucune photo pour cette publication synthétique.
+    </p>
   );
 }
 
@@ -78,8 +90,15 @@ export function ActiveCriteria({ query, catalog, busy = false, canRemove, onRemo
   if (query.makeId !== undefined) criteria.push({ key: "makeId", label: "Marque", summary: make?.primaryName.value ?? "Marque : libellé indisponible", action: query.modelId === undefined ? "Retirer la marque" : "Retirer la marque et le modèle" });
   if (query.modelId !== undefined) criteria.push({ key: "modelId", label: "Modèle", summary: model?.primaryName.value ?? "Modèle : libellé indisponible", action: "Retirer le modèle" });
   if (query.firstRegistrationYear !== undefined) criteria.push({ key: "firstRegistrationYear", label: "Année", summary: `Première immatriculation fictive : ${query.firstRegistrationYear}`, action: "Retirer l’année de première immatriculation fictive" });
-  if (query.priceMaxMinor !== undefined) criteria.push({ key: "priceMaxMinor", label: "Budget", summary: `Budget ≤ ${new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(query.priceMaxMinor / 100)}`, action: "Retirer le budget maximum" });
-  if (query.mileageMaxKm !== undefined) criteria.push({ key: "mileageMaxKm", label: "Kilométrage", summary: `Kilométrage ≤ ${new Intl.NumberFormat("fr-FR").format(query.mileageMaxKm)} km`, action: "Retirer le kilométrage maximum" });
+  if (query.priceMaxMinor !== undefined) {
+    const budget = formatObservedPrice({ amountMinor: query.priceMaxMinor, currency: "EUR" });
+    criteria.push({ key: "priceMaxMinor", label: "Budget", summary: `Budget ≤ ${budget}`, action: "Retirer le budget maximum" });
+  }
+  if (query.mileageMaxKm !== undefined) {
+    // The exact formatter falls back to a JS decimal when Intl would lose precision.
+    const mileage = formatExactNumber(query.mileageMaxKm).replace(".", ",");
+    criteria.push({ key: "mileageMaxKm", label: "Kilométrage", summary: `Kilométrage ≤ ${mileage} km`, action: "Retirer le kilométrage maximum" });
+  }
   const unavailable = !busy && canRemove !== undefined && criteria.some(({ key }) => !canRemove(key));
   return (
     <div className="demo-active-criteria">
@@ -108,12 +127,13 @@ export function ActiveCriteria({ query, catalog, busy = false, canRemove, onRemo
   );
 }
 
-export function ResultCard({ index, result, catalog, saved, selectedForComparison, comparisonDisabled, onOpen, onToggleSaved, onToggleComparison }: {
+export function ResultCard({ index, result, catalog, saved, selectedForComparison, comparisonDisabled, detailDisabled, onOpen, onToggleSaved, onToggleComparison }: {
   readonly index: number;
   readonly result: DemoResultV2;
   readonly saved: boolean;
   readonly selectedForComparison: boolean;
   readonly comparisonDisabled: boolean;
+  readonly detailDisabled: boolean;
   readonly onOpen: () => void;
   readonly onToggleSaved: () => void;
   readonly onToggleComparison: () => void;
@@ -122,11 +142,14 @@ export function ResultCard({ index, result, catalog, saved, selectedForCompariso
   return (
     <Card className="demo-result-card">
       <div className="demo-result-copy">
-        <p className="demo-status">{availabilityLabel(result.availability)}</p>
-        <p className="demo-result-number">Publication synthétique {String(index + 1).padStart(2, "0")}</p>
+        <div className="demo-result-meta">
+          <p className="demo-result-number">Publication synthétique {String(index + 1).padStart(2, "0")}</p>
+          <p className="demo-status">{availabilityLabel(result.availability)}</p>
+        </div>
         <ResultSummary result={result} catalog={catalog} />
       </div>
       <div className="demo-card-actions">
+        <Button id={`demo-result-open-${index}`} disabled={detailDisabled} onClick={onOpen}>Voir le détail</Button>
         <Button
           id={`demo-result-compare-${index}`}
           variant="secondary"
@@ -140,7 +163,6 @@ export function ResultCard({ index, result, catalog, saved, selectedForCompariso
         <Button variant="secondary" onClick={onToggleSaved} aria-pressed={saved}>
           <BookmarkIcon />{saved ? "Retirer des favoris" : "Ajouter aux favoris"}
         </Button>
-        <Button id={`demo-result-open-${index}`} onClick={onOpen}>Voir le détail</Button>
       </div>
     </Card>
   );
@@ -150,31 +172,7 @@ export function EvidenceDetails({ result, catalog }: { readonly result: DemoResu
   return (
     <section aria-labelledby="evidence-title" className="demo-evidence">
       <ObservationHistory result={result} />
-      <DescriptionEvidenceDetails result={result} catalog={catalog} />
-    </section>
-  );
-}
-
-function DescriptionEvidenceDetails({ result, catalog }: { readonly result: DemoResultV2; readonly catalog?: DemoCatalogResponseV2 }) {
-  if (result.descriptionEvidence.length === 0) return <div className="demo-description-history"><h2>Déclarations synthétiques</h2><p>Aucune déclaration de description n’est disponible.</p></div>;
-  const resolved = result.descriptionEvidence.map((item) => ({ item, value: resolveDescription(catalog, item.value) }));
-  const comparable = result.descriptionEvidence.map(({ value }) => JSON.stringify([value.makeId, value.modelId, value.firstRegistrationYear]));
-  const contradictory = new Set(comparable).size > 1;
-  return (
-    <section aria-labelledby="description-evidence-title" className="demo-description-history">
-      <div className="demo-section-heading"><div><h2 id="description-evidence-title">Déclarations synthétiques</h2><p>Historique séparé des observations de prix et de kilométrage.</p></div></div>
-      {contradictory ? <p>Plusieurs déclarations synthétiques existent dans cet historique. Elles restent affichées séparément.</p> : null}
-      {resolved.some((entry) => entry.value === undefined) ? <p>Certains libellés ne peuvent pas être reliés au catalogue validé.</p> : null}
-      <ol className="demo-evidence-list">
-        {[...resolved].reverse().map(({ item, value }, index) => (
-          <li key={item.evidenceId}>
-            <strong>Déclaration synthétique {index + 1}</strong>
-            <span>{value ? `${value.makeLabel} · ${value.modelLabel}` : "Libellés indisponibles"}</span>
-            {value ? <span>Première immatriculation fictive : {value.firstRegistrationYear}</span> : null}
-            <span>Déclaré le {new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.capturedAt))}</span>
-          </li>
-        ))}
-      </ol>
+      <DescriptionEvidenceDetails key={result.listingId} result={result} catalog={catalog} />
     </section>
   );
 }

@@ -1,17 +1,33 @@
-# Auto World design contract
+# AutoFindex design contract
 
 ## Source of truth
 - Status: Active. Product increments through TASK-0117 are accepted on main through their delivery checkpoints. TASK-0118 adds name-only editing under its own [task gates](roadmap/tasks/TASK-0118-rename-saved-comparisons.md), without infrastructure admission.
-- Last refreshed: 2026-11-04.
-- Primary product surfaces: responsive web search, results, synthetic listing detail, local saved searches and listings. Native mobile comes later.
+- Updated 2026-11-30 with the international buyer direction and a proposed SalvageAlert-inspired decision flow. Existing surface contracts remain scoped to their accepted tasks; the new proposals are not shipped UI.
+- Primary web surfaces include the public launch page, sign-in, authenticated PostgreSQL catalogue, vehicle detail and member tools. The synthetic prototype retains its own routes.
 - Evidence reviewed: [product UX](docs/PRODUCT_UX.md), [roadmap](ROADMAP.md), [Definition of Done](docs/DEFINITION_OF_DONE.md), [vehicle intelligence](docs/VEHICLE_INTELLIGENCE.md), implemented `apps/web/src/app/`, shared `packages/design-system/` and [reviewed viewport/state screenshots](docs/validation/TASK-0007.md#visual-and-interaction-evidence).
 
+## Proposed decision flow — SalvageAlert reference
+
+[Reference evidence and proposals](docs/product/SALVAGEALERT-2026-11-30.md), 30 November 2026. The owner selects SalvageAlert as an inspiration; retain AutoFindex branding, tokens and five target destinations. The observed reference is an extension panel in promotional images, not a tested website or mobile interaction.
+
+For the next J1/J2 design brief, bring vehicle identity, seller price/original currency, sale country when known, cost summary, dated evidence and the next action together. Use internal sections or anchors for overview, costs and history. Explore a compact desktop summary and a single-column mobile flow; avoid overlaying a narrow extension panel over our own product. Keep source/contact, save, follow and compare actions distinct, with one primary action per state.
+
+Reuse the prototype's direct selection of two or three results when adapting the member comparison, subject to session and withdrawal controls. Preserve criteria, sort, scroll, focus and valid selection when returning. Unknown or revoked facts must not reappear from a visual cache. Keep known subtotal, estimated costs and complete qualified total distinct; the existing synthetic maximum-bid tool is not a real-market price or tax calculator.
+
+Saving does not subscribe the user. Cross-device recovery, alerts and following a resolved vehicle require the identity, storage, event and source contracts in EPIC-001. Validate narrow screens, enlarged text, keyboard, reduced motion, stable loading and slow/offline/error states before a UI task can be Done. Reuse shared primitives; no new component system or browser extension is prescribed.
+
+## Member search
+
+On the member catalogue, keep make, its dependent model and the budget visible above results. Group the detailed criteria by vehicle characteristics, mileage and year, interior, history and listing media. The native disclosures and the GET form support keyboard navigation and shareable criteria. Removing the make also clears its model. Only observed, publishable characteristics appear on each vehicle.
+
 ## Brand
-- Personality: calm, precise, premium and helpful; clarity over decoration.
-- Trust signals: visible synthetic/demo label, observation provenance, explicit unknowns and reversible actions.
-- Avoid: copying Apple assets or layouts, invented car imagery/specifications, fake deal/trust badges, dashboard clutter and dark patterns.
+
+The owner’s [AutoFindex presentation](https://autofindex-lancement-terre.paris-clement.chatgpt.site/) supplies the original wordmark, globe artwork and six-phase roadmap. Use the visual name **AutoFindex** across the public entry, sign-in, member catalogue, guides and page metadata.
+
+The landing page introduces the private catalogue and its current availability. The Earth illustration and roadmap belong to the public project presentation. International coverage, VIN archives and other projected capabilities carry their own roadmap status. Member listings use the photos and facts associated with their actual source.
 
 ## Product goals
+- Target roadmap: best purchase across markets, understandable acquisition/import cost and a selection the buyer can revisit. See [EPIC-001](roadmap/epics/EPIC-001-buyer-decision.md). The following synthetic goals and non-goals describe that existing slice, not the limit of the global product.
 - Goals: understand a small search result quickly, narrow it by exact fictitious make/model/first-registration year, inspect separate canonical observations and authored-description evidence, then save and revisit it without losing context.
 - Non-goals for synthetic P1: real marketplace inventory, AI search, account sync, valuation, VIN/history reports and import estimates.
 - Success signals: task completion in the E2E flow, readable cards, stable layout, accessible controls and measured responsiveness.
@@ -34,12 +50,12 @@
 - Tradeoff: the synthetic slice has less automotive detail than the target product, but never pretends placeholder content is verified inventory.
 
 ## Visual language
-- Color: working demo direction is warm ivory surfaces, graphite text and one deep-petrol action accent, with semantic warning/error colors; light/dark values and measured contrast are specified together in TASK-0007. Avoid decorative gradients.
-- Typography: intentional platform-native stack—San Francisco through the iOS system UI font, Roboto through the Android system UI font, and Segoe UI Variable on Windows, with `system-ui` fallback. This is a branded performance/accessibility choice: instant offline rendering, familiar native reading rhythm and no copied/proprietary font asset or remote request. Distinction comes from a restrained large display line, precise weight/spacing and tabular price numerals, not a generic default paragraph style. Product/UX must reject it at TASK-0007 visual sign-off if the result lacks premium character; a self-hosted licensed typeface would then require a reviewed follow-up.
+- The member catalogue and sign-in use a petroleum canvas (#0b1319), raised navy surfaces (#111d25), ivory text (#fff8eb) and amber (#fba823) for actions and focus. The light variant uses a dark orange with the warm background. Status colors carry their existing semantic meaning. [Shared tokens](packages/design-system/src/tokens.ts)
+- Use Inter when available locally and the native UI font stack otherwise. Set prices and mileage in tabular numerals. The public page and the member header share the owner's original lettering.
 - Spacing/layout rhythm: consistent token scale, generous touch spacing and stable card geometry.
-- Shape/radius/elevation: one coherent scale with elevation only where it clarifies interaction.
+- Use capsule buttons, compact field corners and thin separators. Reserve the entrance artwork for editorial surfaces. Listing evidence, histories and comparison rows take priority in the workspace.
 - Motion: brief, interruptible feedback; no transition may delay the primary action; honor reduced motion.
-- Imagery/iconography: no external seller media; use a clearly labeled local illustration/placeholder, never a photo implying an actual vehicle. Use one small, consistent line-icon family implemented from reviewed local vectors.
+- Imagery/iconography: synthetic routes use labeled local illustrations. Member results render only admitted source photos with attribution and a stable frame. Missing media has an explicit fallback. Use one small, consistent line-icon family implemented from reviewed local vectors.
 
 ## Components
 - Existing components to reuse: `@auto-world/design-system` Button, Field, Chip, Card, Skeleton and Banner; shared tokens and local Search/Bookmark/Filter/Back/Close vectors. `apps/web` demonstrates these primitives without vehicle data.
@@ -86,6 +102,7 @@
 - Test/screenshot expectations: E2E keyboard/touch/offline/reopen flows; viewport screenshots and independent UX/accessibility/performance review before a user-facing task is Done.
 
 ## Open questions and sign-off
+- [ ] Product/reference review: inspect SalvageAlert's actual home, transitions and mobile layout when an accessible session or owner-provided recording is available. The 2026-11-30 review saw its official extension listing and two static promotional images; the website itself returned HTTP 403. No measured fluidity claim is accepted.
 - [x] Independent Product/UX reviewer: APPROVE for TASK-0007's exact palette, platform-native hierarchy, wordmark, local icons and 14 phone/tablet/desktop/state screenshots plus two wider-font regressions. Original 320px clipping and the later real Linux system-font wrapping defect are repaired; final regenerated screenshots/copy are independently re-reviewed with primary action and focus outline fully contained. Final production branding remains separate; this sign-off covers the implemented component preview, not later screens.
 - [x] Frontend/architecture boundary: exact framework versions and server/client hydration contract recorded in TASK-0007 validation and architecture docs; no persistent storage in this task.
 - [x] TASK-0103 owner: the separately versioned `localStorage` favorite schema, denied/quota/corrupt recovery and Saved flow are implemented and retained by TASK-0107.
@@ -146,7 +163,7 @@
 - Independent static `/carte-grise`, reached through root/demo footer links. Not a synthetic vehicle result or an Auto World calculation. Keep existing root/demo navigation and disclosures unchanged.
 - Clear title, short context for an already French-registered vehicle, one primary official simulator link. Visible and programmatically associated new-tab notice; fixed destination, no data/referrer/opener. No duplicate form or card stack.
 - Short nonexhaustive preparation list using the existing certificate, first circulation date, P.6, P.3 and residence department; official service owns further questions/applicability. No fiscal amounts or eligibility claim.
-- Reuse ivory/graphite/petrol semantic tokens, platform font, native links/details and shared button styling. Responsive one-column reading order; wider two-column preparation layout only when content fits. No external images, new font, dependency or client island.
+- Reuse shared semantic tokens, platform font, native links/details and shared button styling. Responsive one-column reading order; wider two-column preparation layout only when content fits. No external images, new font, dependency or client island.
 - Native help disclosure handles connection/external-service limitations with the official guidance link. Static content remains usable after disconnect; no fabricated availability status or completion message. Page works without JavaScript and independently of demo flag.
 - Validate both engines at320/390/768/1440 light/dark,200% platform/Verdana,44px/focus/keyboard/axe/reduced motion/content fit, actual screenshots, LCP/CLS and disclosure latency. Source/CI/main delivery stays separate from design approval.
 
@@ -155,7 +172,7 @@
 - Independent static `/historique-vehicule`, reached from root/demo footer « Historique du véhicule ». Preserve existing navigation, registration entry and synthetic disclosure. No listing-specific association.
 - H1 « Demander un rapport HistoVec ». Explain current certificate-holder generation, buyer request and access through the holder's shared report link. One primary « Ouvrir le site officiel HistoVec » action opens the general site, not a report. Visible/associated new-tab notice; no opener/referrer/prefill.
 - Three short steps and one native help disclosure. Explicitly distinguish administrative history from condition guarantees and separate sale checks. Auto World does not retrieve or verify a report. No input, upload, technical data panel, confidence badge or fake completion state.
-- Reuse ivory/graphite/petrol tokens, platform fonts and shared action styling. Calm one-column mobile reading order; desktop separation only when content fits. Small route-owned styles, no shared provider framework, decorative card stack or imagery.
+- Reuse shared semantic tokens, platform fonts and shared action styling. Calm one-column mobile reading order; desktop separation only when content fits. Small route-owned styles, no shared provider framework, decorative card stack or imagery.
 - Help explains connection needs and unavailable report links with a secondary official sale-guidance link. Native operation without JS/demo, local loaded content remains useful offline. No automatic external traffic or collected data.
 - Validate both engines320/390/768/1440 light/dark and200% platform/Verdana, keyboard/focus/44px/axe/reduced motion, actual pixels and existing performance budgets before acceptance. [Task](roadmap/tasks/TASK-0115-official-history-guide.md) governs delivery, not merely compilation.
 
@@ -226,3 +243,7 @@
 - Native select text can truncate at narrow widths or enlarged text. Always show its full, wrapping Tri appliqué label outside the control; a different draft adds a separate full Tri choisi label. Associate both descriptions with the select. The applied label stays unchanged until server acceptance; retain currency/unit qualifiers without horizontal scrolling.
 - Give immediate busy feedback, skeleton/slow state and honest offline/error retry. Success focuses the heading, failure the retry. No obsolete response can override navigation or a newer request. Keep provenance, currency/unit order qualifiers, unknowns, partial/stale and synthetic disclosure unchanged.
 - Same-sort submission is a no-op; busy controls prevent overlap. Preserve the independent Search draft except its explicitly selected sort. No storage or new dependency. Both-engine responsive/enlarged-text/axe/keyboard/actual-pixel and100ms feedback gates apply; [TASK-0124](roadmap/tasks/TASK-0124-results-sort.md) defines acceptance.
+
+## Favoris dans le catalogue membre
+
+Le menu du catalogue relie Annonces et Favoris en conservant la recherche. Le bouton Favori à signet garde son libellé au changement d’état, avec remplissage, couleur et état pressé annoncés. La collection reprend les rangées, liens et boutons du catalogue. Elle affiche la durée de conservation dès l’entrée et les valeurs relues à l’instant, y compris la mention de prix inconnu. Une référence retirée conserve seulement une action de retrait et une explication générique. [TASK-0151](roadmap/tasks/TASK-0151-catalogue-favorites.md)

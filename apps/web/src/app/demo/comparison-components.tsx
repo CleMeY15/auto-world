@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { comparisonConflicts, comparisonRows, type ComparisonEntry } from "../../demo/comparison";
+import { buildPublicationLink } from "../../demo/publication-link";
 import { resolveDescription } from "../../demo/catalog";
 import { formatExactNumber, formatObservationConfidence, formatObservationTimestamp, formatObservedPrice } from "../../demo/observation-history";
 import { availabilityLabel, formatPrice, ScreenHeader, StatePanel } from "./demo-components";
@@ -29,10 +30,6 @@ const statusLabels: Record<ComparisonStatus, string> = {
   insufficient: "Incomplet",
 };
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
-}
-
 function selectedObservation(result: DemoResultV2, field: "price" | "mileage"): DemoEvidence | undefined {
   const selected = result[field];
   if (selected.status === "unavailable") return undefined;
@@ -55,7 +52,7 @@ function ObservationMetadata({ result, field }: { readonly result: DemoResultV2;
   if (observation === undefined) return <span className="demo-comparison-meta">Observation liée indisponible.</span>;
   return (
     <span className="demo-comparison-meta">
-      Observé le <time dateTime={observation.observedAt}>{formatDate(observation.observedAt)}</time>
+      Observé le <time dateTime={observation.observedAt}>{formatObservationTimestamp(observation.observedAt)}</time>
       {" · "}Confiance {formatObservationConfidence(observation.confidenceBps)}
     </span>
   );
@@ -66,7 +63,7 @@ function AuthoredMetadata({ result }: { readonly result: DemoResultV2 }) {
   if (evidence === undefined) return <span className="demo-comparison-meta">Déclaration synthétique non disponible.</span>;
   return (
     <span className="demo-comparison-meta">
-      Marque, modèle et année : déclaration issue d’une fixture synthétique, non vérifiée. Déclaré le <time dateTime={evidence.capturedAt}>{formatDate(evidence.capturedAt)}</time>.
+      Marque, modèle et année : déclaration issue d’une fixture synthétique, non vérifiée. Déclaré le <time dateTime={evidence.capturedAt}>{formatObservationTimestamp(evidence.capturedAt)}</time>.
     </span>
   );
 }
@@ -113,9 +110,10 @@ export interface ComparisonScreenProps {
   readonly onRemove: (entry: ComparisonEntry) => void;
 }
 
-export function ComparisonTable({ entries, catalog, responses }: {
+export function ComparisonTable({ entries, catalog, responses, online }: {
   readonly entries: readonly ComparisonEntry[];
   readonly catalog?: DemoCatalogResponseV2;
+  readonly online: boolean;
   readonly responses?: readonly DemoSearchResponseV2[];
 }) {
   const [differencesOnly, setDifferencesOnly] = useState(false);
@@ -155,14 +153,28 @@ export function ComparisonTable({ entries, catalog, responses }: {
               <th scope="col">Caractéristique</th>
               {entries.map((entry, position) => {
                 const response = responses?.[position];
+                const publication = `Publication ${String(entry.index + 1).padStart(2, "0")}`;
+                const href = online ? buildPublicationLink(entry.result.listingId, window.location.href) : undefined;
+                const metadataId = availabilityHidden || response ? `demo-comparison-column-meta-${position}` : undefined;
                 return (
-                  <th scope="col" key={entry.result.listingId} data-comparison-slot={position} data-status={response ? "ready" : undefined}>
-                    Publication {String(entry.index + 1).padStart(2, "0")}
-                    {availabilityHidden ? <span className="demo-comparison-meta demo-comparison-availability">{availabilityLabel(entry.result.availability)}</span> : null}
-                    {response ? (
-                      <div className="demo-comparison-meta">
-                        Données arrêtées au <time dateTime={response.dataAsOf}>{formatObservationTimestamp(response.dataAsOf)}</time>.
-                        <br />{response.state === "partial" ? "Lecture partielle : certaines données peuvent manquer." : response.state === "stale" ? "Lecture ancienne : les valeurs correspondent à l’instant indiqué." : "Lecture complète à cet instant."}
+                  <th scope="col" aria-label={publication} aria-describedby={metadataId} key={entry.result.listingId} data-comparison-slot={position} data-status={response ? "ready" : undefined}>
+                    {publication}
+                    {metadataId && (
+                      <div id={metadataId}>
+                        {availabilityHidden ? <span className="demo-comparison-meta demo-comparison-availability">{availabilityLabel(entry.result.availability)}</span> : null}
+                        {response ? (
+                          <div className="demo-comparison-meta">
+                            Données arrêtées au <time dateTime={response.dataAsOf}>{formatObservationTimestamp(response.dataAsOf)}</time>.
+                            <br />{response.state === "partial" ? "Lecture partielle : certaines données peuvent manquer." : response.state === "stale" ? "Lecture ancienne : les valeurs correspondent à l’instant indiqué." : "Lecture complète à cet instant."}
+                          </div>
+                        ) : null}
+                      </div>
+                    )}
+                    {href ? (
+                      <div>
+                        <a className="site-nav" href={href} target="_blank" rel="noopener noreferrer" aria-label={`Voir la fiche (nouvel onglet) — ${publication}`}>
+                          Voir la fiche (nouvel onglet)
+                        </a>
                       </div>
                     ) : null}
                   </th>
@@ -173,7 +185,11 @@ export function ComparisonTable({ entries, catalog, responses }: {
           <tbody>
             {visibleRows.map((row) => (
               <tr key={row.field} data-comparison-field={row.field} data-comparison-status={row.status}>
-                <th scope="row"><span>{fieldLabels[row.field]}</span><span className={`demo-comparison-status demo-comparison-status-${row.status}`}>{statusLabels[row.status]}</span></th>
+                <th scope="row">
+                  <span>{fieldLabels[row.field]}</span>
+                  <span className={`demo-comparison-status demo-comparison-status-${row.status}`}>{statusLabels[row.status]}</span>
+                  {row.priceGap && <span className="demo-comparison-meta">Écart du plus bas au plus haut : {formatObservedPrice(row.priceGap)}</span>}
+                </th>
                 {entries.map((entry) => <td key={entry.result.listingId}><ComparisonValue entry={entry} field={row.field} catalog={catalog} showAuthoredMetadata={row.field === authoredMetadataField} /></td>)}
               </tr>
             ))}
@@ -201,7 +217,7 @@ export function ComparisonScreen({ entries, response, catalog, online, refreshEr
         <>
           <div className="demo-comparison-snapshot">
             <p>Valeurs de cette recherche, non actualisées automatiquement.</p>
-            <p>Données arrêtées au <time dateTime={response.dataAsOf}>{formatDate(response.dataAsOf)}</time>.</p>
+            <p>Données arrêtées au <time dateTime={response.dataAsOf}>{formatObservationTimestamp(response.dataAsOf)}</time>.</p>
           </div>
           {entries.length >= 2 ? <div className="demo-comparison-persistence-actions"><ComparisonLinkCreator listingIds={entries.map((entry) => entry.result.listingId)} />{saveControl}</div> : null}
           {response.state === "partial" ? <Banner role="note" tone="warning">La projection est partielle : la comparaison porte uniquement sur les publications affichées.</Banner> : null}
@@ -209,7 +225,7 @@ export function ComparisonScreen({ entries, response, catalog, online, refreshEr
           {!online ? <Banner role="note" tone="warning">Vous êtes hors connexion. Ces données ont déjà été chargées ; aucune actualisation en direct n’est effectuée.</Banner> : null}
           {refreshError ? <Banner role="alert" tone="danger">La dernière actualisation a échoué. {refreshError} Les valeurs ci-dessous restent celles de la recherche acceptée.</Banner> : null}
           {entries.length < 2 ? <Banner role="status" tone="info">Une seconde publication est nécessaire pour établir les ressemblances et différences. La publication restante reste visible ci-dessous.</Banner> : null}
-          <ComparisonTable entries={entries} catalog={catalog} />
+          <ComparisonTable entries={entries} catalog={catalog} online={online} />
           <div className="demo-comparison-remove" aria-label="Retirer une publication de la comparaison">
             {entries.map((entry) => (
               <Button id={`demo-comparison-remove-${entry.index}`} variant="secondary" key={entry.result.listingId} onClick={() => onRemove(entry)}>

@@ -136,14 +136,37 @@ export function createConsumer(pool: Pool, search: OpenSearchTransport, telemetr
     }, true);
   }
 
-  async function consume(options: { signal?: AbortSignal; rebuild?: boolean } = {}): Promise<ConsumerOutcome> {
+  async function needsRebuild(client: PoolClient, signal: AbortSignal, publishedOnly: boolean): Promise<boolean> {
+    const current = (await client.query<{ index_name: string | null; snapshot: SearchSnapshot | null }>(
+      `SELECT c.index_name,p.snapshot FROM aw_search.consumer c
+       LEFT JOIN aw_search.payload p ON p.batch_id=c.published_batch WHERE c.id=1`)).rows[0]!;
+    if (!current.index_name) return !publishedOnly;
+    // A startup check needs evidence of index loss or corruption before replacing a publication.
+    if (!current.snapshot) {
+      requireProjection(!publishedOnly);
+      return true;
+    }
+    const matches = current.snapshot.schemaVersion === 2
+      ? await search.verifyV2(current.index_name, current.snapshot.documents, current.snapshot.profileFingerprint, signal)
+      : await search.verify(current.index_name, current.snapshot.documents, signal);
+    return !matches;
+  }
+
+  async function poll(options: { signal?: AbortSignal; rebuild?: boolean }, reconciliation?: { publishedOnly: boolean }): Promise<ConsumerOutcome> {
     const signal = AbortSignal.any([options.signal ?? new AbortController().signal, AbortSignal.timeout(55_000)]);
     const started = performance.now();
     try {
       const outcome = await locked(signal, async (client, fence): Promise<ConsumerOutcome> => {
         await retireObsolete(client, signal);
-        const batch = await prepare(client, options.rebuild === true);
-        if ("status" in batch) return batch;
+        let batch = await prepare(client, options.rebuild === true);
+        let repairing = false;
+        if ("status" in batch) {
+          if (batch.status !== "idle" || !reconciliation || !await needsRebuild(client, signal, reconciliation.publishedOnly)) return batch;
+          // Keep the check and rebuild under the same worker fence. No SQL transaction spans verification.
+          batch = await prepare(client, true);
+          if ("status" in batch) return batch;
+          repairing = true;
+        }
         if (!batch.snapshot || batch.payload_sha256 !== hash(batch.snapshot)) {
           await transaction(client, () => halt(client, batch.batch_id, batch.cycle, "projection_invalid"));
           return { status: "halted" };
@@ -194,6 +217,7 @@ export function createConsumer(pool: Pool, search: OpenSearchTransport, telemetr
         });
         emit({ name: "published", attempt, documents: batch.snapshot.documents.length,
           durationMs: performance.now() - started, lagMs: Math.max(0, await databaseTime(client) - Date.parse(batch.snapshot.dataAsOf)) });
+        if (repairing) emit({ name: "reconciled" });
         return { status: "published", attempt };
       });
       if (outcome.status === "halted") emit({ name: "halted" });
@@ -235,20 +259,12 @@ export function createConsumer(pool: Pool, search: OpenSearchTransport, telemetr
     }));
   }
 
-  async function reconcile(options: { signal?: AbortSignal } = {}): Promise<ConsumerOutcome> {
-    const signal = options.signal ?? AbortSignal.timeout(55_000);
-    const current = await withClient(pool, signal, async (client) => (await client.query<{ index_name: string | null; snapshot: SearchSnapshot | null; halted: boolean }>(
-      `SELECT c.index_name,c.halted,p.snapshot FROM aw_search.consumer c LEFT JOIN aw_search.payload p ON p.batch_id=c.published_batch WHERE c.id=1`)).rows[0]!);
-    if (current.halted) return { status: "halted" };
-    const matches = current.index_name && current.snapshot
-      ? current.snapshot.schemaVersion === 2
-        ? await search.verifyV2(current.index_name, current.snapshot.documents, current.snapshot.profileFingerprint, signal)
-        : await search.verify(current.index_name, current.snapshot.documents, signal)
-      : false;
-    if (matches) return consume({ signal });
-    const outcome = await consume({ signal, rebuild: true });
-    if (outcome.status === "published") emit({ name: "reconciled" });
-    return outcome;
+  function consume(options: { signal?: AbortSignal; rebuild?: boolean } = {}) {
+    return poll(options);
+  }
+
+  function reconcile(options: { signal?: AbortSignal; publishedOnly?: boolean } = {}) {
+    return poll(options, { publishedOnly: options.publishedOnly === true });
   }
   return { consume, health, reviewReplay, reconcile };
 }

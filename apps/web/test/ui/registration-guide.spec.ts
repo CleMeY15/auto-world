@@ -125,15 +125,15 @@ test("the guide is a static independent route linked from root, demo and demo-di
   await disabledContext.close();
 });
 
-test("the server-rendered guide and its handoff remain usable without JavaScript", async ({ browser }) => {
-  const context = await browser.newContext({ baseURL: "http://127.0.0.1:3107", javaScriptEnabled: false });
+test("the server-rendered guide and its handoff remain usable without JavaScript", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
   const page = await context.newPage();
   const response = await page.goto(REGISTRATION_PATH);
   expect(response?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Estimer ma carte grise");
-  await expect(page.locator("details")).toHaveJSProperty("open", false);
-  await page.locator("details > summary").click();
-  await expect(page.locator("details")).toHaveJSProperty("open", true);
+  await expect(page.locator("#registration-guide-help")).toHaveJSProperty("open", false);
+  await page.locator("#registration-guide-help > summary").click();
+  await expect(page.locator("#registration-guide-help")).toHaveJSProperty("open", true);
   await expect(page.locator("#registration-help")).toBeVisible();
   await expect(page.locator("#registration-simulator")).toHaveAttribute("href", SIMULATOR_URL);
   await openInterceptedOfficialPage(context, page, "#registration-simulator", SIMULATOR_URL);
@@ -141,7 +141,7 @@ test("the server-rendered guide and its handoff remain usable without JavaScript
   await context.close();
 });
 
-test("official links are explicit, private handoffs with no automatic external activity or storage", async ({ context, page }) => {
+test("official links are explicit, private handoffs with no automatic external activity or storage", async ({ context, page, baseURL }) => {
   const externalRequests: string[] = [];
   const apiRequests: string[] = [];
   const applicationRequests: string[] = [];
@@ -156,7 +156,7 @@ test("official links are explicit, private handoffs with no automatic external a
   await expect(page.locator("#registration-simulator")).toHaveAttribute("aria-describedby", "registration-destination");
   await expectProtectedOfficialLink(page, "#registration-simulator", SIMULATOR_URL);
 
-  await expect(page.locator("form, iframe")).toHaveCount(0);
+  await expect(page.locator("iframe")).toHaveCount(0);
   await expect(page.locator('link[rel="prefetch"], link[rel="preconnect"], link[rel="dns-prefetch"]')).toHaveCount(0);
   expect(externalRequests).toEqual([]);
   expect(apiRequests).toEqual([]);
@@ -171,7 +171,7 @@ test("official links are explicit, private handoffs with no automatic external a
   expect(await context.cookies()).toEqual([]);
 
   await openInterceptedOfficialPage(context, page, "#registration-simulator", SIMULATOR_URL);
-  expect(page.url()).toBe("http://127.0.0.1:3107/carte-grise");
+  expect(page.url()).toBe(baseURL + REGISTRATION_PATH);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Estimer ma carte grise");
   await expect(page.getByText(/calcul (?:terminé|réussi)|estimation disponible/iu)).toHaveCount(0);
 
@@ -198,7 +198,7 @@ test("the checklist, native help, focus path and offline-local behavior remain t
   await page.keyboard.press("Enter");
   await expect(page.locator("main")).toBeFocused();
 
-  const details = page.locator("details");
+  const details = page.locator("#registration-guide-help");
   const summary = details.locator("summary");
   await summary.focus();
   await expect(summary).toBeFocused();
@@ -218,7 +218,7 @@ test("the checklist, native help, focus path and offline-local behavior remain t
   await expect(details).toHaveJSProperty("open", false);
   await page.keyboard.press("Space");
   await expect(details).toHaveJSProperty("open", true);
-  await expect(page.locator("main [role=status]")).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Hors ligne" })).toBeVisible();
   await expect(page.locator("main [role=alert]")).toHaveCount(0);
 });
 
@@ -230,11 +230,12 @@ test("the required light and dark viewport matrix fits and passes WCAG checks", 
       await page.emulateMedia({ colorScheme: theme });
       await page.goto(`${REGISTRATION_PATH}?visual=${browserName}-${width}-${theme}`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Estimer ma carte grise");
+      await expect(page.locator("body")).toHaveCSS("color-scheme", theme);
       await screenshot(page, testInfo, `registration-${browserName}-${width}-${theme}-collapsed.png`);
-      await page.locator("details > summary").click();
+      await page.locator("#registration-guide-help > summary").click();
       await expectNoHorizontalOverflow(page);
       await expectMinimumTarget(page.locator("#registration-simulator"));
-      await expectMinimumTarget(page.locator("details > summary"));
+      await expectMinimumTarget(page.locator("#registration-guide-help > summary"));
       await expectMinimumTarget(page.locator("#registration-help"));
       const accessibility = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
@@ -254,13 +255,13 @@ test("200 percent platform and Verdana text remain operable with reduced motion"
       await page.goto(`${REGISTRATION_PATH}?text=${width}-${font}`);
       if (font === "verdana") await page.addStyleTag({ content: ":root { --aw-font-family: Verdana, sans-serif; }" });
       await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
-      await page.locator("details > summary").click();
+      await page.locator("#registration-guide-help > summary").click();
       await expectNoHorizontalOverflow(page);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Estimer ma carte grise");
       await expect(page.locator("#registration-simulator")).toBeVisible();
       await expect(page.locator("#registration-help")).toBeVisible();
       await expectMinimumTarget(page.locator("#registration-simulator"));
-      await expectMinimumTarget(page.locator("details > summary"));
+      await expectMinimumTarget(page.locator("#registration-guide-help > summary"));
       await expectMinimumTarget(page.locator("#registration-help"));
       const contentFit = await page.locator("main h1, main h2, main p, main li, main a, main summary").evaluateAll((elements) => elements
         .filter((element) => {

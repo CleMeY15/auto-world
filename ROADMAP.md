@@ -1,56 +1,91 @@
 # ROADMAP MASTER — Auto World Search
 
-## Checkpoint courant — TASK-0123, 9 novembre 2026
+## Révision du 2 décembre 2026 — reprise par l'équipe T3
 
-TASK-0122 est `DONE_FOR_V1_PROTOTYPE` sur main `43d3943dced0dc249fba0df49c5749426912e080`, par [PR233 et son checkpoint accepté](https://github.com/CleMeY15/auto-world/pull/233#issuecomment-6740879403). Les quatre validations source/main passent :608 tests navigateur réussis,10 exclusions préexistantes,10 phases persistantes sur deux moteurs ; revue finale indépendante PASS. Les états pending plus anciens sont historiques.
+Le propriétaire confie la suite à l'équipe T3 décrite dans [TEAM.md](TEAM.md) : pilotage et développement Claude Opus 5.5, revue GPT-6.2 Astra, rédaction Gemini 4 Neon. L'[audit du 2 décembre](docs/audit/AUDIT-2026-12-02.md) fonde cette révision. La direction produit du 30 novembre ci-dessous reste valable ; cette section change l'ordre et la façon de livrer.
 
-[TASK-0123 — critères enregistrés à la demande](roadmap/tasks/TASK-0123-saved-search-criteria.md) est `IN_PROGRESS`, DoR satisfaite, sur une branche dédiée. Alléger Mes listes avec le composant natif de dépliage existant, sans modifier les critères ni masquer les avertissements. Pas de nouvelle dépendance ni d'infrastructure. Aucune tâche suivante avant son acceptation complète.
+**Voie Leboncoin : hors du périmètre de l'équipe T3.** Le 2 décembre, le propriétaire a décidé de laisser en l'état, sous sa responsabilité, le scraper, le catalogue membre Leboncoin et leurs services. L'équipe n'y touche pas et ne les développe pas. [ADR-0043](docs/decisions/ADR-0043-leboncoin-stop-condition.md) consigne les constats de l'audit et cette décision. Tout le reste de la roadmap est indépendant de cette voie.
 
-Checkpoint local TASK-0123 : `LOCAL_VALIDATED / DELIVERY_PENDING`, qualité Linux et634 tests navigateur réussis (10 exclusions préexistantes), revues indépendantes code et20 captures approuvées. [Preuves et réparation visuelle à200%](docs/validation/TASK-0123.md). Les validations GitHub de la source finale et du main, dont le parcours persistant réel, restent requises.
+**Thèse produit.** Un comparateur d'annonces de plus n'a pas d'avantage durable, surtout sans inventaire. Auto World devient le **copilote de la décision d'achat** : il apporte sa valeur sur toute annonce, y compris celle que l'acheteur a trouvée ailleurs. Il dit ce qui est déclaré, inconnu et incohérent, calcule le coût réel d'acquisition à partir des règles officielles datées et suit la décision jusqu'à l'achat. L'inventaire sous contrat vient enrichir ce copilote au lieu de le conditionner.
 
-## Point courant — 9 novembre 2026
+### Jalons révisés
 
-Checkpoint TASK-0121 : `LOCAL_TARGET_VALIDATED / DELIVERY_PENDING`,136 tests unitaires web et44 nouveaux scénarios navigateur réussis, qualité locale et revues source/pixels favorables. [Preuves et limites](docs/validation/TASK-0121.md). Suite navigateur complète, parcours persistant réel et acceptation GitHub/main encore requis.
+| Jalon | Résultat acheteur | Contenu | État au 2 décembre |
+| --- | --- | --- | --- |
+| M0 — Reprendre la main | Une base de travail claire pour l'équipe | Fusion de cette révision ; nom de produit unique **AutoFindex** (décision du propriétaire du 2 décembre), à appliquer dans le code, les textes et les documents | En cours |
+| M1 — Analyser n'importe quelle annonce | Coller une annonce, obtenir une fiche déclaré / inconnu / à vérifier / à demander, l'ajouter à la comparaison | [TASK-0209](roadmap/tasks/TASK-0209-listing-copilot.md), analyseur déterministe FR/DE et corpus annoté | READY |
+| M2 — Connaître le vrai coût | Coût d'immatriculation en France calculé, puis coût rendu Allemagne → France poste par poste | [TASK-0210](roadmap/tasks/TASK-0210-registration-cost-engine.md) : moteur de règles versionnées (sources officielles, dates d'effet, cas de référence) qui donne à la readiness de [TASK-0010](roadmap/tasks/TASK-0010-fiscal-rule-versioning-readiness.md) un consommateur réel. Puis corridor Allemagne → France | Étape A (sourçage, ADR-0044, revue) READY ; étape B (moteur et interface) NOT_READY jusqu'à l'acceptation de A |
+| M3 — Revenir et être prévenu | Dossier de décision (annonces analysées, comparaison, budget) retrouvé entre appareils, puis alertes choisies | Bibliothèque du membre indépendante de la source, événements idempotents et un canal de notification. Les PR 361 à 363 sont rattachées au catalogue Leboncoin et mises de côté avec lui ; la logique éprouvée de la PR 362 (autorité Django, isolation, effacement) est réutilisée | Après M1 |
+| M4 — Inventaire sous contrat | Offres réelles par la porte d'entrée | Flux de concessionnaires et partenaires sous contrat ; registre canonique, provenance et retraits ; mesure 0204 sur le stock réel | Démarches commerciales du propriétaire |
+| M5 — Application et international | iOS/Android, corridors hors UE dont Corée, recherche en langage naturel | Expo sur le design system partagé ; corridors qualifiés un par un ; IA outillée qui appelle les moteurs déterministes | Horizon |
 
-TASK-0120 est `DONE_FOR_V1_PROTOTYPE` sur main `37a6e5ea90a8469491b295b97a41a4a671b587a7`, par [PR231 et son checkpoint accepté](https://github.com/CleMeY15/auto-world/pull/231#issuecomment-6736705415). Les points pré-livraison ci-dessous restent historiques. Incrément suivant : [TASK-0121 — retirer un critère appliqué](roadmap/tasks/TASK-0121-refine-search.md), `IN_PROGRESS`, DoR et revues de plan validées. Réutiliser le formulaire existant, sans recherche automatique, avec annulation bornée ; aucun backend ni nouvelle dépendance. TASK-0005 et ses contrôles restent dans l'autre branche. Aucune tâche suivante avant livraison validée de ce lot.
+M1 et l'étape de sourçage de M2 ne dépendent d'aucune source réelle et avancent en parallèle dans deux worktrees. M3 réutilise M1. M4 dépend de contrats que seul le propriétaire peut signer. La qualification d'infrastructure TASK-0005/0005A reste différée selon ADR-0028 : elle reprend dès la confirmation d'une V1 utilisable, et en tout cas avant toute exploitation sur données réelles ou activation d'un environnement supporté, même privé.
 
-## Priorité active — prototype V1, 5 novembre 2026
+### Ce qui rend le produit innovant
 
-L'utilisateur demande de développer un bon prototype V1 fonctionnel avant de reprendre la sécurité restante de TASK-0005. [ADR-0028](docs/decisions/ADR-0028-v1-prototype-functional-gate.md) remplace le blocage de développement : le [jalon fonctionnel accepté de PR222](https://github.com/CleMeY15/auto-world/pull/222#issuecomment-6656692551), dont les17 phases réelles passent sur main39521a7f, suffit comme dépendance infrastructure **pour le prototype isolé à données fictives**. L'amendement est livré par [PR223 et son checkpoint](https://github.com/CleMeY15/auto-world/pull/223#issuecomment-6657834017), sur main `b785f432` ; cette acceptation ne valide pas les modifications ultérieures.
+1. **Analyse universelle d'annonce** (M1) : utile sur n'importe quel site et n'importe quel pays, sans collecte.
+2. **Coût réel explicable** (M2) : chaque euro relié à sa règle, sa source officielle et sa date d'effet ; un poste inconnu reste visible comme inconnu.
+3. **Dossier de décision** : annonces analysées, comparaison, budget, questions vendeur et preuves datées réunis dans un seul document partageable.
+4. **Agent d'achat outillé** (M5) : l'IA comprend la demande et explique ; les moteurs déterministes calculent et font foi.
 
-Prochaine chaîne : TASK-0104 (stockage PostgreSQL), puis TASK-0105 (index/recherche/API), puis TASK-0106 (reprise de l'application). Chaque prédécesseur doit être réellement livré dans ce périmètre avant le suivant. Les autres dépendances, la DoR, les tests fonctionnels, la qualité UI/UX et les protections essentielles restent exigés. TASK-0005A et la qualification sécurité/admission de TASK-0005 sont différées jusqu'à la V1 utilisable ; elles ne sont ni validées ni un motif pour relancer les scanners pendant le développement du prototype. Production, publication publique et données réelles restent interdites avant leur qualification distincte.
+### Voie légère de livraison
 
-Les points de suivi datés ci-dessous sont conservés comme historiques ; leurs anciens blocages TASK-0104–0106 sont remplacés uniquement pour cette voie prototype.
+Le cérémonial complet (checkpoints source/main, PR de consignation, validation détaillée) reste obligatoire pour les frontières sensibles : données réelles, identité et comptes, paiement, fiscalité, IA, infrastructure. Un changement UI ou documentaire à faible risque suit la [voie légère](docs/DEVELOPMENT_WORKFLOW.md#voie-légère) : une PR avec ses tests, la CI verte, une revue Astra et une note de validation d'une page. Aucune PR distincte ne sert à « consigner » la livraison d'une autre.
 
-TASK-0104 est `DONE_FOR_V1_PROTOTYPE` sur main `87e873276b92c83b50dbb1f1e07c2aafd62f5cea`, par [PR224 et son checkpoint final](https://github.com/CleMeY15/auto-world/pull/224#issuecomment-6662552697) : stockage transactionnel PostgreSQL avec le pilote standard `pg`, sans ORM ni nouvel orchestrateur. [Les preuves de validation](docs/validation/TASK-0104.md) conservent le détail des contrôles.
+## Direction produit — révision du 30 novembre 2026
 
-TASK-0105 est `DONE_FOR_V1_PROTOTYPE` sur main `2e37541427cc2e8a871822c613d4c05272412daa`, par [PR226 et son checkpoint final](https://github.com/CleMeY15/auto-world/pull/226#issuecomment-6666281417). Le plafond incohérent du scénario massif de PR225 a été corrigé sans retirer de contrôle. La qualité et les quinze phases PostgreSQL/OpenSearch passent sur cette révision exacte ; [les preuves historiques](docs/validation/TASK-0105.md) restent conservées.
+**Trouver le meilleur achat automobile parmi plusieurs marchés, comprendre son coût d'acquisition et suivre sa décision jusqu'au contact vendeur.** Le propriétaire confirme les trois ambitions ensemble : meilleur achat, import au coût total et couverture mondiale. La France est la première destination à qualifier ; l'Europe, la Corée et les autres marchés restent dans la trajectoire.
 
-TASK-0106 est `DONE_FOR_V1_PROTOTYPE` sur main `6a37b3da28a4b5f8dc10100c8e0808baaf6f1f5a`, par [PR227 et son checkpoint final](https://github.com/CleMeY15/auto-world/pull/227#issuecomment-6669154748). La composition, la reprise et la restauration ont été validées ; [les preuves historiques](docs/validation/TASK-0106.md) restent conservées. Cette acceptation ne termine pas tout le site V1 et ne relance pas la qualification TASK-0005.
+Le parcours commun est : **chercher → sélectionner → comparer les offres et les coûts → vérifier la source → retrouver et surveiller**. Le produit expose ce qui est connu, estimé et encore manquant. Sa simplicité mobile doit permettre de profiter de cette profondeur sans multiplier les écrans.
 
-Incrément actif, 8 novembre 2026 : [TASK-0119 — interface du prototype persistant](roadmap/tasks/TASK-0119-persistent-web-prototype.md), `IN_PROGRESS` sur `codex/task-0119-persistent-web-prototype`. Réutiliser l'interface V2 existante avec le stockage PostgreSQL et l'index OpenSearch, données fictives uniquement ; conserver les descriptions et leur provenance, isoler le mode et les listes locales, prouver les parcours et le redémarrage réels. [ADR-0032](docs/decisions/ADR-0032-persistent-web-prototype.md). L'autre branche et l'aperçu3100 restent intacts. Aucune nouvelle tâche après ce lot avant sa livraison validée.
+Cette direction s'appuie sur le [benchmark de six références](docs/product/MARKET_BENCHMARK_2026-11-30.md) : agrégation et continuité de recherche, transparence du prix, sélection/comparaison, alertes choisies et preuves datées. Les choix en découlant sont nos hypothèses produit, pas des performances démontrées. L'[EPIC-001](roadmap/epics/EPIC-001-buyer-decision.md) définit leurs dépendances et critères mesurables.
 
-Checkpoint local TASK-0119, 8 novembre : `LOCAL_VALIDATED / DELIVERY_PENDING`, parcours persistants9/9 et compatibilité V1 sur services réels15/15,518 tests navigateur réussis (10 exclusions préexistantes), qualité et revues indépendantes validées. [Preuves et limites](docs/validation/TASK-0119.md). Cela ne remplace pas l'acceptation de la PR et du main protégé.
+Référence de présentation ajoutée à la demande du propriétaire : [SalvageAlert](docs/product/SALVAGEALERT-2026-11-30.md). Ses supports publics inspirent une fiche de décision, la décomposition du coût et le suivi du véhicule. Propositions J1/J2/J3 à cadrer dans [DESIGN](DESIGN.md#proposed-decision-flow--salvagealert-reference) ; le site a refusé la consultation directe, donc sa fluidité et ses parcours mobiles ne sont pas validés. Cette piste ne change pas la recette J0 ni les autorisations de données.
 
-Checkpoint main, 9 novembre : PR228 fusionnée normalement, cinq validations d'intégration réussies. Un contrôle de réactivité de la comparaison dépasse100ms ; correction ciblée dans [PR229](https://github.com/CleMeY15/auto-world/pull/229), sans relever le seuil ni retirer de contrôles. Correction validée localement : qualité Linux native,520 tests navigateur réussis (10 exclusions existantes), ouverture locale maximale31.1ms/100ms, revues indépendantes favorables. Le parcours persistant GitHub de PR229 passe9/9 ; un ancien test à deux horloges a ensuite été stabilisé, avec régression déterministe, toutes ses assertions conservées et nouvelle qualité locale réussie. TASK-0119 reste `IN_PROGRESS` jusqu'à acceptation GitHub/main de cette correction ; aucune tâche suivante engagée.
+Les [anciens checkpoints et la roadmap précédente](roadmap/history/ROADMAP-2026-11-30.md) sont conservés comme historique. L'état opérationnel actuel est dans [CURRENT](roadmap/CURRENT.md) ; les preuves de livraison restent dans les fiches et [DELIVERY](roadmap/DELIVERY.md). Cette révision ne marque aucune nouvelle fonctionnalité Done.
+
+## Développement autorisé — 30 novembre 2026
+
+Le propriétaire demande maintenant la réalisation autonome des propositions. Le [registre de développement](docs/product/BUYER_IMPLEMENTATION_2026-11-30.md) conserve les lots et leurs dépendances. Les premières tranches isolées prêtes sont [0205, fiche et budget](roadmap/tasks/TASK-0205-decision-budget.md) et [0206, comparaison directe](roadmap/tasks/TASK-0206-direct-comparison.md), sur les publications déjà admises. Le diagnostic 0204, l’historique, la persistance et le suivi restent dans le programme. Aucun nouveau résultat, calcul fiscal, marché ou déploiement n’est encore validé par ces briefs.
+
+## État de départ et travail actif
+
+| Périmètre | Acquis documenté | Ce qui reste à prouver ou développer |
+| --- | --- | --- |
+| Catalogue membre privé | Source `6dcc3e15` publiée le 30 novembre à 19:51 UTC ; recherche, fiche, photos et favori de session vérifiés dans le reçu | Contrôle hébergé ciblé du filtre « Avec photos » ; rapprochement des preuves finales de 0203. Voir [état et limites des preuves](docs/validation/ROADMAP-2026-11-30.md). |
+| Prototype synthétique | Recherche persistante, fiches, comparaison, listes locales, historique ; lanceur 0201 accepté et corpus de 1 000 annonces fictives | 0200 : deuxième destination de livraison et backend dédiés à `/recette` ; 0199 : verdict d'utilisabilité sur appareil. |
+| Import | Dossier Allemagne → France et impression déjà livrés sur prototype, orientation vers services officiels | Postes de coût liés à une sélection, puis calculs qualifiés par corridor. Le guide existant n'est pas un moteur fiscal. |
+| Recherche / suivi | Recherche membre par mots ; favoris/recherches de session ; seuil synthétique relu à l'écran | Compréhension de contraintes, sauvegarde entre appareils et notifications durables restent des lots distincts. |
+| Intelligence / expansion | Contrats de provenance, taxonomie, observations et projet mondial | Rapprochement qualifié, comparables, scoring, flux supplémentaires et applications natives suivent leurs propres preuves. |
+
+Références : [recette V1](docs/RECETTE_PROTOTYPE_V1.md), [import 0158](roadmap/tasks/TASK-0158-impression-dossier-import.md), [session ADR-0038](docs/decisions/ADR-0038-private-catalogue-favorites.md), [recherche 0171](roadmap/tasks/TASK-0171-member-natural-search.md), [veille 0174](roadmap/tasks/TASK-0174-demo-price-watch.md).
+
+**Séquence active :** terminer [TASK-0200](roadmap/tasks/TASK-0200-recette-privee.md), effectuer [TASK-0199](roadmap/tasks/TASK-0199-recette-prototype.md), puis reprendre la qualification différée 0005/0005A selon ADR-0028. Le contrôle résiduel [0202](roadmap/tasks/TASK-0202-filtre-photos.md) et le suivi [0203](roadmap/tasks/TASK-0203-archive-catalogue.md) sont des clôtures ciblées, pas des fonctionnalités à reconstruire. Le nouveau diagnostic [TASK-0204](roadmap/tasks/TASK-0204-useful-inventory-baseline.md) est réalisé sur fixtures et en cours de qualification ; sa référence réelle reste non mesurée.
+
+## Jalons acheteur
+
+| Jalon | Sortie attendue | Décision de passage |
+| --- | --- | --- |
+| J0 — Essayer | Parcours de recette existant sur téléphone : recherche, fiche, comparaison et listes | Recette 0200/0199 et confirmation positive d’utilisabilité ; un refus maintient J0 ouvert jusqu’à correction et nouvel essai. La preuve du dossier import 0158 reste séparée |
+| J1 — Trouver | Stock exploitable et recherches pertinentes par marché/segment | Référence de couverture des champs, fraîcheur et retraits ; qualité des résultats mesurée sur intentions définies |
+| J2 — Choisir | Deux ou trois véhicules comparés, offres sources, données inconnues et dossier de coût lisibles | Rapprochements testés, comparaison mobile, provenance et bases de coûts compatibles |
+| J3 — Revenir | Sélection entre appareils, changements utiles et alertes choisies | Identité/isolation, persistance, événements sans doublons, consentement et livraison vérifiés |
+| J4 — Étendre | Coût rendu qualifié et couverture internationale croissante | Calcul et données validés par corridor ; droits, fraîcheur, qualité et coûts par marché |
+
+Les [critères détaillés](roadmap/epics/EPIC-001-buyer-decision.md) font autorité pour le cadrage. J2 et J3 peuvent avancer indépendamment après leurs propres dépendances ; J4 n'attend pas toutes les notifications si ses calculs et données sont qualifiés. Le dossier d'import commence tôt, ses montants complets viennent progressivement. Une évaluation de prix, une estimation fiscale et un historique véhicule restent trois preuves différentes.
+
+## Priorités qui changent
+
+- Mesurer la **couverture utile** avant d'afficher des objectifs de millions d'annonces : champs exploitables, marchés éligibles, fraîcheur, offres et véhicules distincts quand le rapprochement est validé.
+- Donner une place centrale à la **sélection et à la comparaison** dès P1, en réutilisant les parcours existants.
+- Préparer le **coût d'acquisition dès V1** : prix vendeur, devise, frais connus, estimations et inconnus. Qualifier les calculs UE puis hors UE ; ne jamais présenter un sous-total comme un coût rendu complet.
+- Préparer tôt les observations de prix et retraits, puis **sauvegarde durable et alertes**. Une sélection ne déclenche pas automatiquement un abonnement.
+- Livrer la **recherche naturelle** sur un contrat déterministe et un corpus évalué. Le travail de compréhension peut être préparé en parallèle ; une formulation plus souple ne compense pas une donnée absente.
+- Conserver mobile natif, EV, scoring, partenaires directs et B2B dans l'ambition mondiale, avec des déclencheurs de livraison vérifiables plutôt qu'une accumulation de fonctionnalités dans un seul MVP.
 
 ## North Star
 
-Point courant, 9 novembre 2026 : TASK-0119 est `DONE_FOR_V1_PROTOTYPE` sur main `293a218c0750ee693ad1c426e91629816cfa238d`, par [PR229 et son checkpoint accepté](https://github.com/CleMeY15/auto-world/pull/229#issuecomment-6730265143). Les états pré-livraison ci-dessus sont conservés comme historiques. Incrément autorisé suivant : [TASK-0120 — recherche par mots](roadmap/tasks/TASK-0120-keyword-search.md), `IN_PROGRESS`, sur une branche dédiée. Réutiliser les marques/modèles fictifs et le moteur existants, conserver sauvegardes/liens/qualité UI, sans nouvelle dépendance ni collecte. TASK-0005 reste une qualification distincte dans l'autre chat ; aucune admission n'est déduite de cette progression produit.
-
-Checkpoint local TASK-0120, 9 novembre : `LOCAL_VALIDATED / DELIVERY_PENDING`. Recherche par mots implémentée, qualité Linux native et532 scénarios navigateur réussis (10 exclusions préexistantes), revues indépendantes code/architecture/pixels favorables. [Preuves](docs/validation/TASK-0120.md). Restent l'intégration persistante réelle et l'acceptation GitHub/main ; aucune tâche suivante engagée.
-
-Dernier incrément produit livré : [TASK-0114 — accès guidé au simulateur officiel de carte grise](roadmap/tasks/TASK-0114-official-registration-guide.md), DONE_ON_MAIN par [PR190 et son checkpoint final](https://github.com/CleMeY15/auto-world/pull/190#issuecomment-6352642818), le 23 octobre 2026 (Europe/Paris). Une page statique prépare l'utilisateur puis ouvre explicitement le simulateur Service Public ; aucun moteur fiscal ni collecte de données n'est recréé. [CI de la tête de PR](https://github.com/CleMeY15/auto-world/actions/runs/39857059485) et [CI du main fusionné, tentative 2](https://github.com/CleMeY15/auto-world/actions/runs/39859732751/attempts/2) SUCCESS : 375 tests navigateur réussis et 7 exclusions préexistantes par run, sans échec ni retry de test rapporté. La tentative 1 du main reste CANCELLED pendant l'installation des dépendances navigateur ; sa preuve est conservée. Revues indépendantes et identités exactes figurent dans [le registre de livraison](roadmap/DELIVERY.md).
-
-Ce suivi consigne la livraison acceptée de TASK-0114, pas la validation d'une modification documentaire ultérieure. Les fiches de tâche et de validation conservent leur état historique pré-livraison ; le checkpoint final fait foi pour l'acceptation. TASK-0005/0005A restent IN_PROGRESS et TASK-0104 à TASK-0106 restent bloquées. Aucune infrastructure ni source réelle n'est admise ; aucune nouvelle tâche fonctionnelle n'est sélectionnée par cette mise à jour.
-
-Construire le moteur de recherche et d'intelligence automobile mondial le plus rapide, complet et utile à la décision : une recherche unique multi-pays/multi-sources, web+iOS+Android, langage naturel, historique véhicule, scoring d'affaires et de confiance, coût rendu/immatriculé en France, alertes et données B2B.
-
-Incrément produit en cours, mis à jour le 24 octobre 2026 : [TASK-0115 — guide acheteur vers HistoVec](roadmap/tasks/TASK-0115-official-history-guide.md), IN_PROGRESS / LINUX_VALIDATION_PENDING. Une page d'orientation vers le service officiel, sans récupération de rapport ni données véhicule, conformément à [ADR-0025](docs/decisions/ADR-0025-official-history-guide.md). Les18 nouveaux cas navigateur et les autres gates locaux passent ; un dépassement de performance de la comparaison sous Windows, également reproduit sur le main accepté propre, reste explicitement consigné. L'amendement revu séquentiellement par Architect puis Critic autorise la publication d'une PR, pas une validation locale complète : CI Linux source et main complètes, sans échec ni retry, et revue visuelle indépendante restent exigées. Ce choix ne débloque aucune tâche infrastructure ou source réelle.
-
-Le produit ne doit pas seulement aider à trouver une annonce. Il doit aider à trouver, comprendre, vérifier, comparer, importer et acheter le bon véhicule.
-
-L'expérience utilisateur doit être un avantage concurrentiel majeur : interface premium, extrêmement fluide, très épurée et simple à comprendre au premier regard, tout en restant complète pour les utilisateurs avancés. La référence est le niveau de clarté, cohérence, finition, fluidité et simplicité associé aux meilleurs produits Apple — sans copier leurs assets, branding ou écrans.
+Mesurer les recherches qui permettent de constituer une sélection pertinente, compréhensible et encore disponible, puis les retours utiles à cette sélection. Définir les intentions, dénominateurs et instruments avant collecte. La réussite commerciale, la précision des estimations et la couverture mondiale ne sont pas encore démontrées. L'[epic](roadmap/epics/EPIC-001-buyer-decision.md#mesures-et-vérification) distingue objectifs proposés, références à mesurer et conditions obligatoires.
 
 ## Strategic Moats — actifs à construire dès le début
 1. Vehicle Graph : l'entité véhicule est distincte des annonces et conserve ses observations successives.
@@ -124,7 +159,7 @@ L'IA devient un agent d'aide à l'achat outillé : comprendre une recherche natu
 - Vehicle Detail : photos d'abord, informations décisionnelles ensuite.
 - Verify : historique externe/interne, VIN, provenance et Trust Score.
 - France Cost : carte grise et coût rendu/immatriculé.
-- Compare : 3-5 véhicules, différences automatiquement mises en évidence + explication IA.
+- Compare : deux ou trois véhicules dans le premier parcours, différences utiles et offres alternatives ; élargissement et explication IA après validation du besoin.
 - Watch : alertes nouvelles annonces, baisse de prix, deal détecté.
 - Garage : favoris, comparaisons, recherches sauvegardées.
 - Share : liens propres vers véhicule/comparaison/recherche pour acquisition organique.
@@ -144,18 +179,26 @@ Web: Next.js + TypeScript. Mobile: React Native/Expo. Backend: TypeScript/Fastif
 Le produit doit paraître simple même lorsqu'il orchestre des millions d'annonces et des dizaines de filtres. Grandes surfaces respirantes, hiérarchie typographique nette, animations utiles et courtes, cartes lisibles en <2 secondes, photos mises en valeur, conventions natives iOS/Android, dark mode, aucune UI d'administration brute exposée au client. Contrat : `docs/PRODUCT_UX.md`.
 
 ## Macro-phases
+
+Les phases restent des horizons de capacité. Les jalons acheteur et leurs dépendances pilotent les lots ; aucun quota de sources ou d'annonces ne remplace la preuve d'utilité.
+
 ### P0 — Fondation
-Architecture, repo/CI, contrats, VehicleEntity/Listing/Observation, provenance, taxonomie v1, Source Registry, event vocabulary, threat model, UX/design foundation, règles de versioning fiscal.
+Contrats, provenance, sécurité, identité et règles versionnées. Les qualifications différées restent ouvertes ; respecter leur périmètre et leur reprise selon ADR-0028.
+
 ### P1 — Vertical Slice
-D'abord une tranche de développement/CI sur données synthétiques explicitement étiquetées, sans images ni source réseau, puis 1-3 sources autorisées après leurs gates de droits et d'infrastructure : ingestion -> raw -> normalisation -> VehicleEntity -> provenance -> index -> API -> UI premium -> favoris. La preuve synthétique ne vaut ni admission des quatre services ni autorisation d'une source réelle. Historique d'observation dès ce stade.
+J0 puis J1/J2 : parcours complet sur fixtures, recette mobile et dossier import ; stock utile, fraîcheur et observations. Passer aux flux réels seulement après qualification des droits et de l'infrastructure pour l'exposition concernée. La comparaison et la préparation d'import appartiennent déjà à ce parcours.
+
 ### P2 — MVP France/Allemagne/Corée
-10-20 sources, web+app, comptes, alertes, dedup v1, historique prix, recherche IA v1, VIN/specs v1, emissions v1, registration France v1 et routing historique externe.
+J2/J3 et premiers corridors J4 : offres rapprochées, sélection durable, alertes choisies, coût rendu qualifié par corridor et recherche naturelle évaluée. France destination initiale, Allemagne et Corée dans la trajectoire ; aucun pays ni nombre de sources présumé prêt. Les applications natives suivent la validation du besoin mobile et de la synchronisation.
+
 ### P3 — Product Market Fit
-Pricing/Deal Score, Trust Score, import/landed cost, compare, recommandations, computer vision ciblée, premium, analytics, UX optimization.
+Mesurer les décisions et retours utiles ; enrichir comparables, repère de prix, Trust/Deal Score explicables, données EV, recommandations et offre premium après validation de leurs données et de leur usage.
+
 ### P4 — Europe + Asie
-50-100+ sources, millions d'annonces, dealer feeds, B2B alpha, Vehicle Graph enrichi, multi-fournisseurs history/specs.
+Étendre marchés et flux concessionnaires directs, destination par destination ; enrichir Vehicle Graph, partenaires d'historique/specs et premiers usages B2B selon droits, qualité et coûts observés.
+
 ### P5 — Global Platform
-20M+ annonces uniques potentielles, API B2B, market indices/data products, internationalisation mondiale et réseau direct de fournisseurs.
+Couverture mondiale, autres destinations, API B2B et indices de marché lorsque pertinence, fraîcheur et économie de fonctionnement sont démontrées. Les anciens objectifs de volume restent historiques, sans valeur de critère d'acceptation.
 
 ## Workstreams
 A Product/UX & Design System; B Data Acquisition/Connectors; C Vehicle Knowledge Graph & Canonical Data; D Search/Geo; E Dedup/Vehicle Graph; F AI/NLP/CV; G Pricing/Deal Score/Market Intelligence; H VIN/History/Trust; I Specs/Emissions; J French Registration & Import/Landed Cost; K Accounts/Alerts/Share; L Dealer/B2B; M Platform/DevOps/SRE/Ops Console; N Security/Privacy/Legal; O Analytics/Growth/Feedback/Evals.
@@ -183,28 +226,7 @@ A Product/UX & Design System; B Data Acquisition/Connectors; C Vehicle Knowledge
 Stopper une intégration si droits incertains, usage interdit, instabilité chronique, coût injustifié ou qualité dangereuse. Ne jamais livrer : filtres LLM non validés, scraper monolithique, UI couplée aux sources, règle fiscale non versionnée, donnée VIN/spec/pollution inventée, rapport historique présenté comme vérifié sans source, ranking sponsorisé invisible, Deal/Trust Score non explicable ou UI brute considérée temporaire.
 
 ## Exécution
-La source de vérité opérationnelle est `roadmap/`. Codex lit `AGENTS.md`, puis cette roadmap, puis l'epic actif. Une tâche READY au plus peut avancer dans chaque voie indépendante définie par [ADR-0012](docs/decisions/ADR-0012-synthetic-development-lane.md), amendé par [ADR-0028](docs/decisions/ADR-0028-v1-prototype-functional-gate.md) pour inclure le prototype synthétique avec conteneurs. Dans chaque voie, respecter l'ordre des dépendances ; un travail partagé exige coordination avant modification. TASK-0006 reste le plan synthétique accepté ; la qualification sécurité P0 de TASK-0005/0005A est différée et ne préempte pas la chaîne prototype TASK-0104→0105→0106. Les Strategic Moats doivent influencer les décisions d'architecture même lorsqu'une fonctionnalité correspondante n'est livrée que dans une phase ultérieure.
 
-## Historique du suivi produit
+Lire AGENTS, cette roadmap, [CURRENT](roadmap/CURRENT.md), le [workflow](docs/DEVELOPMENT_WORKFLOW.md), puis l'epic et le ticket sélectionnés. Une tâche admissible par voie indépendante, dépendances acceptées, un auteur par checkout et revue distincte. Un jalon PLANNED ou un ticket DRAFT ne devient pas READY par sa présence ici. Les contrats et preuves de source/main restent requis.
 
-Point de suivi du 22 octobre 2026, antérieur à la livraison de TASK-0114, conservé sans réécriture ; il ne représente pas l'état de livraison courant :
-
-Incrément produit en cours : [TASK-0114 — accès guidé au simulateur officiel de carte grise](roadmap/tasks/TASK-0114-official-registration-guide.md), à la demande explicite de réutiliser Service Public. Une page statique prépare l'utilisateur puis ouvre le service officiel ; aucun moteur fiscal ni collecte de données n'est recréé. Le [correctif de dépendances PR189 est accepté sur main](https://github.com/CleMeY15/auto-world/pull/189#issuecomment-6351380809) et intégré. TASK0114 est LOCAL_VALIDATED / DELIVERY_PENDING : gates locaux complets,375 tests navigateur réussis/7 exclusions préexistantes et revue visuelle APPROVE ; la livraison finale tête de PR/main reste un gate distinct, consigné dans le checkpoint de sa PR. Ce point de suivi n'est pas une déclaration Done et ne modifie pas les dépendances infrastructure.
-
-Dernier incrément produit livré : [TASK-0113 — liens de comparaison synthétique](roadmap/tasks/TASK-0113-synthetic-comparison-links.md), DONE_ON_MAIN par [PR184 et son checkpoint final](https://github.com/CleMeY15/auto-world/pull/184#issuecomment-6301516770), le 20 octobre 2026. [CI de la tête de PR](https://github.com/CleMeY15/auto-world/actions/runs/39493715293) et [CI du main fusionné](https://github.com/CleMeY15/auto-world/actions/runs/39495578353) SUCCESS : 361 tests navigateur réussis et 7 exclusions préexistantes par run, sans échec ni retry rapporté. Le lien local référence 2–3 publications de démonstration ; leur lecture actuelle reste explicite, sans données figées ni identité de véhicule réel. Les preuves exactes sont consignées dans [le registre de livraison](roadmap/DELIVERY.md). Cette livraison produit n'admet aucune infrastructure ni source réelle et ne débloque pas TASK-0104 à TASK-0106.
-
-Point de suivi antérieur à la livraison de TASK-0113, conservé sans réécriture ; il ne représente pas l'état de livraison courant :
-
-Incrément produit indépendant : [TASK-0112 — liens de publication synthétique](roadmap/tasks/TASK-0112-synthetic-publication-links.md), implémentation et validation locale approuvées (291 tests navigateur réussis par plateforme Windows/Linux), livraison finale soumise aux CI de la tête de PR puis du main protégé. TASK-0111 est livré par [PR180 et son checkpoint](https://github.com/CleMeY15/auto-world/pull/180#issuecomment-6251833551), CI du main39140493041 SUCCESS. Les liens de publication pointent vers la lecture actuelle de la démo locale, sans figer les données ni identifier un véhicule réel. Cette voie n'admet aucune infrastructure et ne débloque pas TASK-0104 à0106.
-
-## Checkpoint courant — 9 novembre 2026, après TASK-0121
-
-TASK-0121 est `DONE_FOR_V1_PROTOTYPE` sur main `7ea0d333babb74dd993aaf14684d4e10f4852e3f`, par [PR232 et son checkpoint accepté](https://github.com/CleMeY15/auto-world/pull/232#issuecomment-6738946552). Qualité et parcours persistant réussis sur source et main ;576 scénarios navigateur réussis,10 exclusions préexistantes. Les anciens états pending ci-dessus restent historiques.
-
-[TASK-0122 — renommer une recherche enregistrée](roadmap/tasks/TASK-0122-rename-saved-searches.md) est `IN_PROGRESS`, DoR et revues Architect/Critic validées, sur une branche isolée. Réutiliser le mécanisme des comparaisons sans modifier les critères. Candidat suivant, seulement après acceptation0122 : présentation progressive des critères dans Mes listes. Aucune qualification TASK-0005 ni admission de données réelles n'est déduite de ces incréments.
-
-## Checkpoint courant — 9 novembre 2026, après TASK-0123
-
-Les points précédents restent historiques. TASK-0122 est acceptée par [PR233](https://github.com/CleMeY15/auto-world/pull/233#issuecomment-6740879403), et TASK-0123 est `DONE_FOR_V1_PROTOTYPE` sur main `79ccf8781a7c396b3dd590ee306a3aab5763aaf2`, [checkpoint final PR234](https://github.com/CleMeY15/auto-world/pull/234#issuecomment-6742762179). Qualité et parcours persistant réussis sur source/main ;634 tests navigateur réussis,10 exclusions préexistantes, aucun échec/retry.
-
-[TASK-0124 — trier directement les résultats](roadmap/tasks/TASK-0124-results-sort.md) est `LOCAL_VALIDATED / DELIVERY_PENDING`, sur une branche isolée intégrant main `b4b17be` sans conflit. Tri déterministe existant avec soumission explicite, critères acceptés exacts et remise à zéro de pagination ;668 tests navigateur réussis/10 exclusions préexistantes, gates globaux intégrés et revues code/architecture/pixels favorables. La livraison source/main reste obligatoire, voir [les preuves](docs/validation/TASK-0124.md). Candidat suivant après acceptation seulement : navigation précédente/suivante dans les annonces déjà chargées. TASK-0005 reste une voie séparée ; aucune admission de données réelles n'est déduite de ce travail.
+[ADR-0028](docs/decisions/ADR-0028-v1-prototype-functional-gate.md) conserve le périmètre synthétique et la qualification différée ; les expositions privées spécifiquement autorisées suivent leurs propres contrats. Le benchmark et cette révision n'étendent aucune autorisation de collecte, de données, de publication ou de service payant. Les fondations du Vehicle Graph continuent d'orienter les contrats même avant leurs fonctionnalités avancées.

@@ -8,6 +8,7 @@ import {
   parseDemoSearchQueryV2,
   parseDemoSearchQueryV3,
   parseDemoSearchResponseV2,
+  parseReceivedSearchPageV2,
   type DemoReadPort,
   type DemoReadPortV2,
   type DemoKeywordReadPort,
@@ -169,7 +170,7 @@ export function createDemoApi(options: DemoApiOptions): FastifyInstance {
     request: FastifyRequest,
     reply: FastifyReply,
     operation: (context: { requestId: string; signal: AbortSignal }) => Promise<unknown>,
-    parse: (input: unknown, asOf: string) => ValidationResult<T>,
+    parse: (input: unknown, asOf: string, readStartedAtMs: number) => ValidationResult<T>,
     validate: (data: T) => PortValidation<T>,
     failureCodes: readonly ApiErrorCode[] = READ_FAILURES,
   ): Promise<T | undefined> => {
@@ -201,7 +202,7 @@ export function createDemoApi(options: DemoApiOptions): FastifyInstance {
             const data = readData(settled.outcome);
             if (data === undefined) validation = { success: false, code: "read_unavailable" };
             else {
-              const parsed = parse(data, clock().toISOString());
+              const parsed = parse(data, clock().toISOString(), started);
               validation = parsed.success ? validate(parsed.data) : { success: false, code: "read_unavailable" };
             }
           }
@@ -230,7 +231,7 @@ export function createDemoApi(options: DemoApiOptions): FastifyInstance {
     if (request.raw.url?.includes("?")) return fail(request, reply, "invalid_request");
     const listing = parseListingId(request.params.listingId); if (!listing.success) return fail(request, reply, "invalid_request");
     const data = await callPort(request, reply, (context) => options.readPort.getListing(listing.data, context), parseDemoSearchResponse, (candidate) => {
-      if (candidate.results.length === 0) return { success: false, code: "not_found" };
+      if (candidate.results.length === 0 && candidate.state === "complete" && candidate.totalCount === 0) return { success: false, code: "not_found" };
       if (candidate.results.length !== 1 || candidate.nextCursor !== undefined || (candidate.state === "complete" && candidate.totalCount !== 1) || candidate.results[0]?.listingId !== listing.data || !parseDemoResult(candidate.results[0]).success) return { success: false, code: "read_unavailable" };
       return { success: true, data: candidate };
     }); if (data === undefined) return reply;
@@ -251,7 +252,7 @@ export function createDemoApi(options: DemoApiOptions): FastifyInstance {
       if (request.raw.url?.includes("?")) return fail(request, reply, "invalid_request");
       if (!/^application\/json(?:;\s*charset=utf-8)?$/iu.test(request.headers["content-type"] ?? "")) return fail(request, reply, "unsupported_content_type");
       const query = parseDemoSearchQueryV2(request.body); if (!query.success) return fail(request, reply, "invalid_query");
-      const data = await callPort(request, reply, (context) => readPortV2.search(query.data, context), parseDemoSearchResponseV2,
+      const data = await callPort(request, reply, (context) => readPortV2.search(query.data, context), parseReceivedSearchPageV2,
         (candidate) => candidate.results.some((item) => item.availability !== "active") ? { success: false, code: "read_unavailable" } : { success: true, data: candidate }, READ_FAILURES_V2);
       if (data === undefined) return reply;
       return reply.code(200).send({ schemaVersion: 2, requestId: states.get(request)?.requestId, data });
@@ -260,7 +261,7 @@ export function createDemoApi(options: DemoApiOptions): FastifyInstance {
       if (request.raw.url?.includes("?")) return fail(request, reply, "invalid_request");
       const listing = parseListingId(request.params.listingId); if (!listing.success) return fail(request, reply, "invalid_request");
       const data = await callPort(request, reply, (context) => readPortV2.getListing(listing.data, context), parseDemoSearchResponseV2, (candidate) => {
-        if (candidate.results.length === 0) return { success: false, code: "not_found" };
+        if (candidate.results.length === 0 && candidate.state === "complete" && candidate.totalCount === 0) return { success: false, code: "not_found" };
         if (candidate.results.length !== 1 || candidate.nextCursor !== undefined || (candidate.state === "complete" && candidate.totalCount !== 1) || candidate.results[0]?.listingId !== listing.data) return { success: false, code: "read_unavailable" };
         return { success: true, data: candidate };
       }, READ_FAILURES_V2);
@@ -278,7 +279,7 @@ export function createDemoApi(options: DemoApiOptions): FastifyInstance {
       if (request.raw.url?.includes("?")) return fail(request, reply, "invalid_request");
       if (!/^application\/json(?:;\s*charset=utf-8)?$/iu.test(request.headers["content-type"] ?? "")) return fail(request, reply, "unsupported_content_type");
       const query = parseDemoSearchQueryV3(request.body); if (!query.success) return fail(request, reply, "invalid_query");
-      const data = await callPort(request, reply, (context) => keywordReadPort.search(query.data, context), parseDemoSearchResponseV2,
+      const data = await callPort(request, reply, (context) => keywordReadPort.search(query.data, context), parseReceivedSearchPageV2,
         (candidate) => candidate.results.some((item) => item.availability !== "active") ? { success: false, code: "read_unavailable" } : { success: true, data: candidate }, READ_FAILURES_V2);
       if (data === undefined) return reply;
       return reply.code(200).send({ schemaVersion: 3, requestId: states.get(request)?.requestId, data });

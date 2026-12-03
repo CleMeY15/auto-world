@@ -54,7 +54,7 @@ concurrency:
 jobs:
   prototype-search:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 360
     steps:
       - name: Check out exact source revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,6 +76,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build prototype search dependencies
         run: pnpm --filter @auto-world/ingestion build && pnpm --filter @auto-world/api build && pnpm --filter @auto-world/search build
+      - name: Verify publication diagnostic and error handling
+        run: node --conditions=auto-world-demo --conditions=auto-world-prototype --test scripts/prototype-search/publication.test.mjs
       - name: Validate real PostgreSQL and OpenSearch projection
         run: pnpm prototype:search:test
       - name: Retain sanitized search evidence

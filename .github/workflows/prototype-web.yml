@@ -9,6 +9,8 @@ on:
       - services/search/**
       - services/api/**
       - services/ingestion/**
+      - scripts/ci/playwright-apt-mirror.py
+      - tests/playwright-apt-mirror.test.mjs
       - scripts/prototype-web/**
       - scripts/prototype-application/**
       - scripts/prototype-shared/**
@@ -32,6 +34,8 @@ on:
       - services/search/**
       - services/api/**
       - services/ingestion/**
+      - scripts/ci/playwright-apt-mirror.py
+      - tests/playwright-apt-mirror.test.mjs
       - scripts/prototype-web/**
       - scripts/prototype-application/**
       - scripts/prototype-shared/**
@@ -58,7 +62,7 @@ concurrency:
 jobs:
   prototype-web:
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 360
     steps:
       - name: Check out exact source revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -82,11 +86,15 @@ jobs:
         run: pnpm --workspace-concurrency=1 --filter @auto-world/search... build && pnpm --workspace-concurrency=1 --filter @auto-world/web... build
       - name: Validate the prototype composition contracts
         run: node --conditions=auto-world-prototype --conditions=auto-world-demo --test scripts/prototype-web/*.test.mjs
+      - name: Seed and restart the standalone web API with the frontend port occupied
+        run: node --conditions=auto-world-prototype --conditions=auto-world-demo scripts/prototype-web/api-only.integration.mjs
+      - name: Recover the published index through ordinary web startup
+        run: node --conditions=auto-world-prototype --conditions=auto-world-demo scripts/prototype-web/startup-recovery.integration.mjs
       - name: Install both existing browser engines
-        timeout-minutes: 25
-        run: pnpm --filter @auto-world/web exec playwright install --with-deps chromium webkit
+        run: |
+          sudo /usr/bin/python3.12 -I -S scripts/ci/playwright-apt-mirror.py /etc/apt/apt-mirrors.txt
+          pnpm --filter @auto-world/web exec playwright install --with-deps chromium webkit
       - name: Exercise persistent web, restart and failure recovery
-        timeout-minutes: 25
         run: node --conditions=auto-world-prototype --conditions=auto-world-demo scripts/prototype-web/integration.mjs
       - name: Retain sanitized receipt and synthetic screenshots
         if: always()

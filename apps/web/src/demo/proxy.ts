@@ -80,6 +80,13 @@ async function readBounded(stream: ReadableStream<Uint8Array> | null, limit: num
 }
 function decodeUtf8(bytes: Uint8Array): string { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
 
+export async function readDemoBackendText(response: Response, signal: AbortSignal): Promise<string> {
+  if (!/^application\/json(?:;\s*charset=utf-8)?$/iu.test(response.headers.get("content-type") ?? "")) throw new TypeError("expected JSON");
+  const declared = response.headers.get("content-length");
+  if (declared !== null && (!/^(?:0|[1-9][0-9]*)$/u.test(declared) || Number(declared) > responseLimit)) throw new RangeError("invalid response size");
+  return decodeUtf8(await readBounded(response.body, responseLimit, signal));
+}
+
 export function createDemoProxyHandler(options: DemoProxyOptions): (request: Request, listingId?: string) => Promise<Response> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const clock = options.clock ?? (() => new Date());
@@ -141,6 +148,7 @@ export function createDemoProxyHandler(options: DemoProxyOptions): (request: Req
     else request.signal.addEventListener("abort", abort, { once: true });
     const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 7_000);
     try {
+      const readStartedAtMs = options.route === "search" && schemaVersion !== 1 ? clock().getTime() : undefined;
       const upstream = await fetchImpl(`${demoBackendOrigin(backendMode)}${path}`, {
         method: expectedMethod,
         headers: options.route === "search" ? { "content-type": "application/json" } : undefined,
@@ -150,11 +158,8 @@ export function createDemoProxyHandler(options: DemoProxyOptions): (request: Req
         redirect: "error",
       });
       if (controller.signal.aborted) return finish(localError("cancelled", schemaVersion), "cancelled");
-      if (!/^application\/json(?:;\s*charset=utf-8)?$/iu.test(upstream.headers.get("content-type") ?? "")) return finish(localError("read_unavailable", schemaVersion), "read_unavailable");
-      const declared = upstream.headers.get("content-length");
-      if (declared !== null && (!/^(?:0|[1-9][0-9]*)$/u.test(declared) || Number(declared) > responseLimit)) return finish(localError("read_unavailable", schemaVersion), "read_unavailable");
       let source: string;
-      try { source = decodeUtf8(await readBounded(upstream.body, responseLimit, controller.signal)); }
+      try { source = await readDemoBackendText(upstream, controller.signal); }
       catch {
         const code: DemoHttpErrorCode = controller.signal.aborted ? "cancelled" : "read_unavailable";
         return finish(localError(code, schemaVersion), code);
@@ -165,8 +170,8 @@ export function createDemoProxyHandler(options: DemoProxyOptions): (request: Req
         : schemaVersion === 1
           ? parseDemoHttpOutcome(source, upstream.status, clock().toISOString(), expectedListingId)
           : schemaVersion === 2
-            ? parseDemoHttpOutcomeV2(source, upstream.status, clock().toISOString(), expectedListingId)
-            : parseDemoHttpOutcomeV3(source, upstream.status, clock().toISOString());
+            ? parseDemoHttpOutcomeV2(source, upstream.status, clock().toISOString(), expectedListingId, readStartedAtMs)
+            : parseDemoHttpOutcomeV3(source, upstream.status, clock().toISOString(), readStartedAtMs);
       if (parsed === undefined) return finish(localError("read_unavailable", schemaVersion), "read_unavailable");
       if (parsed.ok) return finish(jsonResponse({ schemaVersion, requestId: parsed.requestId, data: parsed.data }, 200));
       return finish(jsonResponse({ schemaVersion, requestId: parsed.requestId, error: { code: parsed.code } }, statusForDemoError(parsed.code)), parsed.code);

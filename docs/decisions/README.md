@@ -3,6 +3,8 @@ Create an ADR before introducing a cross-service contract or changing a previous
 
 ## Accepted decisions
 
+- [ADR-0039 — Accès privé au prototype synthétique](ADR-0039-recette-privee-synthetique.md). Périmètre autorisé par le propriétaire, mise en service suivie dans TASK-0200.
+
 - [ADR-0028 — V1 prototype functional gate](ADR-0028-v1-prototype-functional-gate.md): sequencing authorized by the user; independent contract review APPROVE, local checks passed, exact-source CI/repository delivery pending. TASK-0005's functional milestone satisfies the isolated prototype dependency; image/security qualification is deferred until the usable V1, never declared passed. TASK-0104→0105→0106 stay sequential; production and real data remain unauthorized.
 
 - [ADR-0001 — Canonical vehicle contract](ADR-0001-canonical-vehicle-contract.md)
@@ -24,6 +26,10 @@ Create an ADR before introducing a cross-service contract or changing a previous
 - [ADR-0027 — Deferred security qualification during bounded functional development](ADR-0027-functional-development-security-deferral.md): synthetic four-service diagnostics may continue; security, admission, support, production and real-source use remain unauthorized
 
 ## Plans under implementation
+
+- [ADR-0040 — Première tranche de décision acheteur](ADR-0040-buyer-decision-first-slice.md) : comparaison d’offres relues et budget préparatoire sans moteur fiscal ; réalisation 0205/0206 autorisée, revue et qualification en attente.
+- [ADR-0043 — Voie Leboncoin hors du périmètre de l'équipe T3](ADR-0043-leboncoin-stop-condition.md) : constats de l'audit ; le propriétaire garde la voie en l'état sous sa responsabilité, l'équipe ne la modifie pas.
+- [ADR-0044 — Contrat du moteur de coût d’immatriculation](ADR-0044-registration-cost-engine.md) — proposé pour revue avec les sources françaises et les cas de référence de TASK-0210.
 
 - [ADR-0024 — Official registration simulator handoff](ADR-0024-official-registration-guide.md): TASK-0114 static preparation page and explicit external navigation only; no fiscal engine, data transfer or infrastructure admission.
 

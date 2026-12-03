@@ -1,5 +1,57 @@
 # TASK-0005 — Local data infrastructure
 
+18 November 2026. The [first full OpenSearch 3.10 comparison](../../docs/validation/TASK-0005-opensearch-3.10.md#first-full-distribution-measurement-on-pr257) measured seven HIGH occurrences on the candidate and 82 on the 3.9 control using the same databases. Candidate inventory qualification failed. The five catalogue images reproduced all 110 ordered blockers. TASK-0005/A remain IN_PROGRESS.
+
+18 November 2026. [AWS CLI 2.41.0 diagnostic qualification](../../docs/validation/TASK-0005-aws-cli-2.41.md) is in progress on the accepted PR252 documentation base. PR251 measured 159 upstream blocking occurrences, including 49 in AWS CLI 2.38.5. TASK-0005/0005A remain IN_PROGRESS.
+
+18 November 2026, accepted diagnostic checkpoint: [PR250's body](https://github.com/CleMeY15/auto-world/pull/250)
+accepts main `0c2b3d6c1e67c665f7cd1718f18703baf673409e`; earlier Gosu pending
+statements are historical. The [PostgreSQL/Gosu capture proposal](../plans/TASK-0005-postgres-gosu-material-capture.md)
+is PLAN_REVIEWED / DOCUMENTATION_DELIVERY_PENDING. This task remains
+IN_PROGRESS; raw243 on that main, global M3 closure/capacity/retention and
+admission/support/final gates remain open. No operation follows from drafting.
+
+18 November continuation: implement and qualify the reviewed
+[Gosu offline-input reconstruction prerequisite](../../docs/validation/TASK-0005-gosu-offline-inputs.md).
+This resolves one representation question before complete M3 capture design;
+TASK-0005 remains IN_PROGRESS and actual source/main execution is pending.
+
+17 November 2026, final observation delivery: [PR247 checkpoint](https://github.com/CleMeY15/auto-world/pull/247#issuecomment-6964012598)
+accepts main `73ad4eddec190f3d6928f41f86c3e33858598683` after five main
+workflows and independent original-evidence review. The scanner material-retention
+row is closed; physical C:/NTFS execution remains f630339b, with no new operation.
+Continue the [M3 material inventory](../../docs/validation/TASK-0005-managed-m3-preparation.md).
+TASK-0005/0005A remain IN_PROGRESS; 243 upstream blockers unwaived, complete
+service/source/database retention, binary equivalence, admission/support and
+final gates open. The earlier pending records below are historical.
+
+17 November2026 at16:55UTC: accepted mainf630339b (PR246) has now run the
+real NexusLite copy and local restoration once. Independent actual-evidence
+review APPROVE: eight phases,50 members, retained NTFS pair and owned cleanup.
+The [observation delivery brief and validation](../../docs/validation/TASK-0005-nexus-observation.md)
+record source/head, receipt identities, preserved failures and Docker port
+limitations. Only metadata delivery is in progress; protected-main acceptance
+is still required before scanner material-row closure. No new publisher or
+copy/restoration run. TASK-0005/0005A remain IN_PROGRESS,243 blockers unwaived;
+service-image closure, binary equivalence, admission/support and final gates
+remain open. Earlier pending checkpoints below retain their historical scope.
+
+17 November2026, NexusLite update: PR245 publisher-observation delivery is
+MAIN_ACCEPTED on548630df. The actual local copy attempt failed; localCopy and
+localRestore remain unaccepted. The [Windows tool-link correction](../../docs/validation/TASK-0005-windows-tool-links.md)
+has ordered plan approvals following original-evidence review; local implementation
+and source review pass, while source/main delivery is pending. No further publisher run. TASK remains IN_PROGRESS.
+
+Current publication checkpoint, 17 November 2026: [run44009258503 and independent original-evidence review](../../docs/validation/TASK-0005-publisher-observation.md) are SUCCESS/APPROVE, with14 phases, authenticated readback and owned cleanup. The verified publisher observation is in separate PR/main delivery; real NexusLite copy/restoration and admission remain open. Original43988267108 stays FAILED/cleanup UNKNOWN. This task remains `IN_PROGRESS`;243 upstream blockers are unwaived. Older checkpoints retain their historical scope.
+
+Current checkpoint, 17 November 2026: the [reviewed publisher recovery correction](../../docs/validation/TASK-0005-publisher-inventory-recovery.md) passes final local validation and independent source review; source/main delivery and actual run2/attempt1 remain pending. Original run43988267108 stays FAILED before push with cleanup UNKNOWN and no accepted tuple. TASK-0005 remains `IN_PROGRESS`;243 upstream blockers, NexusLite copy/restoration and admission remain open. Older checkpoints below are historical.
+
+Current checkpoint, 16 November 2026: PR242 corrects the Next.js advisory and exact Docker runner identity mismatch found on merged PR241. Source984f2e2 still has [rejected delivery](../../docs/validation/TASK-0005-main-gate-corrections.md): its green quality job contains one browser failure recovered by retry. A reproduced reduced-motion font transition moves the rename button 56px during activation. The minimal CSS repair passes local red/green, functional, accessibility and performance checks, with independent code and visual approval. CI now refuses flaky tests while retaining its diagnostic retry. Fresh final-source/main acceptance remains required. The Next patch and bounded runner amendment retain their earlier independent approvals. No publisher attempt, scanner archive copy, Windows restoration or admission is claimed. TASK-0005 remains `IN_PROGRESS`; older pending checkpoints below are historical.
+
+Resumed16November2026 at the user's request: [PR241's Windows and tool-preparation proofs](../../docs/validation/TASK-0005-scanner-retention-publish.md#16-november--preparation-accepted-current-image-gates-fail) are independently accepted on de386880:10/10 native tests, exact qualified Go/Buildx/Docker identities and unchanged resource inventories. The managed audit on83585cdd fails53 fixable HIGH package occurrences across PostgreSQL/AWS CLI, plus an OpenSearch Git HTTP403 before compilation. The [bounded PostgreSQL17.12/AL2023 OS refresh plan](../plans/TASK-0005-current-os-refresh-20261116.md) has independent approval and is in implementation; no changed image is yet qualified. Full branch/main quality, successful current image/runtime audits, actual archive publication, NexusLite copy/restore, admission and final lifecycle acceptance remain open. NexusLite is available but has no incoming VPS access; eventual VPS archive migration is not yet validated. TASK-0005 stays `IN_PROGRESS`.
+
+Latest blocker checkpoint, 10 November 2026: [PR239 and the actual private read are accepted](https://github.com/CleMeY15/auto-world/pull/239#issuecomment-6755896458) on protected main `cc8ea880ef49f87cc5cf63fe211e072e845493a0`. The16-phase read proves authorized access, anonymous denial and cleanup of the harmless existing object. The independently approved v10 revision2 plan now drives [archive publication and C copy/restoration implementation](../../docs/validation/TASK-0005-scanner-retention-publish.md). Targeted implementation checks pass; complete review, delivery and actual archive operations remain pending. TASK-0005 stays IN_PROGRESS, support dates remain null, and prototype work continues independently under ADR-0028. Older pending notes below are historical.
+
 Latest blocker checkpoint, 9 November 2026: [PR238 is accepted](https://github.com/CleMeY15/auto-world/pull/238#issuecomment-6753219249) on main `ff9edab3fb94417e216bdd70d93846ad32024ec8`. Its sole harmless bootstrap published and authenticated-read back the fixed digest, then failed a local-image absence assertion; owned cleanup passed. The original FAILURE is retained, the package is now Private, and a [separate read-only recovery](../../docs/validation/TASK-0005-scanner-retention-read.md) is under implementation/review with no second publication. Actual scanner archives, C: copy/restore and admission remain open; TASK-0005 stays IN_PROGRESS.
 
 Current blocker checkpoint, 9 November 2026: diagnostic M2 is accepted by [PR236's checkpoint](https://github.com/CleMeY15/auto-world/pull/236#issuecomment-6747949881), with all four produced-image runtime cases and cleanup passing. M3A's six-file Gosu measurement is accepted on protected main `ea2aba71f107c73c16abf03ecf64e35d56d4f0be` by [PR237's independently verified checkpoint](https://github.com/CleMeY15/auto-world/pull/237#issuecomment-6750591581). The current [PR238 bootstrap tranche](../../docs/validation/TASK-0005-scanner-retention-bootstrap.md) implements only the harmless first step of the approved scanner-retention plan. Actual private archives, second-copy restore, admission and support activation remain open. TASK-0005 stays IN_PROGRESS and the independent prototype continues under ADR-0028. Older blocker notes below are historical.
@@ -185,3 +237,17 @@ PR186 accepted-build-pair documentation is delivered with exact-head/main CI SUC
 ## 2026-10-22 — Gosu retained-pair controller source preparation
 
 The [bounded approved controller plan](../plans/TASK-0005A-gosu-retained-pair-native-controller-v1.md) and its [validation](../../docs/validation/TASK-0005A-gosu-retained-pair-native-controller-v1.md) prepare one future authenticated retention path after daemon stop. Source implementation/delivery are in progress; this is neither image admission nor four-service foundation acceptance. Existing source modules and consumed evidence remain unchanged. TASK-0005 and TASK-0005A remain IN_PROGRESS, TASK-0006 and dependent supported infrastructure paths remain blocked, currentEvidence is unchanged and derivative dates remain null.
+
+18 November2026: user-authorized independent [upstream candidate remediation](../../docs/validation/TASK-0005-upstream-20261118.md)
+retains the full243-finding historical matrix and selects the rebuilt official
+OpenSearch3.9.0 base after ordered plan review and stopped-image JDK equality.
+Fresh source/image/native/runtime/cleanup and independent CI review remain
+pending. PR250/Gosu and parent retention are separate; TASK remains IN_PROGRESS.
+
+18 November2026 source checkpoint: [PR251 implementationadba7380](https://github.com/CleMeY15/auto-world/pull/251)
+has independent source, quality, raw and managed evidence approval. The rebuilt
+OpenSearch subject resolves84RPM occurrences with complete inventory/same DB;
+raw remains FAILED159 and historical243 remain unwaived. Managed ten phases and
+four diagnostic runtime cases pass. [Exact evidence and coverage limits](../../docs/validation/TASK-0005-upstream-20261118.md).
+Final evidence-only delivery and actual merged-main acceptance remain required;
+TASK stays IN_PROGRESS, no admission/support/M3 closure follows.

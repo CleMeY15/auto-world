@@ -12,28 +12,43 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
 jobs:
-  quality:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      NEXT_TELEMETRY_DISABLED: '1'
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
     steps:
-      - name: Check out repository
+      - &checkout
+        name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up pnpm
+      - &pnpm
+        name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
           version: 10.15.0
 
-      - name: Set up Node.js
+      - &node
+        name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
-      - name: Install dependencies
+      - name: Verify private catalogue source archive fixtures
+        run: python3 -I -B infra/private-web/test/catalog_source.py
+
+      - name: Verify native parser test runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x /usr/bin/python3.12
+          /usr/bin/python3.12 -I -S -c 'import bz2, lzma, resource, sys; assert sys.executable == "/usr/bin/python3.12" and sys.version_info[:2] == (3, 12)'
+
+      - &install
+        name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Lint
@@ -48,26 +63,154 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Install browser test runtimes
-        timeout-minutes: 25
-        run: pnpm --filter @auto-world/web exec playwright install --with-deps chromium webkit
+      - name: Package the built browser test runtime
+        run: |
+          tar --exclude=apps/web/.next/cache -czf "$RUNNER_TEMP/web-runtime.tgz" \
+            apps/web/.next services/api/dist connectors/_sdk/dist packages/*/dist
 
-      - name: Web interactions, accessibility and visual evidence
-        run: pnpm test:ui
-
-      - name: Preserve browser evidence
-        if: always()
+      - name: Share the runtime with both browser jobs
+        id: runtime
         uses: actions/upload-artifact@v4
         with:
-          name: web-foundation-evidence
-          path: |
-            apps/web/test-results/
-            apps/web/playwright-report/
-          if-no-files-found: ignore
-          retention-days: 14
+          name: web-runtime-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/web-runtime.tgz
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Scan tracked files for secrets
         run: pnpm secrets:check
 
       - name: Audit dependencies
         run: pnpm run audit:dependencies
+
+    outputs:
+      runtime: ${{ steps.runtime.outputs.artifact-id }}
+
+  chromium:
+    needs: checks
+    if: ${{ !cancelled() && needs.checks.outputs.runtime != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      PROJECT: chromium
+    outputs: &browser-outputs
+      evidence: ${{ steps.report.outputs.artifact-id }}
+    steps: &browser-steps
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ needs.checks.outputs.runtime }}
+          path: ${{ runner.temp }}
+
+      - name: Restore the built runtime
+        run: tar -xzf "$RUNNER_TEMP/web-runtime.tgz"
+
+      - name: Install browser test runtimes
+        run: |
+          sudo /usr/bin/python3.12 -I -S scripts/ci/playwright-apt-mirror.py /etc/apt/apt-mirrors.txt
+          pnpm --filter @auto-world/web exec playwright install --with-deps "$PROJECT"
+
+      - name: Web interactions, accessibility and visual evidence
+        env:
+          PLAYWRIGHT_BLOB_OUTPUT_NAME: ${{ env.PROJECT }}.zip
+        run: pnpm --filter @auto-world/web test:ui --project="$PROJECT" --workers=1 --reporter=list,blob
+
+      - name: Preserve this project's report and raw evidence
+        id: report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-project-${{ env.PROJECT }}-${{ github.run_attempt }}
+          path: |
+            apps/web/blob-report/
+            apps/web/test-results/
+          if-no-files-found: error
+          retention-days: 1
+
+  webkit:
+    needs: checks
+    if: ${{ !cancelled() && needs.checks.outputs.runtime != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      PROJECT: webkit
+    outputs: *browser-outputs
+    steps: *browser-steps
+
+  quality:
+    needs: [checks, chromium, webkit]
+    if: ${{ !cancelled() || needs.checks.result != 'success' || needs.chromium.result != 'success' || needs.webkit.result != 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - *checkout
+
+      - name: Download chromium evidence
+        if: ${{ !cancelled() && needs.chromium.outputs.evidence != '' }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ needs.chromium.outputs.evidence }}
+          path: apps/web
+
+      - name: Download webkit evidence
+        if: ${{ !cancelled() && needs.webkit.outputs.evidence != '' }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ needs.webkit.outputs.evidence }}
+          path: apps/web
+
+      - *pnpm
+      - *node
+      - *install
+
+      - name: Generate HTML from all available reports
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+        run: pnpm --filter @auto-world/web exec playwright merge-reports --reporter=html blob-report
+
+      - name: Record the producing attempts
+        if: ${{ !cancelled() }}
+        env:
+          CHROMIUM_ARTIFACT: ${{ needs.chromium.outputs.evidence }}
+          WEBKIT_ARTIFACT: ${{ needs.webkit.outputs.evidence }}
+        run: |
+          mkdir -p apps/web
+          printf 'run=%s\nattempt=%s\nchromium_artifact=%s\nwebkit_artifact=%s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$CHROMIUM_ARTIFACT" "$WEBKIT_ARTIFACT" > apps/web/workflow-attempt.txt
+
+      - name: Preserve browser evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-foundation-evidence
+          path: |
+            apps/web/test-results/
+            apps/web/playwright-report/
+            apps/web/workflow-attempt.txt
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+      - name: Reject a cancelled workflow
+        if: ${{ cancelled() }}
+        run: exit 1
+
+      - name: Require successful checks, both projects and merged HTML
+        if: ${{ !cancelled() }}
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          CHROMIUM: ${{ needs.chromium.result }}
+          WEBKIT: ${{ needs.webkit.result }}
+        run: |
+          test "$CHECKS" = success
+          test "$CHROMIUM" = success
+          test "$WEBKIT" = success
+          for project in chromium webkit; do
+            test -s "apps/web/blob-report/$project.zip"
+            test -n "$(find apps/web/test-results -type f -path "*-$project/*" -name '*.png' -size +0c -print -quit)"
+          done
+          test -s apps/web/playwright-report/index.html

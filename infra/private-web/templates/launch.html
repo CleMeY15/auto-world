@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b141b">
+<meta name="description" content="Découvrez AutoFindex, son catalogue automobile privé et sa feuille de route pour comparer les annonces au-delà des frontières.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<title>AutoFindex — Le marché automobile sans frontières</title>
+<style>
+{% include "brand.css" %}
+.header-road, .quiet-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 590; }
+.header-road { font-size: .9rem; text-decoration: none; }
+.header-road:hover, .quiet-link:hover { color: var(--amber); }
+.hero { position: relative; isolation: isolate; overflow: hidden; background: #0c171f; }
+.hero .shell { position: relative; display: flex; align-items: center; min-height: clamp(32rem, 68vh, 46rem); padding-block: clamp(4rem, 7.5vw, 7.7rem); }
+.hero-copy { position: relative; z-index: 1; width: min(57%, 42rem); }
+.hero h1 { font-size: clamp(3.05rem, 6.2vw, 6.45rem); font-weight: 590; letter-spacing: -.068em; line-height: .96; }
+.hero h1 em { display: block; letter-spacing: -.061em; }
+.hero p { max-width: 42ch; margin-block: 1.55rem 1.8rem; color: #d0dce0; font-size: clamp(1rem, 1.45vw, 1.2rem); text-wrap: pretty; }
+.hero-actions { display: flex; gap: .6rem 1.4rem; flex-wrap: wrap; align-items: center; }
+.hero-actions .quiet-link { font-size: .92rem; }
+.hero-art { pointer-events: none; z-index: -1; position: absolute; inset: 0; overflow: hidden; }
+.hero-art img { display: block; height: auto; width: clamp(39rem, 64vw, 65rem); max-width: none; position: absolute; right: max(-7rem,calc(50% - 52rem)); top: 52%; transform: translateY(-44%); }
+.hero-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #0c171f 10%, rgb(12 23 31 / .93) 26%, rgb(12 23 31 / .2) 54%, transparent 74%),linear-gradient(0deg, #0c171f 0%, transparent 15%); }
+.mission { border-block: 1px solid var(--line); background: var(--surface); }
+.mission .shell { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2rem; padding-block: clamp(2rem, 4vw, 3.25rem); }
+.mission article + article { border-left: 1px solid var(--line); padding-left: clamp(1.2rem, 2.8vw, 3rem); }
+.mission h2 { font-size: clamp(1.13rem, 1.8vw, 1.5rem); font-weight: 610; letter-spacing: -.03em; }
+.mission p, .phase p, .road-intro p { color: var(--muted); }
+.mission p { font-size: .95rem; margin-top: .65rem; max-width: 35ch; }
+.road { padding-block: clamp(3rem, 6.5vw, 7rem); }
+.road-intro { display: grid; grid-template-columns: 1fr .8fr; align-items: end; gap: 1rem 2.2rem; }
+.road h2 { font-size: clamp(2.4rem, 4.4vw, 4.35rem); font-weight: 590; letter-spacing: -.055em; }
+.road-intro p { max-width: 45ch; }
+.rail { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); margin: 2rem 0 1.5rem; padding: 0; list-style: none; }
+.rail a { display: flex; height: 100%; flex-direction: column; gap: .3rem; padding: .85rem .25rem .85rem 0; color: var(--muted); border-top: 2px solid var(--line); text-decoration: none; overflow-wrap: anywhere; font-size: clamp(.86rem, 1.25vw, 1rem); }
+.rail a span { font: .78rem/1.2 ui-monospace, monospace; }
+.rail a[aria-selected="true"], .rail a:hover { color: var(--paper); border-color: var(--amber); }
+.rail a[aria-selected="true"] span { color: var(--amber); }
+.phase { padding: clamp(1.35rem, 3.3vw, 3.2rem); scroll-margin-top: 1rem; border: 1px solid var(--line); border-left: 3px solid var(--amber); background: var(--surface); margin-top: .85rem; }
+.phase b { color: var(--amber); font-size: .84rem; font-weight: 570; }
+.phase h3 { font-size: clamp(1.5rem, 2.7vw, 2.55rem); font-weight: 570; letter-spacing: -.045em; margin: .65rem 0 .85rem; }
+.phase p { max-width: 68ch; text-wrap: pretty; }
+.phase-controls { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; justify-content: end; }
+.phase-controls button[aria-disabled="true"] { opacity: .55; cursor: default; }
+footer { border-top: 1px solid var(--line); color: var(--muted); }
+footer .shell { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 1rem; padding-block: 1.2rem; }
+@media (max-width: 47rem) {
+  .header-road { display: none; }
+  .hero .shell { min-height: 0; padding-block: 3.1rem clamp(13rem,48vw,24rem); }
+  .hero-copy { width: 100%; }
+  .hero h1 { font-size: clamp(2.9rem, 10vw, 4.8rem); }
+  .hero p { max-width: 35ch; }
+  .hero-art img { width: min(100%, 37rem); right: -7%; top: auto; bottom: 0; transform: translateY(48%); }
+  .hero-art::after { background: linear-gradient(180deg, #0c171f 24%, transparent 78%); }
+  .mission .shell { grid-template-columns: 1fr; gap: 1.15rem; }
+  .mission article + article { border: 0; border-top: 1px solid var(--line); padding: 1.1rem 0 0; }
+  .mission p { max-width: 50ch; margin-top: .35rem; }
+  .road-intro { grid-template-columns: 1fr; }
+  .rail { grid-template-columns: repeat(3,minmax(0,1fr)); gap: .2rem .6rem; }
+  .phase-controls { justify-content: space-between; }
+}
+@media(max-width: 23rem) { .hero-actions { gap: .4rem 1rem; } }
+</style></head>
+<body id="accueil"><a class="skip" href="#contenu">Aller au contenu</a>
+<header class="site-head"><div class="shell">
+<a class="brand" href="#accueil" aria-label="AutoFindex, accueil"><img src="/acces/launch.webp?variant=wordmark" width="735" height="98" alt="AutoFindex"></a>
+<nav aria-label="Navigation principale"><a class="header-road" href="#deploiement">Feuille de route</a><a class="login" href="/acces/connexion">Se connecter <span class="arrow" aria-hidden="true">↗</span></a></nav>
+</div></header>
+<main id="contenu"><section class="hero" aria-labelledby="hero-title">
+<div class="hero-art" aria-hidden="true"><img src="/acces/launch.webp" alt="" width="1120" height="1120" fetchpriority="high"></div>
+<div class="shell"><div class="hero-copy">
+<h1 id="hero-title">Le marché auto mondial.<em>Une seule recherche.</em></h1>
+<p>Explorez le catalogue privé d’annonces en France. Notre ambition est de relier les marchés et de retrouver une voiture au fil de ses mises en vente.</p>
+<div class="hero-actions"><a class="cta" href="/acces/connexion">Accéder au catalogue <span class="arrow" aria-hidden="true">↗</span></a><a class="quiet-link" href="#deploiement">Découvrir le projet</a></div>
+</div></div></section>
+<section class="mission" aria-label="Le projet AutoFindex"><div class="shell">
+<article><h2>Explorer les annonces</h2><p>Les membres peuvent rechercher une voiture, parcourir ses photos et ouvrir l’annonce chez sa source.</p></article>
+<article><h2>Comparer les marchés</h2><p>À mesure que de nouveaux pays s’ouvriront, comparez un modèle à année, version et kilométrage équivalents.</p></article>
+<article><h2>Suivre un véhicule</h2><p>À terme, le VIN permettra de relier les annonces d’une même voiture et de retrouver ses prix observés.</p></article>
+</div></section>
+<section class="road shell" id="deploiement" aria-labelledby="road-title">
+<div class="road-intro"><h2 id="road-title">La feuille de route <em>AutoFindex.</em></h2><p>Du premier catalogue au marché mondial, chaque étape étend la recherche à de nouvelles sources et à de nouveaux usages.</p></div>
+<nav aria-label="Étapes du déploiement"><ol class="rail">
+<li><a href="#phase-0"><span>P0</span>Fondations</a></li>
+<li><a href="#phase-1" aria-current="step"><span>P1</span>Catalogue privé</a></li>
+<li><a href="#phase-2"><span>P2</span>Trois pays</a></li>
+<li><a href="#phase-3"><span>P3</span>Mieux choisir</a></li>
+<li><a href="#phase-4"><span>P4</span>Europe et Asie</a></li>
+<li><a href="#phase-5"><span>P5</span>Le monde</a></li>
+</ol></nav>
+<article class="phase" id="phase-0"><b>P0 · Fondations</b><h3>Garder la trace de chaque observation.</h3><p>Conserver le lien d’origine, la date et la provenance des informations. Ces repères permettent de distinguer une voiture des différentes annonces où elle apparaît.</p></article>
+<article class="phase" id="phase-1"><b>P1 · Étape actuelle</b><h3>Parcourir le premier catalogue privé.</h3><p>Les membres connectés peuvent chercher des véhicules observés en France, consulter leur fiche et rejoindre l’annonce sur Leboncoin.</p></article>
+<article class="phase" id="phase-2"><b>P2 · Prévu</b><h3>Relier la France, l’Allemagne et la Corée.</h3><p>Intégrer progressivement des sources autorisées dans ces trois pays. Harmoniser les caractéristiques et conserver la devise de chaque annonce.</p></article>
+<article class="phase" id="phase-3"><b>P3 · Prévu</b><h3>Comparer le coût d’un achat.</h3><p>Rapprocher les prix de véhicules comparables, repérer les variations observées et estimer les frais d’importation lorsqu’ils sont connus.</p></article>
+<article class="phase" id="phase-4"><b>P4 · Prévu</b><h3>Élargir la recherche en Europe et en Asie.</h3><p>Ajouter des sources partenaires et recouper les caractéristiques d’une voiture avec les observations et les rapports disponibles.</p></article>
+<article class="phase" id="phase-5"><b>P5 · Vision à long terme</b><h3>Explorer le marché mondial.</h3><p>Étendre la couverture pays par pays et enrichir les archives des véhicules au fil des annonces identifiées par leur VIN.</p></article>
+<div class="phase-controls" hidden><button class="login" type="button" data-previous>← Précédente</button><button class="login" type="button" data-next>Suivante →</button></div>
+</section></main>
+<footer><div class="shell"><span>© AutoFindex</span><a class="quiet-link" href="#accueil">Retour en haut ↑</a></div></footer>
+<script src="/acces/launch.js" defer></script></body></html>

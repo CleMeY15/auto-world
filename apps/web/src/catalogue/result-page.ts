@@ -1,0 +1,28 @@
+import { isListingId } from "./listing-id.ts";
+
+export function resultPageIds(raw: unknown, current: string, limit: number): string[] | null {
+  if (typeof raw !== "string" || raw.length > 21 * limit) return null;
+  const ids = raw.split(",");
+  if (ids.length > limit || !ids.every(isListingId) || new Set(ids).size !== ids.length || !ids.includes(current)) return null;
+  return ids;
+}
+
+// Called after pageWindow validates the criteria. Preserve explicit defaults
+// and parameter order in native HTML links, including before hydration.
+export function resultSearch(criteria: Record<string, string | string[] | undefined>) {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(criteria)) {
+    if (typeof value === "string") query.set(name, value);
+  }
+  return query.size ? "?" + query : "";
+}
+
+// The web-only parameter is appended last. Keep the original query spelling,
+// including order, explicit defaults and percent escapes, on the way back.
+export function resultHref(path: string, search: string, hash: string, ids?: string) {
+  const criteria = search.slice(1).split("&").filter(pair => {
+    return !new URLSearchParams(pair).has("parcours");
+  }).join("&");
+  const query = ids ? criteria + (criteria ? "&" : "") + "parcours=" + ids : criteria;
+  return path + (query ? "?" + query : "") + hash;
+}

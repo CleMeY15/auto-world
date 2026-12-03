@@ -1,0 +1,89 @@
+# Publication du catalogue PostgreSQL derrière la connexion AutoFind
+
+Le [dossier de recette synthétique](PRIVATE_RECETTE.md) décrit la deuxième destination demandée pour les essais du prototype.
+
+Le composant produit cible les vues de lecture de la base `autoworld`. La mise en service utilise le publisher installé directement sur le VPS `srv2160688`. Son code de transaction et son admission sont installés sous `/usr/local/libexec/aw-private-publish` et `/etc/aw-private-publish`. La commande déléguée au compte produit accepte une révision de `main` pour le catalogue. `autofind-release status` donne la dernière publication et son identifiant de build.
+
+## Présenter les sources à la revue
+
+Avant la construction, lancer le vérificateur depuis sa copie de confiance. Fournir le miroir Git administré, les identifiants complets de la base examinée et du candidat, ainsi que le TAR non compressé produit par `git -c tar.umask=0002 archive --format=tar "$revision"` sur cet hôte. Conserver le TAR en lecture seule pendant la revue et vérifier son empreinte au moment de son utilisation.
+
+```sh
+python3 -I -B "$outils/infra/private-web/catalog/verify-source.py" \
+  --repository "$miroir" --base "$base" --revision "$revision" --archive "$archive"
+```
+
+Le vérificateur régénère son TAR témoin dans un dépôt nu temporaire qui lit les objets du miroir. Il utilise les attributs versionnés sans reprendre les filtres locaux du miroir. Un attribut qui retire ou transforme un fichier empêche de qualifier un export intégral. Le rapport JSON fournit les deux arbres, le SHA-256 du TAR et tous les chemins ajoutés, modifiés ou supprimés, avec leurs modes et objets Git. Rejouer la comparaison pour chaque base pertinente, notamment la version en service et le socle d’acquisition. La commande rend un code non nul si une entrée Git manque, si son contenu exporté diffère ou si un sous-module demande une revue distincte. La décision du gestionnaire sur le périmètre logiciel et les autorisations des données reste obligatoire avant la préparation.
+
+## Préparer la version
+
+1. Partir du SHA intégré, accepté et vérifié par le publisher. Dans son espace de build non privilégié, conserver l’installation depuis le lockfile et exécuter `sh infra/private-web/catalog/build-release.sh build`. Le hook construit la bibliothèque du registre et Next avec les dépendances du workspace. Geler l’arbre complet du produit, notamment les `dist`, dépendances de production, routes Next, lecteur Python, requête SQL et scripts de contrôle. Appliquer la vérification de manifeste déjà utilisée par le publisher.
+2. Sur l’hôte candidat, qualifier les paquets Ubuntu `python3-gunicorn`, `python3-psycopg2` et sa dépendance `libpq5`. L’identité du lecteur utilise le Python système et le Node 22.23.2 de `/opt/aw-private-node`. Depuis l’arbre gelé, exécuter en compte non privilégié `sh infra/private-web/catalog/build-release.sh verify`. Un échec interdit la bascule. Les modules installés dans le répertoire personnel d’un développeur sont inaccessibles au service.
+3. Vérifier la présence des deux vues de provenance dans la base existante. Sur le VPS, la migration additive `0004-catalog-provenance.up.sql` a été appliquée le 26 novembre 2026. Sur une cible qui en est dépourvue, l’appliquer après les migrations précédentes. Accorder au rôle `af_rust_export_reader` la lecture des deux vues `aw_acquisition_trial.catalog_rust_provenance` et `aw_acquisition_trial.catalog_dom_provenance` en complément des droits du lecteur existant. Contrôler son identité et les vues depuis sa configuration libpq. [Migrations et contrat du lecteur](../../connectors/leboncoin-spike/rust-export/README.md)
+4. Installer sous contrôle root le registre effectivement approuvé dans `/etc/aw-private-web/src_leboncoin_fr.json`, son justificatif dans `/etc/aw-private-web/catalog-authorization` et l’admission explicite du site et des lots dans `/etc/aw-private-web/catalog-admission.json`. Leurs répertoires parents et les fichiers doivent respecter les contrôles d’intégrité du lecteur. Pour un justificatif privé, provisionner un groupe de lecture dédié dans `SupplementaryGroups=` du lecteur et utiliser ce groupe sur le fichier root en mode 0640. Garder la configuration libpq dans `/etc/aw-private-web/catalog-readonly.conf`, propriété root et mode 0600. Systemd en fournit une copie au seul lecteur via `LoadCredential`. Les preuves, sels de session et mots de passe restent hors du paquet Git. [Champs du registre et de l’admission des lots](../../packages/source-registry/README.md)
+
+## Répéter sur le frontal candidat
+
+Préparer sur loopback une pile de recette avec l’arbre gelé, un compte nominatif temporaire, des sockets et une base de sessions distincts de la pile en service. Utiliser le contrat des [unités et drop-ins](../../infra/private-web/catalog) pour le lecteur, le produit, l’autorité Django et le frontal. Le port candidat TLS est 18443 sur 127.0.0.1. Le navigateur et la sonde vérifient le nom et le certificat `autofind.tech`. Ne pas pointer le frontal en service vers cette pile pendant la préparation.
+
+L’opérateur obtient une session de recette par le formulaire de connexion et conserve le cookie dans un fichier Netscape personnel de mode 0600. Le contrôle lit exclusivement le cookie de session HTTPS de ce domaine. En recette, utiliser le socket du lecteur candidat et les identifiants de recette. Depuis une identité ayant accès au socket, exécuter la sonde avec le Python système.
+
+```sh
+/usr/bin/python3 -I -B infra/private-web/catalog_release.py --loopback \
+  --staging-reader-socket "$CANDIDATE_READER_SOCKET" --cookie-file "$COOKIE_FILE"
+```
+
+La sonde exige une ligne admise, relit sa fiche dans PostgreSQL par le lecteur puis cherche cette annonce dans le site après connexion. Elle compare l’URL source, la date et les références photo avec le HTML. Elle teste le refus anonyme, la désactivation de l’API démo et les redirections depuis l’accueil authentifié et `/demo`. Elle affiche uniquement le verdict. L’absence d’annonce empêche l’acceptation initiale. Le précontrôle ordinaire `preflight.sh` accepte une base autorisée vide après la mise en service.
+
+## Transaction du publisher et reprise
+
+La transaction privilégiée du VPS intègre ces étapes. Son installation et la modification de ses fichiers protégés exigent les droits système correspondants.
+
+1. Sous le verrou de publication, revalider le SHA, les digests du produit et des fichiers protégés, l’admission active, le verdict de recette et la santé du mode en service. Capturer dans le journal durable le SHA et le build ID des deux versions, le mode de chaque version, les fichiers présents **et absents**, le propriétaire, les permissions, le digest et l’état actif/activé des unités à restaurer. Conserver les fichiers sensibles dans l’espace de rollback root déjà prévu. Les vues SQL additives et les comptes existants restent disponibles aux deux versions.
+2. Ajouter au périmètre de transaction le produit gelé, `gateway.py`, `preflight.sh`, `catalog_preflight.py`, les unités socket/service du lecteur, les trois drop-ins et les références aux décisions de publication effectivement lues par le lecteur. Sauvegarder les originaux avant installation. Requalifier les pins de la politique, de la phase de staging et du livecheck en distinguant le mode de la version précédente de celui du candidat. Un ancien build démo doit pouvoir passer son propre contrôle lors d’une restauration.
+3. Arrêter le frontal concerné avant les échanges, puis les services cibles. Installer par renommages atomiques sur le même système de fichiers avec journal de phase et fsync. Recharger systemd, démarrer le socket, l’autorité et le produit puis le frontal avec son précontrôle. Confirmer le SHA/build ID servis. Exécuter la sonde ci-dessus sur le domaine réel avec une session de recette de la pile en service, en omettant `--loopback` et `--staging-reader-socket`. Vérifier ensuite la révocation du compte temporaire. Marquer la publication acceptée seulement après le contrôle HTTPS.
+4. Si une phase échoue avant ce marqueur, empêcher tout trafic vers la version incomplète, restaurer le produit précédent et tous les fichiers protégés de son inventaire, retirer les fichiers absents avant l’opération, recharger systemd et rétablir exactement l’état des services précédent. Rejouer la santé et le contrôle fonctionnel propres à cette version. La reprise après interruption suit le même journal. Une restauration applicative n’efface ni la base véhicules ni les annonces ni la base des sessions.
+5. Avant le premier passage en ligne, répéter dans la pile isolée un échec de la nouvelle sonde et une interruption après l’échange de version. Vérifier la reconstruction de l’ancien état, SHA/build ID, permissions, unités, sockets, refus anonyme et résultat fonctionnel après reprise. Conserver les seuls digests, statuts et résultats. Pour étendre le jeu de fichiers du publisher, installer les dépendances hôte et vérifier la reprise sur le VPS.
+
+Les pièces et décisions de publication sont administrées indépendamment des versions du site. Un retour arrière applicatif ne restaure jamais une autorisation retirée ou un lot exclu.
+
+
+## Livraison de l’identité AutoFindex et des filtres
+
+La version web, le lecteur Python et sa requête SQL forment une même livraison. Le résultat de liste inclut désormais le vocabulaire des marques et accepte les bornes de prix, d’année et de kilométrage. La requête sélectionne les annonces admises correspondant aux critères avant de limiter la page. Le catalogue, les lots admis, les rôles et les DNS restent ceux du VPS.
+
+Pour qualifier cette révision, intégrer au déployeur administré les opérations suivantes.
+
+1. Vérifier la révision fusionnée et les empreintes du lecteur, de son SQL, du frontal et des assets publics. L’admission installée le 26 novembre réserve les révisions ordinaires aux changements applicatifs. Une révision qui modifie le lecteur ou le frontal demande un nouveau profil revu pour ces fichiers précis.
+2. Livrer ensemble depuis la même archive Git `gateway.py`, `templates/launch.html`, `templates/access.html`, `templates/brand.css`, `launch/launch.js`, `launch/launch.webp` et `launch/wordmark.webp`. Le frontal de recette, la transaction en ligne et le journal de retour arrière doivent couvrir ces mêmes fichiers, y compris l’absence du nouveau logo dans la version précédente. Vérifier que le service lecteur utilise le Python et le SQL du build sélectionné.
+3. Vérifier sur le frontal candidat que le logo et le globe s’affichent avant connexion, que les six étapes sont accessibles au clavier et que la connexion, la déconnexion et les refus anonymes conservent leur comportement. Les assertions de l’ancienne version portant sur le compte à rebours et les anciens boutons photo restent propres à cette version pour le retour arrière.
+4. Avec une session temporaire, rechercher une annonce admise, appliquer puis retirer un filtre compatible avec ses données, ouvrir sa fiche et revenir à la liste filtrée. Comparer le résultat avec le lecteur, vérifier le décodage d’une vignette et d’une photo de fiche, puis révoquer la session. Refaire le parcours après publication et consigner le SHA, le build et les verdicts sans contenu d’annonce.
+5. Répéter la restauration du produit et de tous les fichiers publics sur la pile isolée en injectant une erreur avant acceptation. La publication ordinaire repasse ensuite par `autofind-release prepare` et `autofind-release publish` pour la révision admise.
+## Recherche détaillée
+
+La marque, le modèle dépendant et le budget sont visibles à l’ouverture du catalogue. Une recherche peut combiner énergie, boîte, carrosserie, plage d’année et de kilométrage, portes, places, couleur, sellerie, première main, contrôle technique, carnet d’entretien, présence d’un prix et photos. Une fiche décrit les caractéristiques identifiées sur sa propre observation. L’interface reprend le principe des critères essentiels et de la recherche détaillée de [mobile.de](https://www.mobile.de/fr).
+
+Pour les fiches DOM, le lecteur associe chaque critère à sa clé technique, à son libellé et à la preuve de la valeur conservée. Une donnée manquante, contradictoire ou hors vocabulaire reste inconnue. Les photos sont filtrées après vérification de la galerie. Les vues Rust historiques restent compatibles. La recherche sur des attributs Rust structurés utilise la colonne facultative `vehicle_features` lorsqu’elle est fournie par la vue de provenance.
+
+Pour qualifier cette livraison, exercer une recherche multicritère sur deux pages, ouvrir une fiche et revenir aux mêmes critères, puis retirer un seul critère après un résultat vide. Le lecteur, sa requête et le site se publient à la même révision. Leur restauration utilise la transaction de publication existante. Les périmètres de source et de lots restent régis par le registre du VPS.
+
+## Tri et photos dans les résultats
+
+Le sélecteur « Trier par » conserve les critères actifs et repart de la première page. Les liens de pagination et de retour depuis la fiche conservent l’ordre. Le tri temporel porte sur la date d’observation du catalogue (capture ou export). Les valeurs inconnues suivent les valeurs renseignées dans les deux directions. L’ancienne URL sans tri conserve sa pagination numérique historique.
+
+Livrer le web, le lecteur et la requête SQL ensemble avec la transaction de publication du projet. En recette, parcourir une liste filtrée triée par prix sur deux pages, inverser le tri et revenir d’une fiche. Sur une carte de plusieurs photos, passer à une autre photo puis ouvrir la fiche. Tester aussi une galerie indisponible et un prix inconnu. Le retour arrière restaure les trois composants à la révision précédente. Les lots de données gardent leur propre admission.
+
+## Favoris de session (candidat TASK-0151)
+
+Le frontal, la passerelle Django et le web forment une seule révision pour cette fonctionnalité. Le contrôle de session produit la portée locale des favoris et le frontal remplace l’en-tête entrant par la valeur de sa sous-requête. Une version incomplète doit laisser les favoris indisponibles. Le lecteur et les admissions existants gardent leur propre cycle.
+
+La recette doit confirmer le refus anonyme de la page et de la lecture, y compris avec un en-tête client forgé, puis la séparation entre deux sessions sur le même navigateur, le nettoyage à la déconnexion et la relecture d’une référence retirée. Les journaux ne doivent contenir ni portée, ni identifiants, ni critères. Revenir au trio précédent dans la transaction de restauration documentée ci-dessus. Les clés locales versionnées deviennent inertes.
+
+Pour qualifier le premier frontal qui transmet la portée des favoris, utiliser un profil navigateur vierge dans la session de test. Depuis une recherche filtrée, ajouter une annonce au clavier, ouvrir Favoris et vérifier que la relecture aboutit et que le lien affiché renvoie à la même fiche. Répéter sur la pile isolée en supprimant la transmission de la portée. La recherche doit rester lisible et la sonde doit échouer sur le favori. Exiger le succès de ce parcours dans les reçus de préparation et de bascule de la version concernée. La restauration applique les contrôles associés à la version restaurée. Le reçu conserve le verdict du parcours. [Répétition du 30 novembre](../validation/catalogue-c1602aab.md).
+
+
+## Page précédente du catalogue membre
+
+Sur une recherche filtrée et triée, suivre deux pages, ouvrir une fiche, revenir aux résultats puis remonter deux pages au clavier. Contrôler le retour depuis une dernière page devenue vide. Sans JavaScript, le lien du squelette ouvre la version HTML complète. La page précédente est disponible dans la limite des huit derniers départs portés par l’URL. Les anciens liens directs permettent de revenir au début. Le lecteur reçoit uniquement la fenêtre active et revérifie les lots à chaque lecture.
+
+La qualification locale utilise des fixtures. La recette hébergée relève de la procédure de publication existante. Les compteurs HTTP de statut et de durée suffisent pour ce parcours. La restauration utilise la révision intégrée précédente, sans migration. Pour rouvrir un lien de cette version après restauration, retirer les paramètres web `trail` et `html` en conservant les critères et `after`.

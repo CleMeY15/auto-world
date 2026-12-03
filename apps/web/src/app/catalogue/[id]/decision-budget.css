@@ -1,0 +1,18 @@
+.decision-budget { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--aw-color-border); }
+.decision-budget > p, .decision-evidence { color: var(--aw-color-text-muted); max-width: 75ch; }
+.decision-budget h2 { font-size: 1.5rem; margin-bottom: .75rem; }
+.decision-estimates { margin-block: 1rem; border-block: 1px solid var(--aw-color-border); padding-bottom: 1rem; }
+.decision-estimates:not([open]) { padding-bottom: 0; }
+.decision-estimates summary, .decision-features summary { padding-block: 1rem; min-height: var(--aw-size-touch); cursor: pointer; font-weight: 600; }
+.decision-fields { display: grid; gap: 1.25rem; margin-block: 1.25rem; }
+.decision-fields > *, .decision-fields input { min-width: 0; max-width: 100%; }
+.decision-budget dd, .catalogue-detail-price { overflow-wrap: anywhere; }
+.decision-budget .site-nav { white-space: normal; }
+.decision-ready { min-height: 3em; }
+.decision-features { margin-top: 1.5rem; border-block: 1px solid var(--aw-color-border); }
+.decision-features .catalogue-facts { margin-top: 0; }
+.decision-evidence { font-size: var(--aw-font-size-small); }
+@media (min-width: 52rem) {
+  .decision-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .decision-totals { max-width: 48rem; }
+}

@@ -1,0 +1,619 @@
+{
+  "scope": "synthetic",
+  "asOf": "2026-11-30T12:00:00.000Z",
+  "limitation": "Synthetic fixtures only; not production admission, stock coverage or vehicle resolution.",
+  "counts": {
+    "inputRecords": 3,
+    "excludedRecords": 0,
+    "excluded": {},
+    "admittedSourceOffers": 3,
+    "additionalRowsForOffer": 0,
+    "exactRepeatRows": 0,
+    "conflictingOffers": 0,
+    "qualifiedSourceOffers": 3,
+    "uniqueVehicles": "unmeasured"
+  },
+  "fields": {
+    "price": {
+      "denominator": 3,
+      "populated": 2,
+      "valid": 2,
+      "missing": 1,
+      "invalid": 0
+    },
+    "currency": {
+      "denominator": 3,
+      "populated": 2,
+      "valid": 2,
+      "missing": 1,
+      "invalid": 0
+    },
+    "year": {
+      "denominator": 3,
+      "populated": 3,
+      "valid": 3,
+      "missing": 0,
+      "invalid": 0
+    },
+    "mileage": {
+      "denominator": 3,
+      "populated": 2,
+      "valid": 2,
+      "missing": 1,
+      "invalid": 0
+    },
+    "saleCountry": {
+      "denominator": 3,
+      "populated": 0,
+      "valid": 0,
+      "missing": 3,
+      "invalid": 0
+    },
+    "customsOrigin": {
+      "denominator": 3,
+      "populated": 0,
+      "valid": 0,
+      "missing": 3,
+      "invalid": 0
+    },
+    "photo": {
+      "denominator": 3,
+      "populated": 2,
+      "valid": 2,
+      "missing": 1,
+      "invalid": 0
+    },
+    "transportCost": {
+      "denominator": 3,
+      "populated": 0,
+      "valid": 0,
+      "missing": 3,
+      "invalid": 0
+    },
+    "taxCost": {
+      "denominator": 3,
+      "populated": 0,
+      "valid": 0,
+      "missing": 3,
+      "invalid": 0
+    },
+    "complianceCost": {
+      "denominator": 3,
+      "populated": 0,
+      "valid": 0,
+      "missing": 3,
+      "invalid": 0
+    },
+    "registrationCost": {
+      "denominator": 3,
+      "populated": 0,
+      "valid": 0,
+      "missing": 3,
+      "invalid": 0
+    }
+  },
+  "selectedRecordAge": {
+    "missing": 0,
+    "invalid": 0,
+    "future": 0,
+    "unknownKind": 0,
+    "source_capture": {
+      "within1Day": 0,
+      "within7Days": 0,
+      "within30Days": 2,
+      "over30Days": 0
+    },
+    "file_export": {
+      "within1Day": 0,
+      "within7Days": 0,
+      "within30Days": 1,
+      "over30Days": 0
+    }
+  },
+  "firstSeen": "unmeasured",
+  "indexedAt": "unmeasured",
+  "currentRealStock": "unmeasured",
+  "segments": [
+    {
+      "source": "synthetic-browser-source",
+      "lots": [
+        "synthetic-browser-v1"
+      ],
+      "saleCountry": "unknown",
+      "segment": "Peugeot",
+      "offers": 1,
+      "fields": {
+        "price": {
+          "denominator": 1,
+          "populated": 1,
+          "valid": 1,
+          "missing": 0,
+          "invalid": 0
+        },
+        "currency": {
+          "denominator": 1,
+          "populated": 1,
+          "valid": 1,
+          "missing": 0,
+          "invalid": 0
+        },
+        "year": {
+          "denominator": 1,
+          "populated": 1,
+          "valid": 1,
+          "missing": 0,
+          "invalid": 0
+        },
+        "mileage": {
+          "denominator": 1,
+          "populated": 1,
+          "valid": 1,
+          "missing": 0,
+          "invalid": 0
+        },
+        "saleCountry": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "customsOrigin": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "photo": {
+          "denominator": 1,
+          "populated": 1,
+          "valid": 1,
+          "missing": 0,
+          "invalid": 0
+        },
+        "transportCost": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "taxCost": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "complianceCost": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "registrationCost": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        }
+      },
+      "selectedRecordAge": {
+        "missing": 0,
+        "invalid": 0,
+        "future": 0,
+        "unknownKind": 0,
+        "source_capture": {
+          "within1Day": 0,
+          "within7Days": 0,
+          "within30Days": 1,
+          "over30Days": 0
+        },
+        "file_export": {
+          "within1Day": 0,
+          "within7Days": 0,
+          "within30Days": 0,
+          "over30Days": 0
+        }
+      }
+    },
+    {
+      "source": "synthetic-browser-source",
+      "lots": [
+        "synthetic-browser-v1"
+      ],
+      "saleCountry": "unknown",
+      "segment": "Renault",
+      "offers": 1,
+      "fields": {
+        "price": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "currency": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "year": {
+          "denominator": 1,
+          "populated": 1,
+          "valid": 1,
+          "missing": 0,
+          "invalid": 0
+        },
+        "mileage": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "saleCountry": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "customsOrigin": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "photo": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "transportCost": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "taxCost": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "complianceCost": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "registrationCost": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        }
+      },
+      "selectedRecordAge": {
+        "missing": 0,
+        "invalid": 0,
+        "future": 0,
+        "unknownKind": 0,
+        "source_capture": {
+          "within1Day": 0,
+          "within7Days": 0,
+          "within30Days": 0,
+          "over30Days": 0
+        },
+        "file_export": {
+          "within1Day": 0,
+          "within7Days": 0,
+          "within30Days": 1,
+          "over30Days": 0
+        }
+      }
+    },
+    {
+      "source": "synthetic-browser-source",
+      "lots": [
+        "synthetic-browser-v1"
+      ],
+      "saleCountry": "unknown",
+      "segment": "Citroën",
+      "offers": 1,
+      "fields": {
+        "price": {
+          "denominator": 1,
+          "populated": 1,
+          "valid": 1,
+          "missing": 0,
+          "invalid": 0
+        },
+        "currency": {
+          "denominator": 1,
+          "populated": 1,
+          "valid": 1,
+          "missing": 0,
+          "invalid": 0
+        },
+        "year": {
+          "denominator": 1,
+          "populated": 1,
+          "valid": 1,
+          "missing": 0,
+          "invalid": 0
+        },
+        "mileage": {
+          "denominator": 1,
+          "populated": 1,
+          "valid": 1,
+          "missing": 0,
+          "invalid": 0
+        },
+        "saleCountry": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "customsOrigin": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "photo": {
+          "denominator": 1,
+          "populated": 1,
+          "valid": 1,
+          "missing": 0,
+          "invalid": 0
+        },
+        "transportCost": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "taxCost": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "complianceCost": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        },
+        "registrationCost": {
+          "denominator": 1,
+          "populated": 0,
+          "valid": 0,
+          "missing": 1,
+          "invalid": 0
+        }
+      },
+      "selectedRecordAge": {
+        "missing": 0,
+        "invalid": 0,
+        "future": 0,
+        "unknownKind": 0,
+        "source_capture": {
+          "within1Day": 0,
+          "within7Days": 0,
+          "within30Days": 1,
+          "over30Days": 0
+        },
+        "file_export": {
+          "within1Day": 0,
+          "within7Days": 0,
+          "within30Days": 0,
+          "over30Days": 0
+        }
+      }
+    }
+  ],
+  "intents": [
+    {
+      "intent": {
+        "destination": "FR",
+        "currency": "EUR",
+        "provenance": "authored-synthetic-owner-objectives",
+        "id": "france-budget-year-mileage",
+        "saleCountries": [
+          "FR"
+        ],
+        "maxPrice": 2000000,
+        "minYear": 2020,
+        "maxKm": 60000
+      },
+      "denominator": 3,
+      "candidateOffers": 0,
+      "rejected": {
+        "sale_country_unknown": 3
+      },
+      "distinctVehicles": "unmeasured"
+    },
+    {
+      "intent": {
+        "destination": "FR",
+        "currency": "EUR",
+        "provenance": "authored-synthetic-owner-objectives",
+        "id": "any-market-budget",
+        "saleCountries": [],
+        "maxPrice": 2000000,
+        "minYear": 2020,
+        "maxKm": 60000
+      },
+      "denominator": 3,
+      "candidateOffers": 2,
+      "rejected": {
+        "price_missing_or_invalid": 1
+      },
+      "distinctVehicles": "unmeasured"
+    },
+    {
+      "intent": {
+        "destination": "FR",
+        "currency": "EUR",
+        "provenance": "authored-synthetic-owner-objectives",
+        "id": "low-mileage",
+        "saleCountries": [],
+        "maxPrice": 2000000,
+        "maxKm": 40000
+      },
+      "denominator": 3,
+      "candidateOffers": 1,
+      "rejected": {
+        "price_missing_or_invalid": 1,
+        "mileage_not_satisfied": 1
+      },
+      "distinctVehicles": "unmeasured"
+    },
+    {
+      "intent": {
+        "destination": "FR",
+        "currency": "EUR",
+        "provenance": "authored-synthetic-owner-objectives",
+        "id": "lower-budget",
+        "saleCountries": [],
+        "maxPrice": 1500000
+      },
+      "denominator": 3,
+      "candidateOffers": 1,
+      "rejected": {
+        "over_budget": 1,
+        "price_missing_or_invalid": 1
+      },
+      "distinctVehicles": "unmeasured"
+    },
+    {
+      "intent": {
+        "destination": "FR",
+        "currency": "EUR",
+        "provenance": "authored-synthetic-owner-objectives",
+        "id": "clio-with-price",
+        "saleCountries": [],
+        "maxPrice": 2000000,
+        "brand": "Renault",
+        "model": "Clio"
+      },
+      "denominator": 3,
+      "candidateOffers": 0,
+      "rejected": {
+        "brand_mismatch": 2,
+        "price_missing_or_invalid": 1
+      },
+      "distinctVehicles": "unmeasured"
+    },
+    {
+      "intent": {
+        "destination": "FR",
+        "currency": "EUR",
+        "provenance": "authored-synthetic-owner-objectives",
+        "id": "germany-import",
+        "saleCountries": [
+          "DE"
+        ],
+        "maxPrice": 2500000
+      },
+      "denominator": 3,
+      "candidateOffers": 0,
+      "rejected": {
+        "sale_country_unknown": 3
+      },
+      "distinctVehicles": "unmeasured"
+    },
+    {
+      "intent": {
+        "destination": "FR",
+        "currency": "EUR",
+        "provenance": "authored-synthetic-owner-objectives",
+        "id": "korea-import",
+        "saleCountries": [
+          "KR"
+        ],
+        "maxPrice": 2500000
+      },
+      "denominator": 3,
+      "candidateOffers": 0,
+      "rejected": {
+        "sale_country_unknown": 3
+      },
+      "distinctVehicles": "unmeasured"
+    },
+    {
+      "intent": {
+        "destination": "FR",
+        "currency": "USD",
+        "provenance": "authored-synthetic-owner-objectives",
+        "id": "usd-original-price",
+        "saleCountries": [],
+        "maxPrice": 2000000
+      },
+      "denominator": 3,
+      "candidateOffers": 0,
+      "rejected": {
+        "currency_mismatch_no_conversion": 2,
+        "price_missing_or_invalid": 1
+      },
+      "distinctVehicles": "unmeasured"
+    },
+    {
+      "intent": {
+        "destination": "FR",
+        "currency": "EUR",
+        "provenance": "authored-synthetic-owner-objectives",
+        "id": "electric",
+        "saleCountries": [],
+        "maxPrice": 3000000,
+        "fuel": "Électrique"
+      },
+      "denominator": 3,
+      "candidateOffers": 0,
+      "rejected": {
+        "fuel_not_satisfied": 2,
+        "price_missing_or_invalid": 1
+      },
+      "distinctVehicles": "unmeasured"
+    },
+    {
+      "intent": {
+        "destination": "FR",
+        "currency": "EUR",
+        "provenance": "authored-synthetic-owner-objectives",
+        "id": "zero-price-boundary",
+        "saleCountries": [],
+        "maxPrice": 0
+      },
+      "denominator": 3,
+      "candidateOffers": 0,
+      "rejected": {
+        "over_budget": 2,
+        "price_missing_or_invalid": 1
+      },
+      "distinctVehicles": "unmeasured"
+    }
+  ],
+  "eightOfTenDistinctVehicleTarget": "not_evaluated"
+}

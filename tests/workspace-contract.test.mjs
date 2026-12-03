@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import path from "node:path";
+import { tmpdir } from "node:os";
 
 const root = process.cwd();
 const read = (relativePath) =>
@@ -22,6 +23,7 @@ const expectedBoundaries = [
   ["packages/source-registry", "@auto-world/source-registry", "package"],
   ["packages/demo-search-contract", "@auto-world/demo-search-contract", "package"],
   ["packages/design-system", "@auto-world/design-system", "package"],
+  ["packages/fiscal-rules", "@auto-world/fiscal-rules", "package"],
   ["connectors/_sdk", "@auto-world/connector-sdk", "connector-sdk"],
 ];
 
@@ -60,7 +62,7 @@ test("declares every architecture boundary as a private workspace package", () =
     const api = expectedName === "@auto-world/api";
     const prototypeStore = expectedName === "@auto-world/ingestion";
     const prototypeSearch = expectedName === "@auto-world/search";
-    const activeContract = expectedName === "@auto-world/vehicle-schema" || registry || connector || design || demo || taxonomy || domainEvents || api;
+    const activeContract = expectedName === "@auto-world/vehicle-schema" || registry || connector || design || demo || taxonomy || domainEvents || api || expectedName === "@auto-world/fiscal-rules";
     const dependencyBuild = demo
       ? "pnpm --filter @auto-world/vehicle-schema build && pnpm --filter @auto-world/vehicle-taxonomy build && "
       : connector
@@ -102,7 +104,7 @@ test("declares every architecture boundary as a private workspace package", () =
       assert.equal(manifest.scripts.build, prefix + "tsc -p tsconfig.json && tsc -p tsconfig.prototype.json");
       assert.equal(manifest.scripts.typecheck, prefix + "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.prototype.json --noEmit");
       assert.equal(manifest.scripts.lint, "eslint src prototype test --max-warnings=0");
-      assert.equal(manifest.scripts.test, "pnpm run build && node --conditions=auto-world-prototype --conditions=auto-world-demo --test test/*.test.mjs");
+      assert.equal(manifest.scripts.test, "pnpm --filter @auto-world/api build && pnpm run build && node --conditions=auto-world-prototype --conditions=auto-world-demo --test test/*.test.mjs");
       assert.deepEqual(manifest.files, ["dist"]);
       assert.deepEqual(Object.keys(manifest.exports), ["./prototype"]);
       assert.deepEqual(Object.keys(manifest.exports["./prototype"]), ["auto-world-prototype"]);
@@ -116,7 +118,7 @@ test("declares every architecture boundary as a private workspace package", () =
       assert.equal(manifest.exports["./styles.css"], "./dist/styles.css");
     } else assert.deepEqual(manifest.scripts, activeContract ? {
       build: `${dependencyBuild}tsc -p tsconfig.json`,
-      lint: connector ? "eslint src test test-support --max-warnings=0" : "eslint src test --max-warnings=0",
+      lint: `eslint src test${connector ? " test-support" : ""}${registry ? " bin" : ""} --max-warnings=0`,
       typecheck: `${dependencyBuild}tsc -p tsconfig.test.json --noEmit`,
       test: "pnpm run build && node --test test/*.test.mjs",
     } : {
@@ -200,7 +202,7 @@ test("keeps connector and governance dependencies pointed toward public vehicle 
   assert.deepEqual(readJson("packages/domain-events/package.json").dependencies, {
     "@auto-world/vehicle-schema": "workspace:*",
   });
-  assert.equal(expectedBoundaries.length, 13);
+  assert.equal(expectedBoundaries.length, 14);
 });
 
 test("keeps web primitives isolated from source and data-service authority", () => {
@@ -211,6 +213,8 @@ test("keeps web primitives isolated from source and data-service authority", () 
   assert.deepEqual(Object.keys(web.dependencies).sort(), [
     "@auto-world/demo-search-contract",
     "@auto-world/design-system",
+    "@auto-world/fiscal-rules",
+    "@auto-world/listing-parser",
     "@auto-world/vehicle-schema",
     "next",
     "react",
@@ -323,13 +327,89 @@ test("uses a frozen, separately observable CI gate sequence", () => {
   assert.match(ci, /^\s+contents: read$/mu);
   assert.match(ci, /run: pnpm install --frozen-lockfile$/mu);
   assert.doesNotMatch(ci, /frozen-lockfile=false/u);
-  for (const gate of ["lint", "typecheck", "test", "build"]) {
-    assert.match(ci, new RegExp(`run: pnpm ${gate}$`, "mu"));
+  const sections = ci.replaceAll("\r\n", "\n").split("\njobs:\n")[1].trimEnd();
+  const jobs = new Map();
+  for (const section of sections.split(/\n(?= {2}\S)/u)) {
+    const [id, ...lines] = section.split("\n");
+    jobs.set(id.trim().replace(/:$/u, ""), lines.join("\n"));
   }
-  assert.match(ci, /run: pnpm secrets:check$/mu);
-  assert.match(ci, /run: pnpm run audit:dependencies$/mu);
-  assert.match(ci, /playwright install --with-deps chromium webkit/u);
-  assert.match(ci, /run: pnpm test:ui$/mu);
+  assert.deepEqual([...jobs.keys()].sort(), ["checks", "chromium", "quality", "webkit"]);
+  for (const job of jobs.values()) {
+    assert.match(job, /^ {4}runs-on: ubuntu-24\.04$/mu);
+    assert.match(job, /^ {4}timeout-minutes: 360$/mu);
+  }
+  const checks = jobs.get("checks");
+  const chromium = jobs.get("chromium");
+  const webkit = jobs.get("webkit");
+  const quality = jobs.get("quality");
+  const gates = ["lint", "typecheck", "test", "build", "secrets:check", "run audit:dependencies"];
+  for (const gate of gates) {
+    const command = new RegExp(`run: pnpm ${gate}$`, "gmu");
+    assert.equal([...ci.matchAll(command)].length, 1, gate);
+    assert.match(checks, command);
+  }
+  assert.doesNotMatch(checks, /matrix:|test:ui/u);
+  assert.doesNotMatch(ci, /continue-on-error:|max-parallel: 1/u);
+  assert.match(checks, /name: web-runtime-\$\{\{ github.run_attempt \}\}/u);
+  for (const project of ["chromium", "webkit"]) {
+    assert.ok(jobs.get(project).includes("needs: checks"));
+    assert.ok(jobs.get(project).includes("PROJECT: " + project));
+    assert.ok(quality.includes("needs." + project + ".outputs.evidence != ''"));
+    assert.ok(quality.includes("artifact-ids: ${{ needs." + project + ".outputs.evidence }}"));
+  }
+  assert.match(chromium, /outputs: &browser-outputs\s+evidence: \$\{\{ steps.report.outputs.artifact-id \}\}/u);
+  assert.match(chromium, /steps: &browser-steps/u);
+  assert.match(webkit, /outputs: \*browser-outputs\s+steps: \*browser-steps/u);
+  assert.match(chromium, /artifact-ids: \$\{\{ needs.checks.outputs.runtime \}\}/u);
+  assert.match(chromium, /PLAYWRIGHT_BLOB_OUTPUT_NAME: \$\{\{ env.PROJECT \}\}\.zip/u);
+  assert.match(chromium, /name: web-project-\$\{\{ env.PROJECT \}\}-\$\{\{ github.run_attempt \}\}\s+path: \|\s+apps\/web\/blob-report\/\s+apps\/web\/test-results\//u);
+  assert.deepEqual(ci.split("\n").filter(line => line.includes("test:ui")), [
+    '        run: pnpm --filter @auto-world/web test:ui --project="$PROJECT" --workers=1 --reporter=list,blob',
+  ]);
+  assert.ok(quality.includes("needs: [checks, chromium, webkit]\n    if: ${{ !cancelled() || needs.checks.result != 'success' || needs.chromium.result != 'success' || needs.webkit.result != 'success' }}"));
+  for (const line of ci.split("\n").filter(line => line.includes("cancelled()"))) {
+    assert.match(line.trim(), /^if: /u, "GitHub permits cancelled() only in job or step conditions");
+  }
+  assert.doesNotMatch(quality, /pattern: web-project/u);
+  assert.match(quality, /merge-reports --reporter=html blob-report/u);
+  assert.match(quality, /name: web-foundation-evidence\s+path: \|\s+apps\/web\/test-results\/\s+apps\/web\/playwright-report\/\s+apps\/web\/workflow-attempt.txt/u);
+});
+
+test("the hosted quality verdict rejects incomplete evidence and every non-success result", {
+  skip: process.platform !== "linux",
+}, (t) => {
+  const ci = read(".github/workflows/ci.yml").replaceAll("\r\n", "\n");
+  const quality = ci.split("\n  quality:\n")[1].trimEnd();
+  const verdict = quality.split("        run: |\n").at(-1);
+  const cancelledStep = quality.match(/if: \$\{\{ cancelled\(\) \}\}\n {8}run: ([^\n]+)/u);
+  assert.ok(cancelledStep);
+  assert.equal(spawnSync("bash", ["-e", "-c", cancelledStep[1]]).status, 1);
+  const cwd = mkdtempSync(path.join(tmpdir(), "ci-verdict-"));
+  t.after(() => rmSync(cwd, { force: true, recursive: true }));
+  const files = [
+    "blob-report/chromium.zip", "blob-report/webkit.zip", "playwright-report/index.html",
+    "test-results/example-chromium/mobile.png", "test-results/example-webkit/desktop.png",
+  ].map(file => path.join(cwd, "apps/web", file));
+  for (const file of files) {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, "evidence");
+  }
+  const run = (overrides = {}) => spawnSync("bash", ["-e", "-c", verdict], {
+    cwd, env: { CHECKS: "success", CHROMIUM: "success", WEBKIT: "success", ...overrides },
+  }).status;
+  assert.equal(run(), 0);
+  for (const job of ["CHECKS", "CHROMIUM", "WEBKIT"]) {
+    for (const result of ["failure", "skipped", "cancelled", ""]) {
+      assert.equal(run({ [job]: result }), 1);
+    }
+  }
+  for (const file of files) {
+    rmSync(file);
+    assert.equal(run(), 1, file);
+    writeFileSync(file, "");
+    assert.equal(run(), 1, file);
+    writeFileSync(file, "evidence");
+  }
 });
 
 test("documents the exact clean-checkout bootstrap commands", () => {
@@ -357,4 +437,14 @@ test("tracks only the environment example", () => {
     .filter(Boolean);
 
   assert.deepEqual(trackedEnvironmentFiles, [".env.example"]);
+});
+
+test("product and general CI workflows allow the full hosted job duration", () => {
+  for (const file of readdirSync(path.join(root, ".github/workflows"))) {
+    if (!/^(?:ci|tooling-compatibility|prototype-[\w-]+)\.ya?ml$/u.test(file)) continue;
+    const workflow = read(`.github/workflows/${file}`);
+    for (const match of workflow.matchAll(/^\s*timeout-minutes:\s*([^\n]+)$/gmu)) {
+      assert.equal(match[1].trim(), "360", file);
+    }
+  }
 });

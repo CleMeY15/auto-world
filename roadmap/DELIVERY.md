@@ -1,5 +1,70 @@
 # Auto World delivery ledger
 
+## TASK-0202 — Filtre des photos intégré sur main, 30 novembre 2026
+
+La fusion `2e32f481` a passé les trois workflows du push. Le filtre a réussi sur PostgreSQL synthétique. Le gestionnaire a refusé la préparation avant la bascule. [Checkpoint de PR354](https://github.com/CleMeY15/auto-world/pull/354#issuecomment-7276524642).
+
+## Catalogue membre du 30 novembre 2026
+
+Répétition sur fixtures de la révision `c1602aab`. Les parcours HTTPS et la restauration ont réussi sur la pile de test. La préparation sur le gestionnaire en service a été refusée et la mise en ligne reste ouverte. [Résultats et versions](../docs/validation/catalogue-c1602aab.md).
+
+## TASK-0201 — Démarrage séparé de la recherche synthétique, 29 novembre 2026
+
+Acceptée pour le prototype isolé sur `main@9fd6a25e`, tête `9cd27968`, arbre `2902625c`. Les huit workflows du push ont réussi en première tentative. Le runner a vérifié la reprise des 1 000 publications avec le port 3111 occupé. [Acceptation de PR351](https://github.com/CleMeY15/auto-world/pull/351#issuecomment-7263710249). [Contrôles source et main](../docs/validation/TASK-0201.md#acceptation-sur-main).
+
+## TASK-0200 — Préparation de la recette privée, 29 novembre 2026
+
+Le build et le routage privés sont intégrés sur `main@7f41d064`, source revue `d065ef10`, arbre identique `81405666`. Les cinq workflows du push ont réussi en première tentative. Les deux suites navigateur totalisent 782 succès et dix exclusions WebKit. Le paquet web a été restauré sur le VPS. Le backend dédié, la mise en service et l’essai sur l’appareil de l’utilisateur restent à vérifier. [Checkpoint de PR349](https://github.com/CleMeY15/auto-world/pull/349#issuecomment-7262516970) · [Validation et empreinte du paquet](../docs/validation/TASK-0200.md#paquet-web-préparé-sur-le-vps).
+
+## TASK-0199 — Recette utilisateur du prototype persistant, 29 novembre 2026
+
+Le guide et ses captures sont livrés sur `main@d7bec8ec`, source revue `a6adeab9`, arbre identique `ee76461b`. Les deux workflows du push ont réussi au premier essai. L’utilisateur signale qu’il lui manque l’accès à la version concernée pour essayer le parcours. Le jalon d’utilisabilité reste ouvert. [Checkpoint de PR347](https://github.com/CleMeY15/auto-world/pull/347#issuecomment-7261533295) · [Validation](../docs/validation/TASK-0199.md).
+
+## TASK-0198 — Confirmation des favoris entre onglets, 29 novembre 2026
+
+Acceptée pour le prototype synthétique sur `main@18f6ccd8`, tête `cb737a8e`, arbre identique `f4cf19ad`. Les quatre workflows du push ont réussi à la première tentative. [Checkpoint de PR345](https://github.com/CleMeY15/auto-world/pull/345#issuecomment-7260596561) · [Validation et reçus](../docs/validation/TASK-0198.md#acceptation-sur-main).
+
+## TASK-0005 Gosu diagnostic accepted — 18 November 2026
+
+[PR250's body checkpoint](https://github.com/CleMeY15/auto-world/pull/250) accepts
+source `2d204d5222a1a3832697752a49bbd05bc9394120`, main
+`0c2b3d6c1e67c665f7cd1718f18703baf673409e`, identical tree
+`5315861787a641cc8f7d2d15edf7d6005a943478`. Of six main workflows on attempt 1, five succeeded and the raw upstream audit
+failed with 243 unwaived blockers. Independent review approved the uncached
+Gosu trace from the first runtime build and the diagnostic implementation.
+[Evidence and historical failure](../docs/validation/TASK-0005-gosu-offline-inputs.md#accepted-diagnostic-delivery--18-november-2026).
+
+The separate [capture proposal](plans/TASK-0005-postgres-gosu-material-capture.md)
+is PLAN_REVIEWED / DOCUMENTATION_DELIVERY_PENDING, not a delivered
+implementation or retained payload acceptance. TASK-0005/0005A IN_PROGRESS.
+
+## TASK-0005 scanner material retention — 2026-11-17
+
+[PR247's final checkpoint](https://github.com/CleMeY15/auto-world/pull/247#issuecomment-6964012598)
+accepts source `b1dc2f01f7266bd1d9ca14e40b89c72fbd8535f9`, main
+`73ad4eddec190f3d6928f41f86c3e33858598683`, identical tree
+`ca33e4e955878037ad20ff1ee344b44f076a67b1`. All five source and five main
+workflows pass with independent original-evidence approval; source code APPROVE,
+architecture CLEAR. The [final observation record](../docs/validation/TASK-0005-nexus-observation.md#accepted-observation-delivery)
+preserves actual main counts, exclusions and evidence identities.
+
+This closes only the scanner material-retention row, including the already
+accepted C:/NTFS copy/restoration on f630339b. No new operation occurred.
+TASK-0005/0005A remain IN_PROGRESS, 243 raw upstream blockers unwaived;
+service/source/database retention, binary equivalence, admission/support and
+final lifecycle gates remain open. Later documentation delivery has its own
+[validation](../docs/validation/TASK-0005-retention-checkpoint.md).
+
+## TASK-0005 scanner publication — 2026-11-17
+
+[Actual recovery44009258503](../docs/validation/TASK-0005-publisher-observation.md) is independently APPROVE / PUBLISHED_UNADMITTED on9b8996413fbc32bdd9a9bbafdce57e8c38da0cff. All14 phases, authenticated digest readback and owned cleanup pass; the predecessor remains FAILED/UNKNOWN. The separately reviewed policy observation delivery is pending; no copy/restore, admission, support or task completion is inferred.
+
+## Process handoff — full Codex, 2026-11-16
+
+[TASK-0125](tasks/TASK-0125-full-codex-workflow.md) implements the user-authorized full-Codex workflow, current-state index, task/validation templates and manual six-task pilot. Its own [validation](../docs/validation/TASK-0125.md), review and source/main delivery remain separate gates; no Done or measured saving is claimed here. Existing task histories below remain preserved.
+
+Product-state reconciliation: [PR235's final checkpoint](https://github.com/CleMeY15/auto-world/pull/235#issuecomment-6745769896), read on 2026-11-16, accepts TASK-0124 as DONE_FOR_V1_PROTOTYPE on main `f554c475b6748fb1b53281985588fab287c811ed`, source `aa447e2427bd295a5b4c6533199ffbf56047b5ba`. This supersedes its historical pending records, not the gates of later changes. [Current handoff](CURRENT.md). No successor product task or TASK-0005 qualification is started by this process change.
+
 ## TASK-0005 M3B bootstrap outcome and read recovery, 2026-11-09
 
 [PR238's implementation acceptance](https://github.com/CleMeY15/auto-world/pull/238#issuecomment-6753219249) binds main `ff9edab3fb94417e216bdd70d93846ad32024ec8` and four successful source/main quality/managed runs. The sole [actual bootstrap42712603501](https://github.com/CleMeY15/auto-world/actions/runs/42712603501) failed after confirmed harmless publication and authenticated readback; the subsequent owned cleanup succeeded. Preserve that FAILURE and its digest; do not retry the writer. The package was restricted from Public to Private, with existing inherited access and Actions Admin unchanged. [The separately bound read-proof tranche](../docs/validation/TASK-0005-scanner-retention-read.md) remains under review/delivery, with no scanner archive, second-copy restoration, admission or support claim. Earlier pending implementation checkpoints remain historical.

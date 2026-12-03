@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "state": "DIAGNOSTIC_ONLY_NOT_ADMITTED",
-  "resolvedAt": "2026-11-09T07:21:40.3686192Z",
+  "resolvedAt": "2026-11-18T10:49:04.586628+00:00",
   "scanner": {
     "version": "0.76.2",
     "sourceCommit": "3f6334d223b52188324af3b9923b4249cd206652",
@@ -22,29 +22,29 @@
     {
       "role": "postgres",
       "repository": "library/postgres",
-      "version": "17.11-alpine3.24",
-      "manifestDigest": "sha256:eee6c6e1b0894fa4fe0075eb054af9fd1cf39a35321c2d4110626cfe506411fb",
+      "version": "17.12-alpine3.24",
+      "manifestDigest": "sha256:a77aa70e641402a21411b92b721c58d10f23b50ae5fdd2333efd22d166e1e5f7",
       "platform": {
         "os": "linux",
         "architecture": "amd64",
         "variant": null,
-        "digest": "sha256:e4cb93687b062cd25a0e8f672d85a7708235009d70d31f8a7698d9370092a9c4"
+        "digest": "sha256:005c5c37db96c1e6652a79ea31f9886402fba81ac95dc2db897739121dd7f8f2"
       },
       "source": {
         "repository": "postgres/postgres",
-        "commit": "083ac033419f690758508e08c1736089384bbee8"
+        "commit": "702b3dc86d35bcc08c8e23cffa3c4d9fe9d32c85"
       }
     },
     {
       "role": "opensearch",
       "repository": "opensearchproject/opensearch",
       "version": "3.9.0",
-      "manifestDigest": "sha256:adfa61f85025d06b4aeb562e7e74fde7e31c437039c93c3862c17e9acebd6c7c",
+      "manifestDigest": "sha256:3bf4fe26aeb9f7b03c0ebcb1302bb24e855ee6b89fd926d26a71a83ef6f7e076",
       "platform": {
         "os": "linux",
         "architecture": "amd64",
         "variant": null,
-        "digest": "sha256:13487e0953520edf6cc866dfc672fd67a70ab122aa7d84d4a6c97106f84d3f84"
+        "digest": "sha256:84871c53f4d8ec5ecc9019d234951ef0c37ca60ced365c9db2ba96e4662daef2"
       },
       "source": {
         "repository": "opensearch-project/OpenSearch",
@@ -86,17 +86,17 @@
     {
       "role": "aws-cli",
       "repository": "amazon/aws-cli",
-      "version": "2.38.5",
-      "manifestDigest": "sha256:c8156a0e74e13929a42d7e60f0d4e14e7d28d980cd21822505d4bff80e5460c1",
+      "version": "2.41.0",
+      "manifestDigest": "sha256:c5d442efed03350a3c3d7a42b23f42a8e7b76acf5dbb4b021f2641bcd36680ea",
       "platform": {
         "os": "linux",
         "architecture": "amd64",
         "variant": null,
-        "digest": "sha256:25fea7c13a5b32ac8bde048af1cd286e41f07d5d37e6649f23c14a6f9bf284d9"
+        "digest": "sha256:eb3b4742dbfd983bcb79e2df22fbcfde9ad5b3f8277ff1d4050bd7f9cdd9c090"
       },
       "source": {
         "repository": "aws/aws-cli",
-        "commit": "31563df3204a0215ff9da3b72e4c8f8cf1b80cc6"
+        "commit": "7e6f97cb7b149863b5133857b2095bca3f3cab47"
       }
     }
   ]
