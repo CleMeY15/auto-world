@@ -138,7 +138,8 @@ def accept(reader_get, site_get):
     private_paths = ["/catalogue", detail_path, "/api/demo/v2/catalog"]
     if parking:
         private_paths.extend(("/catalogue/" + identifier,
-                              "/api/demo/v2/listings/" + identifier, "/catalogue/favoris/lecture"))
+                              "/api/demo/v2/listings/" + identifier, "/catalogue/favoris/lecture",
+                              "/catalogue/apercu", "/catalogue/apercu?facet=models&brand=Renault"))
     for path in private_paths:
         status, _, body = site_get(path, False)
         anonymous = Page(body)

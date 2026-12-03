@@ -154,14 +154,14 @@ export async function parkingPresent() {
   return result;
 }
 
-async function fetchReader(path: string, timeout = 6000) {
+async function fetchReader(path: string, timeout = 6000, signal?: AbortSignal) {
   if (!privateCatalogEnabled()) throw new Error("catalog_disabled");
   const response = await new Promise<http.IncomingMessage>((resolve, reject) => {
     http.get({
       socketPath: readerSocket,
       path,
       headers: { Host: "localhost", Accept: "application/json" },
-      signal: AbortSignal.timeout(timeout),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
     }, resolve).once("error", reject);
   });
   try {
@@ -239,10 +239,10 @@ export async function fetchDetail(id: string) {
   return item;
 }
 
-export async function parkingPreview(window: PageWindow, models: boolean) {
+export async function parkingPreview(window: PageWindow, models: boolean, signal?: AbortSignal) {
   const query = windowQuery(window);
   query.delete("source");
-  const payload = await fetchReader(`/internal/leparking/${models ? "models" : "count"}?${query}`, 1500);
+  const payload = await fetchReader(`/internal/leparking/${models ? "models" : "count"}?${query}`, 1500, signal);
   if (object(payload)) {
     if (models && Array.isArray(payload.models) && payload.models.every(isTaxonomyLabel)) return { models: payload.models };
     if (!models && typeof payload.count === "number" && Number.isInteger(payload.count)

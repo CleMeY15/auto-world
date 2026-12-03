@@ -80,7 +80,8 @@ class Acceptance(unittest.TestCase):
             dataset = release.accept(reader, edge)
             self.assertTrue({"/catalogue", "/catalogue/" + identifier, "/catalogue/11",
                              "/api/demo/v2/catalog", "/api/demo/v2/listings/" + identifier,
-                             "/catalogue/favoris/lecture"} <= denied)
+                             "/catalogue/favoris/lecture", "/catalogue/apercu",
+                             "/catalogue/apercu?facet=models&brand=Renault"} <= denied)
             return dataset
         self.assertEqual(check(), release.PARKING)
         photo = "https://img.leparking.fr/photo.jpg"

@@ -128,6 +128,10 @@ try {
         await page.locator("#catalogue-recherche").press("Enter");
         await expect(page.locator("#catalogue-results")).toContainText("Peugeot 208");
         await expect(page.locator("#catalogue-results li")).toHaveCount(1);
+        const previews = [];
+        page.on("request", request => {
+          if (new URL(request.url()).pathname === "/catalogue/apercu") previews.push(request.url());
+        });
         const response = await page.goto(base + "/catalogue");
         assert.match(response.headers()["content-security-policy"], /https:\/\/cloud\.leparking\.fr/);
         const first = page.getByRole("link", { name: /^Peugeot 208 Allure/ });
@@ -138,6 +142,41 @@ try {
         await expect(page.getByRole("link", { name: /Voir l'annonce sur Le Parking/ }).first()).toHaveAttribute("href", rows[0].detail_url);
         await capture("liste");
         assert.deepEqual(await page.locator("#catalogue-brand option").allTextContents(), ["Toutes les marques", ...Object.keys(taxonomy)]);
+        await page.locator("#priceMax").click();
+        assert.equal(previews.length, 0);
+        const status = page.locator(".catalogue-count [role=status]");
+        await expect(status).toBeEmpty();
+        await expect(status).toHaveAttribute("aria-atomic", "true");
+        const previewRoute = "**/catalogue/apercu?**";
+        let pendingModels;
+        await page.route(previewRoute, async route => {
+          if (new URL(route.request().url()).searchParams.has("facet")) {
+            await new Promise(resolve => { pendingModels = resolve; });
+          }
+          await route.fulfill({ status: 503 });
+        });
+        await page.locator("#catalogue-brand").selectOption("Renault");
+        const modelSelect = page.locator("#catalogue-model");
+        await expect(modelSelect).toHaveAttribute("aria-busy", "true");
+        await expect(modelSelect.locator("option:checked")).toHaveText("Chargement des modèles…");
+        await expect(status).toHaveText("Nombre indisponible — les filtres restent applicables");
+        pendingModels();
+        const retryModels = page.getByRole("button", { name: "Réessayer" });
+        await expect(retryModels).toBeVisible();
+        await expect(page.getByRole("button", { name: "Appliquer les filtres" })).toBeEnabled();
+        await capture("apercu-indisponible");
+        await page.unroute(previewRoute);
+        await retryModels.click();
+        await expect(modelSelect).toBeEnabled();
+        await context.setOffline(true);
+        await page.locator("#catalogue-brand").selectOption("Test/Brand");
+        await expect(retryModels).toBeVisible();
+        await expect(status).toHaveText("Nombre indisponible — les filtres restent applicables");
+        await capture("apercu-hors-ligne");
+        await context.setOffline(false);
+        await retryModels.click();
+        await expect(modelSelect).toBeEnabled();
+        await page.locator("#catalogue-brand").selectOption("");
         await page.locator("#priceMax").fill("20000");
         await expect(page.locator(".catalogue-count")).toHaveText("1 annonce");
         await page.locator("#priceMax").fill("");

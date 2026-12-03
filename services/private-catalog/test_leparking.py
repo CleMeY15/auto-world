@@ -130,6 +130,27 @@ class ParkingTests(fixtures.NativeMigrationTests):
 
 
 class GrantTests(TestCase):
+    def test_invalid_taxonomy_labels_are_filtered_once(self):
+        for invalid in ("Clio\u200b", "<", ">", "Clio\t", "Clio\u00ad", "x" * 101):
+            with self.subTest(invalid=invalid):
+                rows = [dict(brand_display="Renault", brand_key="renault", model=invalid, model_key="bad"),
+                        dict(brand_display=invalid, brand_key="bad", model="Valid", model_key="valid")]
+                with patch.object(catalog, "_taxonomy_cache", None), patch.object(
+                        catalog, "parking_grant", return_value={}), patch.object(catalog, "parking_rows", return_value=[]), patch.object(
+                        catalog, "query_rows", side_effect=[rows, [], []]) as query, self.assertLogs(catalog.LOG) as logs:
+                    for _ in range(2):
+                        status, payload = catalog.read(catalog.PARKING, "brand=Renault")
+                        self.assertEqual(status, "200 OK")
+                        self.assertEqual(payload["brands"], ["Renault"])
+                        self.assertEqual(payload["modelsByBrand"], {"Renault": []})
+                    self.assertEqual(query.call_count, 3)
+                    self.assertEqual([r.getMessage() for r in logs.records], ["parking_taxonomy_rejected rows=2"])
+
+    def test_busy_count_skips_database(self):
+        with catalog._count_slot, patch.object(catalog, "parking_grant") as grant:
+            self.assertEqual(catalog.read(catalog.PARKING + "/count", "brand=Renault")[0], "503 Service Unavailable")
+            grant.assert_not_called()
+
     def test_count_ceiling(self):
         for total in (0, 10000, 10001):
             with patch.object(catalog, "parking_grant", return_value={}), patch.object(

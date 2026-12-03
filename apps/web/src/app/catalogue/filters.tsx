@@ -74,28 +74,37 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
   const [brand, setBrand] = useState(appliedBrand);
   const initialModels = Object.hasOwn(modelsByBrand, brand) ? modelsByBrand[brand] : undefined;
   const [loaded, setLoaded] = useState<{ brand: string; models: string[] }>();
+  const [failedBrand, setFailedBrand] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const needsModels = Boolean(criteria.source && brand && !initialModels && loaded?.brand !== brand);
+  const modelError = needsModels && failedBrand === brand;
+  const modelBusy = needsModels && !modelError;
   const models = initialModels ?? (loaded?.brand === brand ? loaded.models : []);
   const [model, setModel] = useState(() => matchingLabel(models, criteria.model, criteria.source));
   const form = useRef<HTMLFormElement>(null);
   const [revision, setRevision] = useState(0);
   const [preview, setPreview] = useState("");
   useEffect(() => {
-    if (!criteria.source || !brand || initialModels) return;
+    if (!needsModels) return;
     const controller = new AbortController();
+    if (!navigator.onLine) {
+      setFailedBrand(brand);
+      return;
+    }
     fetch("/catalogue/apercu?" + new URLSearchParams({ facet: "models", brand }), { signal: controller.signal })
       .then(async response => {
-        if (response.ok) {
-          const data = await response.json();
-          if (!controller.signal.aborted) setLoaded({ brand, models: data.models });
-        }
-      }).catch(() => {});
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (!controller.signal.aborted) setLoaded({ brand, models: data.models });
+      }).catch(() => { if (!controller.signal.aborted) setFailedBrand(brand); });
     return () => controller.abort();
-  }, [brand, criteria.source, initialModels]);
+  }, [brand, needsModels, attempt]);
 
   useEffect(() => {
-    if (!criteria.source || !form.current) return;
+    if (!criteria.source || !form.current || (!revision && brand === appliedBrand)) return;
+    const unavailable = "Nombre indisponible — les filtres restent applicables";
     const controller = new AbortController();
-    const offline = () => { controller.abort(); setPreview("Hors ligne"); };
+    const offline = () => { controller.abort(); setPreview(unavailable); };
     const retry = () => setRevision(value => value + 1);
     window.addEventListener("offline", offline);
     window.addEventListener("online", retry);
@@ -108,7 +117,7 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
     for (const input of numericInputs) {
       if (input.value) query.set(input.name, String(input.valueAsNumber));
     }
-    setPreview(!valid ? "" : navigator.onLine ? "Calcul en cours…" : "Hors ligne");
+    setPreview(!valid ? "" : navigator.onLine ? "Calcul en cours…" : unavailable);
     const timer = window.setTimeout(async () => {
       if (!valid || !navigator.onLine || controller.signal.aborted) return;
       try {
@@ -118,7 +127,7 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
         if (!controller.signal.aborted) setPreview(count === 0 ? "0 annonce correspondante" :
           new Intl.NumberFormat("fr-FR").format(count) + (capped ? "+" : "") + (count === 1 ? " annonce" : " annonces"));
       } catch {
-        if (!controller.signal.aborted) setPreview("");
+        if (!controller.signal.aborted) setPreview(unavailable);
       }
     }, 250);
     return () => {
@@ -127,7 +136,7 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
       window.removeEventListener("offline", offline);
       window.removeEventListener("online", retry);
     };
-  }, [revision, brand, model, criteria.source]);
+  }, [revision, brand, model, criteria.source, appliedBrand]);
   const readNativeChoice = useCallback((select: HTMLSelectElement | null) => {
     // The member may already have changed the native select while scripts were loading.
     if (select && select.value !== appliedBrand) {
@@ -161,7 +170,7 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
         <div className="catalogue-brand-choice">
           <select id="catalogue-brand" className="site-select" name="brand" defaultValue={appliedBrand}
             form={brandFormId} ref={readNativeChoice}
-            onChange={event => { setBrand(event.currentTarget.value); setModel(""); }}>
+            onChange={event => { setFailedBrand(""); setBrand(event.currentTarget.value); setModel(""); }}>
             <option value="">Toutes les marques</option>
             {brand && !brands.includes(brand) && <option>{brand}</option>}
             {brands.map(option => <option key={option}>{option}</option>)}
@@ -173,11 +182,14 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
       <div className="catalogue-select-label">
         <label htmlFor="catalogue-model">Modèle</label>
         <select id="catalogue-model" className="site-select" name="model" value={model}
-          disabled={!brand} onChange={event => setModel(event.currentTarget.value)}>
-          <option value="">{brand ? "Tous les modèles" : "Choisir une marque"}</option>
+          aria-busy={modelBusy} disabled={!brand || needsModels} onChange={event => setModel(event.currentTarget.value)}>
+          <option value="">{modelBusy ? "Chargement des modèles…" : modelError ? "Modèles indisponibles" : brand ? "Tous les modèles" : "Choisir une marque"}</option>
           {model && !models.includes(model) && <option>{model}</option>}
           {models.map(option => <option key={option}>{option}</option>)}
         </select>
+        {modelError && <div>Modèles indisponibles. <Button type="button" variant="secondary" onClick={() => {
+          setFailedBrand(""); setAttempt(value => value + 1);
+        }}>Réessayer</Button></div>}
       </div>
       <RangeFields label="Prix en euros" unit="€" lowerName="priceMin" upperName="priceMax"
         lower={criteria.priceMin} upper={criteria.priceMax} min={0} max={numericFilterLimits.priceMax[1]} />
@@ -235,7 +247,10 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
       </div>
     </details>
     <div className="catalogue-filter-submit">
-      {criteria.source && <span className="catalogue-count" aria-live="polite">{preview}</span>}
+      {criteria.source && <span className="catalogue-count">
+        {preview === "Calcul en cours…" && <span aria-hidden="true">{preview}</span>}
+        <span role="status" aria-atomic="true">{preview === "Calcul en cours…" ? "" : preview}</span>
+      </span>}
       <Button type="submit">Appliquer les filtres</Button>
     </div>
   </form>;

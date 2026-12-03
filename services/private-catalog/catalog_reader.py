@@ -1,5 +1,6 @@
 """Authenticated AutoFindex site's internal PostgreSQL reader, served over a Unix socket."""
 import json
+from threading import BoundedSemaphore
 import logging
 import os
 import re
@@ -115,7 +116,7 @@ def listing(row):
 
 def taxonomy_label(value):
     # Labels are bound SQL values and rendered as text in native options.
-    if len(value) > 160 or any(unicodedata.category(c)[0] == "C" or c in "<>" for c in value):
+    if len(value) > 100 or any(unicodedata.category(c)[0] == "C" or c in "<>" for c in value):
         raise ValueError
     return value
 
@@ -239,6 +240,7 @@ PARKING_LABELS = {"electrique": "Électrique", "ethanol": "Éthanol", "citroen":
 
 
 _taxonomy_cache = None
+_count_slot = BoundedSemaphore(1)
 
 
 def parking_taxonomy(grant):
@@ -248,18 +250,26 @@ def parking_taxonomy(grant):
     rows = query_rows("""SELECT brand_display, brand_key, model, model_key
         FROM aw_leparking.taxonomy ORDER BY brand_display, model""", {}, timeout_ms=1000)
     brands, models, keys = {}, {}, {}
+    rejected = 0
     for row in rows:
         try:
             label = taxonomy_label(row["brand_display"])
-            model = taxonomy_label(row["model"] or "")
         except ValueError:
-            raise CatalogUnavailable("invalid_taxonomy_label") from None
+            rejected += 1
+            continue
         brand_key = row["brand_key"]
         brands[label] = brand_key
         keys[fold_search(label)] = brand_key
         group = models.setdefault(brand_key, {})
+        try:
+            model = taxonomy_label(row["model"] or "")
+        except ValueError:
+            rejected += 1
+            continue
         if model:
             group[model] = row["model_key"]
+    if rejected:
+        LOG.warning("parking_taxonomy_rejected rows=%d", rejected)
     result = brands, models, keys
     _taxonomy_cache = (monotonic() + 60, grant, result)
     return result
@@ -385,6 +395,17 @@ def query_rows(sql, args, timeout_ms=3500):
 
 
 def read(path, query):
+    if path != PARKING + "/count":
+        return read_catalog(path, query)
+    if not _count_slot.acquire(blocking=False):
+        return "503 Service Unavailable", {"error": "count_busy"}
+    try:
+        return read_catalog(path, query)
+    finally:
+        _count_slot.release()
+
+
+def read_catalog(path, query):
     listing_id = ""
     limit = 20
     search = ""

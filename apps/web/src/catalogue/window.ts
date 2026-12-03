@@ -16,7 +16,7 @@ export type PageWindow = {
 } & Readonly<Partial<Record<NumericFilter, number> & Record<FlagKey, 1> & Record<"model" | OptionKey, string>>>;
 
 export function isTaxonomyLabel(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && [...value].length <= 160 && !/[\p{C}<>]/u.test(value);
+  return typeof value === "string" && value.length > 0 && [...value].length <= 100 && !/[\p{C}<>]/u.test(value);
 }
 export function isBrandLabel(value: unknown): value is string {
   return typeof value === "string" && /^[\p{L}\p{N}][\p{L}\p{N} .&-]{0,49}$/u.test(value);
