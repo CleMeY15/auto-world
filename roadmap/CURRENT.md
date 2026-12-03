@@ -1,5 +1,19 @@
 # Passation courante
 
+## Reprise par l'équipe T3 — 2 décembre 2026
+
+Pilotage : Claude Opus 5.5. Lire d'abord la [révision de roadmap](../ROADMAP.md#révision-du-2-décembre-2026--reprise-par-léquipe-t3), l'[audit](../docs/audit/AUDIT-2026-12-02.md) et [ADR-0043](../docs/decisions/ADR-0043-leboncoin-stop-condition.md). Tout ce qui suit cette section est historique.
+
+| Voie | Prochaine action | Responsable |
+| --- | --- | --- |
+| Voie Leboncoin | Laissée en l'état par décision du propriétaire du 2 décembre ; l'équipe T3 ne la modifie pas et ne la développe pas | Propriétaire |
+| Analyse d'annonce (M1) | [TASK-0209](tasks/TASK-0209-listing-copilot.md) acceptée par le propriétaire et intégrée (PR 366), avec un risque résiduel documenté sur le prix. Suivi : intitulé perdu sur certaines suggestions, question « plusieurs valeurs » erronée, « manual » seul | Développement GPT-6.2 Astra (TEAM.md) |
+| Coût réel (M2) | [TASK-0210](tasks/TASK-0210-registration-cost-engine.md) acceptée et intégrée (PR 367 et 368) : carte grise d'une voiture d'occasion déjà immatriculée en France métropolitaine. Suite : corridor Allemagne → France (import UE) | Développement GPT-6.2 Astra, revue Gemini 4 Carbon (TEAM.md) |
+| Nom du produit | **AutoFindex**, décision du propriétaire du 2 décembre. Unifier Auto World, AutoFind et AutoFindex dans l'interface, les métadonnées et la documentation, en conservant les identifiants techniques (paquets `@auto-world/*`, dépôt, domaine) | Développement, tâche à ouvrir |
+| Recette J0 (0199/0200) | Verdict d'utilisabilité sur téléphone | Propriétaire |
+
+Le checkout principal `/home/autoworld/projects/auto-world` est en retard de 557 commits et contient du travail non commité du propriétaire : ne pas y développer, partir d'`origin/main` dans un worktree.
+
 ## Développement autonome — 30 novembre 2026
 
 Instruction du propriétaire : développer les propositions approuvées. [Registre actif](../docs/product/BUYER_IMPLEMENTATION_2026-11-30.md), [contrat des premières tranches](../docs/decisions/ADR-0040-buyer-decision-first-slice.md). 0205 est intégré avec corrections de revue et preuves locales ; 0206 est intégré avec corrections de deux revues. 0204 fournit le diagnostic synthétique corrigé ; 0208 est intégré avec quatre corrections de revue et le garde de focus mixte, puis qualifié localement sous ADR-0041. [Reçu commun](../docs/validation/BUYER-INTEGRATION-2026-11-30.md). 0207 est remis à 41a19e15 ; corrections de revue sur expiration, prérequis SQL et CI en cours. Gates finaux intégrés/source/main et activation restent ouverts. Historique, sauvegarde durable, suivi, recherche/import et clôtures de recette restent à traiter selon leurs dépendances.

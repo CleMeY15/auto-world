@@ -23,6 +23,7 @@ const expectedBoundaries = [
   ["packages/source-registry", "@auto-world/source-registry", "package"],
   ["packages/demo-search-contract", "@auto-world/demo-search-contract", "package"],
   ["packages/design-system", "@auto-world/design-system", "package"],
+  ["packages/fiscal-rules", "@auto-world/fiscal-rules", "package"],
   ["connectors/_sdk", "@auto-world/connector-sdk", "connector-sdk"],
 ];
 
@@ -61,7 +62,7 @@ test("declares every architecture boundary as a private workspace package", () =
     const api = expectedName === "@auto-world/api";
     const prototypeStore = expectedName === "@auto-world/ingestion";
     const prototypeSearch = expectedName === "@auto-world/search";
-    const activeContract = expectedName === "@auto-world/vehicle-schema" || registry || connector || design || demo || taxonomy || domainEvents || api;
+    const activeContract = expectedName === "@auto-world/vehicle-schema" || registry || connector || design || demo || taxonomy || domainEvents || api || expectedName === "@auto-world/fiscal-rules";
     const dependencyBuild = demo
       ? "pnpm --filter @auto-world/vehicle-schema build && pnpm --filter @auto-world/vehicle-taxonomy build && "
       : connector
@@ -201,7 +202,7 @@ test("keeps connector and governance dependencies pointed toward public vehicle 
   assert.deepEqual(readJson("packages/domain-events/package.json").dependencies, {
     "@auto-world/vehicle-schema": "workspace:*",
   });
-  assert.equal(expectedBoundaries.length, 13);
+  assert.equal(expectedBoundaries.length, 14);
 });
 
 test("keeps web primitives isolated from source and data-service authority", () => {
@@ -212,6 +213,8 @@ test("keeps web primitives isolated from source and data-service authority", () 
   assert.deepEqual(Object.keys(web.dependencies).sort(), [
     "@auto-world/demo-search-contract",
     "@auto-world/design-system",
+    "@auto-world/fiscal-rules",
+    "@auto-world/listing-parser",
     "@auto-world/vehicle-schema",
     "next",
     "react",
