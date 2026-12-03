@@ -10,10 +10,10 @@ import ssl
 import stat
 import sys
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from catalog_preflight import CataloguePage, get
+from catalog_preflight import CataloguePage, LEBONCOIN, PARKING, get, hidden_leboncoin, valid_parking_row
 
 HOST = "autofind.tech"
 READER = "/run/aw-private-catalog/reader.sock"
@@ -93,43 +93,74 @@ def accept(reader_get, site_get):
         require(isinstance(payload, dict), "Réponse du lecteur invalide.")
         return payload
 
-    page = reader("/internal/catalog?limit=1")
-    require(page.get("dataset") == "autoworld/leboncoin", "Origine du catalogue invalide.")
+    status, _, body = site_get("/catalogue?limit=1", True)
+    index = Page(body)
+    require(status == 200 and index.has_logout and index.datasets in ({LEBONCOIN}, {PARKING}),
+            "Origine de la page catalogue invalide.")
+    parking = index.datasets == {PARKING}
+    endpoint = "/internal/leparking" if parking else "/internal/catalog"
+    dataset = PARKING if parking else LEBONCOIN
+    if parking:
+        require(hidden_leboncoin(*reader_get("/internal/catalog?limit=1")), "Le catalogue Leboncoin reste accessible.")
+    page = reader(endpoint + "?limit=1")
+    require(page.get("dataset") == dataset, "Origine du catalogue invalide.")
     rows = page.get("items")
     require(isinstance(rows, list) and len(rows) == 1 and isinstance(rows[0], dict),
             "Une annonce admise est nécessaire pour la première mise en service.")
     row = rows[0]
     identifier = row.get("source_listing_id")
-    require(isinstance(identifier, str) and re.fullmatch(r"[1-9][0-9]{0,19}", identifier),
-            "Identifiant source invalide.")
-    listing = reader("/internal/catalog/" + identifier)
-    source = "https://www.leboncoin.fr/ad/voitures/" + identifier
-    require(listing == row and listing.get("source_label") == "Leboncoin" and listing.get("source_url") == source
-            and listing.get("observed_at_kind") in {"file_export", "source_capture"}
-            and isinstance(listing.get("observed_at"), str) and isinstance(listing.get("images"), list),
-            "La fiche et la provenance PostgreSQL ne correspondent pas.")
-    detail_path = "/catalogue/" + identifier
-    for path in ("/catalogue", detail_path, "/api/demo/v2/catalog"):
+    if parking:
+        require(valid_parking_row(row), "Identifiant ou lien Le Parking invalide.")
+        listing = reader(endpoint + "/" + identifier)
+        require(listing == row, "La fiche Le Parking diffère de la liste.")
+        source = row["detail_url"]
+        detail_path = "/catalogue/" + str(1 + int(identifier[3:], 36))
+    else:
+        require(isinstance(identifier, str) and re.fullmatch(r"[1-9][0-9]{0,19}", identifier),
+                "Identifiant source invalide.")
+        listing = reader("/internal/catalog/" + identifier)
+        source = "https://www.leboncoin.fr/ad/voitures/" + identifier
+        require(listing == row and listing.get("source_label") == "Leboncoin" and listing.get("source_url") == source
+                and listing.get("observed_at_kind") in {"file_export", "source_capture"}
+                and isinstance(listing.get("observed_at"), str) and isinstance(listing.get("images"), list),
+                "La fiche et la provenance PostgreSQL ne correspondent pas.")
+        detail_path = "/catalogue/" + identifier
+    private_paths = ["/catalogue", detail_path, "/api/demo/v2/catalog"]
+    if parking:
+        private_paths.extend(("/catalogue/" + identifier,
+                              "/api/demo/v2/listings/" + identifier, "/catalogue/favoris/lecture"))
+    for path in private_paths:
         status, _, body = site_get(path, False)
         anonymous = Page(body)
-        require(status == 401 and not anonymous.has_records_or_empty_state and source not in anonymous.links,
+        require(status == 401 and not anonymous.datasets and source not in anonymous.links,
                 "Une route privée est accessible sans connexion.")
+        if parking:
+            require(all(marker not in body.lower() for marker in (b"leparking", b"le parking", identifier.lower().encode())),
+                    "La réponse anonyme révèle la source.")
     for path in ("/", "/demo"):
         status, location, _ = site_get(path, True)
         require(status in {301, 302, 303, 307, 308} and location in {"/catalogue", "https://autofind.tech/catalogue"},
                 "La navigation après connexion ne mène pas au catalogue.")
     require(site_get("/api/demo/v2/catalog", True)[0] == 403, "L’API de démonstration est encore accessible.")
     # An exact search selects the sampled row even if another export arrives during this check.
-    status, _, body = site_get("/catalogue?q=" + identifier, True)
+    status, _, body = site_get("/catalogue?q=" + (identifier[3:] if parking else identifier), True)
     results = Page(body)
-    require(status == 200 and results.has_records_or_empty_state and results.has_logout
+    require(status == 200 and results.datasets == {dataset} and results.has_logout
             and any(urlsplit(href).path == detail_path and href.startswith("/catalogue/") for href in results.links),
             "Le résultat PostgreSQL ne figure pas dans la recherche privée.")
+    if parking:
+        links = [href for href in results.links if href.startswith(detail_path + "?")
+                 and parse_qs(urlsplit(href).query).get("source") == ["leparking"]]
+        require(source in results.links and links, "Liens de la liste Le Parking invalides.")
+        detail_path = sorted(links)[0]
     status, _, body = site_get(detail_path, True)
     detail = Page(body)
     require(status == 200 and detail.has_logout and source in detail.links
-            and listing["observed_at"] in detail.dates and all(url in detail.links for url in listing["images"]),
+            and listing.get("observed_at") in detail.dates and isinstance(listing.get("observed_at"), str)
+            and isinstance(listing.get("images"), list) and all(url in detail.links for url in listing["images"]),
             "La fiche HTTPS, sa provenance ou ses références photo diffèrent du lecteur.")
+
+    return dataset
 
 
 if __name__ == "__main__":
@@ -142,10 +173,10 @@ if __name__ == "__main__":
         parser.error("Le socket candidat est réservé au staging loopback.")
     try:
         session = read_session(args.cookie_file)
-        accept(lambda path: get(args.staging_reader_socket or READER, "localhost", path),
+        dataset = accept(lambda path: get(args.staging_reader_socket or READER, "localhost", path),
                lambda path, signed_in: edge_get(path, session if signed_in else None, args.loopback))
     except Rejected as exc:
         sys.exit(str(exc))
     except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException):
         sys.exit("Échec de transport, de session ou de décodage pendant la recette.")
-    print('{"privateCatalog":"ACCEPTED","dataset":"autoworld/leboncoin","anonymousDenied":true}')
+    print(json.dumps({"privateCatalog": "ACCEPTED", "dataset": dataset, "anonymousDenied": True}, separators=(",", ":")))
