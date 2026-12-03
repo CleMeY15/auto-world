@@ -36,6 +36,7 @@ jobs:
           /usr/bin/python3 -m unittest discover -v
 
       - name: Test the private reader, session gateway and HTTPS cutover
+        if: ${{ !cancelled() }}
         run: |
           /usr/bin/python3 -m unittest discover -v -s services/private-catalog
           /usr/bin/python3 infra/private-web/test/catalog.py

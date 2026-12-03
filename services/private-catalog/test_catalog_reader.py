@@ -109,5 +109,26 @@ class CatalogTest(unittest.TestCase):
             self.assertIsNone(result[key])
 
 
+@patch.dict(os.environ, {"AUTOFIND_PRIVATE_CATALOG": "1", "AUTOFIND_OFFER_PRICE_HISTORY": "1"})
+class OfferHistoryBoundaryTest(unittest.TestCase):
+    def test_deadline_after_final_grant_and_unavailable_controls(self):
+        path = catalog.LIST + "/42/price-history"
+        expired = {"records": [{"cents": 123}], "expiresAt": "2000-01-01T00:00:00.000000Z"}
+        with patch.object(catalog, "control_version", return_value=(1,)), \
+             patch.object(catalog, "publication_grant", return_value={}), \
+             patch.object(catalog, "query_listings", return_value=[expired]):
+            status, body, headers = call(path)
+            self.assertEqual(status, "503 Service Unavailable")
+            self.assertEqual(body, {"error": "catalog_unavailable"})
+            self.assertEqual(headers["Cache-Control"], "private, no-store")
+
+    def test_route_disabled_before_controls_and_id_validation(self):
+        with patch.object(catalog, "control_version") as controls:
+            with patch.dict(os.environ, {"AUTOFIND_OFFER_PRICE_HISTORY": "0"}):
+                self.assertEqual(call(catalog.LIST + "/42/price-history")[0], "404 Not Found")
+            self.assertEqual(call(catalog.LIST + "/01/price-history")[0], "404 Not Found")
+            controls.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

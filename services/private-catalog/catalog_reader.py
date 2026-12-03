@@ -220,10 +220,82 @@ def search_patterns(search):
     return [f"%{word}%" for word in dict.fromkeys(words)] or None
 
 
-def query_listings(grant, listing_id, count, search, filters):
-    args = {**grant, **filters, **FEATURE_VOCABULARY, "listing_id": listing_id, "page_size": count,
-            "search_patterns": search_patterns(search), "vehicle_vocabulary": VEHICLE_VOCABULARY}
-    return [listing(row) for row in query_rows(QUERY, args)]
+HISTORY = PROJECTION.with_name("catalog_history.sql")
+
+
+def history_enabled():
+    return os.environ.get("AUTOFIND_OFFER_PRICE_HISTORY") == "1" and HISTORY.is_file()
+
+
+def history_ready(cursor):
+    cursor.execute("""SELECT EXISTS (SELECT 1 FROM pg_trigger t
+          WHERE t.tgrelid = to_regclass('aw_acquisition_trial.rust_exports')
+            AND t.tgname = 'guard_rust_vehicle_evidence' AND NOT t.tgisinternal
+            AND t.tgenabled IN ('O', 'A') AND t.tgtype = 23 AND t.tgqual IS NULL
+            AND t.tgfoid = to_regprocedure('aw_acquisition_trial.guard_rust_vehicle_evidence()')
+            AND obj_description(t.oid, 'pg_trigger') = 'autofind-private-rust-features/v1'
+            AND obj_description(t.tgfoid, 'pg_proc') = 'autofind-private-rust-features/v1'
+            AND obj_description(to_regprocedure('aw_acquisition_trial.valid_rust_vehicle_evidence(bytea,jsonb)'),
+                                'pg_proc') = 'autofind-private-rust-features/v1') AND count(*) = 2 AND bool_and(has_table_privilege(oid, 'SELECT')
+                         AND obj_description(oid, 'pg_class') IS NOT DISTINCT FROM 'autofind-offer-price-history/v1') AS ready
+                      FROM pg_class WHERE relnamespace = 'aw_acquisition_trial'::regnamespace
+                        AND relkind = 'v' AND relname IN ('catalog_dom_price_history', 'catalog_rust_price_history')""")
+    return cursor.fetchone()["ready"] is True
+
+
+def control_version():
+    # The protected control files are published by atomic rename. Detect a changed
+    # revision even when two revisions yield the same lots and time bounds.
+    try:
+        paths = (os.environ["AUTOFIND_SOURCE_REGISTRY"], "/etc/aw-private-web/catalog-admission.json",
+                 os.environ["AUTOFIND_CATALOG_EVIDENCE"])
+        return tuple((st.st_dev, st.st_ino, st.st_ctime_ns) for st in map(os.stat, paths))
+    except (OSError, KeyError):
+        raise CatalogUnavailable("history_controls_unavailable") from None
+
+
+def read_history(cursor, grant, primary):
+    cursor.execute(HISTORY.read_text(encoding="utf-8"), {**grant, "listing_id": primary["source_listing_id"],
+                   "primary_at": primary["record_at"], "primary_kind": primary["record_time_kind"]})
+    rows = cursor.fetchall()
+    if not rows or rows[0]["primary_deadline"] is None:
+        raise CatalogUnavailable("history_primary_unconfirmed")
+    primary_price_verified = any(
+            row["record_at"] == primary["record_at"] and row["kind"] == primary["record_time_kind"]
+            and row["cents"] is not None and row["cents"] == primary["price_amount_minor"] for row in rows)
+    # The 51st row supports the truncation claim, so its deadline also bounds the response.
+    deadline = min(rows[0]["primary_deadline"], *(row["deadline"] for row in rows))
+    def utc(value):
+        return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+    return {"id": primary["source_listing_id"], "expiresAt": utc(deadline), "truncated": len(rows) > 50,
+            "primaryPriceVerified": primary_price_verified,
+            "records": [{"at": utc(row["record_at"]), "dateKind": row["kind"], "cents": row["cents"]}
+                        for row in rows[:50]]}
+
+
+def query_listings(grant, listing_id, count, search, filters, *, history=False):
+    try:
+        with closing(psycopg2.connect(service=SERVICE, connect_timeout=3,
+                                      application_name="autofind-private-catalog")) as connection:
+            connection.set_session(readonly=True, isolation_level="REPEATABLE READ")
+            with connection, connection.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute("SET LOCAL search_path = pg_catalog")
+                cursor.execute("SET LOCAL statement_timeout = '3500ms'")
+                cursor.execute("SET LOCAL lock_timeout = '1s'")
+                cursor.execute("SELECT current_database() AS database, current_user AS role")
+                identity = cursor.fetchone()
+                if identity["database"] != "autoworld" or identity["role"] != SERVICE:
+                    raise CatalogUnavailable("unexpected_database_identity")
+                cursor.execute(QUERY, {**grant, **filters, **FEATURE_VOCABULARY, "listing_id": listing_id, "page_size": count,
+                                       "search_patterns": search_patterns(search), "vehicle_vocabulary": VEHICLE_VOCABULARY})
+                rows = cursor.fetchall()
+                if listing_id and rows and history_enabled() and history_ready(cursor):
+                    if history:
+                        return [read_history(cursor, grant, rows[0])]
+                    return [{**listing(rows[0]), "offer_price_history": True}]
+                return [] if history else [listing(row) for row in rows]
+    except (psycopg2.Error, OSError):
+        raise CatalogUnavailable("postgres_unavailable") from None
 
 
 _parking_cache = None
@@ -363,6 +435,11 @@ def read(path, query):
     limit = 20
     search = ""
     params = {}
+    history = path.endswith("/price-history")
+    if history:
+        path = path.removesuffix("/price-history")
+        if not history_enabled() or not path.startswith(LIST + "/"):
+            return "404 Not Found", {"error": "not_found"}
     parking = path == PARKING or path.startswith(PARKING + "/")
     endpoint = PARKING if parking else LIST
     pattern = PARKING_ID if parking else LISTING_ID
@@ -394,6 +471,15 @@ def read(path, query):
         filters = filter_params(params, pattern)
     except ValueError:
         return "400 Bad Request", {"error": "invalid_query"}
+    if history:
+        version = control_version()
+        grant = publication_grant()
+        rows = query_listings(grant, listing_id, 1, "", filters, history=True)
+        if publication_grant() != grant or control_version() != version:
+            raise CatalogUnavailable("history_grant_changed")
+        if rows and datetime.fromisoformat(rows[0]["expiresAt"]) <= datetime.now(timezone.utc):
+            raise CatalogUnavailable("history_expired")
+        return ("200 OK", rows[0]) if rows else ("404 Not Found", {"error": "not_found"})
     if parking:
         try:
             rows = parking_rows(listing_id, 1 if listing_id else limit + 1, search, filters)

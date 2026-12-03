@@ -16,7 +16,12 @@ fi
 test -s apps/web/.next/BUILD_ID
 test -s apps/web/.next/server/app/catalogue/page.js
 test -s 'apps/web/.next/server/pages/catalogue/[id].js'
+test -s apps/web/.next/server/app/catalogue/historique/lecture/route.js
 test -s connectors/leboncoin-spike/rust-export/catalog_page.sql
+test -s connectors/leboncoin-spike/rust-export/catalog_history.sql
+test -s connectors/leboncoin-spike/rust-export/migrations/0005-rust-vehicle-features.up.sql
+test -s connectors/leboncoin-spike/rust-export/migrations/0006-offer-price-history.up.sql
+test -s connectors/leboncoin-spike/rust-export/migrations/0006-offer-price-history.down.sql
 test -s connectors/leboncoin-spike/rust-export/migrations/0004-catalog-provenance.up.sql
 test -s packages/source-registry/dist/index.js
 /opt/aw-private-node/bin/node --input-type=module <<'JS'

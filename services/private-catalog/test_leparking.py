@@ -159,3 +159,32 @@ class GrantTests(TestCase):
         for path, query, expected in [(catalog.PARKING, "after=1", "400"), (catalog.LIST, "after=lp-AAAAAAAA", "400"),
                                       (catalog.PARKING + "/lp-aaaaaaaa", "", "404"), (catalog.PARKING, "limit=101", "400")]:
             self.assertTrue(catalog.read(path, query)[0].startswith(expected))
+
+
+class ParkingReaderUnitTests(TestCase):
+    def setUp(self):
+        grant = {"valid_from": "2020-01-01T00:00:00+00:00", "valid_until": "2099-01-01T00:00:00+00:00", "seconds": 86400}
+        self.addCleanup(setattr, catalog, "_parking_cache", catalog._parking_cache)
+        catalog._parking_cache = None
+        check = patch.object(catalog.subprocess, "run")
+        self.addCleanup(check.stop)
+        import json
+        check.start().return_value.stdout = json.dumps(grant)
+
+    @patch.object(catalog, "query_rows")
+    def test_detail(self, query):
+        query.return_value = [{"id": "ABCDEFGH", "last_seen": datetime.now(timezone.utc), "first_seen": None,
+                               "price_eur": None, "has_photos": False}]
+        status, detail = catalog.read(catalog.PARKING + "/lp-ABCDEFGH", "")
+        self.assertEqual((status, detail["source_listing_id"]), ("200 OK", "lp-ABCDEFGH"))
+
+    @patch.object(catalog, "query_rows", return_value=[])
+    def test_list(self, query):
+        status, page = catalog.read("/internal/leparking", "")
+        self.assertEqual((status, page["dataset"]), ("200 OK", "autoworld/leparking"))
+        self.assertEqual(query.call_count, 2)
+
+    @patch.object(catalog, "query_rows")
+    def test_choices(self, query):
+        query.return_value = [{"facet": "brand", "brand": "", "value": "citroen", "display": "CITROEN"}]
+        self.assertEqual(catalog.parking_choices(catalog.parking_grant())[0], ["Citroën"])

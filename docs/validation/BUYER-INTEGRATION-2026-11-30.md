@@ -25,3 +25,7 @@ Le lancement Playwright général a nettoyé `apps/web/test-results` avant d’�
 ## Livraison restante
 
 PR documentaires/produit empilées 357–361 et bibliothèque séparée, sans fusion ni publication. Les gates source/main de l’ensemble restent requis. Le publisher actuel admet uniquement la précédente source ; une transaction revue doit installer l’autorité complète et ses migrations, puis qualifier sauvegardes et rollback sur la base courante. Le mode désactivé ne rend pas les nouvelles dépendances de l’autorité compatibles avec un ancien paquet. 0207 ajoutera lecteur/SQL/droits/web dans sa propre tranche. La production connue reste `6dcc3e15`.
+
+## Prolongement par l’historique 0207
+
+Après la bibliothèque `1ce0b312`, intégration de l’historique à `a5ffd206`, puis corrections des revues sur l’index `e009c48e9c487f885fc7083cee9f2648672ba7d3`. La [validation 0207](TASK-0207.md) fait autorité pour cette étape : 251 tests web, huit lecteur, PostgreSQL, HTTPS réel bibliothèque + historique et 106 contrôles catalogue par défaut, 52 échantillons. Source/main et publication non acquis. L’étape précédente reste documentée ci-dessus sans remplacer ses preuves.

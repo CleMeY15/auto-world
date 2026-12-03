@@ -1,0 +1,79 @@
+--- a/apps/web/test/private-catalog-browser.mjs
++++ b/apps/web/test/private-catalog-browser.mjs
+@@ -1,3 +1,4 @@
++import { checkOfferPriceHistory } from "./offer-price-history-browser.mjs";
+ import { makeCatalogueRows, photo, secondPhoto, peugeotPhoto, modelsByBrand, filterOptions } from "./fixtures/private-catalog.mjs";
+ // Run after NEXT_PUBLIC_PRIVATE_WEB=1 pnpm --filter @auto-world/web build.
+ // Both servers belong to this process and see synthetic fixtures only.
+@@ -21,6 +22,8 @@
+ import { checkDecisionBudget } from "./catalogue-decision-browser.mjs";
+ import { checkDirectComparison } from "./catalogue-direct-comparison-browser.mjs";
+
++const historyOnly = process.argv.includes("--offer-price-history");
++let historyPayload, historyStatus = 200;
+ const decisionOnly = process.argv.includes("--decision-budget");
+ const directOnly = process.argv.includes("--direct-comparison");
+ const comparisonOnly = process.argv.includes("--favorite-comparison");
+@@ -28,10 +31,10 @@
+ const brandOnly = process.argv.includes("--brand-only");
+ const shareOnly = process.argv.includes("--comparison-link");
+ const retryOnly = process.argv.includes("--favorite-retry");
+-const selected = [comparisonOnly, navigationOnly, shareOnly, retryOnly, brandOnly, decisionOnly, directOnly].filter(Boolean);
++const selected = [historyOnly, comparisonOnly, navigationOnly, shareOnly, retryOnly, brandOnly, decisionOnly, directOnly].filter(Boolean);
+ assert.ok(selected.length <= 1, "Select only one targeted scenario");
+ const targeted = selected.length === 1;
+-const chromiumOnly = targeted && !brandOnly && !decisionOnly && !directOnly;
++const chromiumOnly = targeted && !brandOnly && !decisionOnly && !directOnly && !historyOnly;
+ const readerCalls = [];
+ const foldSearch = text => text.normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("‐", "-").toLowerCase();
+ const vocabulary = JSON.parse(await readFile(new URL("../../../connectors/leboncoin-spike/rust-export/vehicle_labels_v2.json", import.meta.url), "utf8"));
+@@ -45,6 +48,7 @@
+ await mkdir(directory, { recursive: true });
+ const items = makeCatalogueRows();
+
++if (historyOnly) items[0].offer_price_history = true;
+ let state = "healthy";
+ let affectedId = "100";
+ const firstScope = "a".repeat(64);
+@@ -55,6 +59,9 @@
+   const url = new URL(req.url, "http://127.0.0.1");
+   readerCalls.push(url.pathname.replace("/internal/catalog/", ""));
+   let body;
++  if (url.pathname === "/internal/catalog/100/price-history" && historyOnly) {
++    res.writeHead(historyStatus, { "Content-Type": "application/json" }).end(JSON.stringify(historyPayload)); return;
++  }
+   if (state === "unavailable") { res.writeHead(503).end(); return; }
+   if (url.pathname === "/internal/catalog") {
+     const query = (url.searchParams.get("q") ?? "").trim();
+@@ -187,7 +194,7 @@
+     if (chromiumOnly && engine !== "chromium") continue;
+     const browser = await type.launch();
+     try {
+-      if (!chromiumOnly && !decisionOnly && !directOnly) {
++      if (!chromiumOnly && !decisionOnly && !directOnly && !historyOnly) {
+         await checkBrandForm(browser, base, directory, engine);
+         checks.push(engine + "-brand-form");
+         if (brandOnly) continue;
+@@ -216,6 +223,13 @@
+           brush.fillText("Photo de test", 240, 187);
+           return canvas.toDataURL("image/png").split(",")[1];
+         });
++        if (historyOnly) {
++          await page.route("https://**/*", route => [photo, secondPhoto, peugeotPhoto].includes(route.request().url())
++            ? route.fulfill({ contentType: "image/png", body: Buffer.from(fixtureImage, "base64") }) : route.abort());
++          await checkOfferPriceHistory({ page, base, name: engine + "-" + size, inspect, firstScope,
++            setScope: value => { sessionScope = value; }, setHistory: (value, status = 200) => { historyPayload = value; historyStatus = status; } });
++          await context.close(); continue;
++        }
+         if (decisionOnly || !targeted) {
+           const decisionContext = decisionOnly ? context : await browser.newContext({ viewport, hasTouch: size === "mobile", locale: "fr-FR" });
+           if (!decisionOnly && engine === "chromium") await decisionContext.addInitScript(observePerformance);
+@@ -856,7 +870,7 @@
+         assert.equal(await page.getByRole("button", {name:"Favori · Peugeot 208", pressed:true}).count(), 0);
+         await context.close();
+       }
+-      if (chromiumOnly) continue;
++      if (chromiumOnly || historyOnly) continue;
+       const plain = await browser.newPage({ javaScriptEnabled: false });
+       await plain.route("https://**/*", route => route.abort());
+       await plain.goto(base + "/catalogue?limit=1");
