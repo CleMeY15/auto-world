@@ -1,12 +1,49 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Banner, Button, Skeleton } from "@auto-world/design-system";
-import { listingReference } from "../../../catalogue/listing-id";
+import { isParkingId, listingReference } from "../../../catalogue/listing-id";
 import type { ComparedFavorite } from "../../../catalogue/favorites";
 import { MemberLink } from "../member-link";
 import { formatKm } from "../format";
 import "./comparison.css";
+
+export function useComparisonPosition(surface: RefObject<HTMLDivElement | null>) {
+  const resumePosition = useRef<{
+    x: number; y: number; active: HTMLElement | null; sourceId?: string;
+    regionFocused: boolean; horizontal: number;
+  } | null>(null);
+  const restorePosition = useCallback((available: boolean) => {
+    const saved = resumePosition.current;
+    const root = surface.current;
+    if (!saved || !root) return;
+    resumePosition.current = null;
+    if (!available) {
+      root.querySelector<HTMLElement>("#favorite-comparison-title")?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
+    const region = root.querySelector<HTMLElement>(".favorite-comparison-scroll");
+    const active = saved.active?.isConnected ? saved.active : saved.sourceId
+      ? [...root.querySelectorAll<HTMLElement>("[data-comparison-source]")].find(node => node.dataset.comparisonSource === saved.sourceId)
+      : saved.regionFocused ? region : null;
+    active?.focus({ preventScroll: true });
+    if (region) region.scrollLeft = saved.horizontal;
+    window.scrollTo({ left: saved.x, top: saved.y, behavior: "instant" });
+  }, [surface]);
+  const rememberPosition = useCallback(() => {
+      if (!resumePosition.current && surface.current) {
+        const active = document.activeElement instanceof HTMLElement && surface.current.contains(document.activeElement)
+          ? document.activeElement : null;
+        const region = surface.current.querySelector<HTMLElement>(".favorite-comparison-scroll");
+        resumePosition.current = {
+          x: window.scrollX, y: window.scrollY, active, sourceId: active?.dataset.comparisonSource,
+          regionFocused: active === region, horizontal: region?.scrollLeft ?? 0,
+        };
+      }
+  }, [surface]);
+  return { rememberPosition, restorePosition };
+}
 
 const fields = [
   ["Prix de vente", "priceMinor"], ["Année", "year"], ["Kilométrage", "km"], ["Énergie", "fuel"],
@@ -16,6 +53,10 @@ function publishedValue(item: ComparedFavorite, field: typeof fields[number][1])
   if (field === "priceMinor") return item.priceLabel;
   if (field === "km") return item.km === null ? "Non renseigné" : formatKm(item.km);
   return item[field] ?? "Non renseignée";
+}
+
+function sourceLabel(id: string) {
+  return isParkingId(id) ? "Voir l’annonce d’origine (via Le Parking)" : "Voir sur Leboncoin";
 }
 
 function ComparisonTable({ items }: { items: ComparedFavorite[] }) {
@@ -37,9 +78,9 @@ function ComparisonTable({ items }: { items: ComparedFavorite[] }) {
     <tfoot>
       <tr><th colSpan={items.length} scope="rowgroup" id="comparison-source"><div className="comparison-field-label">Source et date</div></th></tr>
       <tr>{items.map(item => <td key={item.id} headers={`ad-${item.id} comparison-source`}>
-      <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+      <a href={item.sourceUrl} target="_blank" rel={isParkingId(item.id) ? "noopener noreferrer nofollow" : "noopener noreferrer"} referrerPolicy="no-referrer"
         data-comparison-source={item.id}
-        className="favorite-source" aria-label={`Voir l’offre source · ${item.label} · N° ${item.id} (nouvel onglet)`}>Voir l’offre source</a>
+        className="favorite-source" aria-label={`${sourceLabel(item.id)} · ${item.label} · ${listingReference(item.id)} (nouvel onglet)`}>{sourceLabel(item.id)}</a>
       <small>{item.dateKind === "file_export" ? "Exportée le " : "Observée le "}
         <time dateTime={item.observedAt}>{new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(item.observedAt))} UTC</time>
       </small>
@@ -58,13 +99,15 @@ function AdmittedRows({ ids, scope, direct, onInvalidated, onSettled }: {
   const [retryable, setRetryable] = useState(false);
   const [hidden, setHidden] = useState(false);
   const presentation = useRef<HTMLDivElement>(null);
+  const { rememberPosition, restorePosition } = useComparisonPosition(presentation);
   useLayoutEffect(() => {
-    if (!hidden && (items || error)) onSettled?.(Boolean(items));
-  }, [hidden, items, error, onSettled]);
+    if (!hidden && (items || error)) (onSettled ?? restorePosition)(Boolean(items));
+  }, [hidden, items, error, onSettled, restorePosition]);
   useEffect(() => {
     const controller = new AbortController();
     let paused = false;
     function pause() {
+      rememberPosition();
       if (presentation.current) presentation.current.hidden = true;
       paused = true;
       controller.abort();
@@ -123,7 +166,7 @@ function AdmittedRows({ ids, scope, direct, onInvalidated, onSettled }: {
       window.removeEventListener("pagehide", pause);
       window.removeEventListener("pageshow", restore);
     };
-  }, [ids, scope, direct, onInvalidated, attempt]);
+  }, [ids, scope, direct, onInvalidated, attempt, rememberPosition]);
   return <div ref={presentation} hidden={hidden}>{error ? <Banner tone="warning"><p role="alert">{error}</p>{retryable &&
     <Button variant="secondary" onClick={() => { setError(""); setItems(null); setAttempt(value => value + 1); }}>Réessayer la comparaison</Button>}</Banner>
   : items ? <>
