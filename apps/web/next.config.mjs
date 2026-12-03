@@ -23,7 +23,7 @@ export default {
       source: "/catalogue/:path*",
       headers: [
         { key: "X-DNS-Prefetch-Control", value: "off" },
-        { key: "Content-Security-Policy", value: "img-src 'self' https://img.leboncoin.fr/api/v1/lbcpb1/images/" },
+        { key: "Content-Security-Policy", value: "img-src 'self' https://img.leboncoin.fr/api/v1/lbcpb1/images/ https://cloud.leparking.fr https://img.leparking.fr" },
       ],
     }, {
       source: "/catalogue/:path*",

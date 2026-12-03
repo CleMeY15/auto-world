@@ -19,12 +19,13 @@ export function sharedComparisonIds(raw: unknown): string[] | null {
 }
 
 export type FavoriteRow =
-  | { status: "available"; label: string; price: string; year: number | null }
+  | { status: "available"; detailUrl?: string | null; label: string; price: string; year: number | null }
   | { status: "missing" | "failed" };
 
 export type ComparedFavorite = {
   id: string;
   label: string;
+  detailUrl?: string | null;
   priceMinor: number | null;
   priceLabel: string;
   year: number | null;

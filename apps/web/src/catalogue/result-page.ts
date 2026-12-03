@@ -23,7 +23,10 @@ export function resultHref(path: string, search: string, hash: string, ids?: str
   const criteria = search.slice(1).split("&").filter(pair => {
     return !new URLSearchParams(pair).has("parcours");
   }).join("&");
-  const query = ids ? criteria + (criteria ? "&" : "") + "parcours=" + ids : criteria;
+  const pairs = criteria ? [criteria] : [];
+  if (/\/lp-[A-Z0-9]{8}$/u.test(path) && !new URLSearchParams(criteria).has("source")) pairs.push("source=leparking");
+  if (ids) pairs.push("parcours=" + ids);
+  const query = pairs.join("&");
   const document = path.replace(/\/lp-[A-Z0-9]{8}$/u, match => "/" + documentId(match.slice(1)));
   return document + (query ? "?" + query : "") + hash;
 }

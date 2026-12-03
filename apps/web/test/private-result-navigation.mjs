@@ -73,19 +73,25 @@ export async function checkResultNavigation({ page, base, mode, reads, inspect, 
   await inspect(detailSample);
   await detailSample?.dispose();
   await expect(page.locator("html")).toHaveCSS("scroll-behavior", "auto");
+  // Only hydrated links can carry the original fragment into the next document.
+  await expect(next).toHaveAttribute("href", /q=%32%30%32%32.*#catalogue$/);
   await next.press("Enter");
   await expect(nav).toContainText("Annonce 2 sur 2");
   await expect(next).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Peugeot 208" })).toBeVisible();
+  await expect(previous).toHaveAttribute("href", /q=%32%30%32%32.*#catalogue$/);
   await previous.click();
   await expect(nav).toContainText("Annonce 1 sur 2");
   mode("partial");
+  await expect(next).toHaveAttribute("href", /q=%32%30%32%32.*#catalogue$/);
   await next.click();
   await expect(page.getByRole("heading", { name: "Annonce indisponible" })).toBeVisible();
   mode("healthy");
+  await expect(link("Réessayer")).toHaveAttribute("href", /q=%32%30%32%32.*#catalogue$/);
   await link("Réessayer").click();
   await expect(page.getByRole("heading", { name: "Peugeot 208" })).toBeVisible();
   assert.deepEqual(reads.slice(before), ["300", "100", "300", "100", "100"]);
+  await expect(back).toHaveAttribute("href", /q=%32%30%32%32.*#catalogue$/);
   await back.click();
   await expect(page).toHaveURL(firstPage);
   const peugeot = page.getByRole("link", { name: /Peugeot 208/ });

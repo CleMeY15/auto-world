@@ -155,6 +155,7 @@ class GrantTests(TestCase):
                     (root / filename).write_text(invalid)
                     self.assertEqual(call(catalog.PARKING)[0], "503 Service Unavailable")
 
+    @patch.dict(os.environ, LEBONCOIN_CATALOGUE_ENABLED="1")
     def test_source_boundaries(self):
         for path, query, expected in [(catalog.PARKING, "after=1", "400"), (catalog.LIST, "after=lp-AAAAAAAA", "400"),
                                       (catalog.PARKING + "/lp-aaaaaaaa", "", "404"), (catalog.PARKING, "limit=101", "400")]:

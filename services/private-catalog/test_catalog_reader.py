@@ -16,7 +16,16 @@ def call(path=catalog.LIST, query="", **overrides):
     return reply["status"], json.loads(result), reply["headers"]
 
 
-@patch.dict(os.environ, {"AUTOFIND_PRIVATE_CATALOG": "1"})
+class HiddenCatalogTest(unittest.TestCase):
+    @patch.dict(os.environ, {"AUTOFIND_PRIVATE_CATALOG": "1", "LEBONCOIN_CATALOGUE_ENABLED": "0"})
+    def test_hidden_before_grant(self):
+        with patch.object(catalog, "publication_grant") as grant:
+            for path in (catalog.LIST, catalog.LIST + "/123"):
+                self.assertEqual(call(path)[0], "404 Not Found")
+            grant.assert_not_called()
+
+
+@patch.dict(os.environ, {"AUTOFIND_PRIVATE_CATALOG": "1", "LEBONCOIN_CATALOGUE_ENABLED": "1"})
 class CatalogTest(unittest.TestCase):
     def test_identity_before_db_and_expired_grant(self):
         with patch.object(catalog, "query_listings") as query:

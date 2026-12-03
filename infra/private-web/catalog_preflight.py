@@ -5,7 +5,12 @@ import re
 import socket
 import sys
 import time
+import unicodedata
 from html.parser import HTMLParser
+from urllib.parse import unquote
+
+LEBONCOIN = "autoworld/leboncoin"
+PARKING = "autoworld/leparking"
 
 
 class UnixConnection(http.client.HTTPConnection):
@@ -35,21 +40,79 @@ def get(socket_path, host, path, headers=None):
 class CataloguePage(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.has_records_or_empty_state = False
+        self.datasets = set()
         self.has_logout = False
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
-        if attrs.get("data-catalog-dataset") == "autoworld/leboncoin":
-            self.has_records_or_empty_state = True
+        if "data-catalog-dataset" in attrs:
+            self.datasets.add(attrs["data-catalog-dataset"])
         if tag == "a" and attrs.get("href") == "/acces/deconnexion":
             self.has_logout = True
+
+
+def valid_parking_row(row):
+    return (isinstance(row, dict) and isinstance(row.get("source_listing_id"), str)
+            and re.fullmatch(r"lp-[A-Z0-9]{8}", row["source_listing_id"]) is not None)
+
+
+def valid_parking_url(row):
+    identifier = row["source_listing_id"]
+    url = row.get("detail_url")
+    prefix = "https://www.leparking.fr/voiture-occasion-detail/"
+    if not isinstance(url, str) or not url.startswith(prefix) or ".." in url:
+        return False
+    parts = url[len(prefix):].split("/")
+    if len(parts) < 2 or parts.pop() != identifier[3:] + ".html":
+        return False
+    for part in parts:
+        if not part or part == "." or not all(
+            unicodedata.category(char)[0] in "LMN" or char in "._~!$&'()*+,=:@%;-" for char in part
+        ):
+            return False
+        if re.search(r"[%](?![0-9a-f]{2})|%2e", part, re.I):
+            return False
+        try:
+            decoded = unquote(part, errors="strict")
+        except UnicodeDecodeError:
+            return False
+        if not decoded.isprintable() or re.search(r"[/\\?#%]", decoded) or re.search(r"[\s?#\\]", part):
+            return False
+    return True
+
+
+def hidden_leboncoin(status, body):
+    if status == 404:
+        return not body or json.loads(body) == {"error": "not_found"}
+    if status != 200:
+        return False
+    payload = json.loads(body)
+    return (isinstance(payload, dict) and payload.get("dataset") == LEBONCOIN
+            and payload.get("items") == [] and payload.get("next_cursor") is None
+            and payload.keys() <= {"dataset", "items", "next_cursor", "brands", "modelsByBrand", "filterOptions"}
+            and all(not payload.get(key) for key in ("brands", "modelsByBrand", "filterOptions")))
 
 
 def ready(auth_socket, reader_socket, product_socket):
     status, _ = get(auth_socket, "autofind.tech", "/session-check", {"X-Original-URI": "/catalogue"})
     if status != 401:
         return False
+    status, page = get(product_socket, "127.0.0.1:3130", "/catalogue?limit=1")
+    if status != 200:
+        return False
+    parsed = CataloguePage()
+    parsed.feed(page.decode("utf-8"))
+    parsed.close()
+    if not parsed.has_logout or parsed.datasets not in ({LEBONCOIN}, {PARKING}):
+        return False
+    if parsed.datasets == {PARKING}:
+        status, body = get(reader_socket, "localhost", "/internal/leparking?limit=1")
+        if status != 200:
+            return False
+        payload = json.loads(body)
+        return (isinstance(payload, dict) and payload.get("dataset") == PARKING
+                and isinstance(payload.get("items"), list) and len(payload["items"]) <= 1
+                and all(valid_parking_row(row) for row in payload["items"]))
     status, body = get(reader_socket, "localhost", "/internal/catalog?limit=1")
     if status != 200:
         return False
@@ -65,13 +128,8 @@ def ready(auth_socket, reader_socket, product_socket):
         identifier = item.get("source_listing_id")
         if not isinstance(identifier, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", identifier):
             return False
-    status, page = get(product_socket, "127.0.0.1:3130", "/catalogue?limit=1")
-    if status != 200:
-        return False
-    parsed = CataloguePage()
-    parsed.feed(page.decode("utf-8"))
-    parsed.close()
-    return parsed.has_records_or_empty_state and parsed.has_logout
+    return True
+
 
 
 if __name__ == "__main__":

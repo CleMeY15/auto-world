@@ -364,6 +364,8 @@ def read(path, query):
     search = ""
     params = {}
     parking = path == PARKING or path.startswith(PARKING + "/")
+    if not parking and os.environ.get("LEBONCOIN_CATALOGUE_ENABLED") != "1":
+        return "404 Not Found", {"error": "not_found"}
     endpoint = PARKING if parking else LIST
     pattern = PARKING_ID if parking else LISTING_ID
     if path == PARKING + "/presence" and not query:

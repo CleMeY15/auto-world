@@ -1,5 +1,26 @@
 # Publication du catalogue PostgreSQL derrière la connexion AutoFind
 
+Le catalogue membre ouvre directement Le Parking depuis le 3 décembre 2026. Le pilote installe d’abord sous contrôle root les scripts protégés et les sondes du publisher. Il publie ensuite le produit et le lecteur ensemble. L’ancien preflight interroge `/internal/catalog` et recevrait un 404 du nouveau lecteur, ce qui bloquerait le démarrage du frontal.
+
+### Réactiver Leboncoin
+
+Le pilote crée les deux fichiers suivants avec le même contenu. Les données restent en base.
+
+- `/etc/systemd/system/aw-private-product.service.d/90-leboncoin.conf`
+- `/etc/systemd/system/aw-private-catalog.service.d/90-leboncoin.conf`
+
+```ini
+[Service]
+Environment=LEBONCOIN_CATALOGUE_ENABLED=1
+```
+
+Puis il recharge les unités et redémarre le lecteur et le produit.
+
+```sh
+systemctl daemon-reload
+systemctl restart aw-private-catalog.service aw-private-product.service
+```
+
 Le [dossier de recette synthétique](PRIVATE_RECETTE.md) décrit la deuxième destination demandée pour les essais du prototype.
 
 Le composant produit cible les vues de lecture de la base `autoworld`. La mise en service utilise le publisher installé directement sur le VPS `srv2160688`. Son code de transaction et son admission sont installés sous `/usr/local/libexec/aw-private-publish` et `/etc/aw-private-publish`. La commande déléguée au compte produit accepte une révision de `main` pour le catalogue. `autofind-release status` donne la dernière publication et son identifiant de build.
@@ -44,6 +65,8 @@ La transaction privilégiée du VPS intègre ces étapes. Son installation et la
 3. Arrêter le frontal concerné avant les échanges, puis les services cibles. Installer par renommages atomiques sur le même système de fichiers avec journal de phase et fsync. Recharger systemd, démarrer le socket, l’autorité et le produit puis le frontal avec son précontrôle. Confirmer le SHA/build ID servis. Exécuter la sonde ci-dessus sur le domaine réel avec une session de recette de la pile en service, en omettant `--loopback` et `--staging-reader-socket`. Vérifier ensuite la révocation du compte temporaire. Marquer la publication acceptée seulement après le contrôle HTTPS.
 4. Si une phase échoue avant ce marqueur, empêcher tout trafic vers la version incomplète, restaurer le produit précédent et tous les fichiers protégés de son inventaire, retirer les fichiers absents avant l’opération, recharger systemd et rétablir exactement l’état des services précédent. Rejouer la santé et le contrôle fonctionnel propres à cette version. La reprise après interruption suit le même journal. Une restauration applicative n’efface ni la base véhicules ni les annonces ni la base des sessions.
 5. Avant le premier passage en ligne, répéter dans la pile isolée un échec de la nouvelle sonde et une interruption après l’échange de version. Vérifier la reconstruction de l’ancien état, SHA/build ID, permissions, unités, sockets, refus anonyme et résultat fonctionnel après reprise. Conserver les seuls digests, statuts et résultats. Pour étendre le jeu de fichiers du publisher, installer les dépendances hôte et vérifier la reprise sur le VPS.
+
+Pour revenir du catalogue Le Parking au produit `e052731b`, conserver les nouveaux scripts du publieur en place pendant la restauration du produit et sa recette. Une fois le catalogue précédent vérifié, restaurer éventuellement les scripts et la politique sauvegardés ensemble.
 
 Les pièces et décisions de publication sont administrées indépendamment des versions du site. Un retour arrière applicatif ne restaure jamais une autorisation retirée ou un lot exclu.
 

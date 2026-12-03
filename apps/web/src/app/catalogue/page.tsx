@@ -1,7 +1,8 @@
+import { ParkingLink } from "./parking-link";
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Banner, Button, CloseIcon, SearchIcon, Skeleton } from "@auto-world/design-system";
-import { privateCatalogEnabled } from "../../catalogue/mode";
+import { leboncoinCatalogueEnabled, privateCatalogEnabled } from "../../catalogue/mode";
 import { parkingPresent, fetchList, maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, type PageWindow } from "../../catalogue/reader";
 import { activeCriteria } from "./criteria";
 import { formatKm, formatPrice } from "./format";
@@ -83,6 +84,7 @@ async function Publications({ window, search }: { window: PageWindow; search: st
             </span>
           </span>
         </ListingCard>
+        <ParkingLink title={item.label} url={item.parking?.detailUrl} />
         <FavoriteButton id={item.id} label={item.label} />
       </li>)}</ul>
       <Pagination window={window} next={page.next} empty={false} />
@@ -95,22 +97,27 @@ async function Publications({ window, search }: { window: PageWindow; search: st
   </>;
 }
 
-async function ParkingLink() {
-  const present = await parkingPresent().catch(() => false);
-  return present ? <a className="site-nav" href="/catalogue?source=leparking">Consulter Le Parking</a> : null;
+async function SourceLink({ parking }: { parking: boolean }) {
+  if (!parking && !await parkingPresent().catch(() => false)) return null;
+  return <a className="site-nav" href={parking ? "/catalogue" : "/catalogue?source=leparking"}>
+        {parking ? "Consulter Leboncoin" : "Consulter Le Parking"}
+      </a>;
 }
 
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (!privateCatalogEnabled()) notFound();
   const criteria = await searchParams;
-  const window = pageWindow(criteria);
+  const showLeboncoin = leboncoinCatalogueEnabled();
+  if (!showLeboncoin && criteria.source !== undefined && criteria.source !== "leparking") redirect("/catalogue");
+  if (!showLeboncoin && criteria.after !== undefined &&
+      (typeof criteria.after !== "string" || !/lp-[A-Z0-9]{8}$/.test(criteria.after))) redirect("/catalogue");
+  const window = pageWindow(showLeboncoin ? criteria : { ...criteria, source: "leparking" });
   if (!window) notFound();
   return <>
     <header className="catalogue-intro">
       <h1>Annonces automobiles</h1>
       <p>Source des annonces · {window.source ? "Le Parking" : "Leboncoin"}</p>
-      {window.source ? <a className="site-nav" href="/catalogue">Consulter Leboncoin</a>
-        : window.html ? <ParkingLink /> : <Suspense fallback={null}><ParkingLink /></Suspense>}
+      {showLeboncoin && <Suspense fallback={null}><SourceLink parking={Boolean(window.source)} /></Suspense>}
     </header>
     <FavoriteNotice />
     {window.html ? <Publications window={window} search={resultSearch(criteria)} /> : <Suspense fallback={<div role="status" className="catalogue-loading">
