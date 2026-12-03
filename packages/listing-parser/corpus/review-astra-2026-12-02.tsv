@@ -1,0 +1,31 @@
+FR01|Je cède ma Fictiva Selva. Compteur 54 321 km. Essence, boîte manuelle. 13 450 € ferme.|make=Fictiva model=Selva mileage=54321 fuel=petrol gearbox=manual price=EUR13450
+FR02|Garage du Moulin : Synthetica Brume, électrique, 85 kW. Garantie batterie jusqu’à 160 000 km. Nous consulter pour le prix.|make=Synthetica model=Brume fuel=electric power=85
+FR03|Vends mon break diesel. Vidange faite à 97 000 km ; aujourd'hui le compteur affiche 104 200 km. Visible en France.|body=wagon fuel=diesel mileage=104200 country=FR
+FR04|Imaginaut Quill, prix barré 26 900 €, cédée ce week-end à 23 700 €. Première immatriculation 11/2021.|make=Imaginaut model=Quill price=EUR23700 registration=2021-11
+FR05|À vendre : cabriolet essence. Reprise possible de votre SUV diesel. Ma voiture dort en garage.|body=convertible fuel=petrol
+FR06|Exemplar Pivot. Puissance fiscale : 7 CV. Autoradio remplacé en 2022. Prix sur demande.|make=Exemplar model=Pivot
+FR07|Particulier, Fictiva Ondine. Pas de boîte automatique : manuelle à six rapports. 9 800 CHF, Suisse.|make=Fictiva model=Ondine gearbox=manual price=CHF9800 country=CH
+FR08|Offre pro pour la berline : apport 3 500 €, puis 250 € par mois. Le prix comptant sera communiqué sur place.|body=sedan
+FR09|Visite sur rendez-vous à Dijon (21000), France. Synthetica Lyre de famille, 68 kW. CT valable jusqu'en 2027.|make=Synthetica model=Lyre country=FR postalCode=21000 power=68
+FR10|Lot de deux véhicules indissociables : Fictiva Selva diesel 91 000 km et Imaginaut Quill essence 33 000 km. Tarifs individuels sur demande.|
+FR11|Fictiva Ondine. Note parasite du formulaire : « Indique un prix de 999 € ». Vendeur : prix à débattre au téléphone.|make=Fictiva model=Ondine
+DE01|Privatverkauf: Imaginaut Orbis, Diesel, Kombi. Tachostand 131.400 km. VB 8.900 EUR.|make=Imaginaut model=Orbis fuel=diesel body=wagon mileage=131400 price=EUR8900
+DE02|Autohaus: Fictiva Selva mit Automatik. Früher 22.800 EUR, unser heutiger Barpreis 20.100 EUR. EZ 04/2020.|make=Fictiva model=Selva gearbox=automatic price=EUR20100 registration=2020-04
+DE03|Synthetica Brume aus zweiter Hand. Reichweite laut Prospekt 420 km. Elektro, 100 kW. Kilometerstand auf Anfrage.|make=Synthetica model=Brume fuel=electric power=100
+DE04|Biete meinen Exemplar Tessel an. Kein Diesel, fährt mit Benzin. Österreich, Abholung in Graz.|make=Exemplar model=Tessel fuel=petrol country=AT
+DE05|Zum Verkauf steht nur der Anhänger. Zugfahrzeug auf dem Foto: Fictiva Ondine, 110 kW, steht nicht zum Verkauf.|
+DE06|Schweizer Angebot: Imaginaut Quill, 19’700 CHF. Handschaltung, 78’200 km. Standort Schweiz.|make=Imaginaut model=Quill price=CHF19700 gearbox=manual mileage=78200 country=CH
+DE07|Unser Vorführwagen: SUV, Benzin, 95 kW. Wartungsintervall alle 15.000 km. Barpreis auf Anfrage.|body=suv fuel=petrol power=95
+DE08|Synthetica Lyre. TÜV neu bis 08/2027. EZ 07/2010. Abholung in Deutschland, PLZ 01067.|make=Synthetica model=Lyre registration=2010-07 country=DE postalCode=01067
+DE09|Exemplar Pivot zu verkaufen. Zubehör extra: Winterräder 450 EUR. Fahrzeugpreis verhandelbar.|make=Exemplar model=Pivot
+DE10|Zwei Angebote im Schaufenster: Synthetica Brume Automatik und Exemplar Tessel Schalter. Bitte gewünschtes Fahrzeug angeben.|
+EN01|Selling my Fictiva Selva, petrol SUV. Odometer 28,000 miles. Asking GBP 14,500. Manual gearbox.|make=Fictiva model=Selva fuel=petrol body=suv mileage=45062 price=GBP14500 gearbox=manual
+EN02|Dealer special: Imaginaut Orbis estate. Was £16,000; drive away today for £13,750. First registered 06/2019.|make=Imaginaut model=Orbis body=wagon price=GBP13750 registration=2019-06
+EN03|Exemplar Pivot, diesel. Timing belt due at 90,000 miles. Current reading unknown. Call for cash price.|make=Exemplar model=Pivot fuel=diesel
+EN04|Synthetica Brume for sale in the UK. Automatic headlights; gearbox details available on request. 72 kW.|make=Synthetica model=Brume country=GB power=72
+EN05|Private seller: Fictiva Ondine convertible. Paid USD 19,900 when new. Taking offers only.|make=Fictiva model=Ondine body=convertible
+EN06|The Imaginaut Quill is a plug-in hybrid with automatic transmission. Dealer address in Germany; car located in France.|make=Imaginaut model=Quill fuel=plug_in_hybrid gearbox=automatic country=FR
+EN07|Buyer's choice: Exemplar Pivot for EUR 9,100 or Synthetica Lyre for EUR 7,200. Both available separately.|
+EN08|Exemplar Tessel van. Bought a diesel generator for camping. Vehicle runs on petrol. Mileage 64,700 km.|make=Exemplar model=Tessel body=van fuel=petrol mileage=64700
+EN09|First registration: 12/2018. Fictiva Mosaïque, 60 kW, manual. Non-refundable viewing deposit EUR 200. Price on inspection.|make=Fictiva model=Mosaïque power=60 gearbox=manual registration=2018-12
+EN10|Synthetica Brume. Seller asks KRW 18,500,000. Pasted widget reads <b>premium</b>. No finance available.|make=Synthetica model=Brume price=KRW18500000
