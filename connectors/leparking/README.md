@@ -60,7 +60,7 @@ Le texte affichable provient de tiers. Le lecteur de la vue doit l’échapper p
 
 Avec Ruff et mypy installés, exécuter `ruff check .`, `mypy --check-untyped-defs --ignore-missing-imports .`, `python -m unittest -v test_connector test_regressions` et `bash test-postgres.sh`. Le script crée un PostgreSQL 17 étiqueté, isolé du réseau, accessible par socket privé et supprimé à la sortie. `PG_TEST_IMAGE` permet de sélectionner une image 17 déjà présente.
 
-Pour un retour arrière, arrêter le lancement des lots, conserver une sauvegarde si les observations doivent survivre et faire appliquer `migrations/001.down.sql` par le propriétaire. Cette opération détruit les tables du connecteur. La suppression des archives et des rôles relève du pilote.
+Pour un retour arrière, arrêter le lancement des lots et de la commande `taxonomy`, conserver une sauvegarde si les observations doivent survivre et faire appliquer `migrations/001.down.sql` par le propriétaire. Cette opération détruit les tables du connecteur. La suppression des archives et des rôles relève du pilote.
 
 ## Pilote TASK-0212, base 001 existante
 
@@ -207,7 +207,8 @@ ci-dessus. Le script utilise les services libpq `aw_leparking_refresher` et
 
 ## Référentiel des marques et modèles
 
-Après 005, le pilote applique `migrations/006.up.sql` avec le propriétaire
+Après 005, le pilote applique successivement `migrations/006.up.sql` et
+`migrations/007.up.sql` avec le propriétaire
 du schéma. Les rôles nommés doivent déjà exister et disposer de USAGE sur
 le schéma. Lancer mensuellement ou au début de chaque plan.
 
@@ -225,9 +226,28 @@ liste les marques en échec et compte les collisions de clés ; le premier
 libellé dans l’ordre des pages gagne. Les erreurs de transport et TLS
 interrompent le run. Relancer avec la même archive privée pour reprendre les
 pages validées. Un bloc corrompu du point de reprise est écarté et sa page relue. Après sept jours, la reprise expire et l’index est relu.
-La publication remplace le contenu de `aw_leparking.taxonomy` dans une transaction.
-Un compteur de zéro donne un modèle NULL. Les filtres affichent `brand_display`
-(casse mixte du lien A–Z si disponible, sinon sigles et capitalisation par mot)
-et joignent les clés du catalogue ; `brand` conserve le libellé en majuscules. Pour revenir à 005, arrêter
-la commande, sauvegarder le référentiel si nécessaire et appliquer
+La publication remplace les lignes de `aw_leparking.taxonomy_site` dans une transaction.
+### Contrat de lecture AutoFind
+
+Lire `aw_leparking.taxonomy` et joindre les annonces sur `(brand_key, model_key)`.
+La source `site` a priorité pour chaque couple et conserve aussi les marques
+sans modèle. La source `listing` complète les couples absents à partir des
+facettes marque et modèle de `catalog_choices`, matérialisées chaque heure
+sur les annonces éligibles. Une annonce sans modèle ne crée aucun filtre modèle.
+
+| Colonne | Signification |
+| --- | --- |
+| `brand` | Libellé en majuscules de l’index, ou de la facette marque si elle seule connaît la marque. |
+| `brand_display` | Texte à afficher. Le libellé site prime. À défaut, la casse mixte est conservée ou le nom est capitalisé par mot en respectant les sigles et particules. |
+| `brand_key`, `model_key` | Clés de rapprochement normalisées par le catalogue. |
+| `model` | Libellé du modèle du site ou de la facette modèle. Un compteur nul du site donne `model` et `model_key` NULL. |
+| `brand_slug` | Slug du répertoire site, NULL pour une marque connue uniquement par les annonces. |
+| `model_id` | Identifiant du modèle si fourni par le site, NULL pour la source `listing`. |
+| `seen_at` | Horodatage de la ligne site ou dernière observation éligible du couple. |
+| `source` | `site` pour le répertoire et `listing` pour le complément observé. |
+
+Pour revenir à 006, suspendre `taxonomy`, appliquer `migrations/007.down.sql`
+et rétablir la version 006 du connecteur avant le prochain chargement.
+Les lignes site restent en place. Pour revenir ensuite à 005, garder
+`taxonomy` suspendue, sauvegarder le référentiel si nécessaire et appliquer
 `migrations/006.down.sql`.

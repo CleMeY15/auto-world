@@ -59,7 +59,39 @@ for n in 005 004; do
   grep -F "apply 006.down.sql before $n.down.sql" "$tmp/rollback.log"
 done
 rm "$tmp/rollback.log"
+psql_test < migrations/007.up.sql
+psql_test < migrations/007.up.sql
+if psql_test < migrations/006.down.sql >"$tmp/rollback.log" 2>&1; then exit 1; fi
+grep -F 'apply 007.down.sql before 006.down.sql' "$tmp/rollback.log"
+rm "$tmp/rollback.log"
 python -m unittest -v test_taxonomy
+psql_test <<'SQL'
+SET search_path = aw_leparking;
+INSERT INTO run VALUES (gen_random_uuid(), now(), 'taxonomy-test');
+INSERT INTO page SELECT gen_random_uuid(), id, repeat('0',64), 'test','test','GET',200,now(),0
+ FROM run WHERE status='taxonomy-test';
+INSERT INTO observation (page_id,source_id,source_listing_id,url,title,brand,model,original_url)
+ SELECT p.id,'src_leparking_fr',v.id,'test','test',v.brand,v.model,
+ CASE WHEN v.model <> 'hidden' THEN 'https://www.leparking.fr/tools/' || v.id || '/0/L/P.html' END FROM page p
+ JOIN run r ON r.id=p.run_id CROSS JOIN (VALUES ('00000901','TESST','a'),('00000902','TESST','B'),('00000903','TESST','b'),
+ ('00000904','TESST','hidden'),('00000905','MV AGUSTA','F3')) v(id,brand,model)
+ WHERE r.status='taxonomy-test';
+INSERT INTO listing SELECT source_id,source_listing_id,page_id,now(),now() FROM observation
+ WHERE source_listing_id IN ('00000901','00000902','00000903','00000904','00000905');
+REFRESH MATERIALIZED VIEW catalog_current;
+REFRESH MATERIALIZED VIEW catalog_choices;
+SET ROLE aw_leparking_writer;
+INSERT INTO taxonomy_site(brand,brand_display,model,brand_slug) VALUES ('TESST','Tesst','A','tesst');
+RESET ROLE;
+SET ROLE af_rust_export_reader;
+SELECT 1 / ((count(*)=2 AND array_agg(source ORDER BY model_key)=ARRAY['site','listing'])
+ AND bool_and(brand_display='Tesst' AND brand_slug='tesst'))::int
+ FROM taxonomy WHERE brand_key='tesst';
+SELECT 1 / (count(*)=1)::int FROM taxonomy WHERE brand_key='mv agusta' AND brand_display='MV Agusta'
+ AND brand_slug IS NULL AND model_id IS NULL AND source='listing' AND model='F3';
+SQL
+psql_test < migrations/007.down.sql
+psql_test < migrations/007.down.sql
 psql_test < migrations/006.down.sql
 psql_test < migrations/006.down.sql
 psql_test -c "SELECT 1 / (to_regclass('aw_leparking.taxonomy') IS NULL AND to_regprocedure('aw_leparking.clear_taxonomy(text[])') IS NULL)::int"
