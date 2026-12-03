@@ -25,7 +25,7 @@ html:has(main#catalogue:target) { scroll-behavior: auto; }
 .catalogue-primary-filters { display: grid; align-items: end; gap: .9rem; min-width: 0; }
 .catalogue-filter-form .aw-field, .catalogue-select-label { min-width: 0; }
 .catalogue-filter-form .aw-field__control, .catalogue-filter-form .site-select { width: 100%; min-width: 0; }
-.catalogue-select-label { display: grid; align-content: start; gap: .4rem; font-size: var(--aw-font-size-small); font-weight: 600; }
+.catalogue-select-label { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: .4rem; font-size: var(--aw-font-size-small); font-weight: 600; }
 .catalogue-select-label select:disabled { color: var(--aw-color-text-muted); background: var(--aw-color-surface-subtle); cursor: default; opacity: 1; }
 .catalogue-range { min-width: 0; margin: 0; padding: 0; border: 0; }
 .catalogue-range legend { font-size: var(--aw-font-size-small); font-weight: 600; padding: 0; margin-bottom: .35rem; }
