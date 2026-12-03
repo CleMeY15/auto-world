@@ -1,0 +1,30 @@
+FR01|Fictiva Ondine\nPrix : 8 735 €\nKilométrage : 92 320 km\nEssai le samedi matin.|make=Fictiva;model=Ondine;price=EUR8735;mileage=92320
+FR02|Notre garage propose ce break diesel à boîte automatique. Il a parcouru 73 410 km, carnet tamponné.|body=wagon;fuel=diesel;gearbox=automatic;mileage=73410
+FR03|Je vends ma Synthetica Lyre essence. Elle dort en box, je demande 6 280 €.|make=Synthetica;model=Lyre;fuel=petrol;price=EUR6280
+FR04|Dépôt-vente du quai\nCarrosserie : coupé\nPuissance : 96 kW\nPays : France\nCode postal : 29200.|body=coupe;power=96;country=FR;postalCode=29200
+FR05|Exemplar Tessel, électrique, 48 260 km, 17 510 €. Deux câbles inclus, visite sur rendez-vous.|make=Exemplar;model=Tessel;fuel=electric;mileage=48260;price=EUR17510
+FR06|Catalogue des accessoires\nPrix : 740 € pour les barres de toit seules. Le tarif du véhicule sera donné au téléphone.|-
+FR07|Fictiva Selva\nPhoto de couverture prise sur la voiture de ma tante. Je cède uniquement les jantes illustrées, sans véhicule.|-
+FR08|Offre sur le véhicule gris. Voici la fiche du véhicule de courtoisie pendant les travaux :\nKilométrage : 6 320 km\nCarburant : essence.|-
+FR09|Je vends ma citadine. Le devis de remise en état est joint.\nTotal : 2 417 € TTC. Prix du véhicule à débattre.|body=city_car
+FR10|Pour cette occasion le compteur vient d'être remplacé.\nKilométrage : 900 km depuis le remplacement, kilométrage total inconnu.|-
+DE01|Imaginaut Quill\nErstzulassung: 04/2021\nPreis: 18.725 €\nBesichtigung abends am Hof.|make=Imaginaut;model=Quill;registration=2021-4;price=EUR18725
+DE02|Unser Autohaus bietet einen Kombi mit Schaltgetriebe und Benzinmotor an. Laufleistung 82.640 km.|body=wagon;gearbox=manual;fuel=petrol;mileage=82640
+DE03|Ich verkaufe meinen Exemplar Pivot. Der Diesel läuft ruhig und kostet 7.340 €.|make=Exemplar;model=Pivot;fuel=diesel;price=EUR7340
+DE04|Werkstattverkauf\nLeistung: 88 kW\nLand: Deutschland\nPLZ: 24103\nProbefahrt nach Absprache.|power=88;country=DE;postalCode=24103
+DE05|Fictiva Ondine, Automatik, 59.420 km, 10.385 €. Seit Jahren in Familienbesitz.|make=Fictiva;model=Ondine;gearbox=automatic;mileage=59420;price=EUR10385
+DE06|Zubehör zum abgebildeten Wagen\nPreis: 960 € nur für die Dachbox. Fahrzeugpreis auf Anfrage.|-
+DE07|Synthetica Brume\nSo hieß unser früherer Wagen. Das angebotene Fahrzeug ist ein namenloser Eigenbau.|-
+DE08|Angeboten wird das Basismodell. Daten des optionalen Austauschmotors laut Lieferant:\nLeistung: 145 kW. Originalleistung unbekannt.|-
+DE09|Dieser Wagen war ein Messeexponat.\nErstzulassung: 02/2018 laut Musterpapier des Nachbarstands, eigene Papiere fehlen.|-
+DE10|Hier steht der Wagen ohne Batterie zum Verkauf. Die Ersatzbatterie kostet 3.180 €, Angebote für den Wagen willkommen.|-
+EN01|Exemplar Tessel\nMileage: 64,730 km\nPrice: £13,425\nAvailable to view near the station.|make=Exemplar;model=Tessel;mileage=64730;price=GBP13425
+EN02|Our forecourt has a tidy diesel hatchback, manual gearbox, 78 kW. Ring for an evening viewing.|fuel=diesel;body=hatchback;gearbox=manual;power=78
+EN03|I'm selling my Imaginaut Orbis for £9,165. The automatic shifts smoothly and both keys work.|make=Imaginaut;model=Orbis;price=GBP9165;gearbox=automatic
+EN04|Dealer stock card\nFuel: petrol\nBody: convertible\nFirst registration: 08/2017\nDry stored since autumn.|fuel=petrol;body=convertible;registration=2017-8
+EN05|Synthetica Brume, electric SUV with 42,650 km on the clock. Asking EUR 21,475 with winter wheels.|make=Synthetica;model=Brume;fuel=electric;body=suv;mileage=42650;price=EUR21475
+EN06|Dealer accessory bundle\nPrice: £385 for the roof rack only. Please call for the car itself.|-
+EN07|Imaginaut Quill\nThat is the car shown for scale. This listing is for a handmade trailer.|-
+EN08|Replacement dashboard fitted by the workshop.\nMileage: 8,612 km on the donor cluster. Actual distance unknown.|-
+EN09|Come and see the unfinished conversion. The grant application includes this target:\nFuel: electric once converted; currently petrol.|fuel=petrol
+EN10|Our open day includes free collection.\nCountry: France is the destination of the collection van. Car location by appointment.|-

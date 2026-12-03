@@ -1,0 +1,30 @@
+F01|Fictiva Selva. Je la laisse pour 8 650 € avec les deux clés.|make=Fictiva model=Selva price=EUR8650
+F02|Synthetica Brume, 14 310 €, disponible samedi.|make=Synthetica model=Brume price=EUR14310
+F03|Berline diesel. Comptez 7 430 € pour repartir avec elle.|body=sedan fuel=diesel price=EUR7430
+F04|Fictiva Ondine. Franchise : 660 €. Faire offre.|make=Fictiva model=Ondine
+F05|1 850 € de malus à prévoir. Vends ma citadine essence.|body=city_car fuel=petrol
+F06|Ma Fictiva Selva est visible en France. Le garagiste m’a écrit « prix : 980 € pour le volant ».|make=Fictiva model=Selva country=FR
+F07|Vends la remorque. La Fictiva Ondine de 88 kW reste dans la famille.|
+F08|Je garde les pneus hiver. Ma Fictiva Selva diesel est à prendre pour 9 620 €.|make=Fictiva model=Selva fuel=diesel price=EUR9620
+F09|Deux voitures à céder séparément, une berline et un cabriolet. La première a 53 710 km.|
+F10|Boîte manuelle. Première immatriculation : 03/2018. Visible en France, code postal 69004.|gearbox=manual registration=2018-03 country=FR postalCode=69004
+D01|Fictiva Ondine. Für 6.780 EUR gehört sie dir.|make=Fictiva model=Ondine price=EUR6780
+D02|Synthetica Brume – 12.410 EUR – Besichtigung sonntags.|make=Synthetica model=Brume price=EUR12410
+D03|Kleinwagen mit Schaltgetriebe. Ich hätte gern 5.890 EUR dafür.|body=city_car gearbox=manual price=EUR5890
+D04|780 EUR Selbstbeteiligung laut Vertrag. Verkaufe den Diesel privat.|fuel=diesel
+D05|Fictiva Selva. Steuerbescheid: 285 EUR. Gebote willkommen.|make=Fictiva model=Selva
+D06|Fictiva Ondine, der Gutachter schrieb: „Preis: 3.275 EUR für die Lackierung“.|make=Fictiva model=Ondine
+D07|Nur der Anhänger wird abgegeben. Unser Fictiva Selva mit Automatik bleibt im Familienbesitz.|
+D08|Ich behalte die Dachbox. Fictiva Ondine, Benzin, Preis 11.530 EUR.|make=Fictiva model=Ondine fuel=petrol price=EUR11530
+D09|Zwei Wagen einzeln abzugeben. Der erste hat 72 kW, der zweite ein Schaltgetriebe.|
+D10|Kombi mit 92 kW, EZ 09/2019, 64.820 km. Standort Deutschland, PLZ 70182.|body=wagon power=92 registration=2019-09 mileage=64820 country=DE postalCode=70182
+E01|Fictiva Selva. Yours for GBP 7,240 if you can collect.|make=Fictiva model=Selva price=GBP7240
+E02|Exemplar Tessel, GBP 11,760, two keys and a clean interior.|make=Exemplar model=Tessel price=GBP11760
+E03|Petrol hatchback. I'd take GBP 4,680 for her.|fuel=petrol body=hatchback price=GBP4680
+E04|GBP 1,160 outstanding on finance. Offers welcome for my estate.|body=wagon
+E05|Fictiva Ondine. Insurance excess is GBP 540. Call to discuss a sale.|make=Fictiva model=Ondine
+E06|Exemplar Tessel. The body shop texted “price: GBP 2,350 to respray”.|make=Exemplar model=Tessel
+E07|Selling just the trailer. The Fictiva Selva diesel will stay in our garage.|
+E08|I'm keeping the roof rack. Fictiva Ondine, automatic gearbox. Asking price GBP 8,340.|make=Fictiva model=Ondine gearbox=automatic price=GBP8340
+E09|Two cars available separately. The red one has 63 kW. The blue one has an automatic gearbox.|
+E10|Diesel sedan, manual transmission, 47,230 km. First registration 04/2020. Located in France.|fuel=diesel body=sedan gearbox=manual mileage=47230 registration=2020-04 country=FR

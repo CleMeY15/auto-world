@@ -1,12 +1,15 @@
 # Auto World — Codex Operating Contract
 
-This repository is orchestrated from `ROADMAP.md`. Codex must treat this file as the execution contract.
+This repository is orchestrated from `ROADMAP.md`. Every agent (Claude, Codex, Gemini) must treat this file as the execution contract.
 
-## Development operating mode — full Codex
+For T3 team assignments, read [the Auto World team charter](TEAM.md).
+
+## Development operating mode — T3 team
 
 After `ROADMAP.md`, read [the current handoff](roadmap/CURRENT.md) and [the development workflow](docs/DEVELOPMENT_WORKFLOW.md). The handoff is a dated evidence index, not a replacement for task contracts or accepted delivery checkpoints. Reconcile stale or conflicting state before selecting work.
 
-- Use **Codex exclusively** for coordination, implementation, research and independent review until the user changes this preference. Do not silently fall back to another provider or install one.
+- On 2 December 2026 the owner replaced the earlier "Codex exclusively" preference with the team in [TEAM.md](TEAM.md): Claude for steering and development, GPT-6.2 Astra for independent review, Gemini for writing. Do not silently switch a role to another provider; report missing access to the owner.
+- Never write, fix or extend code whose purpose is to bypass a third-party site's anti-bot protection, access control or rate limit (fingerprint spoofing, proxy rotation, cookie generation, unblocking services). See [ADR-0043](docs/decisions/ADR-0043-leboncoin-stop-condition.md).
 - Keep one accountable owner per task and one admissible task per independent lane. A small task can combine coordination and implementation; its required independent review uses a distinct Codex context.
 - Reuse the [task brief](roadmap/templates/TASK.md) and [validation record](docs/validation/TEMPLATE.md), linking existing criteria instead of duplicating them. Record actual model/effort, scope, dependencies, checks and resources before execution.
 - Use targeted checks and early visual inspection during iteration, then all applicable final gates. Freeze the validation revision, serialize quality commands within each checkout, and keep reviewers read-only there.
