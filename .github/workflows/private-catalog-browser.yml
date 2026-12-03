@@ -85,6 +85,9 @@ jobs:
           ' bash "$(id -un)" "$fixture_tmp" "$(command -v node)" 2>&1 | tee "$evidence/matrix.log"
           test -s "$evidence/checks.json"
 
+      - name: Verify Le Parking catalogue and comparison in both browsers
+        run: node apps/web/test/leparking-browser.mjs
+
       - name: Preserve synthetic browser diagnostics
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

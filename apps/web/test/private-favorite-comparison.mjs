@@ -57,6 +57,12 @@ export async function checkComparison({ page, base, inspect, name, firstScope, s
     await expect(table.locator("tbody").nth(3).locator("td")).toHaveText(["Diesel", "Non renseignée", "Diesel"]);
     await expect(table.locator("tbody th")).toHaveText([/Valeurs différentes · Données incomplètes/, /Valeurs identiques/,
       /Valeurs différentes · Données incomplètes/, /Données incomplètes/]);
+    const sourceLink = table.locator("[data-comparison-source]").first();
+    await sourceLink.focus();
+    await page.evaluate(() => globalThis.dispatchEvent(new Event("blur")));
+    await expect(sourceLink).toHaveCount(0);
+    await page.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
+    await expect(sourceLink).toBeFocused();
     await inspect(page, name);
     await returnLink.click();
     await expect(page).toHaveURL(favorites);
