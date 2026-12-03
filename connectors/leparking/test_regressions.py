@@ -9,6 +9,7 @@ from curl_cffi.requests import exceptions
 
 import archive
 import cli
+import segments
 from parser import parse, result_url
 from test_connector import FORM, URL, card, page
 
@@ -175,3 +176,25 @@ class Regressions(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "registry_changed"),
         ):
             cli.check_declaration()
+
+    def test_incomplete_search_context(self):
+        # Recognized page (#resultats and #fullreload) whose context lacks
+        # nb_results or the year slider: classified, never a KeyError.
+        good = '{"tab_id":"t0","query":"q","cur_page":1,"critere":[],"nb_results":"2","sliders":{"millesime":{"min":"2000","max":"2020"}}}'
+        base = '{"tab_id":"t0","query":"critères réels","cur_page":1}'
+        variants = {
+            "no nb_results": good.replace(',"nb_results":"2"', ""),
+            "no sliders": good.replace(',"sliders":{"millesime":{"min":"2000","max":"2020"}}', ""),
+            "nb_results not numeric": good.replace('"nb_results":"2"', '"nb_results":"beaucoup"'),
+            "max not numeric": good.replace('"max":"2020"', '"max":null'),
+            "nb_results overflow": good.replace('"nb_results":"2"', '"nb_results":1e309'),
+        }
+        form = {"ajax": good, "tab": "{}"}
+        tree = segments.document(page(FORM.replace(base, good)))
+        self.assertEqual(segments.check_filter(tree, form), 2)
+        for name, ctx in variants.items():
+            with self.subTest(name):
+                tree = segments.document(page(FORM.replace(base, ctx)))
+                with self.assertRaisesRegex(ValueError, "^unrecognized_page$"):
+                    segments.check_filter(tree, form)
+
