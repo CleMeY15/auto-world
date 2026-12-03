@@ -204,3 +204,30 @@ ci-dessus. Le script utilise les services libpq `aw_leparking_refresher` et
 | (211, 0) | Verrou de session du collecteur |
 | (211, 1) | Verrou transactionnel du quota dans `save()` |
 | (211, 2) | Verrou de session du rafraîchissement des projections |
+
+## Référentiel des marques et modèles
+
+Après 005, le pilote applique `migrations/006.up.sql` avec le propriétaire
+du schéma. Les rôles nommés doivent déjà exister et disposer de USAGE sur
+le schéma. Lancer mensuellement ou au début de chaque plan.
+
+```sh
+python cli.py --service aw_leparking_writer taxonomy --archive "$ARCHIVE"
+```
+
+La commande lit l’index A–Z et une page par marque, archive chaque réponse
+et attend au moins 1,5 s avant chaque GET. Elle utilise le verrou du collecteur.
+Les pages sont hors quota d’annonces. Un défi arrête le run. Si au plus 5 %
+des marques ont une erreur HTTP de page (y compris 404 et 5xx) ou une structure inconnue, la publication
+conserve leurs lignes précédentes, ou produit une ligne marque seule pour une
+nouvelle marque. Dès le dépassement du seuil, la collecte s’arrête avant le GET suivant et le référentiel reste intact. Le reçu JSON
+liste les marques en échec et compte les collisions de clés ; le premier
+libellé dans l’ordre des pages gagne. Les erreurs de transport et TLS
+interrompent le run. Relancer avec la même archive privée pour reprendre les
+pages validées. Un bloc corrompu du point de reprise est écarté et sa page relue. Après sept jours, la reprise expire et l’index est relu.
+La publication remplace le contenu de `aw_leparking.taxonomy` dans une transaction.
+Un compteur de zéro donne un modèle NULL. Les filtres affichent `brand_display`
+(casse mixte du lien A–Z si disponible, sinon sigles et capitalisation par mot)
+et joignent les clés du catalogue ; `brand` conserve le libellé en majuscules. Pour revenir à 005, arrêter
+la commande, sauvegarder le référentiel si nécessaire et appliquer
+`migrations/006.down.sql`.

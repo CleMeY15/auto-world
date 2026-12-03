@@ -22,6 +22,7 @@ from scrapling.fetchers import Fetcher
 import archive
 import segments
 import storage
+import taxonomy
 from parser import CHALLENGE, NextPage, parse, result_url
 
 
@@ -33,7 +34,9 @@ def seed_url(url):
 
 
 def fetch(url, form=None):
-    if url not in (segments.ROOT, segments.INDEX):
+    if url not in (segments.ROOT, segments.INDEX) and not taxonomy.MODEL_URL.fullmatch(
+        url
+    ):
         url = result_url(url)
     options: GetRequestParams = {
         "timeout": 30,
@@ -63,8 +66,8 @@ def response_error(status, body):
     return None
 
 
-def request_page(db, root, run, url, form, budget, delay):
-    for attempt in range(3):
+def request_page(db, root, run, url, form, budget, delay, attempts=3):
+    for attempt in range(attempts):
         time.sleep(delay + random.uniform(0, 0.5))
         try:
             response = fetch(url, form)
@@ -88,7 +91,7 @@ def request_page(db, root, run, url, form, budget, delay):
         if not error:
             return body, record
         storage.save(db, record, [], 0)
-        if error not in {"network_error", "server_error"} or attempt == 2:
+        if error not in {"network_error", "server_error"} or attempt + 1 == attempts:
             raise RequestFailure(error)
 
 
@@ -233,7 +236,10 @@ def segmented(db, args, root, run):
         brand = criteria["id_marque"][0]
         country = criteria.get("id_pays", ["all"])[0]
         years = ctx["sliders"]["millesime"]
-        url = segments.ROOT + f"plan-{brand}-{country}-{years.get('cur_min') or 0}-{years.get('cur_max') or 0}.html"
+        url = (
+            segments.ROOT
+            + f"plan-{brand}-{country}-{years.get('cur_min') or 0}-{years.get('cur_max') or 0}.html"
+        )
         return request(form, url=url)[0]
 
     try:
@@ -298,6 +304,9 @@ def main():
     parser.add_argument("--service", required=True)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status")
+    directory = commands.add_parser("taxonomy")
+    directory.add_argument("--archive", required=True)
+    directory.set_defaults(retention_days=30)
     enrich = commands.add_parser("reenrich")
     enrich.add_argument("--archive", required=True, action="append")
     enrich.add_argument("--run", type=UUID, action="append")
@@ -321,7 +330,7 @@ def main():
     args = parser.parse_args()
     if args.command not in ("status", "reenrich") and not (
         getattr(args, "threshold", 1) > 0
-        and 1 <= args.max_listings <= 5000
+        and 1 <= getattr(args, "max_listings", 1) <= 5000
         and 1 <= getattr(args, "max_pages", 1) <= 999999
         and 1 <= args.retention_days <= 3650
         and 1 <= getattr(args, "delay", 1) <= 300
@@ -350,6 +359,7 @@ def main():
             print(json.dumps(storage.reenrich(db, roots, runs)))
             return 0
         root = archive.archive_root(args.archive)
+        details: dict = {}
         if args.command == "import-archive":
             run = str(args.run)
             outcome = replay(db, root, run, args.max_listings)
@@ -358,7 +368,35 @@ def main():
             run = str(uuid4())
             storage.start(db, run, archive.now())
             try:
-                if args.command in ("plan", "collect-segments"):
+                if args.command == "taxonomy":
+
+                    def request(url):
+                        try:
+                            body, record = request_page(
+                                db, root, run, url, None, 0, 1.5, attempts=1
+                            )
+                        except RequestFailure as exc:
+                            raise ValueError(str(exc)) from exc
+                        storage.save(db, record, [], 0)
+                        return body, record
+
+                    try:
+                        taxonomy.refresh(db, root, request, details)
+                        outcome = "complete"
+                    except ValueError as error:
+                        outcome = str(error)
+                        if outcome not in {
+                            "blocked",
+                            "unrecognized_page",
+                            "archive_integrity",
+                            "too_many_failed_brands",
+                            "http_error",
+                            "network_error",
+                            "server_error",
+                            "tls_error",
+                        }:
+                            raise
+                elif args.command in ("plan", "collect-segments"):
                     outcome = segmented(db, args, root, run)
                 else:
                     outcome = collect(db, args, root, run)
@@ -366,7 +404,7 @@ def main():
                 storage.finish(db, run, "interrupted")
                 raise
         storage.finish(db, run, outcome)
-        print(json.dumps({"run": run, "status": outcome}))
+        print(json.dumps({"run": run, "status": outcome, **details}))
         return (
             0
             if outcome in {"complete", "limit_reached", "archive_imported", "planned"}

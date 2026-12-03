@@ -39,8 +39,15 @@ class ReleaseContract(unittest.TestCase):
         self.assertEqual(service["KeyringMode"], "private")
         path = Path(__file__).parent / "systemd/aw-leparking-catalog-refresh.service"
         self.assertEqual(
-            [s for s in path.read_text().splitlines() if s.startswith("SystemCallFilter=")],
-            ["SystemCallFilter=@system-service", "SystemCallFilter=~@privileged @resources"],
+            [
+                s
+                for s in path.read_text().splitlines()
+                if s.startswith("SystemCallFilter=")
+            ],
+            [
+                "SystemCallFilter=@system-service",
+                "SystemCallFilter=~@privileged @resources",
+            ],
         )
         self.assertEqual(
             service["RestrictAddressFamilies"].split(),
