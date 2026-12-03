@@ -96,6 +96,17 @@ test("private catalogue retains unknowns and accepts only the matching Leboncoin
   for (const bad of [{source_url: "https://example.org"}, {source_url: "https://www.leboncoin.fr/ad/voitures/41"},
     {price_currency: "EUR"}, {images: ["javascript:void(0)"]}]) assert.throws(() => readPublication({...item, ...bad}));
 });
+test("comparison provenance inputs preserve the admitted timestamp and kind exactly", () => {
+  for (const kind of ["source_capture", "file_export"]) {
+    const observed = "2026-11-29T15:40:00.123456+00:00";
+    const publication = readPublication({ ...item, observed_at: observed, observed_at_kind: kind });
+    assert.equal(publication.observedAt, observed);
+    assert.equal(publication.dateKind, kind);
+    assert.equal(publication.sourceUrl, item.source_url);
+  }
+  for (const source_url of ["javascript:alert(1)", item.source_url + "?redirect=https://example.org", "https://www.leboncoin.fr.evil.test/ad/voitures/42"])
+    assert.throws(() => readPublication({ ...item, source_url }));
+});
 test("detailed vehicle criteria survive a shared link and reject malformed ranges or dependent models", () => {
   const query = {brand:"Volkswagen", model:"Up!", fuel:"Électrique", gearbox:"Automatique", body:"Citadine",
     doors:"3", seatsMin:"2", seatsMax:"5", kmMin:"0", kmMax:"50000", color:"Blanc", upholstery:"Tissu",

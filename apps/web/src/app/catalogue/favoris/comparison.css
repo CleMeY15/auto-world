@@ -16,6 +16,7 @@
 .favorite-comparison {
   width: 100%;
   table-layout: fixed;
+  min-inline-size: 21rem;
   border-collapse: collapse;
   text-align: start;
   margin-block: 1rem;
@@ -32,7 +33,7 @@
   font-weight: 400;
 }
 .favorite-comparison small { display: block; }
-.favorite-comparison tbody th {
+.favorite-comparison :is(tbody, tfoot) th {
   background: var(--aw-color-surface-subtle);
   border-block-start: 1px solid var(--aw-color-border);
 }
@@ -43,3 +44,13 @@
 .favorite-comparison td { vertical-align: top; font-variant-numeric: tabular-nums; }
 
 .favorite-comparison tbody[data-different="true"] th span { color: var(--aw-color-text); font-weight: 600; }
+
+.favorite-source { display: flex; align-items: center; min-block-size: 44px; margin-block: .25rem; font-size: var(--aw-font-size-small); }
+
+.favorite-comparison-scroll { overflow-x: auto; container-type: inline-size; }
+.comparison-field-label {
+  position: sticky;
+  inset-inline-start: 0;
+  inline-size: max-content;
+  max-inline-size: calc(100cqw - 2 * clamp(.4rem, 2vw, 1.1rem));
+}

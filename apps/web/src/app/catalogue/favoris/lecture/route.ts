@@ -30,6 +30,7 @@ export async function POST(request: Request) {
         id: item.id, label: item.label, priceMinor: item.price,
         priceLabel: item.price === null ? formatPrice(item) : exactPrice(item.price),
         year: item.year, km: item.km, fuel: item.features.fuel ?? null,
+        sourceUrl: item.sourceUrl, observedAt: item.observedAt, dateKind: item.dateKind,
       };
       return item ? { status: "available", label: item.label, year: item.year, price: formatPrice(item) }
         : { status: "missing" };

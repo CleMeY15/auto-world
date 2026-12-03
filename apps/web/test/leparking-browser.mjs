@@ -139,6 +139,15 @@ try {
         await expect(page.locator("#catalogue-results li")).toHaveCount(1);
         await expect(page.locator("#catalogue-results")).toContainText("Renault Zoé");
         await page.goto(base + "/catalogue?source=leparking");
+        const choices = page.getByRole("checkbox", { name: /^Comparer ·/ });
+        await choices.nth(0).check();
+        await choices.nth(1).check();
+        await page.getByRole("button", { name: "Comparer les offres" }).click();
+        const compared = page.locator('[data-comparison-source="lp-00000000"]');
+        await expect(compared).toHaveAccessibleName(/Voir l’annonce d’origine \(via Le Parking\).*Le Parking · N° 00000000/);
+        await expect(compared).toHaveAttribute("href", rows[0].original_url);
+        await expect(compared).toHaveAttribute("rel", "noopener noreferrer nofollow");
+        await page.goto(base + "/catalogue?source=leparking");
         await first.press("Enter");
         const origin = page.getByRole("link", { name: /Voir l'annonce d'origine · Garage <Témoin>/ });
         await expect(origin).toHaveAttribute("href", rows[0].original_url);

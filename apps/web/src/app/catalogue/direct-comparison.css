@@ -1,0 +1,8 @@
+.direct-selection { margin-block: 1rem; border-block-end: 1px solid var(--aw-color-border); padding-block-end: 1rem; }
+.direct-selection p { margin-block: .5rem; color: var(--aw-color-text-muted); }
+.direct-selection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.direct-selection-actions > span { flex: 1 1 12rem; }
+.direct-choice { align-self: start; margin: .25rem .75rem; min-block-size: 44px; }
+
+.direct-requires-scripts { display: none; }
+@media (scripting: none) { .direct-requires-scripts { display: block; } }
