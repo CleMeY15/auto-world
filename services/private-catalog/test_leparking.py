@@ -121,7 +121,15 @@ class GrantTests(TestCase):
     def test_real_node_policy_and_cache_deadline(self):
         import json
         import shutil
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Real grant check requires Node.js >= 22.18 (node absent)")
+        version = subprocess.check_output([node, "--version"], text=True).strip()
+        if tuple(map(int, version.lstrip("v").split(".")[:2])) < (22, 18):
+            self.skipTest(f"Real grant check requires Node.js >= 22.18 (found {version})")
         package = catalog.GRANT_CHECK.parents[1]
+        if not (package / "dist/index.js").is_file():
+            self.skipTest("Real grant check requires built source-registry/dist/index.js")
         with tempfile.TemporaryDirectory() as temp, patch.object(catalog, "_parking_cache", None):
             root = Path(temp)
             (root / "bin").mkdir()
