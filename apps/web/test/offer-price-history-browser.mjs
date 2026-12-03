@@ -46,7 +46,7 @@ export async function checkOfferPriceHistory({ page, base, name, inspect, setHis
     await expect(section).toContainText("Connexion interrompue");
     await section.getByRole("button").click();
     await expect(section.getByText("Connexion interrompue.", { exact: false })).toBeVisible();
-    await context.setOffline(false); await section.getByRole("button").click();
+    await context.setOffline(false);
     await expect(section.locator("li")).toHaveCount(2);
     const gate = Promise.withResolvers(), entered = Promise.withResolvers();
     const hold = async route => { entered.resolve(); await gate.promise; await route.continue().catch(() => {}); };
@@ -93,9 +93,11 @@ export async function checkOfferPriceHistory({ page, base, name, inspect, setHis
       }, offset);
       setHistory({ ...payload, expiresAt: utc(Date.now() + 1800),
         records: [{ ...payload.records[1], at: utc(Date.now() - 60000) }] });
+      const beforeExpiry = calls;
       await cycle();
       await expect(section.locator("li")).toHaveCount(1);
-      await expect(section).toContainText("Lecture momentanément indisponible.");
+      await expect(section.getByRole("button", {name:"Actualiser"})).toBeVisible();
+      await expect.poll(() => calls).toBe(beforeExpiry + 2);
       await expect(section.locator("ol")).toHaveCount(0);
     }
     await page.evaluate(() => { globalThis.Date.now = globalThis.originalHistoryNow; });
@@ -104,11 +106,11 @@ export async function checkOfferPriceHistory({ page, base, name, inspect, setHis
     const slowReceiptStarted = page.waitForRequest("**/catalogue/favoris/lecture", { timeout: 5000 });
     const slowReceipt = async route => { await slowReceiptRelease.promise; await route.continue(); };
     await page.route("**/catalogue/favoris/lecture", slowReceipt);
-    setHistory(() => ({ ...payload, expiresAt: utc(Date.now() + 700) }));
+    setHistory({ ...payload, expiresAt: utc(Date.now() + 700) });
     await cycle(); await slowReceiptStarted;
     await page.waitForTimeout(900);
     slowReceiptRelease.resolve();
-    await expect(section).toContainText("Lecture momentanément indisponible.");
+    await expect(section).toContainText("Ces prix ont expiré");
     await expect(section.locator("ol")).toHaveCount(0);
     await page.unroute("**/catalogue/favoris/lecture", slowReceipt);
     // Expiration alone does not silently reload an old snapshot.

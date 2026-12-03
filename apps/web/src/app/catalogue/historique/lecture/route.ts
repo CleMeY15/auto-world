@@ -1,6 +1,6 @@
 import { historyForClient } from "../../../../catalogue/offer-price-history";
 import { validScope } from "../../../../catalogue/favorites";
-import { isListingId } from "../../../../catalogue/listing-id";
+import { isParkingId, isListingId } from "../../../../catalogue/listing-id";
 import { privateCatalogEnabled } from "../../../../catalogue/mode";
 import { fetchOfferHistory } from "../../../../catalogue/reader";
 
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } catch { return reject(400); }
   if (input?.scope !== scope) return reject(403);
-  if (Object.keys(input).length !== 2 || !isListingId(input.id)) return reject(400);
+  if (Object.keys(input).length !== 2 || !isListingId(input.id) || isParkingId(input.id)) return reject(400);
   try {
     const history = await fetchOfferHistory(input.id);
     return history ? Response.json(historyForClient(history), { headers }) : reject(409);

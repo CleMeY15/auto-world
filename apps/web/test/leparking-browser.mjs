@@ -11,7 +11,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { makeCatalogueRows, modelsByBrand, filterOptions } from "./fixtures/private-catalog.mjs";
 
 const rows = ["00000000","00000001"].map((id, i) => ({
-  source_listing_id: "lp-" + id, original_url: `https://www.leparking.fr/tools/${id}/0/L/P.html`,
+  offer_price_history: true, source_listing_id: "lp-" + id, original_url: `https://www.leparking.fr/tools/${id}/0/L/P.html`,
   detail_url: `https://www.leparking.fr/voiture-occasion-detail/fiche-synthetique/${id}.html`,
   title: i ? "Renault Zoé" : "Peugeot 208 Allure", brand: i ? "Renault" : "Peugeot", model: i ? "Zoé" : "208",
   version: i ? null : "Allure", fuel: "Électrique", gearbox: "Automatique", price_amount_minor: i ? null : 1890000,
@@ -148,6 +148,10 @@ try {
         await expect(compared).toHaveAttribute("href", rows[0].original_url);
         await expect(compared).toHaveAttribute("rel", "noopener noreferrer nofollow");
         await page.goto(base + "/catalogue?source=leparking");
+        let historyPosts = 0;
+        page.on("request", req => {
+          if (req.method() === "POST" && req.url().endsWith("/catalogue/historique/lecture")) historyPosts++;
+        });
         await first.press("Enter");
         const origin = page.getByRole("link", { name: /Voir l'annonce d'origine · Garage <Témoin>/ });
         await expect(origin).toHaveAttribute("href", rows[0].original_url);
@@ -162,6 +166,12 @@ try {
         await expect(page.locator('time[datetime="2026-12-01"]')).toHaveText("1 décembre 2026");
         await expect(page.locator('time[datetime="2026-12-02T00:00:00Z"]')).toHaveText("2 décembre 2026");
         await capture("photo");
+        await expect(page.locator(".offer-history")).toHaveCount(0);
+        assert.equal(historyPosts, 0);
+        const invalidHistory = await context.request.post(base + "/catalogue/historique/lecture", {
+          data: { scope: "a".repeat(64), id: rows[0].source_listing_id },
+        });
+        assert.equal(invalidHistory.status(), 400);
         await page.getByRole("button", { name: /Favori · Peugeot/ }).click();
         await expect(page.getByRole("button", { name: /Favori · Peugeot/ })).toHaveAttribute("aria-pressed", "true");
         await page.getByRole("link", { name: "Annonce suivante" }).click();

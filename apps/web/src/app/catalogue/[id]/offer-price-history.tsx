@@ -8,7 +8,7 @@ import { useFavorites } from "../favorites";
 import "./offer-price-history.css";
 
 const date = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" });
-type State = "loading" | "error" | "offline" | "missing" | VisibleOfferHistory;
+type State = "loading" | "error" | "offline" | "expired" | "missing" | VisibleOfferHistory;
 
 export function OfferPriceHistory({ id }: { id: string }) {
   const { scope } = useFavorites();
@@ -28,6 +28,7 @@ export function OfferPriceHistory({ id }: { id: string }) {
     let pending: AbortController | undefined;
     paused.current = document.hidden;
     let expiry: number | undefined;
+    let autoRefreshed = false;
     let windowBlurred = false;
     function clear() {
       pending?.abort();
@@ -37,7 +38,14 @@ export function OfferPriceHistory({ id }: { id: string }) {
     }
     function expire(at: number) {
       const remaining = at - performance.now();
-      if (remaining <= 0) { clear(); setState("error"); }
+      if (remaining <= 0) {
+        clear();
+        setState("expired");
+        if (!autoRefreshed) {
+          autoRefreshed = true;
+          void read(true);
+        }
+      }
       else expiry = window.setTimeout(() => expire(at), Math.min(remaining, 2_000_000_000));
     }
     async function confirmSession(signal: AbortSignal) {
@@ -49,8 +57,8 @@ export function OfferPriceHistory({ id }: { id: string }) {
       }
       return matches;
     }
-    async function read() {
-      clear();
+    async function read(afterExpiry = false) {
+      if (!afterExpiry) clear();
       if (!content || !section?.open || paused.current || document.hidden) return;
       if (!content.querySelector("[data-history-evidence]")) content.hidden = false;
       if (!navigator.onLine) { setState("offline"); return; }
@@ -76,11 +84,11 @@ export function OfferPriceHistory({ id }: { id: string }) {
         const history = readVisibleOfferHistory(payload, id);
         // Charge all request and final-receipt latency against the server lifetime.
         const deadline = started + history.validForMs;
-        if (deadline <= performance.now()) throw new Error("expired_offer_history");
+        if (deadline <= performance.now()) { expire(deadline); return; }
         setState(history);
         expire(deadline);
       } catch {
-        if (!controller.signal.aborted) setState(navigator.onLine ? "error" : "offline");
+        if (!controller.signal.aborted) setState(navigator.onLine ? afterExpiry ? "expired" : "error" : "offline");
       }
     }
     function pause() { paused.current = true; clear(); }
@@ -98,13 +106,14 @@ export function OfferPriceHistory({ id }: { id: string }) {
         resume();
       }
     }
-    function refresh() { void read(); }
+    function refresh() { autoRefreshed = false; void read(); }
     retry.current = refresh;
     section.addEventListener("toggle", refresh);
     window.addEventListener("blur", blur);
     window.addEventListener("pagehide", pause);
     window.addEventListener("focus", focus);
     window.addEventListener("pageshow", restore);
+    window.addEventListener("online", refresh);
     window.addEventListener("offline", refresh);
     document.addEventListener("visibilitychange", visibility);
     if (section.open) refresh();
@@ -116,6 +125,7 @@ export function OfferPriceHistory({ id }: { id: string }) {
       window.removeEventListener("pagehide", pause);
       window.removeEventListener("focus", focus);
       window.removeEventListener("pageshow", restore);
+      window.removeEventListener("online", refresh);
       window.removeEventListener("offline", refresh);
       document.removeEventListener("visibilitychange", visibility);
     };
@@ -125,6 +135,8 @@ export function OfferPriceHistory({ id }: { id: string }) {
     <summary>Historique des prix</summary>
     <div ref={panel} aria-live="polite">
       {state === "loading" && <p className="history-loading">Lecture des enregistrements…</p>}
+      {state === "expired" && <p>Ces prix ont expiré.{" "}
+        <button type="button" className="site-nav" onClick={() => retry.current()}>Actualiser</button></p>}
       {state === "missing" && <p>Enregistrements indisponibles pour cette offre.</p>}
       {(state === "offline" || state === "error") && <p>{state === "offline" ? "Connexion interrompue." : "Lecture momentanément indisponible."}
         {" "}<button type="button" className="site-nav" onClick={() => retry.current()}>Réessayer</button></p>}

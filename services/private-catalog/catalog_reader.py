@@ -258,8 +258,11 @@ def read_history(cursor, grant, primary):
     cursor.execute(HISTORY.read_text(encoding="utf-8"), {**grant, "listing_id": primary["source_listing_id"],
                    "primary_at": primary["record_at"], "primary_kind": primary["record_time_kind"]})
     rows = cursor.fetchall()
-    if not rows or rows[0]["primary_deadline"] is None:
+    if not rows or rows[0]["primary_deadline"] is None or not any(
+            row["record_at"] == primary["record_at"] and row["kind"] == primary["record_time_kind"]
+            and row["cents"] == primary["price_amount_minor"] for row in rows):
         raise CatalogUnavailable("history_primary_unconfirmed")
+    # The 51st row supports the truncation claim, so its deadline also bounds the response.
     deadline = min(rows[0]["primary_deadline"], *(row["deadline"] for row in rows))
     def utc(value):
         return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
@@ -291,6 +294,11 @@ def query_listings(grant, listing_id, count, search, filters, *, history=False):
                 return [] if history else [listing(row) for row in rows]
     except (psycopg2.Error, OSError):
         raise CatalogUnavailable("postgres_unavailable") from None
+
+
+_parking_cache = None
+PARKING_LABELS = {"electrique": "Électrique", "ethanol": "Éthanol", "citroen": "Citroën",
+                  "gpl": "GPL", "gnv": "GNV", "bmw": "BMW", "suv": "SUV"}
 
 
 def parking_choices(grant):
