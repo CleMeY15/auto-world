@@ -1,0 +1,136 @@
+import http from "node:http";
+import { mock } from "node:test";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import assert from "node:assert/strict";
+import next from "next";
+import { chromium, webkit, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { makeCatalogueRows, modelsByBrand, filterOptions } from "./fixtures/private-catalog.mjs";
+
+const rows = ["00000000","00000001"].map((id, i) => ({
+  source_listing_id: "lp-" + id, original_url: `https://www.leparking.fr/tools/${id}/0/L/P.html`,
+  detail_url: `https://www.leparking.fr/voiture-occasion-detail/fiche-synthetique/${id}.html`,
+  title: i ? "Renault Zoé" : "Peugeot 208 Allure", brand: i ? "Renault" : "Peugeot", model: i ? "Zoé" : "208",
+  version: i ? null : "Allure", fuel: "Électrique", gearbox: "Automatique", price_amount_minor: 1890000,
+  old_price_minor: 1990000, year: 2022, mileage_km: 24500, sponsored: !i, color: "Bleu",
+  country_name: "France", region: "Occitanie", postal_code: "31000", body: "Citadine", engine: "100 kW",
+  published_on: "2026-12-01", seller_site: "Garage <Témoin>", observed_at: "2026-12-03T00:00:00Z",
+  images: i ? [] : ["https://cloud.leparking.fr/synthetique.svg"],
+}));
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420">
+<rect width="640" height="420" fill="#d9e3e9"/><rect y="270" width="640" height="150" fill="#b9c9cd"/>
+<path d="M92 232l40-21 52-56q12-12 37-12h122q21 0 42 17l59 48 69 14q20 4 22 22l2 28H93z" fill="#35637a"/>
+<path d="M201 159h66v49h-111zm80 0h61l59 49H281z" fill="#bfd7de"/>
+<g fill="#273640"><circle cx="175" cy="266" r="37"/><circle cx="449" cy="266" r="37"/></g>
+<g fill="#acbdc4"><circle cx="175" cy="266" r="18"/><circle cx="449" cy="266" r="18"/></g></svg>`;
+const output = new URL("../../../docs/validation/TASK-0213-captures/", import.meta.url);
+await mkdir(output, { recursive: true });
+const dir = await mkdtemp(join(tmpdir(), "parking-browser-"));
+const socket = join(dir, "reader.sock");
+let failed = false;
+const reader = http.createServer((req, res) => {
+  const url = new URL(req.url, "http://localhost");
+  const leboncoin = makeCatalogueRows()[0];
+  if (url.pathname === "/internal/catalog/" + leboncoin.source_listing_id) return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(leboncoin));
+  if (url.pathname === "/internal/catalog") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+    dataset: "autoworld/leboncoin", brands: Object.keys(modelsByBrand), modelsByBrand, filterOptions, items: [leboncoin], next_cursor: null,
+  }));
+  if (failed) return res.writeHead(503).end();
+  const body = url.pathname === "/internal/leparking"
+    ? { dataset: "autoworld/leparking", brands: Object.keys(modelsByBrand), modelsByBrand, filterOptions,
+      items: rows.slice(0, Number(url.searchParams.get("limit"))), next_cursor: null }
+    : rows.find(item => url.pathname === "/internal/leparking/" + item.source_listing_id);
+  if (!body) return res.writeHead(404).end();
+  res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
+});
+await new Promise(resolve => reader.listen(socket, resolve));
+const get = http.get;
+const transport = mock.method(http, "get", (options, ...args) =>
+  get(options.socketPath === "/run/aw-private-catalog/reader.sock" ? { ...options, socketPath: socket } : options, ...args));
+process.env.AUTOFIND_PRIVATE_CATALOG = "1";
+const app = next({ dir: fileURLToPath(new URL("../", import.meta.url)), dev: false });
+await app.prepare();
+const handle = app.getRequestHandler();
+const server = http.createServer((req, res) => {
+  req.headers["x-aw-favorites-scope"] = "a".repeat(64);
+  return handle(req, res);
+});
+await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+const base = "http://127.0.0.1:" + server.address().port;
+try {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      for (const width of [390,1440]) {
+        const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 960 }, locale: "fr-FR" });
+        if (engine === chromium) await context.addInitScript(() => {
+          globalThis.parkingPaint = { cls: 0, lcp: 0 };
+          new globalThis.PerformanceObserver(list => {
+            for (const entry of list.getEntries()) if (!entry.hadRecentInput) globalThis.parkingPaint.cls += entry.value;
+          }).observe({ type: "layout-shift", buffered: true });
+          new globalThis.PerformanceObserver(list => {
+            for (const entry of list.getEntries()) globalThis.parkingPaint.lcp = entry.startTime;
+          }).observe({ type: "largest-contentful-paint", buffered: true });
+        });
+        const page = await context.newPage();
+        await page.route("**/*", route => {
+          if (route.request().url().startsWith(base + "/")) return route.continue();
+          if (route.request().url() === rows[0].images[0]) return route.fulfill({ contentType: "image/svg+xml", body: svg });
+          return route.abort();
+        });
+        async function capture(name) {
+          assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth), true);
+          const audit = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze();
+          assert.deepEqual(audit.violations.map(v => v.id), []);
+          if (engine !== chromium) return;
+          const paint = await page.evaluate(() => globalThis.parkingPaint);
+          assert.ok(paint.cls <= 0.1 && paint.lcp > 0 && paint.lcp < 2500, JSON.stringify(paint));
+          console.log(name, width, paint);
+          await page.screenshot({ fullPage: true, path: fileURLToPath(new URL(width + "-" + name + ".png", output)) });
+        }
+        await page.goto(base + "/catalogue");
+        await expect(page.getByRole("link", { name: "Consulter Le Parking" })).toBeVisible();
+        const response = await page.goto(base + "/catalogue?source=leparking");
+        assert.match(response.headers()["content-security-policy"], /https:\/\/cloud\.leparking\.fr/);
+        const first = page.getByRole("link", { name: /Peugeot 208 Allure/ });
+        await expect(first).toHaveAttribute("href", /\/catalogue\/1\?source=leparking/);
+        await capture("liste");
+        await first.press("Enter");
+        const origin = page.getByRole("link", { name: /Voir l'annonce d'origine · Garage <Témoin>/ });
+        await expect(origin).toHaveAttribute("href", rows[0].original_url);
+        await expect(page.getByRole("link", { name: "Fiche Le Parking" })).toHaveAttribute("href", rows[0].detail_url);
+        await expect(origin).toHaveAttribute("rel", "noopener noreferrer nofollow");
+        await expect(page.locator("del")).toBeVisible();
+        await page.locator(".catalogue-photo-frame img").evaluate(image => image.decode());
+        await capture("photo");
+        await page.getByRole("link", { name: "Annonce suivante" }).click();
+        await expect(page.getByText("Aucune photo disponible")).toBeVisible();
+        await capture("sans-photo");
+        failed = true;
+        assert.equal((await page.reload()).status(), 503);
+        await expect(page.getByRole("heading", { name: "Annonce indisponible" })).toBeVisible();
+        await capture("erreur");
+        await page.goto(base + "/catalogue?html=1");
+        await expect(page.locator('[data-catalog-dataset="autoworld/leboncoin"] li')).toHaveCount(1);
+        await expect(page.getByRole("link", { name: "Consulter Le Parking" })).toHaveCount(0);
+        failed = false;
+        await page.goto(base + "/catalogue/favoris?comparer=" + makeCatalogueRows()[0].source_listing_id + ",lp-00000000");
+        await expect(page.getByRole("table", { name: "Caractéristiques publiées" })).toContainText("Peugeot 208 Allure");
+        await context.close();
+        console.log(engine.name(), width, "liste, photo, sans photo, erreur OK");
+      }
+    } finally { await browser.close(); }
+  }
+} catch (error) {
+  process.exitCode = 1;
+  console.error(error);
+} finally {
+  server.closeAllConnections();
+  reader.closeAllConnections();
+  transport.mock.restore();
+  await Promise.all([new Promise(resolve => server.close(resolve)), new Promise(resolve => reader.close(resolve)), app.close()]);
+  await rm(dir, { recursive: true, force: true });
+}

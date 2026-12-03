@@ -3,9 +3,23 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Banner, Button, Skeleton } from "@auto-world/design-system";
 import { favoriteIds, selectionKey, type FavoriteRow } from "../../../catalogue/favorites";
+import { documentId, isParkingId } from "../../../catalogue/listing-id";
 import { sessionMatches } from "../../../catalogue/session-receipt";
 import { FavoriteNotice, useFavorites } from "../favorites";
 import { Comparison } from "./comparison";
+
+function favoriteHref(id: string, query: string) {
+  const criteria = new URLSearchParams(query);
+  const parking = isParkingId(id);
+  if (criteria.has("source") !== parking) {
+    criteria.delete("after");
+    criteria.delete("trail");
+  }
+  if (parking) criteria.set("source", "leparking");
+  else criteria.delete("source");
+  criteria.set("depuis", "favoris");
+  return `/catalogue/${documentId(id)}?${criteria}`;
+}
 
 function Loading() {
   return <div role="status"><p>Chargement des favoris…</p><Skeleton className="catalogue-loading-tools" /></div>;
@@ -97,7 +111,7 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
         otherIndex !== index && other.status === "available" && other.label === row.label);
       const displayTitle = sameTitle ? `${title} · N° ${id}` : title;
       return <li key={id}><div>{row.status === "available"
-        ? <><a className="site-nav" href={`/catalogue/${id}?${query ? query + "&" : ""}depuis=favoris`}>{displayTitle}</a>
+        ? <><a className="site-nav" href={favoriteHref(id, query)}>{displayTitle}</a>
           <p>{[row.year, row.price].filter(Boolean).join(" · ")}</p></>
         : <strong>{title}</strong>}</div>
         <div className="favorite-select-row">

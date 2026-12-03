@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { Button } from "@auto-world/design-system";
 
-function Photograph({ url, alt, onSwipe }: { url: string; alt: string; onSwipe?: (step: number) => void }) {
+function Photograph({ url, alt, source, onSwipe }: { url: string; alt: string; source: string; onSwipe?: (step: number) => void }) {
   const touchStart = useRef<{ id: number; x: number; y: number } | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "failed" | "offline">("loading");
@@ -47,11 +47,11 @@ function Photograph({ url, alt, onSwipe }: { url: string; alt: string; onSwipe?:
           onError={unavailable} />
       </>}
     </div>
-    <a className="site-nav" href={url} rel="external noreferrer" referrerPolicy="no-referrer">Ouvrir cette photo sur Leboncoin</a>
+    <a className="site-nav" href={url} rel="external noreferrer" referrerPolicy="no-referrer">Ouvrir cette photo sur {source}</a>
   </>;
 }
 
-export function PhotoGallery({ photos, label }: { photos: readonly string[]; label: string }) {
+export function PhotoGallery({ photos, label, source = "Leboncoin" }: { photos: readonly string[]; label: string; source?: string }) {
   const [index, setIndex] = useState(0);
   const url = photos[index];
   function move(step: number) {
@@ -61,8 +61,8 @@ export function PhotoGallery({ photos, label }: { photos: readonly string[]; lab
   if (!url) return null;
   return <div id="catalogue-gallery-view" className="catalogue-gallery">
     <figure>
-      <figcaption aria-live="polite" aria-atomic="true">Photo {index + 1} sur {photos.length} · Leboncoin</figcaption>
-      <Photograph key={url} url={url} alt={`${label}, photo ${index + 1}`} onSwipe={photos.length > 1 ? move : undefined} />
+      <figcaption aria-live="polite" aria-atomic="true">Photo {index + 1} sur {photos.length} · {source}</figcaption>
+      <Photograph source={source} key={url} url={url} alt={`${label}, photo ${index + 1}`} onSwipe={photos.length > 1 ? move : undefined} />
       {photos.length > 1 && <div role="group" aria-label="Navigation entre les photos" className="catalogue-photo-controls"
         onKeyDown={event => {
           if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;

@@ -91,6 +91,7 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
         if (input.value) input.value = String(input.valueAsNumber);
       }
     }}>
+    {criteria.source && <input type="hidden" name="source" value={criteria.source} />}
     {criteria.html && <input type="hidden" name="html" value="1" />}
     {criteria.sort && <input type="hidden" name="sort" value={criteria.sort} />}
     {criteria.q && <input type="hidden" name="q" value={criteria.q} />}

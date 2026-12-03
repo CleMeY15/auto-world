@@ -1,4 +1,4 @@
-import { isListingId } from "./listing-id.ts";
+import { isListingId, documentId } from "./listing-id.ts";
 
 export function resultPageIds(raw: unknown, current: string, limit: number): string[] | null {
   if (typeof raw !== "string" || raw.length > 21 * limit) return null;
@@ -24,5 +24,6 @@ export function resultHref(path: string, search: string, hash: string, ids?: str
     return !new URLSearchParams(pair).has("parcours");
   }).join("&");
   const query = ids ? criteria + (criteria ? "&" : "") + "parcours=" + ids : criteria;
-  return path + (query ? "?" + query : "") + hash;
+  const document = path.replace(/\/lp-[A-Z0-9]{8}$/u, match => "/" + documentId(match.slice(1)));
+  return document + (query ? "?" + query : "") + hash;
 }

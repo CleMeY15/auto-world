@@ -26,6 +26,10 @@ export default {
         { key: "Content-Security-Policy", value: "img-src 'self' https://img.leboncoin.fr/api/v1/lbcpb1/images/" },
       ],
     }, {
+      source: "/catalogue/:path*",
+      has: [{ type: "query", key: "source", value: "leparking" }],
+      headers: [{ key: "Content-Security-Policy", value: "img-src 'self' https://cloud.leparking.fr https://img.leparking.fr" }],
+    }, {
       source: "/carte-grise",
       headers: [{ key: "X-DNS-Prefetch-Control", value: "off" }],
     }, {

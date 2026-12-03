@@ -1,0 +1,13 @@
+# ADR-0046 · Deux sources dans le catalogue membre
+
+Proposition pour TASK-0213, 3 décembre 2026.
+
+Le catalogue ouvre la liste Leboncoin historique. Une lecture Le Parking indépendante fait apparaître le lien « Consulter Le Parking » dès qu’une annonce peut être affichée. La liste `/catalogue?source=leparking` interroge uniquement la vue `aw_leparking.catalogue`. Une erreur de droit, de registre ou de base sur cette voie laisse la liste Leboncoin utilisable.
+
+Le frontal privé admet des chemins de fiche décimaux positifs. Pour Le Parking, le chemin contient un plus la valeur en base 36 des huit caractères, et la requête porte `source=leparking`. Ainsi `00000000` donne `/catalogue/1?source=leparking`. Les huit positions tiennent dans un entier JavaScript exact. La clé de session et du lecteur est `lp-00000000`. Cette clé conserve les zéros et distingue les sources dans les favoris et comparaisons mixtes. Les recherches sauvegardées et partagées conservent la source.
+
+Chaque source applique ses filtres avant la limite. Le Parking combine recherche par mots, marque/modèle, caractéristiques disponibles, prix, année, kilométrage et présence de photo admise. Un critère exigeant une caractéristique absente ne donne aucun résultat. La pagination conserve le tri demandé, les inconnues en dernier et l’identifiant en départage. Le curseur et son historique appartiennent à une seule source.
+
+Le registre de **publication privée** reprend la genèse désactivée de la source puis deux événements de configuration et d’activation. Il est livré dans le sous-répertoire `data/private-catalog` pour que le lecteur et le connecteur puissent évoluer indépendamment. Le contrôle évalue à chaque requête le droit consommateur FR, les champs et le mode média par référence. La décision repose sur la déclaration ADS4ALL du propriétaire du 2 décembre pour le catalogue produit et sa demande d’affichage du 3. La fenêtre de réexamen choisie pour cette livraison expire le 3 janvier 2027 à 00:00 UTC. La politique de lecture limite les observations à trente jours et aux observations depuis le 2 décembre. Ces plafonds sont des choix d’exploitation. La révocation du SELECT sur la vue ferme immédiatement les nouvelles lectures, y compris les favoris. Aucun fichier root supplémentaire.
+
+Les textes de tiers restent des valeurs texte React. Le navigateur ouvre le lien d’origine validé contre l’identifiant, sans référent ni accès à la fenêtre d’origine. Les photos sont chargées directement depuis les deux hôtes HTTPS admis sur les documents Le Parking. Le lecteur ne contacte aucun de ces hôtes. Le rôle, la transaction en lecture seule et les délais du lecteur sont communs.

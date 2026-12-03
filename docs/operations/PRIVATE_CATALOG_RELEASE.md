@@ -87,3 +87,28 @@ Pour qualifier le premier frontal qui transmet la portée des favoris, utiliser 
 Sur une recherche filtrée et triée, suivre deux pages, ouvrir une fiche, revenir aux résultats puis remonter deux pages au clavier. Contrôler le retour depuis une dernière page devenue vide. Sans JavaScript, le lien du squelette ouvre la version HTML complète. La page précédente est disponible dans la limite des huit derniers départs portés par l’URL. Les anciens liens directs permettent de revenir au début. Le lecteur reçoit uniquement la fenêtre active et revérifie les lots à chaque lecture.
 
 La qualification locale utilise des fixtures. La recette hébergée relève de la procédure de publication existante. Les compteurs HTTP de statut et de durée suffisent pour ce parcours. La restauration utilise la révision intégrée précédente, sans migration. Pour rouvrir un lien de cette version après restauration, retirer les paramètres web `trail` et `html` en conservant les critères et `after`.
+
+## TASK-0213 · Activation privée de Le Parking
+
+1. Faire relire la révision de la PR et son registre privé par le pilote. Le propriétaire fusionne dans `main`. Relever le SHA fusionné et le SHA/build actuellement servi avec `autofind-release status`. Pour **ce SHA de main**, vérifier la réussite de `ci.yml`, `tooling-compatibility.yml` et `prototype-web.yml` avec `gh run list --branch main --commit "$sha" --json workflowName,status,conclusion,url`. Le pilote confirme que la fenêtre de la politique est encore ouverte. La vue doit déjà fournir le contrat enrichi de TASK-0212.
+2. Sur la base `autoworld`, le propriétaire SQL du schéma et de la vue exécute la transaction ci-dessous. Aucun droit sur les tables, aucun nouveau fichier dans `/etc`, aucune installation root ni modification du publisher. Les trois fichiers de publication Leboncoin existants gardent leur cycle indépendant.
+
+   ```sql
+   BEGIN;
+   GRANT USAGE ON SCHEMA aw_leparking TO af_rust_export_reader;
+   GRANT SELECT ON aw_leparking.catalogue TO af_rust_export_reader;
+   COMMIT;
+   ```
+
+3. Depuis le compte délégué `autoworld`, lancer `sudo systemctl start aw-private-prepare.service`. Vérifier `systemctl show aw-private-prepare.service -p Result -p ExecMainStatus` (success, 0), le SHA candidat dans le reçu et la sonde de recette existante. Puis lancer `sudo systemctl start aw-private-publish.service`, vérifier les mêmes propriétés sur cette unité et le SHA/build servi avec `autofind-release status`.
+4. Sans session, ouvrir `/catalogue?source=leparking` et vérifier la demande de connexion. En session membre, ouvrir le catalogue, vérifier une fiche Leboncoin connue puis suivre « Consulter Le Parking ». Filtrer, changer de page, ouvrir une fiche et vérifier la photo, l’attribution, l’URL d’origine et la fiche secondaire lorsqu’elle est fournie. Confirmer le nouvel onglet et la conservation des filtres au retour. Ajouter un favori de chaque source et ouvrir la comparaison. Conserver SHA, build et verdicts dans le reçu de recette.
+5. Pour retirer Le Parking, le même administrateur SQL exécute la transaction suivante. Vérifier en session neuve que le lien de découverte disparaît, qu’une ancienne URL Le Parking ne livre plus les données et qu’une fiche Leboncoin fonctionne toujours.
+
+   ```sql
+   BEGIN;
+   REVOKE SELECT ON aw_leparking.catalogue FROM af_rust_export_reader;
+   REVOKE USAGE ON SCHEMA aw_leparking FROM af_rust_export_reader;
+   COMMIT;
+   ```
+
+6. Si un retour applicatif est nécessaire après une bascule acceptée, préparer une PR de revert de TASK-0213 depuis `main` (pour un merge commit, `git revert -m 1 "$sha"`, pour un squash, `git revert "$sha"`). Faire fusionner le revert par le propriétaire, puis rejouer les étapes 1, 3 et le contrôle Leboncoin de l’étape 4. Pendant une bascule en échec, utiliser la restauration transactionnelle décrite plus haut. La révocation SQL reste effective dans les deux cas.

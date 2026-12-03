@@ -1,10 +1,11 @@
-import { isListingId } from "./listing-id.ts";
+import { isListingId, isParkingId, documentId } from "./listing-id.ts";
 import { sortLabels, type CatalogSort, flagKeys, numericFilterLimits, optionKeys, type FlagKey, type NumericFilter, type OptionKey } from "./filters.ts";
 
 type Query = Readonly<Record<string, string | string[] | undefined>>;
 const numericFilters = Object.keys(numericFilterLimits) as NumericFilter[];
 const textFilters = ["model", ...optionKeys] as const;
 export type PageWindow = {
+  readonly source?: "leparking";
   readonly html?: 1;
   readonly after?: string;
   readonly trail?: readonly string[];
@@ -41,9 +42,10 @@ export function previousWindow(window: PageWindow): PageWindow | null {
 }
 export const maxQueryLength = 80;
 export function pageWindow(query: Query): PageWindow | null {
-  const allowed = ["after", "trail", "html", "sort", "limit", "q", "brand", ...textFilters, ...flagKeys, ...numericFilters];
+  const allowed = ["source", "after", "trail", "html", "sort", "limit", "q", "brand", ...textFilters, ...flagKeys, ...numericFilters];
   if (Object.keys(query).some(key => !allowed.includes(key))) return null;
   if (query.html !== undefined && query.html !== "1") return null;
+  if (query.source !== undefined && query.source !== "leparking") return null;
   const after = query.after;
   const limit = query.limit ?? "20";
   const rawQuery = query.q ?? "";
@@ -52,13 +54,14 @@ export function pageWindow(query: Query): PageWindow | null {
   const sort = query.sort ?? "default";
   if (typeof sort !== "string" || !Object.hasOwn(sortLabels, sort)) return null;
   const order = sort as CatalogSort;
-  if (after !== undefined && !validCursor(after, order)) return null;
+  if (after !== undefined && (!validCursor(after, order) || isParkingId(after.split("~").at(-1)) !== Boolean(query.source))) return null;
   let trail: string[] | undefined;
   if (query.trail !== undefined) {
     if (!after || typeof query.trail !== "string" || query.trail.length > maxPreviousPages * 64) return null;
     trail = query.trail.split(",");
     if (trail.length > maxPreviousPages || new Set([...trail, after]).size !== trail.length + 1
-      || !trail.every((cursor, index) => index === 0 && cursor === "first" || validCursor(cursor, order))) return null;
+      || !trail.every((cursor, index) => index === 0 && cursor === "first" || (validCursor(cursor, order)
+        && isParkingId(cursor.split("~").at(-1)) === Boolean(query.source)))) return null;
   }
   if (typeof limit !== "string" || !/^(?:[1-9][0-9]?|100)$/u.test(limit)) return null;
   const brand = query.brand;
@@ -93,10 +96,11 @@ export function pageWindow(query: Query): PageWindow | null {
     const lower = bounds[min], upper = bounds[max];
     if (lower !== undefined && upper !== undefined && lower > upper) return null;
   }
-  return { after, ...(query.html ? { html: 1 } : {}), ...(trail ? { trail } : {}), ...(order === "default" ? {} : { sort: order }), limit: Number(limit), ...(q ? { q } : {}), ...(brand ? { brand } : {}), ...labels, ...flags, ...bounds };
+  return { after, ...(query.source ? { source: query.source } : {}), ...(query.html ? { html: 1 } : {}), ...(trail ? { trail } : {}), ...(order === "default" ? {} : { sort: order }), limit: Number(limit), ...(q ? { q } : {}), ...(brand ? { brand } : {}), ...labels, ...flags, ...bounds };
 }
 export function windowQuery(window: PageWindow) {
   const query = new URLSearchParams();
+  if (window.source) query.set("source", window.source);
   if (window.sort && window.sort !== "default") query.set("sort", window.sort);
   if (window.q) query.set("q", window.q);
   if (window.after) query.set("after", window.after);
@@ -111,5 +115,5 @@ export function windowPath(window: PageWindow, id?: string) {
   const query = windowQuery(window);
   if (window.html) query.set("html", "1");
   if (window.after && window.trail?.length) query.set("trail", window.trail.join(","));
-  return `/catalogue${id ? `/${id}` : ""}${query.size ? `?${query}` : ""}`;
+  return `/catalogue${id ? `/${documentId(id)}` : ""}${query.size ? `?${query}` : ""}`;
 }
