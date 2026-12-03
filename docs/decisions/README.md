@@ -27,9 +27,8 @@ Create an ADR before introducing a cross-service contract or changing a previous
 
 ## Plans under implementation
 
-- [ADR-0041 — Bibliothèque privée de membre](ADR-0041-private-member-library.md) : favoris/recherches durables sous identité Django, CAS, CSRF et rollback de révocation ; 0208 prêt en isolation, activation réelle distincte.
-
 - [ADR-0040 — Première tranche de décision acheteur](ADR-0040-buyer-decision-first-slice.md) : comparaison d’offres relues et budget préparatoire sans moteur fiscal ; réalisation 0205/0206 autorisée, revue et qualification en attente.
+- [ADR-0041 — Bibliothèque privée de membre](ADR-0041-private-member-library.md) : favoris/recherches durables sous identité Django, CAS, CSRF et rollback de révocation ; 0208 prêt en isolation, activation réelle distincte.
 - [ADR-0043 — Voie Leboncoin hors du périmètre de l'équipe T3](ADR-0043-leboncoin-stop-condition.md) : constats de l'audit ; le propriétaire garde la voie en l'état sous sa responsabilité, l'équipe ne la modifie pas.
 - [ADR-0044 — Contrat du moteur de coût d’immatriculation](ADR-0044-registration-cost-engine.md) — proposé pour revue avec les sources françaises et les cas de référence de TASK-0210.
 
