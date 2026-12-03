@@ -84,7 +84,7 @@ async function Publications({ window, search }: { window: PageWindow; search: st
             </span>
           </span>
         </ListingCard>
-        <ParkingLink url={item.parking?.detailUrl} />
+        <ParkingLink title={item.label} url={item.parking?.detailUrl} />
         <FavoriteButton id={item.id} label={item.label} />
       </li>)}</ul>
       <Pagination window={window} next={page.next} empty={false} />
@@ -97,20 +97,26 @@ async function Publications({ window, search }: { window: PageWindow; search: st
   </>;
 }
 
+async function SourceLink({ parking }: { parking: boolean }) {
+  if (!parking && !await parkingPresent().catch(() => false)) return null;
+  return <a className="site-nav" href={parking ? "/catalogue" : "/catalogue?source=leparking"}>
+        {parking ? "Consulter Leboncoin" : "Consulter Le Parking"}
+      </a>;
+}
+
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (!privateCatalogEnabled()) notFound();
   const criteria = await searchParams;
   const showLeboncoin = leboncoinCatalogueEnabled();
   if (!showLeboncoin && criteria.source !== undefined && criteria.source !== "leparking") redirect("/catalogue");
+  if (!showLeboncoin && typeof criteria.after === "string" && /^\d+$/.test(criteria.after)) redirect("/catalogue");
   const window = pageWindow(showLeboncoin ? criteria : { ...criteria, source: "leparking" });
   if (!window) notFound();
   return <>
     <header className="catalogue-intro">
       <h1>Annonces automobiles</h1>
       <p>Source des annonces · {window.source ? "Le Parking" : "Leboncoin"}</p>
-      {showLeboncoin && (window.source || await parkingPresent().catch(() => false)) && <a className="site-nav" href={window.source ? "/catalogue" : "/catalogue?source=leparking"}>
-        {window.source ? "Consulter Leboncoin" : "Consulter Le Parking"}
-      </a>}
+      {showLeboncoin && <Suspense fallback={null}><SourceLink parking={Boolean(window.source)} /></Suspense>}
     </header>
     <FavoriteNotice />
     {window.html ? <Publications window={window} search={resultSearch(criteria)} /> : <Suspense fallback={<div role="status" className="catalogue-loading">

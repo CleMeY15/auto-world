@@ -13,7 +13,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from catalog_preflight import CataloguePage, LEBONCOIN, PARKING, get, hidden_leboncoin, valid_parking_row
+from catalog_preflight import CataloguePage, LEBONCOIN, PARKING, get, hidden_leboncoin, valid_parking_row, valid_parking_url
 
 HOST = "autofind.tech"
 READER = "/run/aw-private-catalog/reader.sock"
@@ -73,6 +73,7 @@ class Page(CataloguePage):
         super().__init__()
         self.links = set()
         self.dates = set()
+        self.photos = set()
         self.feed(body.decode("utf-8"))
         self.close()
 
@@ -81,6 +82,10 @@ class Page(CataloguePage):
         attrs = dict(attrs)
         if tag == "a" and isinstance(attrs.get("href"), str):
             self.links.add(attrs["href"])
+        if tag == "button" and attrs.get("data-photo-src"):
+            self.photos.add(attrs["data-photo-src"])
+        if tag == "img":
+            self.photos.add(attrs.get("src"))
         if tag == "time":
             self.dates.add(attrs.get("datetime"))
 
@@ -113,7 +118,7 @@ def accept(reader_get, site_get):
         require(valid_parking_row(row), "Identifiant ou lien Le Parking invalide.")
         listing = reader(endpoint + "/" + identifier)
         require(listing == row, "La fiche Le Parking diffère de la liste.")
-        source = row["detail_url"]
+        source = row["detail_url"] if valid_parking_url(row) else None
         detail_path = "/catalogue/" + str(1 + int(identifier[3:], 36))
     else:
         require(isinstance(identifier, str) and re.fullmatch(r"[1-9][0-9]{0,19}", identifier),
@@ -125,6 +130,11 @@ def accept(reader_get, site_get):
                 and isinstance(listing.get("observed_at"), str) and isinstance(listing.get("images"), list),
                 "La fiche et la provenance PostgreSQL ne correspondent pas.")
         detail_path = "/catalogue/" + identifier
+    def source_present(page):
+        if source is not None:
+            return source in page.links
+        return not any("leparking.fr" in href.lower() for href in page.links)
+
     private_paths = ["/catalogue", detail_path, "/api/demo/v2/catalog"]
     if parking:
         private_paths.extend(("/catalogue/" + identifier,
@@ -151,13 +161,19 @@ def accept(reader_get, site_get):
     if parking:
         links = [href for href in results.links if href.startswith(detail_path + "?")
                  and parse_qs(urlsplit(href).query).get("source") == ["leparking"]]
-        require(source in results.links and links, "Liens de la liste Le Parking invalides.")
+        require(source_present(results) and links, "Liens de la liste Le Parking invalides.")
         detail_path = sorted(links)[0]
     status, _, body = site_get(detail_path, True)
     detail = Page(body)
-    require(status == 200 and detail.has_logout and source in detail.links
+    images = listing.get("images")
+    require(isinstance(images, list), "Références photo invalides.")
+    if parking:
+        images = [url for url in images if isinstance(url, str) and re.fullmatch(
+            r"https://(?:cloud|img)\.leparking\.fr/[A-Za-z0-9_./%~-]+", url) and not re.search(r"\.\.|%2e", url, re.I)]
+    references = detail.links if source else detail.photos
+    require(status == 200 and detail.has_logout and source_present(detail)
             and listing.get("observed_at") in detail.dates and isinstance(listing.get("observed_at"), str)
-            and isinstance(listing.get("images"), list) and all(url in detail.links for url in listing["images"]),
+            and all(url in references for url in images),
             "La fiche HTTPS, sa provenance ou ses références photo diffèrent du lecteur.")
 
     return dataset

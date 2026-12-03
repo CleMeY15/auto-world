@@ -80,7 +80,7 @@ function parkingDetailUrl(value: unknown, id: string): string | null {
   if (segments.pop() !== id + ".html" || !segments.length) return null;
   try {
     return segments.every(segment => segment !== "." && /^[\p{L}\p{M}\p{N}._~!$&'()*+,=:@%;-]+$/u.test(segment) &&
-      !/[/\\?#%\p{Cc}]/u.test(decodeURIComponent(segment))) ? value : null;
+      !/[/\\?#%\p{C}\p{Z}]/u.test(decodeURIComponent(segment).replaceAll(" ", ""))) ? value : null;
   } catch {
     return null;
   }
@@ -96,7 +96,7 @@ export function parkingPublication(row: unknown): Publication {
     return typeof value === "string" && value.trim() ? value.trim() : null;
   }
   const photos = row.images.filter((url): url is string => typeof url === "string"
-    && /^https:\/\/(?:cloud|img)\.leparking\.fr\/[A-Za-z0-9_./%~-]+$/u.test(url) && !/(?:^|\/)(?:\.|%2e){2}(?:\/|$)/iu.test(url));
+    && /^https:\/\/(?:cloud|img)\.leparking\.fr\/[A-Za-z0-9_./%~-]+$/u.test(url) && !/\.\.|%2e/iu.test(url));
   const detailUrl = parkingDetailUrl(row.detail_url, row.source_listing_id.slice(3));
   const facts: [string, string][] = [];
   for (const [heading, value] of Object.entries({ Marque: row.brand, Modèle: row.model, Version: row.version,

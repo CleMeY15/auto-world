@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { Button } from "@auto-world/design-system";
 
-function Photograph({ url, alt, source, onSwipe }: { url: string; alt: string; source: string; onSwipe?: (step: number) => void }) {
+function Photograph({ url, alt, source, linkPhotos, onSwipe }: { url: string; alt: string; source: string; linkPhotos: boolean; onSwipe?: (step: number) => void }) {
   const touchStart = useRef<{ id: number; x: number; y: number } | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "failed" | "offline">("loading");
@@ -47,13 +47,13 @@ function Photograph({ url, alt, source, onSwipe }: { url: string; alt: string; s
           onError={unavailable} />
       </>}
     </div>
-    <a className="site-nav" href={url} target={source === "Le Parking" ? "_blank" : undefined}
+    {linkPhotos && <a className="site-nav" href={url} target={source === "Le Parking" ? "_blank" : undefined}
       aria-label={source === "Le Parking" ? "Ouvrir cette photo sur Le Parking (nouvel onglet)" : undefined}
-      rel={source === "Le Parking" ? "noopener noreferrer nofollow" : "external noreferrer"} referrerPolicy="no-referrer">Ouvrir cette photo sur {source}</a>
+      rel={source === "Le Parking" ? "noopener noreferrer nofollow" : "external noreferrer"} referrerPolicy="no-referrer">Ouvrir cette photo sur {source}</a>}
   </>;
 }
 
-export function PhotoGallery({ photos, label, source = "Leboncoin" }: { photos: readonly string[]; label: string; source?: string }) {
+export function PhotoGallery({ photos, label, linkPhotos = true, source = "Leboncoin" }: { photos: readonly string[]; label: string; linkPhotos?: boolean; source?: string }) {
   const [index, setIndex] = useState(0);
   const url = photos[index];
   function move(step: number) {
@@ -64,7 +64,7 @@ export function PhotoGallery({ photos, label, source = "Leboncoin" }: { photos: 
   return <div id="catalogue-gallery-view" className="catalogue-gallery">
     <figure>
       <figcaption aria-live="polite" aria-atomic="true">Photo {index + 1} sur {photos.length} · {source}</figcaption>
-      <Photograph source={source} key={url} url={url} alt={`${label}, photo ${index + 1}`} onSwipe={photos.length > 1 ? move : undefined} />
+      <Photograph linkPhotos={linkPhotos} source={source} key={url} url={url} alt={`${label}, photo ${index + 1}`} onSwipe={photos.length > 1 ? move : undefined} />
       {photos.length > 1 && <div role="group" aria-label="Navigation entre les photos" className="catalogue-photo-controls"
         onKeyDown={event => {
           if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -77,6 +77,10 @@ export function PhotoGallery({ photos, label, source = "Leboncoin" }: { photos: 
         <Button variant="secondary" aria-disabled={index + 1 === photos.length}
           onClick={() => move(1)}>Suivante</Button>
       </div>}
+      {!linkPhotos && photos.length > 1 && photos.map((photo, position) =>
+        <button key={position} data-photo-src={photo} aria-pressed={index === position} onClick={() => setIndex(position)}>
+          Photo {position + 1} sur {photos.length}
+        </button>)}
     </figure>
   </div>;
 }

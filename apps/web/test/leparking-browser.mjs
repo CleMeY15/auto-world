@@ -12,7 +12,7 @@ import { makeCatalogueRows, modelsByBrand, filterOptions } from "./fixtures/priv
 
 const rows = ["00000000","00000001"].map((id, i) => ({
   source_listing_id: "lp-" + id, original_url: `https://www.leparking.fr/tools/${id}/0/L/P.html`,
-  detail_url: `https://www.leparking.fr/voiture-occasion-detail/fiche-synthetique/${id}.html`,
+  detail_url: i ? null : `https://www.leparking.fr/voiture-occasion-detail/fiche-synthetique/${id}.html`,
   title: i ? "Renault Zoé" : "Peugeot 208 Allure", brand: i ? "Renault" : "Peugeot", model: i ? "Zoé" : "208",
   version: i ? null : "Allure", fuel: "Électrique", gearbox: "Automatique", price_amount_minor: i ? null : 1890000,
   old_price_minor: 1990000, year: 2022, mileage_km: 24500, sponsored: !i, color: "Bleu",
@@ -100,6 +100,9 @@ try {
           console.log(name, width, paint);
           await page.screenshot({ fullPage: true, path: join(evidence, width + "-" + name + ".png") });
         }
+        await page.goto(base + "/catalogue?after=123");
+        await expect(page).toHaveURL(base + "/catalogue");
+        await expect(page.locator("#catalogue-results li")).toHaveCount(2);
         await page.goto(base + "/catalogue?source=leboncoin");
         await expect(page.locator("#catalogue-results li")).toHaveCount(2);
         await expect(page.getByText(/leboncoin/i)).toHaveCount(0);
@@ -113,7 +116,7 @@ try {
         await expect(page.locator("#catalogue-results li")).toHaveCount(1);
         const response = await page.goto(base + "/catalogue");
         assert.match(response.headers()["content-security-policy"], /https:\/\/cloud\.leparking\.fr/);
-        const first = page.getByRole("link", { name: /Peugeot 208 Allure/ });
+        const first = page.getByRole("link", { name: /^Peugeot 208 Allure/ });
         await expect(first).toHaveAttribute("href", /\/catalogue\/1\?source=leparking/);
         await expect(page.locator("#catalogue-results")).toContainText("31000 · Occitanie · France");
         await expect(page.locator('[name="upholstery"], [name="doors"], [name="seatsMin"], [name="firstOwner"], [name="serviceBook"], [name="inspectionValid"]')).toHaveCount(0);
@@ -154,6 +157,8 @@ try {
         await page.getByRole("button", { name: /Favori · Peugeot/ }).click();
         await expect(page.getByRole("button", { name: /Favori · Peugeot/ })).toHaveAttribute("aria-pressed", "true");
         await page.getByRole("link", { name: "Annonce suivante" }).click();
+        await expect(page.getByText("Lien vers l'annonce d'origine indisponible")).toBeVisible();
+        await expect(page.locator('a[href*="leparking.fr"]')).toHaveCount(0);
         await expect(page.getByText("Aucune photo disponible")).toBeVisible();
         await expect(page.getByText("<img src=x onerror=alert(1)>", { exact: true })).toBeVisible();
         await expect(page.locator("img[onerror]")).toHaveCount(0);
@@ -189,7 +194,7 @@ try {
         }, legacyId);
         await page.goto(base + "/catalogue/favoris");
         await expect(page.getByText("Annonce indisponible", { exact: true })).toBeVisible();
-        await expect(page.getByRole("link", { name: /Peugeot 208 Allure/ })).toBeVisible();
+        await expect(page.getByRole("link", { name: /^Peugeot 208 Allure/ })).toBeVisible();
         assert.equal(leboncoinRequests, 0);
         await context.close();
         console.log(engine.name(), width, "liste, photo, sans photo, erreur OK");

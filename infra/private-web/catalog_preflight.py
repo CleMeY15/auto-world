@@ -52,11 +52,12 @@ class CataloguePage(HTMLParser):
 
 
 def valid_parking_row(row):
-    if not isinstance(row, dict):
-        return False
-    identifier = row.get("source_listing_id")
-    if not isinstance(identifier, str) or not re.fullmatch(r"lp-[A-Z0-9]{8}", identifier):
-        return False
+    return (isinstance(row, dict) and isinstance(row.get("source_listing_id"), str)
+            and re.fullmatch(r"lp-[A-Z0-9]{8}", row["source_listing_id"]) is not None)
+
+
+def valid_parking_url(row):
+    identifier = row["source_listing_id"]
     url = row.get("detail_url")
     prefix = "https://www.leparking.fr/voiture-occasion-detail/"
     if not isinstance(url, str) or not url.startswith(prefix) or ".." in url:
@@ -104,10 +105,7 @@ def ready(auth_socket, reader_socket, product_socket):
     parsed.close()
     if not parsed.has_logout or parsed.datasets not in ({LEBONCOIN}, {PARKING}):
         return False
-    status, body = get(reader_socket, "localhost", "/internal/catalog?limit=1")
     if parsed.datasets == {PARKING}:
-        if not hidden_leboncoin(status, body):
-            return False
         status, body = get(reader_socket, "localhost", "/internal/leparking?limit=1")
         if status != 200:
             return False
@@ -115,6 +113,7 @@ def ready(auth_socket, reader_socket, product_socket):
         return (isinstance(payload, dict) and payload.get("dataset") == PARKING
                 and isinstance(payload.get("items"), list) and len(payload["items"]) <= 1
                 and all(valid_parking_row(row) for row in payload["items"]))
+    status, body = get(reader_socket, "localhost", "/internal/catalog?limit=1")
     if status != 200:
         return False
     payload = json.loads(body)

@@ -113,7 +113,7 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
       const displayTitle = sameTitle || isParkingId(id) ? `${title} · ${listingReference(id)}` : title;
       return <li key={id}><div>{row.status === "available"
         ? <><a className="site-nav" href={favoriteHref(id, query)}>{displayTitle}</a>
-          <ParkingLink url={row.detailUrl} />
+          <ParkingLink title={title} url={row.detailUrl} />
           <p>{[row.year, row.price].filter(Boolean).join(" · ")}</p></>
         : <strong>{title}</strong>}</div>
         <div className="favorite-select-row">

@@ -20,13 +20,13 @@ export function ParkingPublication({ item }: { item: Publication }) {
     </header>
     <div className="catalogue-detail-grid">
       <div className="catalogue-detail-media">{item.photos.length
-        ? <PhotoGallery source="Le Parking" label={item.label} photos={item.photos} />
+        ? <PhotoGallery linkPhotos={Boolean(parking.detailUrl)} source="Le Parking" label={item.label} photos={item.photos} />
         : <div className="catalogue-without-photo">Aucune photo disponible</div>}</div>
       <section className="catalogue-detail-summary" aria-label="Détails de l’annonce">
         <p className="catalogue-detail-price">{formatPrice(item)}</p>
         {parking.oldPrice !== null && <p>Ancien prix <del>{formatPrice({ ...item, price: parking.oldPrice })}</del></p>}
         <div className="catalogue-detail-actions">
-          <ParkingLink primary url={parking.detailUrl} />
+          {parking.detailUrl ? <ParkingLink primary url={parking.detailUrl} /> : <p>Lien vers l'annonce d'origine indisponible</p>}
         </div>
         <dl className="catalogue-facts">
           {item.year !== null && <div><dt>Année</dt><dd>{item.year}</dd></div>}
@@ -37,11 +37,11 @@ export function ParkingPublication({ item }: { item: Publication }) {
         </dl>
       </section>
     </div>
-    {item.photos.length > 1 && <details className="catalogue-photos">
+    {parking.detailUrl && item.photos.length > 1 && <details className="catalogue-photos">
       <summary>Liens vers les photos ({item.photos.length})</summary>
       <ol aria-label="Photos de l’annonce Le Parking">{item.photos.map((url, index) =>
         <li key={index}><a className="site-nav" href={url} target="_blank" rel="noopener noreferrer nofollow"
-          referrerPolicy="no-referrer">Photo {index + 1} (nouvel onglet)</a></li>
+          referrerPolicy="no-referrer">Photo {index + 1} sur {item.photos.length} (nouvel onglet)</a></li>
       )}</ol>
     </details>}
   </article>;

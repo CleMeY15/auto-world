@@ -22,7 +22,7 @@ function publishedValue(item: ComparedFavorite, field: typeof fields[number][1])
 function ComparisonTable({ items }: { items: ComparedFavorite[] }) {
   return <table className="favorite-comparison" aria-label="Caractéristiques publiées">
     <thead><tr>{items.map(item => <th scope="col" id={`ad-${item.id}`} key={item.id}>
-      {item.label}<small>{listingReference(item.id)}</small><ParkingLink url={item.detailUrl} /></th>)}</tr></thead>
+      {item.label}<small>{listingReference(item.id)}</small><ParkingLink title={item.label} url={item.detailUrl} /></th>)}</tr></thead>
     {fields.map(([label, key]) => {
       const values = items.map(item => item[key]);
       const incomplete = values.includes(null);

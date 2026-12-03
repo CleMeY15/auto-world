@@ -1,9 +1,25 @@
 # Publication du catalogue PostgreSQL derrière la connexion AutoFind
 
-Leboncoin masqué le 3 décembre 2026. Le catalogue membre ouvre directement Le Parking. Pour réactiver Leboncoin, définir le drapeau d’environnement `LEBONCOIN_CATALOGUE_ENABLED=1` pour le web et le lecteur privé, puis redémarrer les deux services. Les données restent en base.
+Le catalogue membre ouvre directement Le Parking depuis le 3 décembre 2026. Le pilote installe d’abord sous contrôle root les scripts protégés et les sondes du publisher. Il publie ensuite le produit et le lecteur ensemble. L’ancien preflight interroge `/internal/catalog` et recevrait un 404 du nouveau lecteur, ce qui bloquerait le démarrage du frontal.
 
+### Réactiver Leboncoin
 
-Avant publication, le pilote doit faire adapter les contrôles de déploiement protégés. `catalog_preflight.py` et `catalog_release.py` exigent encore le jeu `autoworld/leboncoin` et rejetteront la configuration Le Parking seul.
+Le pilote crée les deux fichiers suivants avec le même contenu. Les données restent en base.
+
+- `/etc/systemd/system/aw-private-product.service.d/90-leboncoin.conf`
+- `/etc/systemd/system/aw-private-catalog.service.d/90-leboncoin.conf`
+
+```ini
+[Service]
+Environment=LEBONCOIN_CATALOGUE_ENABLED=1
+```
+
+Puis il recharge les unités et redémarre le lecteur et le produit.
+
+```sh
+systemctl daemon-reload
+systemctl restart aw-private-catalog.service aw-private-product.service
+```
 
 Le [dossier de recette synthétique](PRIVATE_RECETTE.md) décrit la deuxième destination demandée pour les essais du prototype.
 

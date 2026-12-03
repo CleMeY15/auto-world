@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { favoriteIds, sharedComparisonIds } from "../.test-dist/src/catalogue/favorites.js";
@@ -32,6 +33,10 @@ test("Le Parking validates each outbound destination independently", () => {
     assert.equal(item.parking.detailUrl, null);
     assert.deepEqual(item.photos, ["https://img.leparking.fr/a-b.jpg"]);
     assert.equal(item.label, row.title);
+  }
+  for (const [url, valid] of JSON.parse(readFileSync(new URL("./fixtures/parking-urls.json", import.meta.url), "utf8"))) {
+    const item = parkingPublication({ ...row, source_listing_id: "lp-0000000A", detail_url: url });
+    assert.equal(item.parking.detailUrl, valid ? url : null);
   }
   const prefix = "https://www.leparking.fr/voiture-occasion-detail/";
   for (const slug of ["..", "%2e", "%2F", "%zz", "x?", "x#", "."]) {

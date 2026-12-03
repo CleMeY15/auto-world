@@ -75,7 +75,7 @@ class Acceptance(unittest.TestCase):
                     return 302, "/catalogue", b""
                 if path == "/api/demo/v2/catalog":
                     return 403, "", b""
-                return 200, "", {"/catalogue?limit=1": page, "/catalogue?q=0000000A": page,
+                return 200, "", {"/catalogue?limit=1": page, "/catalogue?q=0000000A": changes.get("results", page),
                                  "/catalogue/11?source=leparking": changes.get("detail", detail)}[path]
             dataset = release.accept(reader, edge)
             self.assertTrue({"/catalogue", "/catalogue/" + identifier, "/catalogue/11",
@@ -83,6 +83,17 @@ class Acceptance(unittest.TestCase):
                              "/catalogue/favoris/lecture"} <= denied)
             return dataset
         self.assertEqual(check(), release.PARKING)
+        for url, valid in json.loads((Path(__file__).resolve().parents[3] / "apps/web/test/fixtures/parking-urls.json").read_text()):
+            sample = {**row, "detail_url": url, "images": ["https://img.leparking.fr/a/../b", "https://img.leparking.fr/%2e/a"]}
+            replacement = (url if valid else "/catalogue").encode()
+            pages = dict(row=sample, items=[sample], results=page.replace(source.encode(), replacement),
+                         detail=detail.replace(source.encode(), replacement))
+            with self.subTest(url=url):
+                self.assertEqual(check(**pages), release.PARKING)
+                if not valid:
+                    for field in ("results", "detail"):
+                        with self.assertRaises(release.Rejected):
+                            check(**{**pages, field: pages[field] + f'<a href="{source}">Annonce</a>'.encode()})
         for changes in ({"items": []}, {"row": {**row, "images": ["different"]}}, {"dataset": "other"},
                         {"items": [{**row, "source_listing_id": "11"}]}, {"items": [{**row, "detail_url": source + "?"}]},
                         {"legacy": (200, json.dumps({"dataset": release.LEBONCOIN, "items": [ROW]}).encode())},
