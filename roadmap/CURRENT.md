@@ -9,6 +9,7 @@ Pilotage : Claude Opus 5.5. Lire d'abord la [révision de roadmap](../ROADMAP.md
 
 | Voie | Prochaine action | Responsable |
 | --- | --- | --- |
+| Référentiel Le Parking | [TASK-0216](tasks/TASK-0216-leparking-taxonomy.md) en revue dans la PR 379 pour les filtres AutoFind.tech | GPT-6.2 Astra (Codex direct VPS) |
 | Voie Leboncoin | Laissée en l'état par décision du propriétaire du 2 décembre ; l'équipe T3 ne la modifie pas et ne la développe pas | Propriétaire |
 | Analyse d'annonce (M1) | [TASK-0209](tasks/TASK-0209-listing-copilot.md) acceptée par le propriétaire et intégrée (PR 366), avec un risque résiduel documenté sur le prix. Suivi : intitulé perdu sur certaines suggestions, question « plusieurs valeurs » erronée, « manual » seul | Développement GPT-6.2 Astra (TEAM.md) |
 | Coût réel (M2) | [TASK-0210](tasks/TASK-0210-registration-cost-engine.md) acceptée et intégrée (PR 367 et 368) : carte grise d'une voiture d'occasion déjà immatriculée en France métropolitaine. Suite : corridor Allemagne → France (import UE) | Développement GPT-6.2 Astra, revue Gemini 4 Carbon (TEAM.md) |

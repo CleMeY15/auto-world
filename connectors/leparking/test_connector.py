@@ -88,7 +88,14 @@ class Connector(unittest.TestCase):
         self.assertEqual(json.loads(target.form["ajax"])["cur_page"], 3)
         self.assertEqual(
             json.loads(target.form["tab"]),
-            {"t0": {"tab_id": "t0", "cur_page": 3, "cur_trie": "distance", "query": "critères réels"}},
+            {
+                "t0": {
+                    "tab_id": "t0",
+                    "cur_page": 3,
+                    "cur_trie": "distance",
+                    "query": "critères réels",
+                }
+            },
         )
         for broken in ("var tabs = {};", 'var tabs = "t0";'):
             other = reply.replace("var tabs = [];", broken)
