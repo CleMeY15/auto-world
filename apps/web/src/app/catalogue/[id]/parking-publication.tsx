@@ -37,5 +37,12 @@ export function ParkingPublication({ item }: { item: Publication }) {
         </dl>
       </section>
     </div>
+    {item.photos.length > 1 && <details className="catalogue-photos">
+      <summary>Liens vers les photos ({item.photos.length})</summary>
+      <ol aria-label="Photos de l’annonce Le Parking">{item.photos.map((url, index) =>
+        <li key={index}><a className="site-nav" href={url} target="_blank" rel="noopener noreferrer nofollow"
+          referrerPolicy="no-referrer">Photo {index + 1} (nouvel onglet)</a></li>
+      )}</ol>
+    </details>}
   </article>;
 }

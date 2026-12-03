@@ -18,7 +18,7 @@ const rows = ["00000000","00000001"].map((id, i) => ({
   old_price_minor: 1990000, year: 2022, mileage_km: 24500, sponsored: !i, color: "Bleu",
   country_name: "France", region: "Occitanie", postal_code: "31000", body: "Citadine", engine: "100 kW",
   first_seen: "2026-12-02T00:00:00Z", published_on: "2026-12-01", seller_site: i ? "<img src=x onerror=alert(1)>" : "Garage <Témoin>", observed_at: "2026-12-03T00:00:00Z",
-  images: i ? [] : ["https://cloud.leparking.fr/synthetique.svg"],
+  images: i ? [] : ["https://cloud.leparking.fr/synthetique.svg", "https://img.leparking.fr/deux.svg"],
 }));
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420">
 <rect width="640" height="420" fill="#d9e3e9"/><rect y="270" width="640" height="150" fill="#b9c9cd"/>
@@ -87,7 +87,7 @@ try {
         const page = await context.newPage();
         await page.route("**/*", route => {
           if (route.request().url().startsWith(base + "/")) return route.continue();
-          if (route.request().url() === rows[0].images[0]) return route.fulfill({ contentType: "image/svg+xml", body: svg });
+          if (rows[0].images.includes(route.request().url())) return route.fulfill({ contentType: "image/svg+xml", body: svg });
           return route.abort();
         });
         async function capture(name) {
@@ -138,6 +138,9 @@ try {
         const [popup] = await Promise.all([page.waitForEvent("popup"), origin.click()]);
         await expect(popup).toHaveURL(rows[0].detail_url);
         await popup.close();
+        await page.locator(".catalogue-photos summary").click();
+        const photoLinks = page.locator(".catalogue-photos a");
+        assert.deepEqual(await photoLinks.evaluateAll(links => links.map(link => link.href)), rows[0].images);
         for (const link of await page.locator('a[href^="https://"]').all()) {
           await expect(link).toHaveAttribute("target", "_blank");
           await expect(link).toHaveAttribute("rel", "noopener noreferrer nofollow");
