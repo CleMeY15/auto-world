@@ -86,3 +86,28 @@ hors top 30, un écart de facettes, un modèle plafonné, les marqueurs de pays,
 le redémarrage, la priorité configurable et le budget. Le test sous rôle writer
 conserve le curseur parent et vérifie le rollback peuplé. Le script supprime
 son conteneur et son volume. La revue indépendante de la PR reste à effectuer.
+
+### Premier tour de corrections après la revue de e5611d59
+
+Les fixtures de régression reproduisent sur la révision relue le ParserError
+de l’index, le reçu manquant pour une marque ambiguë, le conflit SQL d’alias,
+la priorité inconnue acceptée, les bornes vides dans l’URL et la création d’un
+enfant de volume nul. Sur le correctif, la CLI classe chaque réponse et garde
+dans `page` les reçus de découverte. Un alias reste dans `unresolved` lors
+d’une reprise et les marques suivantes sont planifiées. Les droits 003 ont
+été exercés sous les rôles lecteur et rédacteur de la base jetable.
+
+Contrôles du tour 1 avec transport simulé et PostgreSQL sur socket privé :
+
+```text
+$ ruff check .
+All checks passed!
+$ mypy --check-untyped-defs --ignore-missing-imports .
+Success: no issues found in 12 source files
+$ python -m unittest -q test_regressions test_connector test_full_listing test_model_split
+Ran 31 tests
+OK
+$ PG_TEST_IMAGE=67f41722b7a8 bash test-postgres.sh
+Ran 10 tests
+OK
+```

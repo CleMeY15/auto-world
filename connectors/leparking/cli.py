@@ -222,13 +222,18 @@ def segmented(db, args, root, run):
         body, record = request_page(db, root, run, url, form, remaining, 1.5)
         return body, record
 
+    def discovery_page(url):
+        body, receipt = request(url=url)
+        storage.save(db, receipt, [], 0)
+        return body
+
     def probe(form):
         ctx = json.loads(form["ajax"])
         criteria = ctx["critere"]
         brand = criteria["id_marque"][0]
         country = criteria.get("id_pays", ["all"])[0]
         years = ctx["sliders"]["millesime"]
-        url = segments.ROOT + f"plan-{brand}-{country}-{years.get('cur_min', 0)}-{years.get('cur_max', 0)}.html"
+        url = segments.ROOT + f"plan-{brand}-{country}-{years.get('cur_min') or 0}-{years.get('cur_max') or 0}.html"
         return request(form, url=url)[0]
 
     try:
@@ -241,7 +246,7 @@ def segmented(db, args, root, run):
                 args.threshold,
                 args.brand,
                 args.country,
-                lambda url: request(url=url)[0],
+                discovery_page,
             )
         return segments.collect(
             db,
@@ -249,7 +254,7 @@ def segmented(db, args, root, run):
             request,
             run,
             args.max_listings,
-            args.country_priority or segments.PRIORITY,
+            args.country_priority,
         )
     except RequestFailure as exc:
         return str(exc)
@@ -258,6 +263,7 @@ def segmented(db, args, root, run):
         if outcome.startswith("missing_facets_") or outcome == "missing_reload_form":
             outcome = "unrecognized_page"
         if outcome not in {
+            "unknown_country",
             "blocked",
             "unrecognized_page",
             "pagination_mismatch",

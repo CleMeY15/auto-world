@@ -44,6 +44,33 @@ class ModelSplit(unittest.TestCase):
         )
         self.assertEqual(segments.resolve_brand(html.fromstring(inputs), "DEMO"), "12")
 
+    def test_brand_index_names(self):
+        for body in (
+            b"",
+            b"  ",
+            b"<!-- changed -->",
+            b'<a href="modeles/demo.html"><img></a>',
+            b'<a href="modeles/a.html">Demo</a><a href="modeles/b.html"> DEMO </a>',
+        ):
+            with (
+                self.subTest(body=body),
+                self.assertRaisesRegex(ValueError, "unrecognized_page"),
+            ):
+                segments.brand_index(body)
+        self.assertIn(
+            "DEMO TWO",
+            segments.brand_index(b'<a href="modeles/demo.html">Demo   Two</a>'),
+        )
+        for source in (
+            '<i onclick="x&amp;id_marque=87&amp;y"/>',
+            '<input name="id_marque" value="12"><input name="bmarque" value="">',
+        ):
+            with (
+                self.subTest(source=source),
+                self.assertRaisesRegex(ValueError, "identity"),
+            ):
+                segments.resolve_brand(html.fromstring(source), "")
+
     def test_model_roundtrip(self):
         ctx = {
             "tab_id": "t0",

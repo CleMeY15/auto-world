@@ -115,21 +115,30 @@ PRIORITY = (
 
 
 def brand_index(body):
-    tree = html.fromstring(body.decode("utf-8", "replace"))
-    brands = {}
+    try:
+        tree = html.fromstring(body.decode("utf-8", "replace"))
+    except etree.ParserError:
+        raise ValueError("unrecognized_page") from None
+    brands: dict[str, str] = {}
     for link in tree.xpath('//a[starts-with(@href,"modeles/")]'):
         match = re.fullmatch(
             r"modeles/([a-z0-9]+(?:-[a-z0-9]+)*)\.html", link.get("href")
         )
         if not match:
             raise ValueError("unrecognized_page")
-        brands[link.text_content().strip().upper()] = ROOT + match[1] + ".html"
+        name = content(link).upper()
+        url = ROOT + match[1] + ".html"
+        if not name or (name in brands and brands[name] != url):
+            raise ValueError("unrecognized_page")
+        brands[name] = url
     if not brands:
         raise ValueError("blocked" if CHALLENGE.search(body) else "unrecognized_page")
     return brands
 
 
 def resolve_brand(tree, brand):
+    if not brand:
+        raise ValueError("brand_identity_mismatch")
     labels = tree.xpath('//input[@name="bmarque"]/@value')
     ids = tree.xpath('//input[@name="id_marque"]/@value')
     if labels == [brand] and len(ids) == 1 and re.fullmatch(r"[1-9][0-9]*", ids[0]):
@@ -144,7 +153,7 @@ def resolve_brand(tree, brand):
         if len(selected) == 1
         else ""
     )
-    if not ids and not labels and label == brand:
+    if not ids and not labels and len(selected) == 1 and label == brand:
         candidates = set(
             re.findall(
                 r"&id_marque=([1-9][0-9]*)&",
@@ -199,7 +208,8 @@ def plan_country(db, key, brand, country, size, bounds, threshold, probe):
             models = facets(last_tree, "id_modele", required=False)
             splits.append((sum(v for _, v in models.values()), parent, *key, lo, hi))
             for model_id, (model, total) in models.items():
-                rows.append((*prefix, total, total > threshold, model_id, model))
+                if total:
+                    rows.append((*prefix, total, total > threshold, model_id, model))
 
     with db, db.cursor() as cur:
         if rows:
@@ -275,9 +285,12 @@ def plan(db, root_tree, request, threshold, brand_name, countries=(), get=None):
             counts = facets(tree, "id_pays", required=bool(total))
             with db, db.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO brand_plan VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                    "INSERT INTO brand_plan VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (month,brand_id) DO NOTHING RETURNING brand_id",
                     (month, brand, brand_id, total, Json(counts), low, high),
                 )
+                if cur.fetchone() is None:
+                    unresolved.append(brand)
+                    continue
         for country_id, (country, size) in counts.items():
             if not countries or country.upper() in countries:
                 plan_country(
@@ -316,7 +329,7 @@ CHECKPOINT = """UPDATE segment SET status=%s,cursor_page=%s,previous_ids=%s,page
                 WHERE month=%s AND brand_id=%s AND country_id=%s AND year_min IS NOT DISTINCT FROM %s AND year_max IS NOT DISTINCT FROM %s AND model_id IS NOT DISTINCT FROM %s"""
 
 
-def collect(db, root_tree, request, run, budget, priority=PRIORITY):
+def collect(db, root_tree, request, run, budget, priority=None):
     from psycopg2.extras import RealDictCursor
 
     import storage
@@ -327,6 +340,18 @@ def collect(db, root_tree, request, run, budget, priority=PRIORITY):
         country.upper()
         for country, _ in sorted(volumes.values(), key=lambda item: -item[1])
     ]
+    if priority is None:
+        priority = PRIORITY
+    else:
+        missing = set(priority).difference(ranked)
+        if missing:
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "SELECT DISTINCT upper(country) FROM segment WHERE month="
+                    + storage.MONTH
+                )
+                if missing.difference(country for (country,) in cur):
+                    raise ValueError("unknown_country")
     country_order = list(dict.fromkeys([*priority, *ranked]))
     run_ids: set[str] = set()
     while budget:
