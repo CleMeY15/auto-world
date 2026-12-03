@@ -21,3 +21,21 @@ l’identifiant si absente). `detail_url` ouvre la fiche Le Parking et
 `seller_site` est un libellé de domaine. Le collecteur ne suit aucun de ces
 liens. `seller_type` reste NULL ; aucune visite des fiches détail ou des vendeurs.
 L’affichage doit échapper tout texte tiers et respecter les NULL.
+
+## TASK-0214 — identité d’une tranche et reprise du plan
+
+La migration 003 identifie une tranche par mois UTC, marque, pays, bornes du
+millésime et identifiant modèle. Les NULL participent à l’unicité. Un parent
+annuel conserve son curseur 002. Lors du découpage, `split_expected` garde le
+compte du parent à la sonde, `model_sum` la somme des facettes. Une somme
+positive transfère la collecte aux enfants. Une somme nulle conserve le parent
+collectable. Un enfant au-dessus du seuil porte `capped=true`. Le site peut
+limiter sa pagination même si son compte évolue ensuite.
+
+Le plan mensuel fige dans `brand_plan` le compte de la marque, ses pays et ses
+bornes. `country_plan` valide les feuilles d’un pays et son coût en sondes
+dans leur transaction commune. Une reprise conserve le seuil des pays validés.
+Pour les pays 002 existants, seules les années seules plafonnées demandent une
+nouvelle sonde. Le rollback supprime enfants et tables de planification, puis
+rend aux parents leur identité et leur curseur 002. Les admissions et le quota
+restent attachés aux identifiants des annonces.

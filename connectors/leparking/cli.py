@@ -33,7 +33,7 @@ def seed_url(url):
 
 
 def fetch(url, form=None):
-    if url != segments.ROOT:
+    if url not in (segments.ROOT, segments.INDEX):
         url = result_url(url)
     options: GetRequestParams = {
         "timeout": 30,
@@ -222,13 +222,40 @@ def segmented(db, args, root, run):
         body, record = request_page(db, root, run, url, form, remaining, 1.5)
         return body, record
 
+    def discovery_page(url):
+        body, receipt = request(url=url)
+        storage.save(db, receipt, [], 0)
+        return body
+
+    def probe(form):
+        ctx = json.loads(form["ajax"])
+        criteria = ctx["critere"]
+        brand = criteria["id_marque"][0]
+        country = criteria.get("id_pays", ["all"])[0]
+        years = ctx["sliders"]["millesime"]
+        url = segments.ROOT + f"plan-{brand}-{country}-{years.get('cur_min') or 0}-{years.get('cur_max') or 0}.html"
+        return request(form, url=url)[0]
+
     try:
         tree = segments.document(request()[0])
         if args.command == "plan":
             return segments.plan(
-                db, tree, lambda form: request(form)[0], args.threshold, args.brand
+                db,
+                tree,
+                probe,
+                args.threshold,
+                args.brand,
+                args.country,
+                discovery_page,
             )
-        return segments.collect(db, tree, request, run, args.max_listings)
+        return segments.collect(
+            db,
+            tree,
+            request,
+            run,
+            args.max_listings,
+            args.country_priority,
+        )
     except RequestFailure as exc:
         return str(exc)
     except ValueError as exc:
@@ -236,6 +263,7 @@ def segmented(db, args, root, run):
         if outcome.startswith("missing_facets_") or outcome == "missing_reload_form":
             outcome = "unrecognized_page"
         if outcome not in {
+            "unknown_country",
             "blocked",
             "unrecognized_page",
             "pagination_mismatch",
@@ -285,6 +313,9 @@ def main():
         elif command == "plan":
             sub.add_argument("--threshold", type=int, default=1900)
             sub.add_argument("--brand")
+            sub.add_argument("--country", action="append", type=str.upper, default=[])
+        elif command == "collect-segments":
+            sub.add_argument("--country-priority", action="append", type=str.upper)
         elif command == "import-archive":
             sub.add_argument("--run", required=True, type=UUID)
     args = parser.parse_args()

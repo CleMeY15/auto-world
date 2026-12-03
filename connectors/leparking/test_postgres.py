@@ -17,8 +17,10 @@ import psycopg2
 
 import archive
 import cli
+import segments
 import storage
 from test_connector import URL, card, page
+from test_model_split import facet, result
 
 
 @unittest.skipUnless(os.environ.get("AW0211_TEST_SOCKET"), "run test-postgres.sh")
@@ -69,6 +71,7 @@ class Database(unittest.TestCase):
                     yield admin, root, invoke, fetch
                 finally:
                     with admin, admin.cursor() as cur:
+                        cur.execute(Path("migrations/003.down.sql").read_text())
                         cur.execute(Path("migrations/002.down.sql").read_text())
                         cur.execute(Path("migrations/001.down.sql").read_text())
                         cur.execute(
@@ -92,6 +95,8 @@ class Database(unittest.TestCase):
                     "monthly_quota",
                     "listing",
                     "segment",
+                    "country_plan",
+                    "brand_plan",
                 ):
                     with (
                         self.assertRaises(psycopg2.errors.InsufficientPrivilege),
@@ -294,6 +299,306 @@ class Database(unittest.TestCase):
                 cur.execute("SELECT to_regnamespace('aw_leparking')")
                 self.assertIsNone(cur.fetchone()[0])
 
+    def test_plan_discovery_cli(self):
+        with self.private_service() as (db, root, invoke, fetch):
+            args = ["plan", "--archive", str(root / "archive")]
+            ctx = {
+                "tab_id": "t0",
+                "query": "",
+                "cur_page": 1,
+                "critere": [],
+                "sliders": {
+                    "millesime": {
+                        "min": 2020,
+                        "max": 2020,
+                        "cur_min": None,
+                        "cur_max": "",
+                    }
+                },
+                "nb_results": 0,
+            }
+            index = b'<a href="modeles/rare.html">RARE</a>'
+            root_body = result(ctx, facet("id_marque", 1, "TOP", 1))
+
+            def response(body, status=200):
+                return SimpleNamespace(status=status, body=body)
+
+            def identified(name, key):
+                return result(
+                    ctx,
+                    f'<input name="bmarque" value="{name}"><input name="id_marque" value="{key}">',
+                )
+
+            ambiguous = result(
+                ctx,
+                '<input name="bmarque" value="RARE"><input name="id_marque" value="7"><input name="id_marque" value="8">',
+            )
+            for body, status, brand_page, outcome in (
+                (b"", 200, None, "unrecognized_page"),
+                (b"<main>changed</main>", 200, None, "unrecognized_page"),
+                (b"", 403, None, "blocked"),
+                (index, 200, ambiguous, "partial_brand_plan"),
+                (index, 200, identified("RARE", 7), "planned"),
+            ):
+                with self.subTest(outcome=outcome, body=body):
+                    responses = [response(root_body), response(body, status)]
+                    if brand_page:
+                        responses.append(response(brand_page))
+                    fetch.side_effect = responses
+                    with patch.object(sys, "stderr", new_callable=StringIO) as err:
+                        report = invoke(
+                            [*args, "--brand", "rare"], 0 if outcome == "planned" else 2
+                        )
+                    self.assertEqual(report["status"], outcome)
+                    if outcome == "partial_brand_plan":
+                        self.assertEqual(
+                            json.loads(err.getvalue())["unresolved"], ["RARE"]
+                        )
+                    if outcome != "planned":
+                        with db, db.cursor() as cur:
+                            cur.execute(
+                                "SELECT http_status FROM aw_leparking.page WHERE run_id=%s AND url=%s",
+                                (
+                                    report["run"],
+                                    segments.ROOT + "rare.html"
+                                    if brand_page
+                                    else segments.INDEX,
+                                ),
+                            )
+                            self.assertEqual(cur.fetchall(), [(status,)])
+
+            aliases = b'<a href="modeles/alias.html">ALIAS</a><a href="modeles/later.html">LATER</a>'
+
+            def reply(url, form=None):
+                if form:
+                    return response(result(json.loads(form["ajax"])))
+                return response(
+                    {
+                        segments.ROOT: root_body,
+                        segments.INDEX: aliases,
+                        segments.ROOT + "alias.html": identified("ALIAS", 7),
+                        segments.ROOT + "later.html": identified("LATER", 9),
+                    }[url]
+                )
+
+            fetch.side_effect = reply
+            for _ in range(2):
+                with patch.object(sys, "stderr", new_callable=StringIO) as err:
+                    self.assertEqual(invoke(args, 2)["status"], "partial_brand_plan")
+                summary = json.loads(err.getvalue())
+                self.assertEqual(
+                    (summary["unresolved"], summary["measured_brands"]), (["ALIAS"], 3)
+                )
+
+    def test_collect_unsplit_year_and_country_order(self):
+        countries = "".join(
+            facet("id_pays", key, name, size)
+            for key, name, size in [
+                (1, "SMALL", 5),
+                (2, "PRIORITY", 3),
+                (3, "LARGE", 10),
+            ]
+        )
+        ctx = {
+            "tab_id": "t0",
+            "query": "",
+            "cur_page": 1,
+            "critere": [],
+            "sliders": {
+                "millesime": {"min": 2020, "max": 2020, "cur_min": None, "cur_max": ""}
+            },
+            "nb_results": 18,
+        }
+        requested = []
+        brand_probes = []
+
+        def reply(url, form=None):
+            if not form:
+                body = result(ctx, countries + facet("id_marque", 1, "TOP", 18))
+            else:
+                sent = json.loads(form["ajax"])
+                if "id_pays" not in sent["critere"]:
+                    brand_probes.append(url)
+                    body = result(sent, countries)
+                elif "segment-" in url:
+                    self.assertNotIn("id_modele", sent["critere"])
+                    requested.append(sent["critere"]["id_pays"][0])
+                    body = result(sent, card())
+                else:
+                    empty_model = (
+                        facet("id_modele", 1, "EMPTY", 0)
+                        if sent["critere"]["id_pays"] == ["1"]
+                        else ""
+                    )
+                    body = result(sent, empty_model)
+            return SimpleNamespace(status=200, body=body)
+
+        with self.private_service() as (db, root, invoke, fetch):
+            path = str(root / "archive")
+            fetch.side_effect = reply
+            self.assertEqual(
+                invoke(
+                    ["plan", "--archive", path, "--brand", "top", "--threshold", "1"]
+                )["status"],
+                "planned",
+            )
+            with self.subTest("empty year bounds"):
+                self.assertEqual(brand_probes, [segments.ROOT + "plan-1-all-0-0.html"])
+            with self.subTest("empty model facets"), db, db.cursor() as cur:
+                cur.execute("SELECT model_sum,model_id FROM aw_leparking.segment")
+                self.assertEqual(cur.fetchall(), [(0, None)] * 3)
+            args = ["collect-segments", "--archive", path, "--country-priority"]
+            with self.subTest("unknown priority"):
+                self.assertEqual(
+                    invoke([*args, "FRNACE"], 2)["status"], "unknown_country"
+                )
+                self.assertEqual(requested, [])
+            self.assertEqual(invoke([*args, "priority"])["status"], "complete")
+            self.assertEqual(requested, ["2", "3", "1"])
+
+    def test_plan_writer_privileges(self):
+        with self.private_service() as (db, _, _, _):
+            statements = ["UPDATE segment SET model_id='0'"]
+            for table, columns in (
+                (
+                    "brand_plan",
+                    (
+                        "month",
+                        "brand",
+                        "brand_id",
+                        "expected",
+                        "countries",
+                        "year_min",
+                        "year_max",
+                    ),
+                ),
+                (
+                    "country_plan",
+                    ("month", "brand_id", "country_id", "expected", "probes"),
+                ),
+            ):
+                statements.append(f"DELETE FROM {table}")
+                statements.extend(
+                    f"UPDATE {table} SET {column}=DEFAULT" for column in columns
+                )
+            for statement in statements:
+                with (
+                    self.subTest(statement=statement),
+                    self.assertRaises(psycopg2.errors.InsufficientPrivilege),
+                    db,
+                    db.cursor() as cur,
+                ):
+                    cur.execute("SET LOCAL ROLE aw_leparking_writer")
+                    cur.execute("SET LOCAL search_path=aw_leparking")
+                    cur.execute(statement)
+
+    def test_model_plan_resume_and_priority(self):
+        import segments
+        from test_model_split import facet, result
+
+        ctx = {
+            "tab_id": "t0",
+            "query": "",
+            "critere": [],
+            "cur_page": 1,
+            "sliders": {"millesime": {"min": "2020", "max": "2020"}},
+            "nb_results": 20,
+        }
+        countries = facet("id_pays", 2, "FRANCE", 10) + facet(
+            "id_pays", 1, "ALLEMAGNE", 10
+        )
+        root = segments.document(
+            result(ctx, countries + facet("id_marque", 1, "DEMO", 20))
+        )
+        calls = []
+
+        def probe(form):
+            sent = json.loads(form["ajax"])
+            calls.append(sent["critere"])
+            if "id_pays" not in sent["critere"]:
+                return result(sent, countries)
+            sent["nb_results"] = 10
+            return result(
+                sent,
+                facet("id_modele", 12, "SMALL", 2) + facet("id_modele", 13, "BIG", 7),
+            )
+
+        with self.private_service() as (db, archive_dir, _, _):
+            with db, db.cursor() as cur:
+                cur.execute("SET search_path=aw_leparking")
+                cur.execute(Path("migrations/003.down.sql").read_text())
+                cur.execute("SET ROLE aw_leparking_writer")
+                cur.execute(
+                    "INSERT INTO segment(month,brand,country,brand_id,country_id,year_min,year_max,expected,capped,cursor_page) SELECT "
+                    + storage.MONTH
+                    + ",'DEMO','FRANCE','1','2',2020,2020,11,true,3"
+                )
+                cur.execute(
+                    "INSERT INTO segment(month,brand,country,brand_id,country_id,expected,capped) SELECT "
+                    + storage.MONTH
+                    + ",'OTHER','ALLEMAGNE','0','1',2,false"
+                )
+                cur.execute("RESET ROLE")
+                for _ in range(2):
+                    cur.execute(Path("migrations/003.up.sql").read_text())
+                cur.execute("SET ROLE aw_leparking_writer")
+            segments.plan(db, root, probe, 5, None, ["FRANCE"])
+
+            def interrupt(_):
+                raise RuntimeError("interrupted")
+
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                segments.plan(
+                    db,
+                    root,
+                    interrupt,
+                    5,
+                    None,
+                )
+            segments.plan(db, root, probe, 5, None)
+            segments.plan(db, root, lambda _: self.fail("unexpected probe"), 5, None)
+            self.assertEqual(
+                calls,
+                [
+                    {"id_marque": ["1"]},
+                    {"id_marque": ["1"], "id_pays": ["2"]},
+                    {"id_marque": ["1"], "id_pays": ["1"]},
+                ],
+            )
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "SELECT model_sum,split_expected,cursor_page FROM segment WHERE country_id='2' AND model_id IS NULL"
+                )
+                self.assertEqual(cur.fetchone(), (9, 10, 3))
+                cur.execute(
+                    "SELECT count(*) FROM segment WHERE model_id='13' AND capped"
+                )
+                self.assertEqual(cur.fetchone()[0], 2)
+                cur.execute("SELECT sum(probes) FROM country_plan")
+                self.assertEqual(cur.fetchone()[0], 2)
+            run = str(uuid4())
+            storage.start(db, run, archive.now())
+
+            def collect(form, url, budget):
+                sent = json.loads(form["ajax"])
+                body = result(sent, card())
+                calls.append(sent["critere"])
+                return body, archive.capture(
+                    archive_dir, run, body, url, 200, budget, True
+                )
+
+            segments.collect(db, root, collect, run, 1)
+            self.assertEqual(
+                calls[-1], {"id_marque": ["1"], "id_pays": ["2"], "id_modele": ["12"]}
+            )
+            segments.collect(db, root, collect, run, 1, ["ALLEMAGNE"])
+            self.assertEqual(calls[-1]["id_pays"], ["1"])
+            with db, db.cursor() as cur:
+                cur.execute("RESET ROLE")
+                cur.execute(Path("migrations/003.down.sql").read_text())
+                cur.execute("SELECT count(*),max(cursor_page) FROM segment")
+                self.assertEqual(cur.fetchone(), (3, 3))
+
     def test_existing_001_and_monthly_resume(self):
         import segments
         from test_connector import FORM
@@ -340,6 +645,8 @@ class Database(unittest.TestCase):
                 )
                 for _ in range(2):
                     cur.execute(Path("migrations/002.up.sql").read_text())
+                for _ in range(2):
+                    cur.execute(Path("migrations/003.up.sql").read_text())
                 cur.execute("SET ROLE aw_leparking_writer")
             self.assertEqual(
                 storage.reenrich(db, [root], [run]), {"updated": 1, "missing_bodies": 0}
@@ -530,6 +837,8 @@ class Database(unittest.TestCase):
                         )
                         self.assertEqual(cur.fetchone()[0], 1)
             with db, db.cursor() as cur:
+                for _ in range(2):
+                    cur.execute(Path("migrations/003.down.sql").read_text())
                 cur.execute(Path("migrations/002.down.sql").read_text())
                 cur.execute("SELECT count(*) FROM catalogue")
                 self.assertEqual(cur.fetchone()[0], 3)
