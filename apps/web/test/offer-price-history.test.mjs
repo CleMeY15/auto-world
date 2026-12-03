@@ -4,7 +4,7 @@ import { readOfferHistory, historyForClient, readVisibleOfferHistory } from "../
 
 const at = "2024-01-01T10:01:02.300000Z", expiresAt = "2026-01-01T10:01:02.000000Z";
 const row = { at, dateKind: "source_capture", cents: 0 };
-const data = { records: [row], expiresAt, truncated: false, id: "42" };
+const data = { records: [row], expiresAt, primaryPriceVerified: true, truncated: false, id: "42" };
 const read = input => readOfferHistory(input, "42", Date.UTC(2025, 0, 1));
 test("closed history contracts preserve zero, null, exact cents and simultaneous evidence", () => {
   for (const cents of [0,null,1,Number.MAX_SAFE_INTEGER]) {

@@ -144,6 +144,7 @@ export function OfferPriceHistory({ id }: { id: string }) {
       {state === "missing" && <p>Enregistrements indisponibles pour cette offre.</p>}
       {(state === "offline" || state === "error") && <p>{state === "offline" ? "Connexion interrompue." : "Lecture momentanément indisponible."}
         {" "}<button type="button" className="site-nav" onClick={() => retry.current()}>Réessayer</button></p>}
+      {typeof state === "object" && !state.primaryPriceVerified && <p role="note">{"Le prix affiché sur cette fiche n'a pas pu être vérifié dans l'historique de la source."}</p>}
       {typeof state === "object" && (state.records.length === 0 ? <p data-history-evidence>Aucun enregistrement disponible.</p> : <>
         <p data-history-evidence>{state.truncated ? "50 enregistrements disponibles les plus récents" : state.records.length === 1
           ? "1 enregistrement disponible" : `${state.records.length} enregistrements disponibles`}</p>

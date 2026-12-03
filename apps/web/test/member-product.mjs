@@ -17,7 +17,7 @@ const reader = http.createServer((request, response) => {
   if (url.pathname === "/internal/catalog/100/price-history") {
     if (existsSync(socketPath + ".history-unavailable")) { response.writeHead(404).end(); return; }
     response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
-      id: "100", expiresAt: new Date(Date.now() + 60000).toISOString().replace("Z", "000Z"), truncated: false,
+      id: "100", expiresAt: new Date(Date.now() + 60000).toISOString().replace("Z", "000Z"), primaryPriceVerified: true, truncated: false,
       records: [{ at: "2026-11-22T12:00:00.000000Z", dateKind: "source_capture", cents: 1950000 },
         { at: "2026-11-20T12:00:00.000000Z", dateKind: "source_capture", cents: 2000000 }],
     })); return;

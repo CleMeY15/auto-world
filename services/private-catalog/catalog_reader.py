@@ -258,15 +258,17 @@ def read_history(cursor, grant, primary):
     cursor.execute(HISTORY.read_text(encoding="utf-8"), {**grant, "listing_id": primary["source_listing_id"],
                    "primary_at": primary["record_at"], "primary_kind": primary["record_time_kind"]})
     rows = cursor.fetchall()
-    if not rows or rows[0]["primary_deadline"] is None or not any(
-            row["record_at"] == primary["record_at"] and row["kind"] == primary["record_time_kind"]
-            and row["cents"] == primary["price_amount_minor"] for row in rows):
+    if not rows or rows[0]["primary_deadline"] is None:
         raise CatalogUnavailable("history_primary_unconfirmed")
+    primary_price_verified = any(
+            row["record_at"] == primary["record_at"] and row["kind"] == primary["record_time_kind"]
+            and row["cents"] is not None and row["cents"] == primary["price_amount_minor"] for row in rows)
     # The 51st row supports the truncation claim, so its deadline also bounds the response.
     deadline = min(rows[0]["primary_deadline"], *(row["deadline"] for row in rows))
     def utc(value):
         return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
     return {"id": primary["source_listing_id"], "expiresAt": utc(deadline), "truncated": len(rows) > 50,
+            "primaryPriceVerified": primary_price_verified,
             "records": [{"at": utc(row["record_at"]), "dateKind": row["kind"], "cents": row["cents"]}
                         for row in rows[:50]]}
 

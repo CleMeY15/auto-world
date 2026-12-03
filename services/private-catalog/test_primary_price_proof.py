@@ -16,7 +16,11 @@ class PrimaryPriceProofTests(TestCase):
         cursor = Mock()
         cursor.fetchall.return_value = [{"record_at": at, "kind": "file_export", "cents": None,
                                         "deadline": deadline, "primary_deadline": deadline}]
-        with self.assertRaisesRegex(catalog.CatalogUnavailable, "history_primary_unconfirmed"):
-            catalog.read_history(cursor, {}, primary)
-        primary["price_amount_minor"] = None
-        self.assertIsNone(catalog.read_history(cursor, {}, primary)["records"][0]["cents"])
+        for price in (55500, None):
+            primary["price_amount_minor"] = price
+            history = catalog.read_history(cursor, {}, primary)
+            self.assertIs(history["primaryPriceVerified"], False)
+            self.assertIsNone(history["records"][0]["cents"])
+
+        cursor.fetchall.return_value[0]["cents"] = primary["price_amount_minor"] = 0
+        self.assertIs(catalog.read_history(cursor, {}, primary)["primaryPriceVerified"], True)

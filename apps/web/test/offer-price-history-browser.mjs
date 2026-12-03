@@ -6,7 +6,7 @@ import { expect } from "@playwright/test";
 export async function checkOfferPriceHistory({ page, base, name, inspect, setHistory, firstScope, setScope }) {
   const section = page.locator(".offer-history");
   const summary = section.locator("summary");
-  const payload = { id: "100", expiresAt: "2099-01-01T00:00:00.000000Z", truncated: false,
+  const payload = { id: "100", expiresAt: "2099-01-01T00:00:00.000000Z", primaryPriceVerified: true, truncated: false,
     records: [{ at: "2026-01-02T10:24:00.000000Z", dateKind: "file_export", cents: null },
       { at: "2026-01-01T09:10:00.000000Z", dateKind: "source_capture", cents: 1200001 }] };
   const path = "/catalogue/historique/lecture";
@@ -27,6 +27,7 @@ export async function checkOfferPriceHistory({ page, base, name, inspect, setHis
     await open();
     await expect(section.getByText("Prix inconnu")).toBeVisible();
     await expect(section.locator("li").last()).toContainText("12 000,01 €");
+    await expect(section.getByRole("note")).toHaveCount(0);
     await expect(budget).toHaveValue("1,23");
     await section.scrollIntoViewIfNeeded();
     await inspect(page, name + "-history");
@@ -36,8 +37,10 @@ export async function checkOfferPriceHistory({ page, base, name, inspect, setHis
     await inspect(page, name + "-history-320");
     setHistory({ ...payload, records: [] }); await cycle();
     await expect(section).toContainText("Aucun enregistrement disponible");
-    setHistory({ ...payload, records: [payload.records[0]] }); await cycle();
+    setHistory({ ...payload, primaryPriceVerified: false, records: [payload.records[0]] }); await cycle();
     await expect(section).toContainText("1 enregistrement disponible");
+    await expect(section.getByRole("note")).toHaveText("Le prix affiché sur cette fiche n'a pas pu être vérifié dans l'historique de la source.");
+    await expect(section.getByText("Prix inconnu")).toBeVisible();
     setHistory({ ...payload, records: Array(50).fill(payload.records[1]), truncated: true }); await cycle();
     await expect(section).toContainText("50 enregistrements disponibles les plus récents");
     setHistory(null, 503); await cycle(); await expect(section.getByRole("button")).toBeVisible();
@@ -73,7 +76,7 @@ export async function checkOfferPriceHistory({ page, base, name, inspect, setHis
     });
     assert.equal(brieflyExposed, false);
     await visibility(true); await expect(section.locator("ol")).not.toBeVisible();
-    setHistory({ ...payload, records: [payload.records[0]] });
+    setHistory({ ...payload, primaryPriceVerified: false, records: [payload.records[0]] });
     await visibility(false); await expect(section.locator("li")).toHaveCount(1);
     // A visible window stays masked after blur until focus actually returns.
     await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("blur")));
