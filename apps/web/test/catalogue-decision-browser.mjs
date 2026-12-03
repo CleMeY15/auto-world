@@ -134,6 +134,15 @@ export async function checkDecisionBudget({ page, browser, viewport, base, name,
     await expect(seller).toHaveValue("");
     await expect(seller).toBeDisabled();
     await expect(subtotal).toHaveText("Aucune estimation");
+    // Visibility alone must not undo a preceding window blur.
+    await page.evaluate(() => {
+      for (const hidden of [true, false]) {
+        Object.defineProperty(globalThis.document, "hidden", { configurable: true, value: hidden });
+        globalThis.document.dispatchEvent(new globalThis.Event("visibilitychange"));
+      }
+    });
+    await page.waitForTimeout(150);
+    await expect(seller).toBeDisabled();
     let resumeFocus;
     const focusGate = new Promise(resolve => { resumeFocus = resolve; });
     await page.route("**/catalogue/favoris/lecture", async route => { await focusGate; await route.continue(); });

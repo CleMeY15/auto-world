@@ -1,3 +1,4 @@
+import { ParkingPublication } from "./parking-publication";
 import type { Publication } from "../../../catalogue/reader";
 import { formatDate, formatKm } from "../format";
 import { FavoriteButton, FavoriteNotice } from "../favorites";
@@ -8,6 +9,7 @@ import "./decision-budget.css";
 import { PhotoGallery } from "./photo-gallery";
 
 export function PublicationDetail({ item }: { item: Publication }) {
+  if (item.parking) return <ParkingPublication item={item} />;
   const price = publishedCents(item.price);
   const facts = ([
     ["Énergie", item.features.fuel], ["Boîte de vitesses", item.features.gearbox],

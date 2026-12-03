@@ -1,0 +1,93 @@
+.calculator {
+  padding-block: clamp(1.5rem, 3vw, 3rem);
+  border-block-end: 1px solid var(--aw-color-border);
+}
+
+.intro h1 { margin-block-end: var(--aw-space-2); }
+.intro h1 span, .sources a { color: var(--aw-color-action); }
+.intro p { margin-block: 0 var(--aw-space-4); max-inline-size: 58ch; }
+.layout { display: grid; align-items: start; gap: var(--aw-space-6); }
+.form, .result, .field { min-inline-size: 0; }
+.form, .fields { display: grid; gap: var(--aw-space-4); }
+.form > button { justify-self: start; max-inline-size: 100%; }
+.fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.field { display: grid; align-content: start; gap: var(--aw-space-1); }
+.field label { font-weight: 650; }
+.field p, .muted { color: var(--aw-color-text-muted); font-size: var(--aw-font-size-small); }
+.field p { margin: 0; max-inline-size: 70ch; }
+
+.field :is(select, input:not([type="checkbox"])), .fallback, .secondary {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: var(--aw-size-touch);
+  padding: var(--aw-space-2) var(--aw-space-3);
+  border: 1px solid var(--aw-color-control-border);
+  border-radius: var(--aw-radius-control);
+  background: var(--aw-color-surface);
+  color: var(--aw-color-text);
+  font: inherit;
+}
+
+.field :is(select, input:not([type="checkbox"])) { inline-size: 100%; }
+.field select { text-overflow: ellipsis; }
+.field input::placeholder { opacity: 1; color: var(--aw-color-text-muted); }
+.field input[type="date"]::-webkit-datetime-edit { padding: 0; }
+.optional { grid-column: 1 / -1; }
+.optional .field { margin-block: var(--aw-space-2); inline-size: min(100%, 22rem); }
+
+.result {
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  border: 1px solid var(--aw-color-border);
+  border-radius: var(--aw-radius-card);
+  background: var(--aw-color-surface);
+}
+.result h2 { margin: 0 0 var(--aw-space-3); }
+.result p { margin-block: var(--aw-space-3); }
+.total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--aw-space-2); }
+.total strong { font-size: 1.75rem; font-variant-numeric: tabular-nums; }
+.post { border-block-start: 1px solid var(--aw-color-border); }
+.post summary > span { display: inline-block; vertical-align: middle; inline-size: calc(100% - 1.5rem); }
+.post summary > span > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--aw-space-2); }
+.post summary .revision {
+  display: block;
+  margin-block-start: var(--aw-space-1);
+  color: var(--aw-color-text-muted);
+  font-size: var(--aw-font-size-small);
+  font-weight: 400;
+}
+.postDetails { padding-inline-start: var(--aw-space-4); }
+.sources { padding: 0; margin: 0 0 var(--aw-space-4); list-style: none; font-size: var(--aw-font-size-small); }
+.sources li { padding-block: var(--aw-space-2); border-block-start: 1px solid var(--aw-color-border); }
+.sources a, .sources li > span { display: block; }
+.sources a { padding-block: var(--aw-space-1); }
+.notice { padding: var(--aw-space-3); background: var(--aw-color-surface-subtle); border-inline-start: 3px solid var(--aw-color-action); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--aw-space-2); margin-block: var(--aw-space-4); }
+.secondary { cursor: pointer; font-weight: 600; }
+.secondary:hover { background: var(--aw-color-surface-subtle); }
+.fallback { display: block; inline-size: 100%; min-block-size: 6rem; }
+.calculator :is(input, select, button, textarea, a):focus-visible { outline: 3px solid var(--aw-color-focus); outline-offset: 3px; }
+
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  margin: 0;
+  padding: 0;
+}
+
+@media (min-width: 62rem) {
+  .layout { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--aw-space-8); }
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--aw-space-2);
+  min-block-size: var(--aw-size-touch);
+  cursor: pointer;
+}
+.checkbox input { flex: none; accent-color: var(--aw-color-action); }
