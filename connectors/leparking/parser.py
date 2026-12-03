@@ -3,9 +3,12 @@
 import json
 import re
 from dataclasses import dataclass, replace
+from datetime import date
 from urllib.parse import urljoin
 
 from lxml import html
+
+from enrichment import extract, metadata
 
 BASE = "https://www.leparking.fr"
 RESULT = re.compile(
@@ -49,6 +52,26 @@ class Listing:
     gearbox: str | None
     postal_code: str | None
     country: str | None
+    internal_id: int | None = None
+    brand: str | None = None
+    model: str | None = None
+    version: str | None = None
+    currency: str | None = None
+    old_price_eur: int | None = None
+    published_on: date | None = None
+    color: str | None = None
+    category: str | None = None
+    engine: str | None = None
+    country_code: str | None = None
+    country_name: str | None = None
+    region: str | None = None
+    seller_site: str | None = None
+    original_url: str | None = None
+    detail_url: str | None = None
+    photos: list[str] | None = None
+    seller_type: str | None = None
+    sponsored: bool | None = None
+    anomalies: int | None = None
 
 
 @dataclass(frozen=True)
@@ -92,7 +115,8 @@ def reload_fields(tree, page):
             tabs = {tab_id: {k: context[k] for k in TAB_KEYS if k in context}}
         if not isinstance(tabs, dict) or not isinstance(tabs.get(tab_id), dict):
             return None
-        context["cur_page"] = tabs[tab_id]["cur_page"] = page
+        if page is not None:
+            context["cur_page"] = tabs[tab_id]["cur_page"] = page
         fields.update(ajax=json.dumps(context), tab=json.dumps(tabs))
         return fields
     except ValueError:
@@ -104,6 +128,7 @@ def parse(body, url):
     requested = url.partition("?page=")[2]
     next_number = int(requested or 1) + 1
     form = reload_fields(tree, next_number)
+    enrichment = metadata(tree)
     for node in tree.xpath(
         "//*[@hidden or @aria-hidden='true' or self::template or self::script or self::style or self::noscript or @style]"
     ):
@@ -178,6 +203,7 @@ def parse(body, url):
             postal or None,
             next(iter(countries), None),
         )
+        row = replace(row, **extract(card, enrichment.get(card, {}), row))
         if key in rows:
             preferred = min((rows[key].url, row.url), key=lambda u: ("/tools/" in u, u))
             rows[key] = replace(rows[key], url=preferred)
@@ -206,7 +232,8 @@ def parse(body, url):
         candidate = urljoin(url, links[0].get("href", ""))
         next_url = (
             NextPage(candidate)
-            if candidate == url.partition("?")[0] + f"?page={next_number}"
+            if RESULT.fullmatch(candidate)
+            and candidate == url.partition("?")[0] + f"?page={next_number}"
             else "unsupported_pagination"
         )
     return list(rows.values()), rejected, next_url
