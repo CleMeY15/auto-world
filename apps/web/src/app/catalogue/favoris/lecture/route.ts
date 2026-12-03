@@ -27,11 +27,11 @@ export async function POST(request: Request) {
     try {
       const item = await fetchDetail(id);
       if (item && data.compare === true) return {
-        id: item.id, label: item.label, priceMinor: item.price,
+        id: item.id, label: item.label, detailUrl: item.parking?.detailUrl, priceMinor: item.price,
         priceLabel: item.price === null ? formatPrice(item) : exactPrice(item.price),
         year: item.year, km: item.km, fuel: item.features.fuel ?? null,
       };
-      return item ? { status: "available", label: item.label, year: item.year, price: formatPrice(item) }
+      return item ? { status: "available", label: item.label, detailUrl: item.parking?.detailUrl, year: item.year, price: formatPrice(item) }
         : { status: "missing" };
     } catch { return { status: "failed" }; }
   }));

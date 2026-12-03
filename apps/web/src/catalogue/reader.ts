@@ -1,7 +1,7 @@
 import { isListingId, isParkingId } from "./listing-id.ts";
 export { isListingId } from "./listing-id.ts";
 import http from "node:http";
-import { privateCatalogEnabled } from "./mode.ts";
+import { leboncoinCatalogueEnabled, privateCatalogEnabled } from "./mode.ts";
 import { optionKeys, type CatalogSort, type FilterOptions, type OptionKey } from "./filters.ts";
 import { isBrandLabel, isFilterLabel, validCursor, windowQuery, type PageWindow } from "./window.ts";
 export { maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, type PageWindow } from "./window.ts";
@@ -18,7 +18,7 @@ export interface Publication {
   };
   id: string;
   label: string;
-  sourceUrl: string;
+  sourceUrl?: string;
   observedAt: string;
   dateKind: "source_capture" | "file_export";
   year: number | null;
@@ -73,9 +73,21 @@ function flagOrNull(value: unknown) {
   if (typeof value !== "boolean") throw new Error("catalog_feature_invalid");
   return value;
 }
+function parkingDetailUrl(value: unknown, id: string): string | null {
+  const prefix = "https://www.leparking.fr/voiture-occasion-detail/";
+  if (typeof value !== "string" || !value.startsWith(prefix) || /\.\.|%2e|[?#\\\s]/iu.test(value)) return null;
+  const segments = value.slice(prefix.length).split("/");
+  if (segments.pop() !== id + ".html" || !segments.length) return null;
+  try {
+    return segments.every(segment => segment !== "." && /^[\p{L}\p{M}\p{N}._~!$&'()*+,=:@%;-]+$/u.test(segment) &&
+      !/[/\\?#%\p{Cc}]/u.test(decodeURIComponent(segment))) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 export function parkingPublication(row: unknown): Publication {
   if (!object(row) || !isParkingId(row.source_listing_id)
-      || !["L", "D", "T"].some(kind => row.original_url === `https://www.leparking.fr/tools/${String(row.source_listing_id).slice(3)}/0/${kind}/P.html`)
       || typeof row.observed_at !== "string" || !Number.isFinite(Date.parse(row.observed_at))
       || !numberOrNull(row.price_amount_minor) || !numberOrNull(row.old_price_minor)
       || !numberOrNull(row.year) || !numberOrNull(row.mileage_km)
@@ -85,8 +97,7 @@ export function parkingPublication(row: unknown): Publication {
   }
   const photos = row.images.filter((url): url is string => typeof url === "string"
     && /^https:\/\/(?:cloud|img)\.leparking\.fr\/[A-Za-z0-9_./%~-]+$/u.test(url) && !/(?:^|\/)(?:\.|%2e){2}(?:\/|$)/iu.test(url));
-  const detailUrl = typeof row.detail_url === "string" && /^https:\/\/(?:www\.)?leparking\.fr\/voiture-occasion-detail\/(?:[\p{L}\p{N}_'~-]+\/+)+[A-Z0-9]{8}\.html$/u.test(row.detail_url)
-    && row.detail_url.endsWith("/" + row.source_listing_id.slice(3) + ".html") ? row.detail_url : null;
+  const detailUrl = parkingDetailUrl(row.detail_url, row.source_listing_id.slice(3));
   const facts: [string, string][] = [];
   for (const [heading, value] of Object.entries({ Marque: row.brand, Modèle: row.model, Version: row.version,
     Énergie: row.fuel, "Boîte de vitesses": row.gearbox, Couleur: row.color, Catégorie: row.body,
@@ -102,7 +113,7 @@ export function parkingPublication(row: unknown): Publication {
   }
   const features: Publication["features"] = Object.fromEntries(optionKeys.flatMap(key => label(row[key]) ? [[key, label(row[key])]] : []));
   return { id: row.source_listing_id, label: label(row.title) || [row.brand,row.model,row.version].map(label).filter(Boolean).join(" ") || "Annonce Le Parking",
-    sourceUrl: String(row.original_url), observedAt: row.observed_at, dateKind: "source_capture", year: row.year,
+    observedAt: row.observed_at, dateKind: "source_capture", year: row.year,
     km: row.mileage_km, price: row.price_amount_minor, photos, features, doors: null, seats: null,
     firstOwner: null, inspectionValid: null, serviceBook: null,
     parking: { facts, dates, location: [row.postal_code, row.region, row.country_name || row.country].map(label).filter(Boolean).join(" · "), seller: label(row.seller_site), sponsored: row.sponsored === true, oldPrice: row.old_price_minor, detailUrl } };
@@ -184,6 +195,7 @@ function cursorForLastItem(item: Publication, order: CatalogSort) {
   return [order, value ?? "x", item.id].join("~");
 }
 export async function fetchList(window: PageWindow) {
+  if (!window.source && !leboncoinCatalogueEnabled()) window = { ...window, source: "leparking" };
   const query = windowQuery(window);
   query.set("limit", String(window.limit));
   query.delete("source");
@@ -218,6 +230,7 @@ function validChoices(values: unknown, parking: boolean): values is string[] {
 }
 export async function fetchDetail(id: string) {
   if (!isListingId(id)) throw new Error("catalog_id_invalid");
+  if (!isParkingId(id) && !leboncoinCatalogueEnabled()) return null;
   const payload = await fetchReader(`/internal/${isParkingId(id) ? "leparking" : "catalog"}/${id}`);
   if (payload === undefined) return null;
   const item = isParkingId(id) ? parkingPublication(payload) : readPublication(payload);

@@ -33,6 +33,11 @@ test("Le Parking validates each outbound destination independently", () => {
     assert.deepEqual(item.photos, ["https://img.leparking.fr/a-b.jpg"]);
     assert.equal(item.label, row.title);
   }
-  assert.throws(() => parkingPublication({ ...row, original_url: "javascript:alert(1)" }));
+  const prefix = "https://www.leparking.fr/voiture-occasion-detail/";
+  for (const slug of ["..", "%2e", "%2F", "%zz", "x?", "x#", "."]) {
+    assert.equal(parkingPublication({ ...row, detail_url: prefix + slug + "/AAAAAAAA.html" }).parking.detailUrl, null);
+  }
+  const detail_url = prefix + "citro%C3%ABn/c3-1.6/AAAAAAAA.html";
+  assert.equal(parkingPublication({ ...row, detail_url, original_url: null }).parking.detailUrl, detail_url);
   assert.equal(resultPageIds("1,lp-AAAAAAAA", "lp-AAAAAAAA", 20), null);
 });

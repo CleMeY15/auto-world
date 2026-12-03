@@ -21,6 +21,7 @@ const get = http.get;
 const transport = mock.method(http, "get", (options, ...args) =>
   options.socketPath === "/run/aw-private-catalog/reader.sock"
     ? get({hostname:"127.0.0.1", port:reader.address().port, path:options.path}, ...args) : get(options, ...args));
+process.env.LEBONCOIN_CATALOGUE_ENABLED = "1"; // Exercise the reactivated catalogue with synthetic fixtures.
 process.env.AUTOFIND_PRIVATE_CATALOG = "1";
 process.env.NODE_ENV = "production";
 const app = next({dir:fileURLToPath(new URL("../", import.meta.url)), dev:false, hostname:"127.0.0.1"});

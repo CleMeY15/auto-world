@@ -11,6 +11,7 @@ import AxeBuilder from "@axe-core/playwright";
 const directory = new URL("../test-results/catalogue-history-guide/", import.meta.url);
 await mkdir(directory, { recursive: true });
 process.env.NODE_ENV = "production";
+process.env.LEBONCOIN_CATALOGUE_ENABLED = "1"; // Exercise the reactivated catalogue with synthetic fixtures.
 process.env.AUTOFIND_PRIVATE_CATALOG = "1";
 const app = next({ dir: fileURLToPath(new URL("../", import.meta.url)), dev: false, hostname: "127.0.0.1" });
 await app.prepare();

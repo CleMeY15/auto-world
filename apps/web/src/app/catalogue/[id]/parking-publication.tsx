@@ -1,3 +1,4 @@
+import { ParkingLink } from "../parking-link";
 import type { Publication } from "../../../catalogue/reader";
 import { windowPath } from "../../../catalogue/window";
 import { FavoriteButton, FavoriteNotice } from "../favorites";
@@ -25,9 +26,7 @@ export function ParkingPublication({ item }: { item: Publication }) {
         <p className="catalogue-detail-price">{formatPrice(item)}</p>
         {parking.oldPrice !== null && <p>Ancien prix <del>{formatPrice({ ...item, price: parking.oldPrice })}</del></p>}
         <div className="catalogue-detail-actions">
-          <a className="aw-button catalogue-source-link" href={item.sourceUrl} target="_blank" rel="noopener noreferrer nofollow"
-            aria-label={`Voir l'annonce d'origine · ${parking.seller ?? "site du vendeur"} (nouvel onglet)`}>Voir l'annonce d'origine</a>
-          {parking.detailUrl && <a className="site-nav" href={parking.detailUrl} target="_blank" rel="noopener noreferrer nofollow" aria-label="Fiche Le Parking (nouvel onglet)">Fiche Le Parking</a>}
+          <ParkingLink primary url={parking.detailUrl} />
         </div>
         <dl className="catalogue-facts">
           {item.year !== null && <div><dt>Année</dt><dd>{item.year}</dd></div>}
