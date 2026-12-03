@@ -62,13 +62,13 @@ class Authority(unittest.TestCase):
 
     def test_isolation_rollback_and_contract(self):
         a, a2, b = [self.client(name) for name in ("a", "a", "b")]
-        add = {"revision": 0, "op": "addFavorite", "id": "42"}
+        add = {"revision": 0, "op": "addFavorite", "id": "lp-ABCD1234"}
         self.post(a, add, 403, HTTP_X_CSRFTOKEN="")
         self.post(b, add, 403, HTTP_X_AW_EXPECTED_SCOPE=a.defaults["HTTP_X_AW_EXPECTED_SCOPE"])
         self.post(a, {**add, "owner": 1}, 400)
         self.post(a, " "*16385, 413)
         self.post(a, add, 200)
-        self.assertEqual(self.read(a2)["favorites"], ["42"])
+        self.assertEqual(self.read(a2)["favorites"], ["lp-ABCD1234"])
         self.assertEqual(self.read(b)["favorites"], [])
         self.post(a2, {**add, "revision": 1, "op": "removeFavorite"}, 200)
         self.post(a, add, 409)
