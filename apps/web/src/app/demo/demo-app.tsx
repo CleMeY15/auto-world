@@ -217,7 +217,7 @@ function savedComparisonStorageCopy(status: SavedComparisonStorageStatus) {
   return undefined;
 }
 
-export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly enabled: boolean; readonly storageNamespace?: DemoStorageNamespace }) {
+export function DemoApp({ enabled, storageNamespace = "offline", analyserEnabled = false }: { readonly enabled: boolean; readonly storageNamespace?: DemoStorageNamespace; readonly analyserEnabled?: boolean }) {
   const hash = useSyncExternalStore(subscribeHash, getHashSnapshot, getHashServerSnapshot);
   const online = useSyncExternalStore(subscribeOnline, getOnlineSnapshot, getOnlineServerSnapshot);
   const location = parseLocation(hash);
@@ -1826,7 +1826,7 @@ export function DemoApp({ enabled, storageNamespace = "offline" }: { readonly en
           {response.state === "partial" ? <div className="demo-projection-state"><Banner tone="warning">La projection est partielle. Les éléments affichés restent consultables, mais la liste n’est pas complète.</Banner><Button variant="secondary" loading={loading} disabled={loadingMore} onClick={refreshProjection}>{loading ? "Actualisation…" : "Actualiser"}</Button></div> : null}
           {response.state === "stale" ? <div className="demo-projection-state"><Banner tone="warning">Cet instant de démonstration est ancien. Les éléments restent synthétiques et peuvent ne plus refléter la projection la plus récente.</Banner><Button variant="secondary" loading={loading} disabled={loadingMore} onClick={refreshProjection}>{loading ? "Actualisation…" : "Actualiser"}</Button></div> : null}
           {resultsError ? <StatePanel tone="danger" title="Impossible de poursuivre la lecture" action={pageFailure && (searchError === "offline" || searchError === "cancelled" || searchError === "read_unavailable") ? <Button id="demo-page-retry" onClick={loadMore}>Réessayer la page</Button> : <Button id="demo-page-retry" onClick={retrySearch}>Recommencer la recherche</Button>}><p>{errorCopy(resultsError)}</p></StatePanel> : null}
-          {response.results.length === 0 ? <StatePanel title="Aucun résultat synthétique" action={<Button onClick={() => navigate("search")}>Ajuster les critères</Button>}><p>Aucune publication active ne correspond à ces critères.</p></StatePanel> : (
+          {response.results.length === 0 ? <StatePanel title="Aucun résultat synthétique" action={<Button onClick={() => navigate("search")}>Ajuster les critères</Button>}><p>Aucune publication active ne correspond à ces critères.</p>{analyserEnabled ? <p>Vous avez trouvé une annonce ailleurs ? <a className="site-nav" href="/analyser">Analyser une annonce</a></p> : null}</StatePanel> : (
             <div className="demo-results" aria-busy={loading || loadingMore || undefined}>
               {response.results.map((result, index) => {
                 const selectedForComparison = comparisonIds.includes(result.listingId);

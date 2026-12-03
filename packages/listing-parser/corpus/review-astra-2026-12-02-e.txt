@@ -1,0 +1,40 @@
+FR01|Fictiva Selva crème\nPrix : 14 370 €\nKilométrage : 83 610 km\nCarburant : essence\nDeuxième main, dort au sec.|make=Fictiva;model=Selva;price=EUR14370;mileage=83610;fuel=petrol
+FR02|Je vends mon Exemplar Pivot car je prends le train. Il affiche 122 814 km et je demande 6 740 €.|make=Exemplar;model=Pivot;mileage=122814;price=EUR6740
+FR03|Imaginaut Quill\nBoîte : automatique\nPuissance : 87 kW\nLocalisation : France\nCode postal : 39100\nVisible le midi chez nous.|make=Imaginaut;model=Quill;gearbox=automatic;power=87;country=FR;postalCode=39100
+FR04|Garage des Cyprès propose une Synthetica Lyre diesel avec carnet tamponné. Tarif affiché 11 830 €.|make=Synthetica;model=Lyre;fuel=diesel;price=EUR11830
+FR05|Fictiva Ondine, berline\nMise en circulation : 08/2016\nPrix : 8 410 €\nSiège passager légèrement taché.|make=Fictiva;model=Ondine;body=sedan;registration=2016-8;price=EUR8410
+FR06|Vends Exemplar Tessel boîte manuelle, 53 780 km. Réponse le soir apres 18h.|make=Exemplar;model=Tessel;gearbox=manual;mileage=53780
+FR07|Synthetica Brume\nCarrosserie : break\nPays : Belgique\nPrix : 9 680 EUR\nFactures classées dans la pochette.|make=Synthetica;model=Brume;body=wagon;country=BE;price=EUR9680
+FR08|Notre Imaginaut Orbis essence roule encore tous les jours. Compteur 147 620 km. À débattre sur place.|make=Imaginaut;model=Orbis;fuel=petrol;mileage=147620
+FR09|Exemplar Tessel\nPro agréé, rdv souhaité.\nPuissance : 106 kW\nBoîte : automatique\nPrix : 18 215 €|make=Exemplar;model=Tessel;power=106;gearbox=automatic;price=EUR18215
+FR10|Petite Fictiva Mosaïque à céder, 78 920 km, première immatriculation 03/2018. Une clé pliante.|make=Fictiva;model=Mosaïque;mileage=78920;registration=2018-3
+DE01|Imaginaut Orbis silbergrau\nPreis: 12.840 EUR\nKilometerstand: 91.370 km\nKraftstoff: Diesel\nTermin bitte per Mail.|make=Imaginaut;model=Orbis;price=EUR12840;mileage=91370;fuel=diesel
+DE02|Verkaufe meinen Exemplar Pivot mit Schaltgetriebe. Seit dem Umzug steht er nur noch rum. 7600 € VB.|make=Exemplar;model=Pivot;gearbox=manual;price=EUR7600
+DE03|Fictiva Selva\nEZ: 11/2020\nLeistung: 118 kW\nStandort: Deutschland\nPLZ: 24103\nHändlerfahrzeug mit Serviceheft.|make=Fictiva;model=Selva;registration=2020-11;power=118;country=DE;postalCode=24103
+DE04|Unser Synthetica Brume Kombi ist abzugeben, 164.310 km gelaufen. Kleine Delle hinten links.|make=Synthetica;model=Brume;body=wagon;mileage=164310
+DE05|Exemplar Tessel\nGetriebe: Automatik\nPreis: 15.125 €\nAuch samstags offen, Schlüssel liegen bereit.|make=Exemplar;model=Tessel;gearbox=automatic;price=EUR15125
+DE06|Biete meinen Imaginaut Quill Benziner an. Erstzulassung 05/2019, stets in der Garage geparkt.|make=Imaginaut;model=Quill;fuel=petrol;registration=2019-5
+DE07|Synthetica Lyre\nKarosserie: Limousine\nLeistung: 93 kW\nPreis: 11.660 CHF\nStandort: Schweiz|make=Synthetica;model=Lyre;body=sedan;power=93;price=CHF11660;country=CH
+DE08|Fictiva Ondine zu verkaufn. Hat jetzt 113800 km drauf, Sommerreifen kommen mit.|make=Fictiva;model=Ondine;mileage=113800
+DE09|Exemplar Pivot\nKraftstoff: Benzin\nGetriebe: Schaltgetriebe\nPreis: 6.390 €\nAbholung nach Feierabend.|make=Exemplar;model=Pivot;fuel=petrol;gearbox=manual;price=EUR6390
+DE10|Frisch eingetroffen beim Autohaus am Bach. Imaginaut Orbis mit 88 kW, 74.129 km, Innenraum gepflegt.|make=Imaginaut;model=Orbis;power=88;mileage=74129
+EN01|Synthetica Lyre in pebble grey\nPrice: £12,340\nMileage: 50,000 miles\nFuel: petrol\nRing after lunch.|make=Synthetica;model=Lyre;price=GBP12340;mileage=80467;fuel=petrol
+EN02|Selling my Fictiva Selva because the kids have left home. Automatic gearbox, asking £15,710.|make=Fictiva;model=Selva;gearbox=automatic;price=GBP15710
+EN03|Exemplar Tessel\nBody: coupe\nPower: 112 kW\nFirst registration: 02/2021\nDealer viewing by appointment.|make=Exemplar;model=Tessel;body=coupe;power=112;registration=2021-2
+EN04|Our Imaginaut Quill diesel has covered 66,420 km. Both keys work. Can meet at the station.|make=Imaginaut;model=Quill;fuel=diesel;mileage=66420
+EN05|Fictiva Ondine\nPrice: $9,735\nLocation: United States\nZIP: 97212\nSmall scrape on driver's door.|make=Fictiva;model=Ondine;price=USD9735;country=US;postalCode=97212
+EN06|Just in at Mill Lane Motors, an Exemplar Pivot estate with manual gearbox and a stack of receipts.|make=Exemplar;model=Pivot;body=wagon;gearbox=manual
+EN07|Synthetica Brume\nFuel: diesel\nTransmission: automatic\nPrice: £8,945\nTest drives available this weekend.|make=Synthetica;model=Brume;fuel=diesel;gearbox=automatic;price=GBP8945
+EN08|Imaginaut Orbis for sale, 98,314 km on the clock. Bought another car, need the drive back.|make=Imaginaut;model=Orbis;mileage=98314
+EN09|Exemplar Tessel\nCountry: England\nPower: 99 kW\nPrice: £16,290\nAlloys refurbed last spring.|make=Exemplar;model=Tessel;country=GB;power=99;price=GBP16290
+EN10|My Fictiva Mosaïque hatchback is up for grabs. Registred 07/2018. Cloth seats in good shape.|make=Fictiva;model=Mosaïque;body=hatchback;registration=2018-7
+TF1|Vends ma citadine sans les accessoires.\nGalerie de toit vendue à part :\nPrix : 325 €\nPour la voiture, appelez-moi.|body=city_car
+TF2|Deux modalités au choix.\nPrix : 12 330 € si vous laissez votre ancienne voiture au garage. Sans reprise, me consulter.|-
+TF3|Fiche assurance du véhicule\nValeur de remplacement\nPrix : 17 490 €\nJe prendrai la meilleure offre.|-
+TF4|Le véhicule n’est plus disponible, il reste le jeu de jantes.\nPrix : 680 € la paire.|-
+TD1|Verkauf gegen Gebot. Hier die Angaben vom Gutachter:\nWiederbeschaffungswert\nPreis: 18.670 €\nBitte realistisches Angebot senden.|-
+TD2|Preis: 7.480 € zuzüglich zwingender Batterieablöse von 2.000 €. Nur komplett abzugeben.|price=EUR9480
+TD3|Der abgebildete Anhänger kann separat erworben werden.\nPreis: 890 € für den Hänger. Fahrzeugpreis auf Anfrage.|-
+TE1|Price: £5,830 per half share. Two owners selling jointly, both shares required.|price=GBP11660
+TE2|Taking offers for the whole car. Matching roof tent available separately.\nPrice: £485 for the tent including ladder.|-
+TE3|Courtesy vehicle during workshop visits\nPrice: £54 for each day you keep it. Main car available by negotiation.|-

@@ -1,4 +1,14 @@
-# Développer Auto World avec Codex
+# Développer Auto World avec l'équipe T3
+
+Depuis le 2 décembre 2026, l'équipe est celle de [TEAM.md](../TEAM.md) : pilotage et développement Claude Opus 5.5, revue GPT-6.2 Astra, rédaction Gemini 4 Neon. Elle remplace le mode « Codex exclusivement » du 16 novembre ; les rôles ci-dessous restent valables quel que soit le modèle qui les tient. Un auteur et son relecteur restent deux contextes distincts.
+
+## Voie légère
+
+Pour un changement à faible risque (UI, libellés, documentation, refactorisation sans changement de contrat) : une PR avec son plan, ses tests, la CI verte, une revue Astra de la révision exacte et une note `docs/validation/TASK-XXXX.md` d'une page au plus. La fusion vaut livraison ; aucune PR séparée de consignation. Les captures mobile/bureau et l'accessibilité restent exigées pour toute UI.
+
+La voie complète décrite plus bas reste obligatoire dès qu'un changement touche des données réelles, l'identité, les comptes, le paiement, une règle fiscale, un modèle d'IA, l'infrastructure ou une source. En cas de doute, le pilotage choisit la voie complète.
+
+## Historique
 
 Mode demandé par l'utilisateur le 16 novembre 2026 : **Codex exclusivement**, pour coordination, recherche, exécution et revue. Ce document complète [AGENTS](../AGENTS.md), [ROADMAP](../ROADMAP.md) et la [DoD](DEFINITION_OF_DONE.md). Installation suivie par [TASK-0125](../roadmap/tasks/TASK-0125-full-codex-workflow.md) ; efficacité du pilote non encore démontrée.
 
