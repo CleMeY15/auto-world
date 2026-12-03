@@ -3,9 +3,11 @@ import json
 import logging
 import os
 import re
+from time import monotonic
 import subprocess
 import unicodedata
 from contextlib import closing
+from decimal import Decimal
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl
@@ -224,36 +226,97 @@ def query_listings(grant, listing_id, count, search, filters):
     return [listing(row) for row in query_rows(QUERY, args)]
 
 
+_parking_cache = None
+PARKING_OPTIONS = {
+    "fuel": ["ESSENCE", "DIESEL", "HYBRIDE", "ELECTRIQUE"],
+    "gearbox": ["MANUELLE", "AUTOMATIQUE"],
+    "color": ["BLANC", "NOIR", "GRIS", "BLEU", "ROUGE"],
+    "body": ["BERLINE", "BREAK", "CABRIOLET", "COUPE", "SUV"],
+    "upholstery": [],
+}
+
+
 def parking_grant():
+    global _parking_cache
     try:
-        result = subprocess.run(["node", str(GRANT_CHECK.with_name("leparking-catalog-grant.mjs"))],
-                                capture_output=True, stdin=subprocess.DEVNULL, timeout=2, check=True)
-        return json.loads(result.stdout)
-    except (OSError, ValueError, subprocess.SubprocessError):
+        if _parking_cache and monotonic() < _parking_cache[0]:
+            grant = _parking_cache[1]
+        else:
+            result = subprocess.run(["node", str(GRANT_CHECK.with_name("leparking-catalog-grant.mjs"))],
+                                    capture_output=True, stdin=subprocess.DEVNULL, timeout=2, check=True)
+            grant = json.loads(result.stdout)
+        now = datetime.now(timezone.utc)
+        if not (datetime.fromisoformat(grant["valid_from"]) <= now < datetime.fromisoformat(grant["valid_until"])
+                and type(grant["seconds"]) is int and grant["seconds"] > 0):
+            raise ValueError
+        if not _parking_cache or grant is not _parking_cache[1]:
+            _parking_cache = (monotonic() + 30, grant)
+        return grant
+    except (KeyError, TypeError, OSError, ValueError, subprocess.SubprocessError):
+        _parking_cache = None
         raise CatalogUnavailable("leparking_publication_unavailable") from None
 
 
-def parking_rows(listing_id, count, search, filters):
-    args = {**filters, **parking_grant(), "listing_id": listing_id.removeprefix("lp-"), "page_size": count,
+def parking_statement(listing_id, count, search, filters, grant, presence=False):
+    args = {**filters, **grant, "listing_id": listing_id.removeprefix("lp-"), "page_size": count,
             "after_id": filters["after_id"].removeprefix("lp-"), "search_patterns": search_patterns(search)}
-    rows = query_rows(PARKING_QUERY, args)
+    column = {"default": "", "price": "price_eur", "km": "mileage_km", "year": "year",
+              "observed": "last_seen"}[filters["sort_field"]]
+    sign = filters["sort_sign"]
+    order = ("ORDER BY " + (column + (" DESC" if sign < 0 else " ASC") + " NULLS LAST, " if column else "") + "id")
+    cursor = "TRUE"
+    if args["after_id"]:
+        cursor = "id > %(after_id)s"
+        if column:
+            value = filters["after_rank"]
+            if value is None:
+                cursor = f"{column} IS NULL AND " + cursor
+            else:
+                value *= sign
+                if column == "last_seen":
+                    try:
+                        value = EPOCH + timedelta(microseconds=value)
+                    except OverflowError as exc:
+                        raise ValueError("invalid_observed_cursor") from exc
+                elif column == "price_eur":
+                    value = Decimal(value) / 100
+                args["position"] = value
+                op = "<" if sign < 0 else ">"
+                cursor = f"{column} {op} %(position)s OR {column} IS NULL OR ({column} = %(position)s AND {cursor})"
+    features = []
+    for key, value in json.loads(filters["required_features"]).items():
+        if key not in ("fuel", "gearbox", "color", "body"):
+            features.append("AND FALSE")
+            continue
+        field = "category" if key == "body" else key
+        features.append(rf"""AND lower(regexp_replace(normalize({field}, NFKD), U&'[\0300-\036F]', '', 'g') COLLATE "C") = %({key})s""")
+        args[key] = fold_search(value)
+    photo = r"photo ~ '^https://(cloud|img)\.leparking\.fr/[A-Za-z0-9_./%%~-]+$' AND photo !~* '(^|/)(\.|%%2e){2}(/|$)'"
+    projection = ("SELECT TRUE AS present FROM page" if presence else
+                  f"SELECT page.*, ARRAY(SELECT photo FROM unnest(photos) AS photo WHERE {photo} LIMIT 200) AS images FROM page {order}")
+    sql = PARKING_QUERY.replace("{features}", " ".join(features)).replace("{photo}", photo)
+    return sql.replace("{cursor}", cursor).replace("{order}", "" if presence else order).replace("{projection}", projection), args
+
+
+def parking_rows(listing_id, count, search, filters):
+    rows = query_rows(*parking_statement(listing_id, count, search, filters, parking_grant()))
     for row in rows:
         row["source_listing_id"] = "lp-" + row.pop("id")
         row["observed_at"] = row.pop("last_seen").astimezone(timezone.utc).isoformat()
         if row["first_seen"] is not None:
             row["first_seen"] = row["first_seen"].astimezone(timezone.utc).isoformat()
-        del row["rank"]
+        del row["photos"], row["price_eur"]
     return rows
 
 
-def query_rows(sql, args):
+def query_rows(sql, args, timeout_ms=3500):
     try:
         with closing(psycopg2.connect(service=SERVICE, connect_timeout=3,
                                       application_name="autofind-private-catalog")) as connection:
             connection.set_session(readonly=True, isolation_level="REPEATABLE READ")
             with connection, connection.cursor(cursor_factory=RealDictCursor) as cursor:
                 cursor.execute("SET LOCAL search_path = pg_catalog")
-                cursor.execute("SET LOCAL statement_timeout = '3500ms'")
+                cursor.execute("SET LOCAL statement_timeout = %s", (timeout_ms,))
                 cursor.execute("SET LOCAL lock_timeout = '1s'")
                 cursor.execute("SELECT current_database() AS database, current_user AS role")
                 identity = cursor.fetchone()
@@ -273,6 +336,9 @@ def read(path, query):
     parking = path == PARKING or path.startswith(PARKING + "/")
     endpoint = PARKING if parking else LIST
     pattern = PARKING_ID if parking else LISTING_ID
+    if path == PARKING + "/presence" and not query:
+        rows = query_rows(*parking_statement("", 1, "", filter_params({}), parking_grant(), presence=True), timeout_ms=100)
+        return "200 OK", {"present": bool(rows)}
     if path == endpoint:
         try:
             pairs = parse_qsl(query, strict_parsing=True, max_num_fields=len(LIST_PARAMS), keep_blank_values=True)
@@ -299,13 +365,16 @@ def read(path, query):
     except ValueError:
         return "400 Bad Request", {"error": "invalid_query"}
     if parking:
-        rows = parking_rows(listing_id, 1 if listing_id else limit + 1, search, filters)
+        try:
+            rows = parking_rows(listing_id, 1 if listing_id else limit + 1, search, filters)
+        except ValueError:
+            return "400 Bad Request", {"error": "invalid_query"}
     else:
         rows = query_listings(publication_grant(), listing_id, 1 if listing_id else limit + 1, search, filters)
     if listing_id:
         return ("200 OK", rows[0]) if rows else ("404 Not Found", {"error": "not_found"})
     return "200 OK", {"dataset": "autoworld/leparking" if parking else DATASET, "items": rows[:limit], "brands": BRANDS, "modelsByBrand": VEHICLE_MODELS,
-                      "filterOptions": FILTER_OPTIONS,
+                      "filterOptions": PARKING_OPTIONS if parking else FILTER_OPTIONS,
                       "next_cursor": page_cursor(params.get("sort", "default"), rows[limit - 1]) if len(rows) > limit else None}
 
 

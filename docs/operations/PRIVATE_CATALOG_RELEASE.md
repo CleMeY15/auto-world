@@ -112,3 +112,19 @@ La qualification locale utilise des fixtures. La recette hébergée relève de l
    ```
 
 6. Si un retour applicatif est nécessaire après une bascule acceptée, préparer une PR de revert de TASK-0213 depuis `main` (pour un merge commit, `git revert -m 1 "$sha"`, pour un squash, `git revert "$sha"`). Faire fusionner le revert par le propriétaire, puis rejouer les étapes 1, 3 et le contrôle Leboncoin de l’étape 4. Pendant une bascule en échec, utiliser la restauration transactionnelle décrite plus haut. La révocation SQL reste effective dans les deux cas.
+
+### Migration 004 et surveillance
+
+Avant les droits de lecture de l’étape 2 et avant la préparation, le pilote coordonne avec le propriétaire de `aw_leparking` l’application de `connectors/leparking/migrations/004.up.sql` sur le schéma 001 + 002. Les créations d’index transactionnelles prennent un verrou qui suspend les écritures. Prévoir une fenêtre hors collecte, vérifier l’espace disponible et analyser les tables après la création. En cas de retour arrière, restaurer d’abord le lecteur précédent puis appliquer `004.down.sql` dans une fenêtre hors collecte.
+
+Le pilote contrôle la fraîcheur sur la vue et déclenche une investigation si la source est vide ou si la dernière observation sort de la fenêtre autorisée.
+
+```sql
+SELECT max(last_seen) AS derniere_observation,
+       coalesce(max(last_seen) >= now() - interval '30 days', false) AS fraiche
+FROM aw_leparking.catalogue;
+```
+
+L’accord ADS4ALL déclaré par le propriétaire est sans échéance. Le registre de publication fait l’objet d’un réexamen annuel. Sur la révision livrée, exécuter `node packages/source-registry/bin/leparking-catalog-grant.mjs`, contrôler son statut et comparer le champ UTC `valid_until` à la date courante. Alerter en cas d’échec ou si la durée restante est inférieure à trente jours. Avant échéance, le pilote reconfirme le périmètre avec le propriétaire, ajoute une révision du registre avec les dates et preuves de revue, puis vérifie la décision consommateur et le rejet à échéance. Après revue et fusion de la PR, reprendre les contrôles du SHA main, prepare, publish et la recette membre des étapes 1 à 4.
+
+Le catalogue de liste utilise le streaming Next.js. Lorsque les en-têtes HTTP 200 ont été envoyés, une panne du lecteur produit la bannière « Le catalogue est momentanément indisponible » et le lien de reprise dans le document. Surveiller le statut 503 du lecteur interne pour détecter ces pannes. Le statut HTTP de la page de liste ne suffit pas.

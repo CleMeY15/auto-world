@@ -9,6 +9,8 @@ export { maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, typ
 export interface Publication {
   parking?: {
     facts: [string, string][];
+    dates: [string, string][];
+    location: string;
     seller: string | null;
     sponsored: boolean;
     oldPrice: number | null;
@@ -71,9 +73,9 @@ function flagOrNull(value: unknown) {
   if (typeof value !== "boolean") throw new Error("catalog_feature_invalid");
   return value;
 }
-function parkingPublication(row: unknown): Publication {
+export function parkingPublication(row: unknown): Publication {
   if (!object(row) || !isParkingId(row.source_listing_id)
-      || row.original_url !== `https://www.leparking.fr/tools/${row.source_listing_id.slice(3)}/0/L/P.html`
+      || !["L", "D", "T"].some(kind => row.original_url === `https://www.leparking.fr/tools/${String(row.source_listing_id).slice(3)}/0/${kind}/P.html`)
       || typeof row.observed_at !== "string" || !Number.isFinite(Date.parse(row.observed_at))
       || !numberOrNull(row.price_amount_minor) || !numberOrNull(row.old_price_minor)
       || !numberOrNull(row.year) || !numberOrNull(row.mileage_km)
@@ -82,7 +84,7 @@ function parkingPublication(row: unknown): Publication {
     return typeof value === "string" && value.trim() ? value.trim() : null;
   }
   const photos = row.images.filter((url): url is string => typeof url === "string"
-    && /^https:\/\/(?:cloud|img)\.leparking\.fr\/[^\s\\]+$/u.test(url));
+    && /^https:\/\/(?:cloud|img)\.leparking\.fr\/[A-Za-z0-9_./%~-]+$/u.test(url) && !/(?:^|\/)(?:\.|%2e){2}(?:\/|$)/iu.test(url));
   const detailUrl = typeof row.detail_url === "string" && /^https:\/\/(?:www\.)?leparking\.fr\/voiture-occasion-detail\/(?:[\p{L}\p{N}_'~-]+\/+)+[A-Z0-9]{8}\.html$/u.test(row.detail_url)
     && row.detail_url.endsWith("/" + row.source_listing_id.slice(3) + ".html") ? row.detail_url : null;
   const facts: [string, string][] = [];
@@ -90,16 +92,20 @@ function parkingPublication(row: unknown): Publication {
     Énergie: row.fuel, "Boîte de vitesses": row.gearbox, Couleur: row.color, Catégorie: row.body,
     Motorisation: row.engine, Pays: row.country_name || row.country, Région: row.region,
     "Code postal": row.postal_code, "Type de vendeur": row.seller_type,
-    "Première observation": typeof row.first_seen === "string" ? row.first_seen.slice(0, 10) : null, "Date de publication": row.published_on, "Site du vendeur": row.seller_site })) {
+    "Site du vendeur": row.seller_site })) {
     const text = label(value);
     if (text) facts.push([heading, text]);
+  }
+  const dates: [string, string][] = [];
+  for (const [heading, value] of Object.entries({ "Première observation": row.first_seen, "Date de publication": row.published_on })) {
+    if (typeof value === "string" && Number.isFinite(Date.parse(value))) dates.push([heading, value]);
   }
   const features: Publication["features"] = Object.fromEntries(optionKeys.flatMap(key => label(row[key]) ? [[key, label(row[key])]] : []));
   return { id: row.source_listing_id, label: label(row.title) || [row.brand,row.model,row.version].map(label).filter(Boolean).join(" ") || "Annonce Le Parking",
     sourceUrl: String(row.original_url), observedAt: row.observed_at, dateKind: "source_capture", year: row.year,
     km: row.mileage_km, price: row.price_amount_minor, photos, features, doors: null, seats: null,
     firstOwner: null, inspectionValid: null, serviceBook: null,
-    parking: { facts, seller: label(row.seller_site), sponsored: row.sponsored === true, oldPrice: row.old_price_minor, detailUrl } };
+    parking: { facts, dates, location: [row.postal_code, row.region, row.country_name || row.country].map(label).filter(Boolean).join(" · "), seller: label(row.seller_site), sponsored: row.sponsored === true, oldPrice: row.old_price_minor, detailUrl } };
 }
 export function readPublication(value: unknown): Publication {
   if (!object(value) || !isListingId(value.source_listing_id)
@@ -121,14 +127,19 @@ export function readPublication(value: unknown): Publication {
     doors: countOrNull(value.doors), seats: countOrNull(value.seats), firstOwner: flagOrNull(value.firstOwner),
     inspectionValid: flagOrNull(value.inspectionValid), serviceBook: flagOrNull(value.serviceBook) };
 }
-async function fetchReader(path: string) {
+export async function parkingPresent() {
+  const payload = await fetchReader("/internal/leparking/presence", 150);
+  return object(payload) && payload.present === true;
+}
+
+async function fetchReader(path: string, timeout = 6000) {
   if (!privateCatalogEnabled()) throw new Error("catalog_disabled");
   const response = await new Promise<http.IncomingMessage>((resolve, reject) => {
     http.get({
       socketPath: readerSocket,
       path,
       headers: { Host: "localhost", Accept: "application/json" },
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(timeout),
     }, resolve).once("error", reject);
   });
   try {

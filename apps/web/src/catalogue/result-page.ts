@@ -1,9 +1,9 @@
-import { isListingId, documentId } from "./listing-id.ts";
+import { isParkingId, isListingId, documentId } from "./listing-id.ts";
 
 export function resultPageIds(raw: unknown, current: string, limit: number): string[] | null {
   if (typeof raw !== "string" || raw.length > 21 * limit) return null;
   const ids = raw.split(",");
-  if (ids.length > limit || !ids.every(isListingId) || new Set(ids).size !== ids.length || !ids.includes(current)) return null;
+  if (ids.length > limit || !ids.every(id => isListingId(id) && isParkingId(id) === isParkingId(current)) || new Set(ids).size !== ids.length || !ids.includes(current)) return null;
   return ids;
 }
 

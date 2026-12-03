@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Banner, Button, CloseIcon, SearchIcon, Skeleton } from "@auto-world/design-system";
 import { privateCatalogEnabled } from "../../catalogue/mode";
-import { fetchList, maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, type PageWindow } from "../../catalogue/reader";
+import { parkingPresent, fetchList, maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, type PageWindow } from "../../catalogue/reader";
 import { activeCriteria } from "./criteria";
 import { formatKm, formatPrice } from "./format";
 import { FavoriteButton, FavoriteNotice } from "./favorites";
@@ -76,6 +76,7 @@ async function Publications({ window, search }: { window: PageWindow; search: st
           <span className="catalogue-card-copy">
             <strong>{item.label}</strong>
             <span className="catalogue-meta">{[item.year, item.km !== null ? formatKm(item.km) : null, item.features.fuel, item.features.gearbox].filter(v => v != null).join(" · ")}</span>
+            {item.parking?.location && <span className="catalogue-meta">{item.parking.location}</span>}
             <span className="catalogue-card-bottom">
               <span className={item.price === null ? "catalogue-price catalogue-price-unknown" : "catalogue-price"}>{formatPrice(item)}</span>
               <span aria-hidden="true">↗</span>
@@ -95,8 +96,8 @@ async function Publications({ window, search }: { window: PageWindow; search: st
 }
 
 async function ParkingLink() {
-  const page = await fetchList({ source: "leparking", limit: 1 }).catch(() => null);
-  return page?.items.length ? <a className="site-nav" href="/catalogue?source=leparking">Consulter Le Parking</a> : null;
+  const present = await parkingPresent().catch(() => false);
+  return present ? <a className="site-nav" href="/catalogue?source=leparking">Consulter Le Parking</a> : null;
 }
 
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

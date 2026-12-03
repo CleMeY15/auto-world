@@ -22,17 +22,18 @@ export function ParkingPublication({ item }: { item: Publication }) {
         ? <PhotoGallery source="Le Parking" label={item.label} photos={item.photos} />
         : <div className="catalogue-without-photo">Aucune photo disponible</div>}</div>
       <section className="catalogue-detail-summary" aria-label="Détails de l’annonce">
-        {item.price !== null && <p className="catalogue-detail-price">{formatPrice(item)}</p>}
+        <p className="catalogue-detail-price">{formatPrice(item)}</p>
         {parking.oldPrice !== null && <p>Ancien prix <del>{formatPrice({ ...item, price: parking.oldPrice })}</del></p>}
         <div className="catalogue-detail-actions">
           <a className="aw-button catalogue-source-link" href={item.sourceUrl} target="_blank" rel="noopener noreferrer nofollow"
             aria-label={`Voir l'annonce d'origine · ${parking.seller ?? "site du vendeur"} (nouvel onglet)`}>Voir l'annonce d'origine</a>
-          {parking.detailUrl && <a className="site-nav" href={parking.detailUrl} target="_blank" rel="noopener noreferrer nofollow">Fiche Le Parking</a>}
+          {parking.detailUrl && <a className="site-nav" href={parking.detailUrl} target="_blank" rel="noopener noreferrer nofollow" aria-label="Fiche Le Parking (nouvel onglet)">Fiche Le Parking</a>}
         </div>
         <dl className="catalogue-facts">
           {item.year !== null && <div><dt>Année</dt><dd>{item.year}</dd></div>}
           {item.km !== null && <div><dt>Kilométrage</dt><dd>{formatKm(item.km)}</dd></div>}
           <div><dt>Dernière observation</dt><dd><time dateTime={item.observedAt}>{formatDate(item.observedAt)}</time></dd></div>
+          {parking.dates.map(([name, value]) => <div key={name}><dt>{name}</dt><dd><time dateTime={value}>{formatDate(value)}</time></dd></div>)}
           {parking.facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
         </dl>
       </section>

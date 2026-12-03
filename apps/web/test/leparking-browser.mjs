@@ -1,6 +1,6 @@
 import http from "node:http";
 import { mock } from "node:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,10 +14,10 @@ const rows = ["00000000","00000001"].map((id, i) => ({
   source_listing_id: "lp-" + id, original_url: `https://www.leparking.fr/tools/${id}/0/L/P.html`,
   detail_url: `https://www.leparking.fr/voiture-occasion-detail/fiche-synthetique/${id}.html`,
   title: i ? "Renault Zoé" : "Peugeot 208 Allure", brand: i ? "Renault" : "Peugeot", model: i ? "Zoé" : "208",
-  version: i ? null : "Allure", fuel: "Électrique", gearbox: "Automatique", price_amount_minor: 1890000,
+  version: i ? null : "Allure", fuel: "Électrique", gearbox: "Automatique", price_amount_minor: i ? null : 1890000,
   old_price_minor: 1990000, year: 2022, mileage_km: 24500, sponsored: !i, color: "Bleu",
   country_name: "France", region: "Occitanie", postal_code: "31000", body: "Citadine", engine: "100 kW",
-  published_on: "2026-12-01", seller_site: "Garage <Témoin>", observed_at: "2026-12-03T00:00:00Z",
+  first_seen: "2026-12-02T00:00:00Z", published_on: "2026-12-01", seller_site: i ? "<img src=x onerror=alert(1)>" : "Garage <Témoin>", observed_at: "2026-12-03T00:00:00Z",
   images: i ? [] : ["https://cloud.leparking.fr/synthetique.svg"],
 }));
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420">
@@ -26,11 +26,10 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" vi
 <path d="M201 159h66v49h-111zm80 0h61l59 49H281z" fill="#bfd7de"/>
 <g fill="#273640"><circle cx="175" cy="266" r="37"/><circle cx="449" cy="266" r="37"/></g>
 <g fill="#acbdc4"><circle cx="175" cy="266" r="18"/><circle cx="449" cy="266" r="18"/></g></svg>`;
-const output = new URL("../../../docs/validation/TASK-0213-captures/", import.meta.url);
-await mkdir(output, { recursive: true });
 const dir = await mkdtemp(join(tmpdir(), "parking-browser-"));
 const socket = join(dir, "reader.sock");
 let failed = false;
+let holdPresence = false;
 const reader = http.createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
   const leboncoin = makeCatalogueRows()[0];
@@ -39,9 +38,14 @@ const reader = http.createServer((req, res) => {
     dataset: "autoworld/leboncoin", brands: Object.keys(modelsByBrand), modelsByBrand, filterOptions, items: [leboncoin], next_cursor: null,
   }));
   if (failed) return res.writeHead(503).end();
+  if (holdPresence && url.pathname === "/internal/leparking/presence") return;
+  if (url.pathname === "/internal/leparking/presence") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ present: true }));
+  const selected = rows.filter(row => (!url.searchParams.has("after") || row.source_listing_id > url.searchParams.get("after"))
+    && (!url.searchParams.has("q") || row.title.includes(url.searchParams.get("q"))));
+  const size = Number(url.searchParams.get("limit"));
   const body = url.pathname === "/internal/leparking"
     ? { dataset: "autoworld/leparking", brands: Object.keys(modelsByBrand), modelsByBrand, filterOptions,
-      items: rows.slice(0, Number(url.searchParams.get("limit"))), next_cursor: null }
+      items: selected.slice(0, size), next_cursor: selected.length > size ? selected[size - 1].source_listing_id : null }
     : rows.find(item => url.pathname === "/internal/leparking/" + item.source_listing_id);
   if (!body) return res.writeHead(404).end();
   res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
@@ -89,30 +93,66 @@ try {
           const paint = await page.evaluate(() => globalThis.parkingPaint);
           assert.ok(paint.cls <= 0.1 && paint.lcp > 0 && paint.lcp < 2500, JSON.stringify(paint));
           console.log(name, width, paint);
-          await page.screenshot({ fullPage: true, path: fileURLToPath(new URL(width + "-" + name + ".png", output)) });
+          await page.screenshot({ fullPage: true, path: join(dir, width + "-" + name + ".png") });
         }
+        holdPresence = true;
+        await page.goto(base + "/catalogue?html=1", { timeout: 3500 });
+        await expect(page.locator('[data-catalog-dataset="autoworld/leboncoin"] li')).toHaveCount(1);
+        await expect(page.getByRole("link", { name: "Consulter Le Parking" })).toHaveCount(0);
+        holdPresence = false;
         await page.goto(base + "/catalogue");
         await expect(page.getByRole("link", { name: "Consulter Le Parking" })).toBeVisible();
+        await page.goto(base + "/catalogue?source=leparking&limit=1");
+        await page.getByRole("link", { name: "Page suivante" }).click();
+        await expect(page.locator("#catalogue-results li")).toHaveCount(1);
+        await expect(page.locator("#catalogue-results")).toContainText("Renault Zoé");
+        await page.locator("#catalogue-recherche").fill("208");
+        await page.locator("#catalogue-recherche").press("Enter");
+        await expect(page.locator("#catalogue-results")).toContainText("Peugeot 208");
+        await expect(page.locator("#catalogue-results li")).toHaveCount(1);
         const response = await page.goto(base + "/catalogue?source=leparking");
         assert.match(response.headers()["content-security-policy"], /https:\/\/cloud\.leparking\.fr/);
         const first = page.getByRole("link", { name: /Peugeot 208 Allure/ });
         await expect(first).toHaveAttribute("href", /\/catalogue\/1\?source=leparking/);
+        await expect(page.locator("#catalogue-results")).toContainText("31000 · Occitanie · France");
+        await expect(page.locator('[name="upholstery"], [name="doors"], [name="seatsMin"], [name="firstOwner"], [name="serviceBook"], [name="inspectionValid"]')).toHaveCount(0);
         await capture("liste");
         await first.press("Enter");
         const origin = page.getByRole("link", { name: /Voir l'annonce d'origine · Garage <Témoin>/ });
         await expect(origin).toHaveAttribute("href", rows[0].original_url);
         await expect(page.getByRole("link", { name: "Fiche Le Parking" })).toHaveAttribute("href", rows[0].detail_url);
-        await expect(origin).toHaveAttribute("rel", "noopener noreferrer nofollow");
+        for (const link of await page.locator('a[href^="https://"]').all()) {
+          await expect(link).toHaveAttribute("target", "_blank");
+          await expect(link).toHaveAttribute("rel", "noopener noreferrer nofollow");
+          await expect(link).toHaveAccessibleName(/nouvel onglet/);
+        }
         await expect(page.locator("del")).toBeVisible();
         await page.locator(".catalogue-photo-frame img").evaluate(image => image.decode());
+        await expect(page.locator('time[datetime="2026-12-01"]')).toHaveText("1 décembre 2026");
+        await expect(page.locator('time[datetime="2026-12-02T00:00:00Z"]')).toHaveText("2 décembre 2026");
         await capture("photo");
+        await page.getByRole("button", { name: /Favori · Peugeot/ }).click();
+        await expect(page.getByRole("button", { name: /Favori · Peugeot/ })).toHaveAttribute("aria-pressed", "true");
         await page.getByRole("link", { name: "Annonce suivante" }).click();
         await expect(page.getByText("Aucune photo disponible")).toBeVisible();
+        await expect(page.getByText("<img src=x onerror=alert(1)>", { exact: true })).toBeVisible();
+        await expect(page.locator("img[onerror]")).toHaveCount(0);
         await capture("sans-photo");
+        await expect(page.getByText("Prix non renseigné")).toBeVisible();
+        await page.getByRole("button", { name: /Favori · Renault/ }).click();
+        await expect(page.getByRole("button", { name: /Favori · Renault/ })).toHaveAttribute("aria-pressed", "true");
+        const detail = page.url();
+        await page.goto(base + "/catalogue/favoris");
+        for (const name of ["Peugeot", "Renault"]) await page.getByRole("checkbox", { name: new RegExp("Comparer · " + name) }).check();
+        await page.getByRole("button", { name: "Comparer", exact: true }).click();
+        await expect(page.getByRole("table")).toContainText("Le Parking · N° 00000001");
+        await page.goto(detail);
         failed = true;
         assert.equal((await page.reload()).status(), 503);
         await expect(page.getByRole("heading", { name: "Annonce indisponible" })).toBeVisible();
         await capture("erreur");
+        assert.equal((await page.goto(base + "/catalogue?source=leparking")).status(), 200);
+        await expect(page.getByText("Le catalogue est momentanément indisponible.")).toBeVisible();
         await page.goto(base + "/catalogue?html=1");
         await expect(page.locator('[data-catalog-dataset="autoworld/leboncoin"] li')).toHaveCount(1);
         await expect(page.getByRole("link", { name: "Consulter Le Parking" })).toHaveCount(0);

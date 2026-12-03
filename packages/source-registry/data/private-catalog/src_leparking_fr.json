@@ -67,7 +67,7 @@
             "reviewerRef": "actor_product_owner",
             "reviewedAt": "2026-12-03T00:00:00.000Z",
             "validFrom": "2026-12-02T00:00:00.000Z",
-            "validUntil": "2027-01-03T00:00:00.000Z"
+            "validUntil": "2027-12-03T00:00:00.000Z"
           },
           "grants": [
             {
@@ -170,7 +170,7 @@
             "reviewerRef": "actor_product_owner",
             "reviewedAt": "2026-12-03T00:00:00.000Z",
             "validFrom": "2026-12-02T00:00:00.000Z",
-            "validUntil": "2027-01-03T00:00:00.000Z"
+            "validUntil": "2027-12-03T00:00:00.000Z"
           },
           "grants": [
             {

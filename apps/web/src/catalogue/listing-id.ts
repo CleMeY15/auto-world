@@ -13,3 +13,7 @@ export function parkingId(decimal: unknown) {
   if (typeof decimal !== "string" || !numericId.test(decimal) || Number(decimal) > 36 ** 8) return null;
   return "lp-" + (Number(decimal) - 1).toString(36).toUpperCase().padStart(8, "0");
 }
+
+export function listingReference(id: string) {
+  return isParkingId(id) ? "Le Parking · N° " + id.slice(3) : "N° " + id;
+}

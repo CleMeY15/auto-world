@@ -1,13 +1,14 @@
 WITH eligible AS (
   SELECT source_listing_id COLLATE "C" AS id, title, brand, model, version, year, mileage_km,
          price_eur::bigint * 100 AS price_amount_minor, old_price_eur::bigint * 100 AS old_price_minor,
-         fuel, gearbox, color, category AS body, engine, country_name, country, region, postal_code,
+         fuel, gearbox, color, category AS body, engine, country_name, coalesce(country_code, country) AS country, region, postal_code,
          published_on::text, first_seen, seller_type, seller_site, original_url, detail_url, sponsored, last_seen,
-         ARRAY(SELECT photo FROM unnest(photos) AS photo
-               WHERE photo ~ '^https://(cloud|img)\.leparking\.fr/[^[:space:]\\]+$' LIMIT 200) AS images
+         photos, price_eur
     FROM aw_leparking.catalogue
    WHERE source_id = 'src_leparking_fr' AND source_listing_id ~ '^[A-Z0-9]{8}$'
-     AND original_url = 'https://www.leparking.fr/tools/' || source_listing_id || '/0/L/P.html'
+     AND original_url IN ('https://www.leparking.fr/tools/' || source_listing_id || '/0/L/P.html',
+                          'https://www.leparking.fr/tools/' || source_listing_id || '/0/D/P.html',
+                          'https://www.leparking.fr/tools/' || source_listing_id || '/0/T/P.html')
      AND now() < %(valid_until)s::timestamptz AND last_seen BETWEEN %(valid_from)s::timestamptz AND now()
      AND last_seen >= now() - %(seconds)s * interval '1 second'
      AND (%(listing_id)s = '' OR source_listing_id = %(listing_id)s)
@@ -21,16 +22,14 @@ WITH eligible AS (
      AND (%(yearMax)s IS NULL OR year <= %(yearMax)s)
      AND (NOT %(hasPrice)s OR price_eur IS NOT NULL)
      AND %(seatsMin)s IS NULL AND %(seatsMax)s IS NULL
-     AND lower(jsonb_build_object('fuel',fuel,'gearbox',gearbox,'color',color,'body',category)::text)::jsonb
-         @> lower(%(required_features)s)::jsonb
-     AND translate(lower(concat_ws(' ',title,brand,model,version,year,source_listing_id,fuel,engine,country_name)),
-                   'àâäçéèêëîïôöùûü','aaaceeeeiioouuu') LIKE ALL (%(search_patterns)s::text[])
-), ranked AS (
-  SELECT *, %(sort_sign)s * CASE %(sort_field)s WHEN 'price' THEN price_amount_minor WHEN 'km' THEN mileage_km
-          WHEN 'year' THEN year WHEN 'observed' THEN (extract(epoch FROM last_seen)*1000000)::bigint ELSE 0 END AS rank
-    FROM eligible WHERE NOT %(hasPhotos)s OR cardinality(images) > 0
+     {features}
+     AND (cardinality(%(search_patterns)s::text[]) = 0 OR
+          lower(regexp_replace(normalize(replace(concat_ws(' ',title,brand,model,version,year,source_listing_id,fuel,engine,country_name),'‐','-'), NFKD),
+                               U&'[\0300-\036F]', '', 'g') COLLATE "C") LIKE ALL (%(search_patterns)s::text[]))
+), page AS MATERIALIZED (
+  SELECT * FROM eligible
+   WHERE ({cursor}) AND (NOT %(hasPhotos)s OR EXISTS (
+     SELECT FROM unnest(photos) AS photo WHERE {photo}))
+   {order} LIMIT %(page_size)s
 )
-SELECT * FROM ranked
-WHERE %(after_id)s = '' OR rank > %(after_rank)s OR (rank IS NULL AND %(after_rank)s IS NOT NULL)
-   OR (rank IS NOT DISTINCT FROM %(after_rank)s AND id > %(after_id)s)
-ORDER BY rank NULLS LAST, id LIMIT %(page_size)s
+{projection}

@@ -152,21 +152,21 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
         <summary>Habitacle et finition <ChevronLeftIcon className="catalogue-filter-chevron" /></summary>
         <div className="catalogue-filter-fields catalogue-interior-fields">
           <ChoiceField name="color" label="Couleur extérieure" emptyLabel="Toutes les couleurs" options={filterOptions.color} selected={criteria.color} />
-          <ChoiceField name="upholstery" label="Sellerie" emptyLabel="Toutes les selleries" options={filterOptions.upholstery} selected={criteria.upholstery} />
+          {!criteria.source && <><ChoiceField name="upholstery" label="Sellerie" emptyLabel="Toutes les selleries" options={filterOptions.upholstery} selected={criteria.upholstery} />
           <Field id="doors" name="doors" label="Nombre de portes" type="number" inputMode="numeric"
             placeholder="Toutes" min={numericFilterLimits.doors[0]} max={numericFilterLimits.doors[1]} defaultValue={criteria.doors} />
           <RangeFields label="Nombre de places" unit="Places" lowerName="seatsMin" upperName="seatsMax"
-            lower={criteria.seatsMin} upper={criteria.seatsMax} min={numericFilterLimits.seatsMin[0]} max={numericFilterLimits.seatsMax[1]} />
+            lower={criteria.seatsMin} upper={criteria.seatsMax} min={numericFilterLimits.seatsMin[0]} max={numericFilterLimits.seatsMax[1]} /></>}
         </div>
       </details>
-      <div className="catalogue-filter-section">
+      {!criteria.source && <div className="catalogue-filter-section">
         <h2>Historique</h2>
         <div className="catalogue-filter-options">
           <CheckFilter name="firstOwner" label="Première main" selected={criteria.firstOwner} />
           <CheckFilter name="inspectionValid" label="Contrôle technique valide" selected={criteria.inspectionValid} />
           <CheckFilter name="serviceBook" label="Carnet d’entretien" selected={criteria.serviceBook} />
         </div>
-      </div>
+      </div>}
       <div className="catalogue-filter-section">
         <h2>Annonce</h2>
         <div className="catalogue-filter-options">

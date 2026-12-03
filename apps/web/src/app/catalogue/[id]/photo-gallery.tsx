@@ -47,7 +47,9 @@ function Photograph({ url, alt, source, onSwipe }: { url: string; alt: string; s
           onError={unavailable} />
       </>}
     </div>
-    <a className="site-nav" href={url} rel="external noreferrer" referrerPolicy="no-referrer">Ouvrir cette photo sur {source}</a>
+    <a className="site-nav" href={url} target={source === "Le Parking" ? "_blank" : undefined}
+      aria-label={source === "Le Parking" ? "Ouvrir cette photo sur Le Parking (nouvel onglet)" : undefined}
+      rel={source === "Le Parking" ? "noopener noreferrer nofollow" : "external noreferrer"} referrerPolicy="no-referrer">Ouvrir cette photo sur {source}</a>
   </>;
 }
 

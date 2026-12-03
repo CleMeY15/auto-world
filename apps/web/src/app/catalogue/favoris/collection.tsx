@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Banner, Button, Skeleton } from "@auto-world/design-system";
 import { favoriteIds, selectionKey, type FavoriteRow } from "../../../catalogue/favorites";
-import { documentId, isParkingId } from "../../../catalogue/listing-id";
+import { listingReference, documentId, isParkingId } from "../../../catalogue/listing-id";
 import { sessionMatches } from "../../../catalogue/session-receipt";
 import { FavoriteNotice, useFavorites } from "../favorites";
 import { Comparison } from "./comparison";
@@ -109,7 +109,7 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
       const title = row.status === "available" ? row.label : row.status === "missing" ? "Annonce indisponible" : "Chargement impossible";
       const sameTitle = row.status === "available" && rows.some((other, otherIndex) =>
         otherIndex !== index && other.status === "available" && other.label === row.label);
-      const displayTitle = sameTitle ? `${title} · N° ${id}` : title;
+      const displayTitle = sameTitle || isParkingId(id) ? `${title} · ${listingReference(id)}` : title;
       return <li key={id}><div>{row.status === "available"
         ? <><a className="site-nav" href={favoriteHref(id, query)}>{displayTitle}</a>
           <p>{[row.year, row.price].filter(Boolean).join(" · ")}</p></>
@@ -118,7 +118,7 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
           {row.status === "available" && canCompare &&
             <label className="catalogue-check-filter"><input type="checkbox" checked={selected.includes(id)}
               disabled={pending || (selected.length >= 3 && !selected.includes(id))}
-              aria-label={`Comparer · ${title} · N° ${id}`}
+              aria-label={`Comparer · ${title} · ${listingReference(id)}`}
               onChange={event => setSelected(event.target.checked ? [...selected, id] : selected.filter(value => value !== id))} />Comparer</label>}
         <Button variant="secondary" disabled={pending} aria-busy={pending} onClick={() => onRemove(id)} aria-label={`Retirer des favoris · ${displayTitle}`}>Retirer</Button></div></li>;
     })}</ul>

@@ -1,0 +1,16 @@
+BEGIN;
+DROP INDEX IF EXISTS aw_leparking.catalog_observed_desc;
+DROP INDEX IF EXISTS aw_leparking.catalog_observed_asc;
+DROP INDEX IF EXISTS aw_leparking.catalog_year_desc;
+DROP INDEX IF EXISTS aw_leparking.catalog_year_asc;
+DROP INDEX IF EXISTS aw_leparking.catalog_km_desc;
+DROP INDEX IF EXISTS aw_leparking.catalog_km_asc;
+DROP INDEX IF EXISTS aw_leparking.catalog_price_desc;
+DROP INDEX IF EXISTS aw_leparking.catalog_price_asc;
+DROP INDEX IF EXISTS aw_leparking.catalog_observation_catalog_id;
+DROP INDEX IF EXISTS aw_leparking.catalog_observation_listing;
+DROP INDEX IF EXISTS aw_leparking.catalog_listing_catalog_id;
+DROP INDEX IF EXISTS aw_leparking.catalog_listing_recent;
+DROP INDEX IF EXISTS aw_leparking.catalog_brand_price;
+DROP INDEX IF EXISTS aw_leparking.catalog_brand_price_desc;
+COMMIT;
