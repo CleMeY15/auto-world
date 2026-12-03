@@ -75,6 +75,11 @@ async function searches(page) {
   await expect(page.getByRole("dialog")).toBeVisible();
 }
 try {
+  // All four independent browser scenarios share one loopback address.
+  // At 60 writes/minute, the full nginx burst of 20 drains in 20 seconds.
+  if (phase === "verify" || engine !== "chromium" || size !== "desktop") {
+    await new Promise(resolve => setTimeout(resolve, 21000));
+  }
   if (phase === "save") {
     const a = await session("A1");
     const scope = scopes.get(a);
