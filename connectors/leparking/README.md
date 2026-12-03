@@ -129,3 +129,10 @@ autocommit. Une relance reprend les index invalides. Le retrait applicatif
 précède `004.down.sql`, exécutée de la même façon.
 
 [Cadence de rafraîchissement, droits et retrait](../../docs/operations/PRIVATE_CATALOG_RELEASE.md#migration-004-et-surveillance)
+
+Après 004, créer le login dédié puis appliquer 005, exécuter une première fois
+`refresh_catalog.py` et activer le minuteur utilisateur selon la procédure liée
+ci-dessus. Le script utilise les services libpq `aw_leparking_refresher` et
+`aw_leparking_reader`. Le code 2 et le journal JSON signalent un échec ou un
+retard de projection supérieur à huit heures. Le verrou (211, 1) couvre les deux
+rafraîchissements et la lecture des métriques après commit.

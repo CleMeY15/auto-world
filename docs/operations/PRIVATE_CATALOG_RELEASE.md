@@ -91,7 +91,7 @@ La qualification locale utilise des fixtures. La recette hébergée relève de l
 ## TASK-0213 · Activation privée de Le Parking
 
 1. Faire relire la révision de la PR et son registre privé par le pilote. Le propriétaire fusionne dans `main`. Relever le SHA fusionné et le SHA/build actuellement servi avec `autofind-release status`. Pour **ce SHA de main**, vérifier la réussite de `ci.yml`, `tooling-compatibility.yml` et `prototype-web.yml` avec `gh run list --branch main --commit "$sha" --json workflowName,status,conclusion,url`. Le pilote confirme que la fenêtre de la politique est encore ouverte. La vue doit déjà fournir le contrat enrichi de TASK-0212.
-2. Sur la base `autoworld`, le propriétaire SQL du schéma et de la vue exécute la transaction ci-dessous. Aucun droit sur les tables, aucun nouveau fichier dans `/etc`, aucune installation root ni modification du publisher. Les trois fichiers de publication Leboncoin existants gardent leur cycle indépendant.
+2. Terminer la [mise en place du minuteur horaire](#migration-004-et-surveillance) avant cette étape. Sur la base `autoworld`, le propriétaire SQL du schéma et de la vue exécute la transaction ci-dessous. Aucun droit sur les tables, aucun nouveau fichier dans `/etc`, aucune installation root ni modification du publisher. Les trois fichiers de publication Leboncoin existants gardent leur cycle indépendant.
 
    ```sql
    BEGIN;
@@ -117,24 +117,33 @@ La qualification locale utilise des fixtures. La recette hébergée relève de l
 
 Appliquer 001 → 002 → 003 (#373) → 004 avant l’étape 2. Le propriétaire du schéma exécute `psql "$MIGRATION_DSN" -X -v ON_ERROR_STOP=1 -f connectors/leparking/migrations/004.up.sql` avec CREATE sur la base pour installer pg_trgm dans public. Exécuter le fichier en autocommit. En cas d’interruption le rejouer intégralement. Il détecte les index invalides de 004, les retire et reprend les constructions. Contrôler l’espace libre pour les vues, index, fichiers temporaires et WAL. Restaurer le lecteur précédent avant de passer `004.down.sql` par la même commande. L’extension reste disponible aux autres consommateurs.
 
-Après chaque lot et au moins à chaque scan de huit heures, le propriétaire exécute le bloc suivant. Intégrer ce bloc au suivi du scan avant activation. Enregistrer heure, durée et succès du commit, alerter sur échec ou absence de réussite depuis huit heures et relancer. La dernière version validée reste accessible pendant la reconstruction.
+Après 004, l’administrateur SQL crée une seule fois le login dédié avec `CREATE ROLE aw_leparking_refresher LOGIN;` puis définit son secret avec `\password aw_leparking_refresher` dans psql. Dans `~/.config/aw-leparking/pg_service.conf` du compte autoworld, reprendre les paramètres du service lecteur sous `[aw_leparking_refresher]` avec `user=aw_leparking_refresher`. Ajouter à `~/.config/aw-leparking/pgpass` une entrée correspondant à cet hôte, port, base et login. Protéger ces deux fichiers en mode 0600. La migration 005 utilise le propriétaire des tables et projections. Le login dédié reçoit USAGE et MAINTAIN. Le lecteur existant obtient les quatre agrégats de suivi par une vue.
 
-```sql
-BEGIN;
-REFRESH MATERIALIZED VIEW CONCURRENTLY aw_leparking.catalog_current;
-REFRESH MATERIALIZED VIEW CONCURRENTLY aw_leparking.catalog_choices;
-COMMIT;
-ANALYZE aw_leparking.catalog_current;
-ANALYZE aw_leparking.catalog_choices;
+Depuis la racine du checkout admis, sous le compte Unix autoworld, appliquer 005 et lancer le rafraîchissement initial.
+
+```sh
+export PGSERVICEFILE="$HOME/.config/aw-leparking/pg_service.conf"
+export PGPASSFILE="$HOME/.config/aw-leparking/pgpass"
+psql "$MIGRATION_DSN" -X -v ON_ERROR_STOP=1 -f connectors/leparking/migrations/005.up.sql
+install -m 0644 connectors/leparking/refresh_catalog.py "$HOME/.local/share/aw-leparking/"
+"$HOME/.local/share/aw-leparking/venv/bin/python" "$HOME/.local/share/aw-leparking/refresh_catalog.py"
 ```
 
-Le pilote contrôle la fraîcheur sur la vue et déclenche une investigation si la source est vide ou si la dernière observation sort de la fenêtre autorisée.
+Vérifier le statut JSON `ok` avant d’installer le minuteur. Si le statut est `skipped_busy`, vérifier le résultat du passage concurrent.
 
-```sql
-SELECT max(last_seen) AS derniere_observation,
-       coalesce(max(last_seen) >= now() - interval '30 days', false) AS fraiche
-FROM aw_leparking.catalog_current WHERE eligible;
+```sh
+install -d "$HOME/.config/systemd/user"
+install -m 0644 connectors/leparking/systemd/aw-leparking-catalog-refresh.* "$HOME/.config/systemd/user/"
+systemctl --user daemon-reload
+systemctl --user enable --now aw-leparking-catalog-refresh.timer
+systemctl --user list-timers aw-leparking-catalog-refresh.timer
+systemctl --user --failed
+journalctl --user -u aw-leparking-catalog-refresh.service -n 30
 ```
+
+Reprendre ensuite les étapes 2 à 4 (droits du lecteur produit, prepare, publish et recette). Le journal JSON fournit les durées et les nombres de lignes. Le code 2 signale un échec SQL ou un écart strictement supérieur à huit heures entre les dernières observations collectée et affichée. Une projection vide avec collecte présente déclenche aussi l’alerte. Une collecte ancienne déjà projetée donne un écart nul. Pour un seuil différent, passer `--max-lag-hours N` au script. Consulter `systemctl --user status aw-leparking-catalog-refresh.service`, corriger la cause puis relancer avec `systemctl --user start aw-leparking-catalog-refresh.service`.
+
+Pour retirer le minuteur, exécuter `systemctl --user disable --now aw-leparking-catalog-refresh.timer`, puis `systemctl --user stop aw-leparking-catalog-refresh.service`. Retirer les deux fichiers d’unité installés et exécuter `systemctl --user daemon-reload`. Appliquer `005.down.sql` avec le même service de migration avant tout retrait de 004. Les identifiants du login dédié sont gérés séparément par l’administrateur.
 
 L’accord ADS4ALL déclaré par le propriétaire est sans échéance. Le registre de publication fait l’objet d’un réexamen annuel. Sur la révision livrée, exécuter `node packages/source-registry/bin/leparking-catalog-grant.mjs`, contrôler son statut et comparer le champ UTC `valid_until` à la date courante. Alerter en cas d’échec ou si la durée restante est inférieure à trente jours. Avant échéance, le pilote reconfirme le périmètre avec le propriétaire, ajoute une révision du registre avec les dates et preuves de revue, puis vérifie la décision consommateur et le rejet à échéance. Après revue et fusion de la PR, reprendre les contrôles du SHA main, prepare, publish et la recette membre des étapes 1 à 4.
 
