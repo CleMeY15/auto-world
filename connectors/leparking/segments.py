@@ -2,6 +2,7 @@
 
 import json
 import re
+import sys
 
 from lxml import etree, html
 
@@ -20,7 +21,7 @@ def document(body):
     return tree
 
 
-def facets(tree, kind):
+def facets(tree, kind, required=True):
     result = {}
     pattern = rf"javascript:ctrl\.set_criteria\('{kind}',\s*(\d+),\s*'(.+?)',\s*this\)"
     for node in tree.xpath("//*[@onclick]"):
@@ -31,12 +32,12 @@ def facets(tree, kind):
         )
         if match and count:
             result[match[1]] = (match[2], int("".join(count[1].split())))
-    if not result:
+    if required and not result:
         raise ValueError("missing_facets_" + kind)
     return result
 
 
-def filtered(tree, brand, country=None, years=None, page=1):
+def filtered(tree, brand, country=None, years=None, page=1, model=None):
     fields = reload_fields(tree, page)
     if fields is None:
         raise ValueError("missing_reload_form")
@@ -44,6 +45,8 @@ def filtered(tree, brand, country=None, years=None, page=1):
     criteria = {"id_marque": [str(brand)]}
     if country:
         criteria["id_pays"] = [str(country)]
+    if model is not None:
+        criteria["id_modele"] = [str(model)]
     ctx["critere"] = criteria
     if years:
         ctx["sliders"]["millesime"].update(cur_min=str(years[0]), cur_max=str(years[1]))
@@ -99,92 +102,246 @@ def partitions(low, high, threshold, count):
             low = end + 1
 
 
-def plan(db, root_tree, request, threshold, brand_name):
+INDEX = "https://www.leparking.fr/marque.html"
+PRIORITY = (
+    "FRANCE",
+    "BELGIQUE",
+    "ALLEMAGNE",
+    "ESPAGNE",
+    "ITALIE",
+    "SUISSE",
+    "LUXEMBOURG",
+)
+
+
+def brand_index(body):
+    tree = html.fromstring(body.decode("utf-8", "replace"))
+    brands = {}
+    for link in tree.xpath('//a[starts-with(@href,"modeles/")]'):
+        match = re.fullmatch(
+            r"modeles/([a-z0-9]+(?:-[a-z0-9]+)*)\.html", link.get("href")
+        )
+        if not match:
+            raise ValueError("unrecognized_page")
+        brands[link.text_content().strip().upper()] = ROOT + match[1] + ".html"
+    if not brands:
+        raise ValueError("blocked" if CHALLENGE.search(body) else "unrecognized_page")
+    return brands
+
+
+def resolve_brand(tree, brand):
+    labels = tree.xpath('//input[@name="bmarque"]/@value')
+    ids = tree.xpath('//input[@name="id_marque"]/@value')
+    if labels == [brand] and len(ids) == 1 and re.fullmatch(r"[1-9][0-9]*", ids[0]):
+        return ids[0]
+    # Some single-brand pages omit the hidden search form (e.g. Lexus).
+    # Read the selected facet and literal card attributes, never follow lead links.
+    selected = tree.xpath(
+        '//div[@id="id_marque"]//li[contains(@class,"checked-item")]/label'
+    )
+    label = (
+        re.sub(r"\s*\([\d\s]+\)$", "", content(selected[0])).upper()
+        if len(selected) == 1
+        else ""
+    )
+    if not ids and not labels and label == brand:
+        candidates = set(
+            re.findall(
+                r"&id_marque=([1-9][0-9]*)&",
+                " ".join(tree.xpath("//*[@onclick]/@onclick")),
+            )
+        )
+        if len(candidates) == 1:
+            return candidates.pop()
+    raise ValueError("brand_identity_mismatch")
+
+
+def plan_country(db, key, brand, country, size, bounds, threshold, probe):
     from psycopg2.extras import execute_values
+
+    month, brand_id, country_id = key
+    with db, db.cursor() as cur:
+        cur.execute(
+            "SELECT 1 FROM country_plan WHERE month=%s AND brand_id=%s AND country_id=%s",
+            key,
+        )
+        if cur.fetchone():
+            return
+        cur.execute(
+            """SELECT year_min,year_max,expected,capped FROM segment
+                       WHERE month=%s AND brand_id=%s AND country_id=%s AND model_id IS NULL""",
+            key,
+        )
+        existing = cur.fetchall()
+
+    requests = 0
+    last_tree = None
+
+    def count(lo, hi):
+        nonlocal requests, last_tree
+        requests += 1
+        last_tree, total = probe(brand_id, country_id, (lo, hi))
+        return total
+
+    leaves = existing or (
+        partitions(bounds[0], bounds[1], threshold, count)
+        if size > threshold and bounds[1] > 0
+        else [(None, None, size, size > threshold)]
+    )
+    rows = []
+    splits = []
+    for lo, hi, expected, capped in leaves:
+        prefix = (month, brand, country, brand_id, country_id, lo, hi)
+        if not existing:
+            rows.append((*prefix, expected, capped, None, None))
+        if capped and lo is not None and lo == hi:
+            parent = count(lo, hi) if existing else expected
+            models = facets(last_tree, "id_modele", required=False)
+            splits.append((sum(v for _, v in models.values()), parent, *key, lo, hi))
+            for model_id, (model, total) in models.items():
+                rows.append((*prefix, total, total > threshold, model_id, model))
+
+    with db, db.cursor() as cur:
+        if rows:
+            execute_values(
+                cur,
+                """INSERT INTO segment(month,brand,country,brand_id,country_id,
+                year_min,year_max,expected,capped,model_id,model) VALUES %s""",
+                rows,
+            )
+        cur.executemany(
+            """UPDATE segment SET model_sum=%s,split_expected=%s WHERE month=%s AND brand_id=%s
+                        AND country_id=%s AND year_min=%s AND year_max=%s AND model_id IS NULL""",
+            splits,
+        )
+        cur.execute(
+            "INSERT INTO country_plan VALUES (%s,%s,%s,%s,%s)", (*key, size, requests)
+        )
+
+
+def plan(db, root_tree, request, threshold, brand_name, countries=(), get=None):
+    from psycopg2.extras import Json
 
     from storage import MONTH
 
-    brands = facets(root_tree, "id_marque")
-    if brand_name:
-        brands = {
-            k: v for k, v in brands.items() if v[0].casefold() == brand_name.casefold()
-        }
-        if not brands:
+    if countries and set(countries) - {
+        name.upper() for name, _ in facets(root_tree, "id_pays").values()
+    }:
+        raise ValueError("unknown_country")
+    known = {
+        name.upper(): key for key, (name, _) in facets(root_tree, "id_marque").items()
+    }
+    targets = dict.fromkeys(known)
+    wanted = brand_name.upper() if brand_name else None
+    if get and wanted not in known:
+        targets.update(brand_index(get(INDEX)))
+    if wanted:
+        if wanted not in targets:
             raise ValueError("unknown_brand")
+        targets = {wanted: targets[wanted]}
     with db, db.cursor() as cur:
         cur.execute("SELECT " + MONTH)
         month = cur.fetchone()[0]
-    for brand_id, (brand, _) in brands.items():
+
+    def probe(brand_id, country_id=None, years=None):
+        form = filtered(root_tree, brand_id, country_id, years)
+        tree = document(request(form))
+        return tree, check_filter(tree, form)
+
+    unresolved = []
+    for brand, url in targets.items():
         with db, db.cursor() as cur:
             cur.execute(
-                "SELECT 1 FROM segment WHERE month=%s AND brand_id=%s LIMIT 1",
-                (month, brand_id),
+                "SELECT brand_id,countries,year_min,year_max FROM brand_plan WHERE month=%s AND brand=%s",
+                (month, brand),
             )
-            if cur.fetchone():
-                continue
-
-        def probe(country_id=None, years=None, brand_id=brand_id):
-            form = filtered(root_tree, brand_id, country_id, years)
-            tree = document(request(form))
-            size = check_filter(tree, form)
-            return tree, size
-
-        brand_tree, _ = probe()
-        slider = context(brand_tree)["sliders"]["millesime"]
-        batch = []
-        for country_id, (country, size) in facets(brand_tree, "id_pays").items():
-            if size > threshold and int(slider["max"]) > 0:
-                leaves = partitions(
-                    int(slider["min"]),
-                    int(slider["max"]),
-                    threshold,
-                    lambda lo, hi, country_id=country_id: probe(country_id, (lo, hi))[
-                        1
-                    ],
-                )
+            saved = cur.fetchone()
+        if saved:
+            brand_id, counts, low, high = saved
+        else:
+            if brand in known:
+                brand_id = known[brand]
+                tree, total = probe(brand_id)
             else:
-                leaves = iter([(None, None, size, size > threshold)])
-            for lo, hi, expected, capped in leaves:
-                batch.append(
-                    (
-                        month,
-                        brand,
-                        country,
-                        brand_id,
-                        country_id,
-                        lo,
-                        hi,
-                        expected,
-                        capped,
-                    )
-                )
-        if batch:
+                tree = document(get(url))
+                try:
+                    brand_id = resolve_brand(tree, brand)
+                except ValueError:
+                    unresolved.append(brand)
+                    continue
+                total = int(context(tree)["nb_results"])
+            slider = context(tree)["sliders"]["millesime"]
+            low, high = int(slider["min"]), int(slider["max"])
+            counts = facets(tree, "id_pays", required=bool(total))
             with db, db.cursor() as cur:
-                execute_values(
-                    cur,
-                    "INSERT INTO segment(month,brand,country,brand_id,country_id,year_min,year_max,expected,capped) VALUES %s ON CONFLICT DO NOTHING",
-                    batch,
+                cur.execute(
+                    "INSERT INTO brand_plan VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                    (month, brand, brand_id, total, Json(counts), low, high),
                 )
-    return "planned"
+        for country_id, (country, size) in counts.items():
+            if not countries or country.upper() in countries:
+                plan_country(
+                    db,
+                    (month, brand_id, country_id),
+                    brand,
+                    country,
+                    size,
+                    (low, high),
+                    threshold,
+                    probe,
+                )
+    with db, db.cursor() as cur:
+        cur.execute(
+            "SELECT count(*), coalesce(sum(expected),0) FROM brand_plan WHERE month=%s",
+            (month,),
+        )
+        measured, total = cur.fetchone()
+    print(
+        json.dumps(
+            {
+                "month": str(month),
+                "target_brands": len(targets),
+                "measured_brands": measured,
+                "brand_expected": total,
+                "site_expected": int(context(root_tree)["nb_results"]),
+                "unresolved": unresolved,
+            }
+        ),
+        file=sys.stderr,
+    )
+    return "partial_brand_plan" if unresolved else "planned"
 
 
 CHECKPOINT = """UPDATE segment SET status=%s,cursor_page=%s,previous_ids=%s,page_offset=%s,last_run=%s,previous_hash=%s
-                WHERE month=%s AND brand_id=%s AND country_id=%s AND year_min IS NOT DISTINCT FROM %s AND year_max IS NOT DISTINCT FROM %s"""
+                WHERE month=%s AND brand_id=%s AND country_id=%s AND year_min IS NOT DISTINCT FROM %s AND year_max IS NOT DISTINCT FROM %s AND model_id IS NOT DISTINCT FROM %s"""
 
 
-def collect(db, root_tree, request, run, budget):
+def collect(db, root_tree, request, run, budget, priority=PRIORITY):
     from psycopg2.extras import RealDictCursor
 
     import storage
     from parser import NextPage, parse
 
+    volumes = facets(root_tree, "id_pays", required=False)
+    ranked = [
+        country.upper()
+        for country, _ in sorted(volumes.values(), key=lambda item: -item[1])
+    ]
+    country_order = list(dict.fromkeys([*priority, *ranked]))
     run_ids: set[str] = set()
     while budget:
         with db, db.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
-                "SELECT * FROM segment WHERE month="
+                """SELECT s.* FROM segment s JOIN (
+                       SELECT country_id,sum(expected) AS volume FROM segment WHERE month="""
                 + storage.MONTH
-                + " AND status IN ('pending','active') ORDER BY brand_id,country_id,year_min NULLS FIRST LIMIT 1"
+                + """ AND model_id IS NULL GROUP BY country_id
+                     ) totals USING(country_id) WHERE month="""
+                + storage.MONTH
+                + """ AND status IN ('pending','active') AND coalesce(model_sum,0)=0
+                      ORDER BY array_position(%s::text[],upper(country)) NULLS LAST, volume DESC,
+                               country_id,brand_id,year_min NULLS FIRST,model_id NULLS FIRST LIMIT 1""",
+                (country_order,),
             )
             segment = cur.fetchone()
         if not segment:
@@ -194,10 +351,17 @@ def collect(db, root_tree, request, run, budget):
         lo, hi = s["year_min"], s["year_max"]
         page = s["cursor_page"]
         url = ROOT + f"segment-{brand}-{country}-{lo or 0}-{hi or 0}.html"
+        if s["model_id"] is not None:
+            url = url[:-5] + f"-model-{s['model_id']}.html"
         if page > 1:
             url += f"?page={page}"
         form = filtered(
-            root_tree, brand, country, (lo, hi) if lo is not None else None, page
+            root_tree,
+            brand,
+            country,
+            (lo, hi) if lo is not None else None,
+            page,
+            s["model_id"],
         )
         body, record = request(form, url, budget)
         expected = check_filter(document(body), form)
@@ -249,6 +413,7 @@ def collect(db, root_tree, request, run, budget):
             country,
             lo,
             hi,
+            s["model_id"],
         )
         try:
             storage.save(

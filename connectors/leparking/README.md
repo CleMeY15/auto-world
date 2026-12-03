@@ -27,6 +27,12 @@ Une fois les rôles et les droits ci-dessus en place, appliquer 002 pour accorde
 psql "service=aw_migration" -X -v ON_ERROR_STOP=1 -f migrations/002.up.sql
 ```
 
+Pour la version TASK-0214, appliquer ensuite 003.
+
+```sh
+psql "service=aw_migration" -X -v ON_ERROR_STOP=1 -f migrations/003.up.sql
+```
+
 ## Première exécution
 
 `PGSERVICEFILE` désigne le fichier libpq. Choisir un répertoire d’archive dédié, privé et hors de tout checkout. Répéter `--url` pour couvrir plusieurs recherches marque/modèle. Pour qualifier la pagination, commencer avec une limite supérieure au nombre de cartes de la première page et vérifier que la page 2 est reconnue avant de lancer le lot de 5 000.
@@ -95,13 +101,7 @@ pilote, la migration ajoute SELECT/INSERT et UPDATE des colonnes de suivi sur
 segment, et UPDATE des seules colonnes de contenu réenrichies sur observation.
 Pour des rôles renommés, adapter le bloc GRANT de 002.
 
-Sans `--brand`, plan parcourt toutes les marques que la page expose avec un
-compte. Sur la page qualifiée, le site expose 30 marques. Une marque est
-planifiée en une transaction pour le mois UTC. Une relance saute les marques
-déjà planifiées. Les comptes sont des instantanés ; des annonces sans année
-peuvent échapper aux partitions par année. Le coût réseau du plan dépend des
-facettes trop grandes. Chaque requête est sérielle et espacée d’au moins 1,5 s.
-La planification archive les pages sans importer leurs annonces.
+La procédure de planification sur le schéma 003 figure ci-dessous.
 
 Relancer `collect-segments` pour poursuivre. La page, les identifiants vus,
 le statut et le dernier run sont validés dans la transaction d’admission.
@@ -118,3 +118,67 @@ nécessaire puis appliquer `psql "$MIGRATION_DSN" -X -v ON_ERROR_STOP=1 -f migra
 Le down efface les colonnes ajoutées et le suivi des segments. Il conserve les
 observations, les valeurs 001 éventuellement complétées et le quota, puis rétablit
 la vue 001 et son droit SELECT pour le lecteur nommé.
+
+## Pilote TASK-0214 sur la base 002
+
+Après revue, depuis `connectors/leparking`, avec `MIGRATION_DSN` renseignée
+pour le propriétaire du schéma, suspendre les lots pendant le DDL. Les deux
+premiers plans ci-dessous permettent un premier lot France avant d’engager
+le coût des voisins. Relancer la même commande après interruption.
+
+```sh
+set -eu
+. "$HOME/.local/share/aw-leparking/venv/bin/activate"
+export PGSERVICEFILE="$HOME/.config/aw-leparking/pg_service.conf"
+export PGPASSFILE="$HOME/.config/aw-leparking/pgpass"
+BATCH="$HOME/.local/share/aw-leparking/segments"
+psql "${MIGRATION_DSN:?connexion du propriétaire requise}" -X -v ON_ERROR_STOP=1 -f migrations/003.up.sql
+python cli.py --service aw_leparking_writer status
+python cli.py --service aw_leparking_writer plan --archive "$BATCH" --country FRANCE
+python cli.py --service aw_leparking_writer collect-segments --archive "$BATCH" --max-listings 30
+python cli.py --service aw_leparking_writer plan --archive "$BATCH" \
+  --country BELGIQUE --country ALLEMAGNE --country ESPAGNE --country ITALIE \
+  --country SUISSE --country LUXEMBOURG
+python cli.py --service aw_leparking_writer collect-segments --archive "$BATCH" --max-listings 5000
+python cli.py --service aw_leparking_writer status
+```
+
+Sans filtre pays, le plan couvre tous les pays publiés. Le plan global réunit
+l’index A–Z et les marques de la page générale. Pour les marques supplémentaires,
+la recherche publique fournit le libellé et l’identifiant via ses champs
+cachés, ou via le libellé sélectionné et l’identifiant concordant des cartes.
+Une identité ambiguë figure dans `unresolved` sur stderr et rend le run
+`partial_brand_plan` (code 2). La sortie de diagnostic donne aussi les marques
+mesurées du mois, la somme de leurs comptes et le total courant du site. Pour
+isoler un essai, ajouter `--brand Audi`. Chaque pays validé devient collectable
+immédiatement après la fin du run ou une interruption. Le verrou de session
+sérialise planification et collecte. Les sondes réussies figurent dans les reçus
+privés, y compris celles d’un pays interrompu.
+
+Le tri par défaut couvre France, Belgique, Allemagne, Espagne, Italie, Suisse,
+Luxembourg, puis les pays classés selon le volume de la page générale, toutes
+marques confondues. Pour changer la liste, répéter `--country-priority NOM`
+dans l’ordre souhaité sur `collect-segments`. Le budget d’exécution et le
+quota de 800 000 identifiants distincts par mois s’appliquent à l’admission.
+
+Interroger avec `psql 'service=aw_leparking_writer'`. La première requête
+compte une lecture de marque et les sondes de pays validées. Les tentatives
+échouées ou interrompues se comptent dans les reçus, et les lectures communes
+de l’index et de la page générale s’ajoutent par exécution.
+
+```sql
+SELECT b.month,b.brand,b.expected,1+coalesce(sum(c.probes),0) AS requetes
+FROM aw_leparking.brand_plan b LEFT JOIN aw_leparking.country_plan c USING(month,brand_id)
+GROUP BY b.month,b.brand,b.expected ORDER BY b.month DESC,requetes DESC;
+SELECT month,brand,country,year_min,split_expected,model_sum,split_expected-model_sum AS ecart
+FROM aw_leparking.segment WHERE model_sum IS NOT NULL AND model_sum<>split_expected;
+SELECT month,brand,country,year_min,model,expected FROM aw_leparking.segment
+WHERE model_id IS NOT NULL AND capped ORDER BY expected DESC;
+```
+
+Si le site publie moins de modèles que le compte parent, le premier diagnostic
+d’écart chiffre la partie sans enfant. Aucun filtre de reste n’a été observé.
+Si toute facette manque, le parent garde son plafond. Pour revenir à 002,
+arrêter les lots, sauvegarder les points de reprise 003 si nécessaires et lancer
+`psql "$MIGRATION_DSN" -X -v ON_ERROR_STOP=1 -f migrations/003.down.sql`.
+Reprendre avec le code 002. Les enfants perdent leurs curseurs au rollback.

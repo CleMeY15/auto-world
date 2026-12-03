@@ -69,6 +69,7 @@ class Database(unittest.TestCase):
                     yield admin, root, invoke, fetch
                 finally:
                     with admin, admin.cursor() as cur:
+                        cur.execute(Path("migrations/003.down.sql").read_text())
                         cur.execute(Path("migrations/002.down.sql").read_text())
                         cur.execute(Path("migrations/001.down.sql").read_text())
                         cur.execute(
@@ -294,6 +295,113 @@ class Database(unittest.TestCase):
                 cur.execute("SELECT to_regnamespace('aw_leparking')")
                 self.assertIsNone(cur.fetchone()[0])
 
+    def test_model_plan_resume_and_priority(self):
+        import segments
+        from test_model_split import facet, result
+
+        ctx = {
+            "tab_id": "t0",
+            "query": "",
+            "critere": [],
+            "cur_page": 1,
+            "sliders": {"millesime": {"min": "2020", "max": "2020"}},
+            "nb_results": 20,
+        }
+        countries = facet("id_pays", 2, "FRANCE", 10) + facet(
+            "id_pays", 1, "ALLEMAGNE", 10
+        )
+        root = segments.document(
+            result(ctx, countries + facet("id_marque", 1, "DEMO", 20))
+        )
+        calls = []
+
+        def probe(form):
+            sent = json.loads(form["ajax"])
+            calls.append(sent["critere"])
+            if "id_pays" not in sent["critere"]:
+                return result(sent, countries)
+            sent["nb_results"] = 10
+            return result(
+                sent,
+                facet("id_modele", 12, "SMALL", 2) + facet("id_modele", 13, "BIG", 7),
+            )
+
+        with self.private_service() as (db, archive_dir, _, _):
+            with db, db.cursor() as cur:
+                cur.execute("SET search_path=aw_leparking")
+                cur.execute(Path("migrations/003.down.sql").read_text())
+                cur.execute("SET ROLE aw_leparking_writer")
+                cur.execute(
+                    "INSERT INTO segment(month,brand,country,brand_id,country_id,year_min,year_max,expected,capped,cursor_page) SELECT "
+                    + storage.MONTH
+                    + ",'DEMO','FRANCE','1','2',2020,2020,11,true,3"
+                )
+                cur.execute(
+                    "INSERT INTO segment(month,brand,country,brand_id,country_id,expected,capped) SELECT "
+                    + storage.MONTH
+                    + ",'OTHER','ALLEMAGNE','0','1',2,false"
+                )
+                cur.execute("RESET ROLE")
+                for _ in range(2):
+                    cur.execute(Path("migrations/003.up.sql").read_text())
+                cur.execute("SET ROLE aw_leparking_writer")
+            segments.plan(db, root, probe, 5, None, ["FRANCE"])
+
+            def interrupt(_):
+                raise RuntimeError("interrupted")
+
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                segments.plan(
+                    db,
+                    root,
+                    interrupt,
+                    5,
+                    None,
+                )
+            segments.plan(db, root, probe, 5, None)
+            segments.plan(db, root, lambda _: self.fail("unexpected probe"), 5, None)
+            self.assertEqual(
+                calls,
+                [
+                    {"id_marque": ["1"]},
+                    {"id_marque": ["1"], "id_pays": ["2"]},
+                    {"id_marque": ["1"], "id_pays": ["1"]},
+                ],
+            )
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "SELECT model_sum,split_expected,cursor_page FROM segment WHERE country_id='2' AND model_id IS NULL"
+                )
+                self.assertEqual(cur.fetchone(), (9, 10, 3))
+                cur.execute(
+                    "SELECT count(*) FROM segment WHERE model_id='13' AND capped"
+                )
+                self.assertEqual(cur.fetchone()[0], 2)
+                cur.execute("SELECT sum(probes) FROM country_plan")
+                self.assertEqual(cur.fetchone()[0], 2)
+            run = str(uuid4())
+            storage.start(db, run, archive.now())
+
+            def collect(form, url, budget):
+                sent = json.loads(form["ajax"])
+                body = result(sent, card())
+                calls.append(sent["critere"])
+                return body, archive.capture(
+                    archive_dir, run, body, url, 200, budget, True
+                )
+
+            segments.collect(db, root, collect, run, 1)
+            self.assertEqual(
+                calls[-1], {"id_marque": ["1"], "id_pays": ["2"], "id_modele": ["12"]}
+            )
+            segments.collect(db, root, collect, run, 1, ["ALLEMAGNE"])
+            self.assertEqual(calls[-1]["id_pays"], ["1"])
+            with db, db.cursor() as cur:
+                cur.execute("RESET ROLE")
+                cur.execute(Path("migrations/003.down.sql").read_text())
+                cur.execute("SELECT count(*),max(cursor_page) FROM segment")
+                self.assertEqual(cur.fetchone(), (3, 3))
+
     def test_existing_001_and_monthly_resume(self):
         import segments
         from test_connector import FORM
@@ -340,6 +448,8 @@ class Database(unittest.TestCase):
                 )
                 for _ in range(2):
                     cur.execute(Path("migrations/002.up.sql").read_text())
+                for _ in range(2):
+                    cur.execute(Path("migrations/003.up.sql").read_text())
                 cur.execute("SET ROLE aw_leparking_writer")
             self.assertEqual(
                 storage.reenrich(db, [root], [run]), {"updated": 1, "missing_bodies": 0}
@@ -530,6 +640,8 @@ class Database(unittest.TestCase):
                         )
                         self.assertEqual(cur.fetchone()[0], 1)
             with db, db.cursor() as cur:
+                for _ in range(2):
+                    cur.execute(Path("migrations/003.down.sql").read_text())
                 cur.execute(Path("migrations/002.down.sql").read_text())
                 cur.execute("SELECT count(*) FROM catalogue")
                 self.assertEqual(cur.fetchone()[0], 3)
