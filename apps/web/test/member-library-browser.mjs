@@ -352,7 +352,7 @@ try {
     assert.ok(scopes.get(first) === scopes.get(b), "Resumed document must use the current session scope");
     if (engine === "webkit" && size === "mobile") {
       const responses = await Promise.all(Array.from({length: 32}, () =>
-        first.context().request.post("/acces/collection/modifier", {data: {}})));
+        first.context().request.post("/acces/collection/modifier", {headers: {Origin: base}, data: {}})));
       assert.ok(responses.some(response => response.status() === 429), "nginx doit limiter les mutations");
       assert.equal((await first.context().request.get("/acces/collection", {
         headers: {"X-Aw-Expected-Scope": scopes.get(first)},
