@@ -2,7 +2,6 @@ connectors/leboncoin-spike/rust-export/producer-sale-price.patch -text -whitespa
 connectors/leboncoin-spike/rust-export/producer-vehicle-features.patch -text -whitespace
 docs/validation/attestation-canary/** -text
 docs/validation/attestation-canary/runs/** -whitespace
-tests/fixtures/seaweed-source/upstream/** -text
 .github/workflows/*.yml text eol=lf
 *.sh text eol=lf
 *.sql text eol=lf
