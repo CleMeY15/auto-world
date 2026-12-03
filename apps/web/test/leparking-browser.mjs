@@ -33,9 +33,6 @@ const socket = join(dir, "reader.sock");
 let failed = false;
 
 let leboncoinRequests = 0;
-const realNow = Date.now;
-let elapsed = 0;
-const clock = mock.method(Date, "now", () => realNow() + elapsed);
 const reader = http.createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
   if (url.pathname.startsWith("/internal/catalog")) leboncoinRequests++;
@@ -103,7 +100,6 @@ try {
           console.log(name, width, paint);
           await page.screenshot({ fullPage: true, path: join(evidence, width + "-" + name + ".png") });
         }
-        elapsed += 31_000;
         await page.goto(base + "/catalogue?source=leboncoin");
         await expect(page.locator("#catalogue-results li")).toHaveCount(2);
         await expect(page.getByText(/leboncoin/i)).toHaveCount(0);
@@ -170,7 +166,6 @@ try {
         await expect(page.getByRole("table")).toContainText("Le Parking · N° 00000001");
         await expect(page.getByRole("table").getByRole("link").first()).toHaveAttribute("href", rows[0].detail_url);
         await page.goto(detail);
-        elapsed += 31_000;
         failed = true;
         assert.equal((await page.reload()).status(), 503);
         await expect(page.getByRole("heading", { name: "Annonce indisponible" })).toBeVisible();
@@ -182,7 +177,16 @@ try {
         await expect(page.getByRole("link", { name: "Consulter Le Parking" })).toHaveCount(0);
         failed = false;
         await page.goto(base + "/catalogue/favoris?comparer=" + makeCatalogueRows()[0].source_listing_id + ",lp-00000000");
-        await expect(page.getByRole("alert")).toContainText("Une annonce n’est plus disponible");
+        await expect(page.getByRole("alert").filter({ hasText: "Une annonce n’est plus disponible" })).toBeVisible();
+        const legacyId = makeCatalogueRows()[0].source_listing_id;
+        assert.equal((await page.goto(base + "/catalogue/" + legacyId)).status(), 404);
+        await page.evaluate(id => {
+          const key = "autofindex.catalogue.favoris.v1." + "a".repeat(64);
+          globalThis.sessionStorage.setItem(key, JSON.stringify([id, "lp-00000000"]));
+        }, legacyId);
+        await page.goto(base + "/catalogue/favoris");
+        await expect(page.getByText("Annonce indisponible", { exact: true })).toBeVisible();
+        await expect(page.getByRole("link", { name: /Peugeot 208 Allure/ })).toBeVisible();
         assert.equal(leboncoinRequests, 0);
         await context.close();
         console.log(engine.name(), width, "liste, photo, sans photo, erreur OK");
@@ -195,7 +199,6 @@ try {
 } finally {
   server.closeAllConnections();
   reader.closeAllConnections();
-  clock.mock.restore();
   transport.mock.restore();
   await Promise.all([new Promise(resolve => server.close(resolve)), new Promise(resolve => reader.close(resolve)), app.close()]);
   await rm(dir, { recursive: true, force: true });

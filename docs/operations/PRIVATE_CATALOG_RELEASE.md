@@ -3,6 +3,8 @@
 Leboncoin masqué le 3 décembre 2026. Le catalogue membre ouvre directement Le Parking. Pour réactiver Leboncoin, définir le drapeau d’environnement `LEBONCOIN_CATALOGUE_ENABLED=1` pour le web et le lecteur privé, puis redémarrer les deux services. Les données restent en base.
 
 
+Avant publication, le pilote doit faire adapter les contrôles de déploiement protégés. `catalog_preflight.py` et `catalog_release.py` exigent encore le jeu `autoworld/leboncoin` et rejetteront la configuration Le Parking seul.
+
 Le [dossier de recette synthétique](PRIVATE_RECETTE.md) décrit la deuxième destination demandée pour les essais du prototype.
 
 Le composant produit cible les vues de lecture de la base `autoworld`. La mise en service utilise le publisher installé directement sur le VPS `srv2160688`. Son code de transaction et son admission sont installés sous `/usr/local/libexec/aw-private-publish` et `/etc/aw-private-publish`. La commande déléguée au compte produit accepte une révision de `main` pour le catalogue. `autofind-release status` donne la dernière publication et son identifiant de build.
