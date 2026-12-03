@@ -1,6 +1,6 @@
 # ADR-0008 — Bounded SeaweedFS S3 derivative profile
 
-Status: Accepted profile contract after sequential independent Architect and distinct Critic approval. No image construction, publication or admission is authorized by this documentation increment alone.
+Status: **Historique, remplacé par [ADR-0047](ADR-0047-close-image-admission.md) le 3 décembre 2026.** Accepted profile contract after sequential independent Architect and distinct Critic approval. No image construction, publication or admission is authorized by this documentation increment alone.
 Date: 2026-09-23
 Scope: Linux/amd64 storage image for TASK-0005's existing local/CI S3 service.
 

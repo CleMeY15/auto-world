@@ -1,6 +1,6 @@
 # ADR-0011 — PostgreSQL admission and foreground operation
 
-Status: implementation contract, 2026-10-06. Implements P6 in ADR-0007 after delivered P5/PR135: approved head a9ffe92f5dd412446e040f23e63f8080246d620d, CI37515507476; identical merge deff998a1c6ee352e012e943cfa112d9e598ec25/tree62a3bec40bf7a9d8de45059d4c8379b50fb668f5, protected-main CI37515897578. The initial inventory is PENDING with null dates. This document grants no image or runtime authority.
+Status: **Historique, remplacé par [ADR-0047](ADR-0047-close-image-admission.md) le 3 décembre 2026.** implementation contract, 2026-10-06. Implements P6 in ADR-0007 after delivered P5/PR135: approved head a9ffe92f5dd412446e040f23e63f8080246d620d, CI37515507476; identical merge deff998a1c6ee352e012e943cfa112d9e598ec25/tree62a3bec40bf7a9d8de45059d4c8379b50fb668f5, protected-main CI37515897578. The initial inventory is PENDING with null dates. This document grants no image or runtime authority.
 
 ## Authority and private state
 

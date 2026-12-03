@@ -1,6 +1,6 @@
 # Local and CI data foundation
 
-TASK-0005 implementation in progress. Quality and real Linux integration (including startup, recovery and isolated restore) passed at `932ad80`; this does not prove image safety or production readiness. [Current validation and blockers](../docs/validation/TASK-0005.md) are recorded separately before the task becomes Done. The current image set fails the security gate and must not be treated as an accepted development baseline.
+TASK-0005 is DONE on its functional scope ([ADR-0047](../docs/decisions/ADR-0047-close-image-admission.md)). Quality and real Linux integration (including startup, recovery and isolated restore) passed; this does not prove image safety or production readiness. Images are official upstream images pinned by digest and follow ADR-0047's proportionate hygiene (weekly official Trivy scan, blocking on fixable CRITICAL findings). [Historical validation](../docs/validation/TASK-0005.md).
 
 This stack implements [ADR-0004](../docs/decisions/ADR-0004-local-data-infrastructure.md): PostgreSQL canonical evidence/outbox, SeaweedFS raw bytes, rebuildable OpenSearch index and Redis cache. No real source is authorized or fetched, no connector runs, and no production infrastructure is deployed.
 
@@ -97,7 +97,7 @@ pnpm infra:test
 
 Integration has20min overall including pulls: config10s, pulls600s, usable startup180s after pulls, SQL/API15s, migration30s, stop60s, archive/restore120s per phase, recovery120s and bounded cleanup120s. Timeouts fail. CI job cap30min provides cleanup/artifact headroom.
 
-Image eligibility is evaluated by the repository's corrected scanner workflow under TASK-0005A. The earlier `infra:audit` implementation is retired because it did not enforce database freshness and could not authorize an exact image. A passing integration diagnostic does not admit its image pins; the full integration must run again after image admission.
+Image hygiene follows [ADR-0047](../docs/decisions/ADR-0047-close-image-admission.md): the official Trivy release scans every pinned digest, and digest updates go through an ordinary PR with the full integration diagnostic. The TASK-0005A corrected scanner and private image admission were abandoned on 3 December 2026.
 
 Only `.local-data/integration/*/evidence/*.json` is an input to the integration workflow artifact. Secrets, raw files, database archives, generated environment and resolved Compose output are excluded.
 

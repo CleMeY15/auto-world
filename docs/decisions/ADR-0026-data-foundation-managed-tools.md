@@ -1,6 +1,6 @@
 # ADR-0026 — Finish the data foundation with maintained tools
 
-Status: Accepted for the bounded scanner qualification and diagnostic image audits after sequential independent Dependency, Architecture and distinct Critic CLEAR reviews. Implementation review and actual Linux results remain required; no admission is granted.
+Status: **Historique, remplacé par [ADR-0047](ADR-0047-close-image-admission.md) le 3 décembre 2026.** Accepted for the bounded scanner qualification and diagnostic image audits after sequential independent Dependency, Architecture and distinct Critic CLEAR reviews. Implementation review and actual Linux results remain required; no admission is granted.
 Date: 2026-10-25
 Scope: TASK-0005 development/CI, not production or real-source activation.
 

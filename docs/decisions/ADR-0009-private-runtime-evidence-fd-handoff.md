@@ -1,6 +1,6 @@
 # ADR-0009 — Fixed private runtime evidence descriptor handoff
 
-Status: ACCEPTED, 2026-09-30; independent architecture and distinct Critic review APPROVE. Implementation and native archive acceptance remain pending.
+Status: **Historique, remplacé par [ADR-0047](ADR-0047-close-image-admission.md) le 3 décembre 2026.** ACCEPTED, 2026-09-30; independent architecture and distinct Critic review APPROVE. Implementation and native archive acceptance remain pending.
 
 The accepted PostgreSQL cold/SQL diagnostics retain two root-owned0600 receipts and a UID1000 SQL dump. The private UID1000 evidence intake has a closed29-payload inventory. Its contract must remain unchanged, and root must not write destinations in a user-controlled directory.
 

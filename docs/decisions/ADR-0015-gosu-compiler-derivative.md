@@ -1,6 +1,6 @@
 # ADR-0015 â€” Traceable gosu compiler derivative
 
-Status: source through PR167 is SOURCE_DONE_ON_MAIN at d7bc2412104839e0be67ee97171d281b50465ccc with identical reviewed tree and successful final-head/main CI. Distinct actual11 is independently accepted as REPRODUCIBLE_SOURCE_PREPARATION_ONLY. Functional validation, vulnerability clearance, candidate admission and derivative support activation remain unaccepted. Historical checkpoints below are retained.
+Status: **Historique, remplacé par [ADR-0047](ADR-0047-close-image-admission.md) le 3 décembre 2026.** source through PR167 is SOURCE_DONE_ON_MAIN at d7bc2412104839e0be67ee97171d281b50465ccc with identical reviewed tree and successful final-head/main CI. Distinct actual11 is independently accepted as REPRODUCIBLE_SOURCE_PREPARATION_ONLY. Functional validation, vulnerability clearance, candidate admission and derivative support activation remain unaccepted. Historical checkpoints below are retained.
 
 ## Context
 

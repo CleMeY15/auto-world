@@ -183,7 +183,7 @@ Le produit doit paraître simple même lorsqu'il orchestre des millions d'annonc
 Les phases restent des horizons de capacité. Les jalons acheteur et leurs dépendances pilotent les lots ; aucun quota de sources ou d'annonces ne remplace la preuve d'utilité.
 
 ### P0 — Fondation
-Contrats, provenance, sécurité, identité et règles versionnées. Les qualifications différées restent ouvertes ; respecter leur périmètre et leur reprise selon ADR-0028.
+Contrats, provenance, sécurité, identité et règles versionnées. La qualification différée des images est close par [ADR-0047](docs/decisions/ADR-0047-close-image-admission.md), qui la remplace par une hygiène proportionnée ; la protection des données réelles suit TASK-0217.
 
 ### P1 — Vertical Slice
 J0 puis J1/J2 : parcours complet sur fixtures, recette mobile et dossier import ; stock utile, fraîcheur et observations. Passer aux flux réels seulement après qualification des droits et de l'infrastructure pour l'exposition concernée. La comparaison et la préparation d'import appartiennent déjà à ce parcours.
@@ -229,4 +229,4 @@ Stopper une intégration si droits incertains, usage interdit, instabilité chro
 
 Lire AGENTS, cette roadmap, [CURRENT](roadmap/CURRENT.md), le [workflow](docs/DEVELOPMENT_WORKFLOW.md), puis l'epic et le ticket sélectionnés. Une tâche admissible par voie indépendante, dépendances acceptées, un auteur par checkout et revue distincte. Un jalon PLANNED ou un ticket DRAFT ne devient pas READY par sa présence ici. Les contrats et preuves de source/main restent requis.
 
-[ADR-0028](docs/decisions/ADR-0028-v1-prototype-functional-gate.md) conserve le périmètre synthétique et la qualification différée ; les expositions privées spécifiquement autorisées suivent leurs propres contrats. Le benchmark et cette révision n'étendent aucune autorisation de collecte, de données, de publication ou de service payant. Les fondations du Vehicle Graph continuent d'orienter les contrats même avant leurs fonctionnalités avancées.
+[ADR-0028](docs/decisions/ADR-0028-v1-prototype-functional-gate.md) conserve le périmètre synthétique du prototype ; la qualification différée des images est close par [ADR-0047](docs/decisions/ADR-0047-close-image-admission.md) ; les expositions privées spécifiquement autorisées suivent leurs propres contrats. Le benchmark et cette révision n'étendent aucune autorisation de collecte, de données, de publication ou de service payant. Les fondations du Vehicle Graph continuent d'orienter les contrats même avant leurs fonctionnalités avancées.

@@ -44,4 +44,4 @@ Adapter les étapes à la tâche. Copier le plan dans la PR avant livraison.
 - Prochaine action / blocage / responsable : explicites ; validation locale distincte de l'acceptation finale.
 - Pilote : inscription avant exécution si admissible ; conserver échecs/abandons et données inconnues.
 
-La DoD et ADR-0028 restent obligatoires. Le modèle n'autorise aucune tâche ni livraison à lui seul.
+La DoD, ADR-0028 (prototype synthétique) et ADR-0047 (hygiène des images) restent obligatoires. Le modèle n'autorise aucune tâche ni livraison à lui seul.
