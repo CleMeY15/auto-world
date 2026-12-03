@@ -1,5 +1,37 @@
 # ROADMAP MASTER — Auto World Search
 
+## Révision du 2 décembre 2026 — reprise par l'équipe T3
+
+Le propriétaire confie la suite à l'équipe T3 décrite dans [TEAM.md](TEAM.md) : pilotage et développement Claude Opus 5.5, revue GPT-6.2 Astra, rédaction Gemini 4 Neon. L'[audit du 2 décembre](docs/audit/AUDIT-2026-12-02.md) fonde cette révision. La direction produit du 30 novembre ci-dessous reste valable ; cette section change l'ordre et la façon de livrer.
+
+**Voie Leboncoin : hors du périmètre de l'équipe T3.** Le 2 décembre, le propriétaire a décidé de laisser en l'état, sous sa responsabilité, le scraper, le catalogue membre Leboncoin et leurs services. L'équipe n'y touche pas et ne les développe pas. [ADR-0043](docs/decisions/ADR-0043-leboncoin-stop-condition.md) consigne les constats de l'audit et cette décision. Tout le reste de la roadmap est indépendant de cette voie.
+
+**Thèse produit.** Un comparateur d'annonces de plus n'a pas d'avantage durable, surtout sans inventaire. Auto World devient le **copilote de la décision d'achat** : il apporte sa valeur sur toute annonce, y compris celle que l'acheteur a trouvée ailleurs. Il dit ce qui est déclaré, inconnu et incohérent, calcule le coût réel d'acquisition à partir des règles officielles datées et suit la décision jusqu'à l'achat. L'inventaire sous contrat vient enrichir ce copilote au lieu de le conditionner.
+
+### Jalons révisés
+
+| Jalon | Résultat acheteur | Contenu | État au 2 décembre |
+| --- | --- | --- | --- |
+| M0 — Reprendre la main | Une base de travail claire pour l'équipe | Fusion de cette révision ; nom de produit unique **AutoFindex** (décision du propriétaire du 2 décembre), à appliquer dans le code, les textes et les documents | En cours |
+| M1 — Analyser n'importe quelle annonce | Coller une annonce, obtenir une fiche déclaré / inconnu / à vérifier / à demander, l'ajouter à la comparaison | [TASK-0209](roadmap/tasks/TASK-0209-listing-copilot.md), analyseur déterministe FR/DE et corpus annoté | READY |
+| M2 — Connaître le vrai coût | Coût d'immatriculation en France calculé, puis coût rendu Allemagne → France poste par poste | [TASK-0210](roadmap/tasks/TASK-0210-registration-cost-engine.md) : moteur de règles versionnées (sources officielles, dates d'effet, cas de référence) qui donne à la readiness de [TASK-0010](roadmap/tasks/TASK-0010-fiscal-rule-versioning-readiness.md) un consommateur réel. Puis corridor Allemagne → France | Étape A (sourçage, ADR-0044, revue) READY ; étape B (moteur et interface) NOT_READY jusqu'à l'acceptation de A |
+| M3 — Revenir et être prévenu | Dossier de décision (annonces analysées, comparaison, budget) retrouvé entre appareils, puis alertes choisies | Bibliothèque du membre indépendante de la source, événements idempotents et un canal de notification. Les PR 361 à 363 sont rattachées au catalogue Leboncoin et mises de côté avec lui ; la logique éprouvée de la PR 362 (autorité Django, isolation, effacement) est réutilisée | Après M1 |
+| M4 — Inventaire sous contrat | Offres réelles par la porte d'entrée | Flux de concessionnaires et partenaires sous contrat ; registre canonique, provenance et retraits ; mesure 0204 sur le stock réel | Démarches commerciales du propriétaire |
+| M5 — Application et international | iOS/Android, corridors hors UE dont Corée, recherche en langage naturel | Expo sur le design system partagé ; corridors qualifiés un par un ; IA outillée qui appelle les moteurs déterministes | Horizon |
+
+M1 et l'étape de sourçage de M2 ne dépendent d'aucune source réelle et avancent en parallèle dans deux worktrees. M3 réutilise M1. M4 dépend de contrats que seul le propriétaire peut signer. La qualification d'infrastructure TASK-0005/0005A reste différée selon ADR-0028 : elle reprend dès la confirmation d'une V1 utilisable, et en tout cas avant toute exploitation sur données réelles ou activation d'un environnement supporté, même privé.
+
+### Ce qui rend le produit innovant
+
+1. **Analyse universelle d'annonce** (M1) : utile sur n'importe quel site et n'importe quel pays, sans collecte.
+2. **Coût réel explicable** (M2) : chaque euro relié à sa règle, sa source officielle et sa date d'effet ; un poste inconnu reste visible comme inconnu.
+3. **Dossier de décision** : annonces analysées, comparaison, budget, questions vendeur et preuves datées réunis dans un seul document partageable.
+4. **Agent d'achat outillé** (M5) : l'IA comprend la demande et explique ; les moteurs déterministes calculent et font foi.
+
+### Voie légère de livraison
+
+Le cérémonial complet (checkpoints source/main, PR de consignation, validation détaillée) reste obligatoire pour les frontières sensibles : données réelles, identité et comptes, paiement, fiscalité, IA, infrastructure. Un changement UI ou documentaire à faible risque suit la [voie légère](docs/DEVELOPMENT_WORKFLOW.md#voie-légère) : une PR avec ses tests, la CI verte, une revue Astra et une note de validation d'une page. Aucune PR distincte ne sert à « consigner » la livraison d'une autre.
+
 ## Direction produit — révision du 30 novembre 2026
 
 **Trouver le meilleur achat automobile parmi plusieurs marchés, comprendre son coût d'acquisition et suivre sa décision jusqu'au contact vendeur.** Le propriétaire confirme les trois ambitions ensemble : meilleur achat, import au coût total et couverture mondiale. La France est la première destination à qualifier ; l'Europe, la Corée et les autres marchés restent dans la trajectoire.

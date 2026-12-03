@@ -1,0 +1,38 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { favoriteIds, sharedComparisonIds } from "../.test-dist/src/catalogue/favorites.js";
+import { documentId, parkingId } from "../.test-dist/src/catalogue/listing-id.js";
+import { appliedSearch } from "../.test-dist/src/catalogue/saved-searches.js";
+import { pageWindow, windowPath } from "../.test-dist/src/catalogue/window.js";
+
+test("private numeric document paths retain source identity across member features", () => {
+  for (const id of ["lp-00000000","lp-ABCD1234","lp-ZZZZZZZZ"]) {
+    assert.equal(parkingId(documentId(id)), id);
+    const ids = ["1", id];
+    assert.equal(favoriteIds(ids), true);
+    assert.deepEqual(sharedComparisonIds(ids.join(",")), ids);
+    const window = pageWindow({ source: "leparking", after: id, q: "Clio" });
+    assert.equal(pageWindow({ after: id }), null);
+    assert.equal(pageWindow({ source: "leparking", after: "1" }), null);
+    const criteria = new URL(windowPath(window, id), "https://example.invalid").searchParams;
+    assert.equal(appliedSearch(criteria).criteria, "source=leparking&q=Clio");
+  }
+});
+
+import { parkingPublication } from "../.test-dist/src/catalogue/reader.js";
+import { resultPageIds } from "../.test-dist/src/catalogue/result-page.js";
+
+test("Le Parking validates each outbound destination independently", () => {
+  const row = { source_listing_id: "lp-AAAAAAAA", original_url: "https://www.leparking.fr/tools/AAAAAAAA/0/D/P.html",
+    price_amount_minor: null, old_price_minor: null, year: null, mileage_km: null, observed_at: "2026-12-03",
+    title: "<img onerror=alert(1)>", images: ["javascript:alert(1)", "https://other.invalid/example",
+      "https://img.leparking.fr/a/../b", "https://img.leparking.fr/a/%2e./b", "https://img.leparking.fr/x?<x>", "https://img.leparking.fr/a-b.jpg"] };
+  for (const detail_url of ["javascript:alert(1)", "https://other.invalid/x", "https://www.leparking.fr/voiture-occasion-detail/x/BBBBBBBB.html"]) {
+    const item = parkingPublication({ ...row, detail_url });
+    assert.equal(item.parking.detailUrl, null);
+    assert.deepEqual(item.photos, ["https://img.leparking.fr/a-b.jpg"]);
+    assert.equal(item.label, row.title);
+  }
+  assert.throws(() => parkingPublication({ ...row, original_url: "javascript:alert(1)" }));
+  assert.equal(resultPageIds("1,lp-AAAAAAAA", "lp-AAAAAAAA", 20), null);
+});
