@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BookmarkIcon, Button } from "@auto-world/design-system";
+import { useMemberLibrary } from "./member-library";
 import { sessionMatches } from "../../catalogue/session-receipt";
 import { favoriteIds, favoritesPrefix, maxFavorites, selectionKey } from "../../catalogue/favorites";
 
@@ -113,21 +114,34 @@ function createStore(scope: string | null) {
 
 const Context = createContext<ReturnType<typeof createStore> | null>(null);
 
-export function FavoriteProvider({ scope, children }: { scope: string | null; children: ReactNode }) {
+export function FavoriteProvider({ scope, member, children }: { member: boolean; scope: string | null; children: ReactNode }) {
   const [store] = useState(() => createStore(scope));
   useEffect(() => {
+    if (member) return;
     const handle = store.onVisibilityChange;
     document.addEventListener("visibilitychange", handle);
     handle();
     return () => document.removeEventListener("visibilitychange", handle);
-  }, [store]);
+  }, [member, store]);
   return <Context.Provider value={store}>{children}</Context.Provider>;
 }
+const idleSubscribe = () => () => {};
 export function useFavorites() {
   const store = useContext(Context);
   if (!store) throw new Error("missing_favorite_provider");
   // Each streamed boundary hydrates against the same empty server snapshot.
-  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, () => initial);
+  const member = useMemberLibrary();
+  const snapshot = useSyncExternalStore(member ? idleSubscribe : store.subscribe, store.getSnapshot, () => initial);
+  if (member) {
+    const ids = member.state?.favorites;
+    const collection = ids ? { ids } : member.pending ? null : { ids: [], error: member.message };
+    return { collection, pending: member.pending, message: member.message, scope: store.scope,
+      toggle(id: string) {
+        const saved = ids?.includes(id);
+        return member.request({ op: saved ? "removeFavorite" : "addFavorite", id },
+          saved ? "Annonce retirée des favoris." : "Annonce ajoutée aux favoris.");
+      } };
+  }
   return { ...snapshot, scope: store.scope, toggle: store.toggle };
 }
 export function FavoriteButton({ id, label }: { id: string; label: string }) {
@@ -141,7 +155,8 @@ export function FavoriteButton({ id, label }: { id: string; label: string }) {
   </Button>{error && <p id={hint}>{error}</p>}</div>;
 }
 export function FavoriteNotice() {
+  const member = useMemberLibrary();
   const { message, collection, scope } = useFavorites();
   return <div role="status" className="catalogue-favorite-notice">{!scope ? "Favoris indisponibles pour cette session."
-    : collection?.error || message}</div>;
+    : collection?.error || message}{member && collection?.error && <Button variant="secondary" onClick={() => void member.request()}>Réessayer</Button>}</div>;
 }

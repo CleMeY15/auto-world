@@ -14,6 +14,7 @@ export const metadata: Metadata = {
 };
 export default async function CatalogLayout({ children }: { children: ReactNode }) {
   if (!privateCatalogEnabled()) notFound();
-  const scope = (await headers()).get("x-aw-favorites-scope");
-  return <CatalogueFrame scope={validScope(scope) ? scope : null}>{children}</CatalogueFrame>;
+  const incoming = await headers();
+  const scope = incoming.get("x-aw-favorites-scope");
+  return <CatalogueFrame member={incoming.get("x-aw-member-library") === "1"} scope={validScope(scope) ? scope : null}>{children}</CatalogueFrame>;
 }

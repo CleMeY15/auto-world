@@ -37,6 +37,7 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
     const generation = epoch.current;
     let active = true;
     let needsConfirmation = false;
+    let windowBlurred = false;
     function pause() {
       rememberPosition();
       if (surface.current) surface.current.hidden = true;
@@ -46,11 +47,11 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
       setError("");
     }
     async function resume() {
-      if (!needsConfirmation || document.hidden) return;
+      if (!needsConfirmation || document.hidden || windowBlurred) return;
       const current = ++generation.value;
       try {
         const matches = scope && await sessionMatches(scope);
-        if (!active || current !== generation.value || document.hidden) return;
+        if (!active || current !== generation.value || document.hidden || windowBlurred) return;
         if (!matches) { window.location.reload(); return; }
         needsConfirmation = false;
         // The admitted rows were unmounted during suspension. They now read fresh
@@ -60,18 +61,28 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
         if (active && current === generation.value) setError("Session impossible à vérifier. Reconnectez-vous au réseau puis rechargez les résultats.");
       }
     }
-    const focus = () => { void resume(); };
-    const visibility = () => { if (document.hidden) pause(); else focus(); };
-    const restore = (event: PageTransitionEvent) => { if (event.persisted) focus(); };
+    const blur = () => { windowBlurred = true; pause(); };
+    const focus = () => { windowBlurred = false; void resume(); };
+    const visibility = () => { if (document.hidden) pause(); else void resume(); };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        if (document.hasFocus()) windowBlurred = false;
+        void resume();
+      }
+    };
     document.addEventListener("visibilitychange", visibility);
-    window.addEventListener("blur", pause);
+    window.addEventListener("online", resume);
+    window.addEventListener("aw-member-retry", resume);
+    window.addEventListener("blur", blur);
     window.addEventListener("focus", focus);
     window.addEventListener("pagehide", pause);
     window.addEventListener("pageshow", restore);
     return () => {
       active = false; generation.value++;
       document.removeEventListener("visibilitychange", visibility);
-      window.removeEventListener("blur", pause);
+      window.removeEventListener("online", resume);
+      window.removeEventListener("aw-member-retry", resume);
+      window.removeEventListener("blur", blur);
       window.removeEventListener("focus", focus);
       window.removeEventListener("pagehide", pause);
       window.removeEventListener("pageshow", restore);
@@ -116,7 +127,7 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
     });
   }
   return <Context.Provider value={{ ids, ready: ready && Boolean(scope) && !suspended, pending, toggle }}>
-    {suspended && <div role="status">{error || "Vérification de la session…"}
+    {suspended && <div role="status" style={error ? { visibility: "visible" } : undefined}>{error || "Vérification de la session…"}
       {error && <Button variant="secondary" onClick={() => window.location.reload()}>Recharger les résultats</Button>}</div>}
     <div ref={surface} hidden={suspended}>
     {!discarded && <div hidden={Boolean(comparison)}>

@@ -25,14 +25,19 @@ except FileExistsError:
         raise SystemExit("Clé existante invalide, intervention locale requise")
 '
         as_auth python3 -m django migrate --noinput
+        as_auth python3 -m django migrate --check
         ;;
     add|remove)
         test "$#" -eq 2
         as_auth python3 accounts.py "$1" "$2"
         ;;
+    library-export|library-erase)
+        test "$#" -eq 2
+        as_auth python3 -m member_library.rights "${1#library-}" "$2"
+        ;;
     purge)
         test "$#" -eq 1
         as_auth python3 -m django clearsessions
         ;;
-    *) echo "Usage: manage init | add IDENTIFIANT | remove IDENTIFIANT | purge" >&2; exit 2 ;;
+    *) echo "Usage: manage init | add IDENTIFIANT | remove IDENTIFIANT | library-export IDENTIFIANT | library-erase IDENTIFIANT | purge" >&2; exit 2 ;;
 esac

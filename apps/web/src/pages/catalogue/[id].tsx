@@ -22,13 +22,14 @@ type Detail = {
   retry: string;
   result: { kind: "available"; item: Publication } | { kind: "missing" | "unavailable" };
 };
-type Props = { scope: string | null; detail: Detail | null };
+type Props = { member: boolean; scope: string | null; detail: Detail | null };
 
 // The HTTP status and the visible document must describe the same reader result,
 // including when the browser never loads the client scripts.
 export const getServerSideProps: GetServerSideProps<Props> = async ({ params, req, res, resolvedUrl }) => {
   res.setHeader("Cache-Control", "private, no-store");
   if (!privateCatalogEnabled()) return { notFound: true };
+  const member = req.headers["x-aw-member-library"] === "1";
   const header = req.headers["x-aw-favorites-scope"];
   const scope = validScope(header) ? header : null;
 
@@ -41,7 +42,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({ params, re
   const id = window?.source ? parkingId(params?.id) : params?.id;
   if (!/^\d+$/u.test(String(params?.id)) || !isListingId(id) || repeatedCriteria || (depuis !== undefined && depuis !== "favoris") || !window) {
     res.statusCode = 404;
-    return { props: { scope, detail: null } };
+    return { props: { member, scope, detail: null } };
   }
   const fromFavorites = depuis === "favoris";
   const ids = !fromFavorites && query.getAll("parcours").length === 1 ? resultPageIds(parcours, id, window.limit) : null;
@@ -58,7 +59,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({ params, re
   const path = windowPath(window, id);
   const retry = fromFavorites ? path + (path.includes("?") ? "&" : "?") + "depuis=favoris" : path;
   const search = ids ? resultHref("", url.search, "") : "";
-  return { props: { scope, detail: { id, ids, search, fromFavorites, back, retry, result } } };
+  return { props: { member, scope, detail: { id, ids, search, fromFavorites, back, retry, result } } };
 };
 
 function DetailContent({ detail }: { detail: Detail }) {
@@ -77,7 +78,7 @@ function DetailContent({ detail }: { detail: Detail }) {
   </>;
 }
 
-export default function PublicationPage({ scope, detail }: Props) {
+export default function PublicationPage({ member, scope, detail }: Props) {
   return <>
     <Head>
       <title>Catalogue privé — AutoFindex</title>
@@ -85,7 +86,7 @@ export default function PublicationPage({ scope, detail }: Props) {
       <meta name="robots" content="noindex, nofollow" />
       <meta name="referrer" content="no-referrer" />
     </Head>
-    <CatalogueFrame scope={scope}>{detail ? <DetailContent detail={detail} /> : <CatalogNotFound />}</CatalogueFrame>
+    <CatalogueFrame member={member} scope={scope}>{detail ? <DetailContent detail={detail} /> : <CatalogNotFound />}</CatalogueFrame>
     {process.env.NEXT_PUBLIC_PRIVATE_WEB === "1" && <PrivateSession />}
   </>;
 }

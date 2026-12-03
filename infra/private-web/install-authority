@@ -1,0 +1,9 @@
+#!/bin/sh
+# Install from a reviewed source tree into a fresh authority directory.
+set -eu
+cd "$(dirname "$0")"
+target=${1:?destination required}
+install -d -m 0755 "$target/member_library/migrations"
+install -m 0644 ./*.py "$target/"
+install -m 0644 member_library/*.py "$target/member_library/"
+install -m 0644 member_library/migrations/*.py "$target/member_library/migrations/"

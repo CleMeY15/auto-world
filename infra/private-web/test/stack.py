@@ -52,8 +52,17 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
            "AUTO_WORLD_DEMO": "1", "AUTO_WORLD_WEB_BACKEND": "offline",
            "NEXT_PUBLIC_PRIVATE_WEB": "1", "NEXT_TELEMETRY_DISABLED": "1"}
 
+    member = sys.argv[1:] == ["--member-library"]
+    if member:
+        env.update(AUTOFIND_PRIVATE_CATALOG="1", AUTOFIND_MEMBER_LIBRARY="1")
+        installed = tmp / "authority"
+        subprocess.run([HERE / "install-authority", installed], check=True)
+        shutil.copytree(HERE / "templates", installed / "templates")
+        shutil.copytree(HERE / "launch", installed / "launch")
+        env["PYTHONPATH"] = os.pathsep.join([directory, str(installed)])
+
     def run(args, **kwargs):
-        return subprocess.run(args, env=env, cwd=HERE, check=True, **kwargs)
+        return subprocess.run(args, env=env, cwd=installed if member else HERE, check=True, **kwargs)
 
     def start(args, cwd):
         child = subprocess.Popen(args, env=env, cwd=cwd)
@@ -70,6 +79,9 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
     account.expect(pexpect.EOF)
     account.close()
     assert account.exitstatus == 0
+    if member:
+        run([sys.executable, "-m", "django", "shell", "-c",
+             "import os; from django.contrib.auth.models import User; User.objects.create_user('other', password=os.environ['TEST_PASSWORD'])"])
     run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
          "-subj", "/CN=localhost", "-keyout", str(tmp / "privkey"), "-out", str(tmp / "cert")],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -91,9 +103,11 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
         config = config.replace(public, isolated)
     assert "listen [::]" not in config and "listen 443" not in config and "listen 80" not in config
     (tmp / "nginx.conf").write_text(config)
-    auth = start([sys.executable, "-m", "gunicorn", "--bind", f"unix:{tmp}/auth.sock",
-                  "--no-control-socket", "wsgi_private:application"], HERE)
-    product = start(["node", str(HERE / "product.cjs")], REPO / "apps/web")
+    def start_authority():
+        return start([sys.executable, "-m", "gunicorn", "--bind", f"unix:{tmp}/auth.sock",
+                  "--workers", "2" if member else "1", "--no-control-socket", "wsgi_private:application"], installed if member else HERE)
+    auth = start_authority()
+    product = start(["node", str(REPO / "apps/web/test/member-product.mjs") if member else str(HERE / "product.cjs")], REPO / "apps/web")
     wait_for(tmp / "auth.sock", auth)
     wait_for(tmp / "web.sock", product)
     if env.get("PRIVATE_WEB_REQUIRE_REPORTS") == "1":
@@ -117,7 +131,16 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
         assert status.stdout == "401", (address, status.stdout)
     for engine in ["chromium", "webkit"]:
         # Each engine gets an independent account/session; no credentials on the command line.
-        run(["node", "test/browser.cjs", engine])
+        if member:
+            runner = str(REPO / "apps/web/test/member-library-browser.mjs")
+            for size in ["desktop", "mobile"]:
+                run(["node", runner, engine, "save", size])
+                stop(auth)
+                auth = start_authority()
+                wait_for(tmp / "auth.sock", auth)
+                run(["node", runner, engine, "verify", size])
+        else:
+            run(["node", "test/browser.cjs", engine])
     stop(auth)
     closed = run(["curl", "-ksS", "-o", "/dev/null", "-w", "%{http_code}", url + "/demo"],
                  capture_output=True, text=True)

@@ -56,6 +56,15 @@ export async function checkDirectComparison({ page, base, inspect, name, firstSc
     await expect(table).toBeVisible();
     await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("blur")));
     await expect(table).not.toBeVisible();
+    // Visibility alone must not undo a preceding window blur.
+    await page.evaluate(() => {
+      for (const hidden of [true, false]) {
+        Object.defineProperty(globalThis.document, "hidden", { configurable: true, value: hidden });
+        globalThis.document.dispatchEvent(new globalThis.Event("visibilitychange"));
+      }
+    });
+    await page.waitForTimeout(150);
+    await expect(table).not.toBeVisible();
     await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("focus")));
     await expect(table).toBeVisible();
     await hidden();
