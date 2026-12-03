@@ -1,5 +1,16 @@
 {
+  "listingIds": [
+    ["lp-ABCD1234", true], ["lp-abcd1234", false], ["LP-ABCD1234", false],
+    ["lp-ABC1234", false], ["lp-ABCDE1234", false], ["lp-ABCD1234\n", false],
+    ["١٢", false], ["0", false], ["01", false], ["123456789012345678901", false]
+  ],
   "criteria": [
+    ["source=", false], ["source=LEPARKING", false], ["source=leparking&source=leparking", false],
+    ["brand=A&source=leparking", false],
+    ["q=a%E2%80%AAb", false],
+    ["q=a%E2%80%AEb", false],
+    ["q=a%E2%81%A6b", false],
+    ["q=a%E2%81%A9b", false],
     ["source=leparking&brand=A&model=C%2F3", true], ["source=unknown", false],
     ["q=Citro%C3%ABn+%F0%9F%9A%97", true], ["q=Test*%7E", true],
     ["sort=km-desc&brand=Citro%C3%ABn&model=C3&fuel=Diesel&firstOwner=1&priceMin=0&kmMax=9007199254740991", true],

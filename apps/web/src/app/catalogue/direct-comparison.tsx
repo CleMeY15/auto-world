@@ -71,6 +71,8 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
       }
     };
     document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("online", resume);
+    window.addEventListener("aw-member-retry", resume);
     window.addEventListener("blur", blur);
     window.addEventListener("focus", focus);
     window.addEventListener("pagehide", pause);
@@ -78,6 +80,8 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
     return () => {
       active = false; generation.value++;
       document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("online", resume);
+      window.removeEventListener("aw-member-retry", resume);
       window.removeEventListener("blur", blur);
       window.removeEventListener("focus", focus);
       window.removeEventListener("pagehide", pause);
@@ -123,7 +127,7 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
     });
   }
   return <Context.Provider value={{ ids, ready: ready && Boolean(scope) && !suspended, pending, toggle }}>
-    {suspended && <div role="status">{error || "Vérification de la session…"}
+    {suspended && <div role="status" style={error ? { visibility: "visible" } : undefined}>{error || "Vérification de la session…"}
       {error && <Button variant="secondary" onClick={() => window.location.reload()}>Recharger les résultats</Button>}</div>}
     <div ref={surface} hidden={suspended}>
     {!discarded && <div hidden={Boolean(comparison)}>

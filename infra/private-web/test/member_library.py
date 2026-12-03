@@ -78,21 +78,10 @@ class Authority(unittest.TestCase):
         self.assertEqual(self.read(self.client("a"))["revision"], 0)
 
     def test_racing_last_slot_and_lock(self):
-        from django.db import connections
         one, two = self.client("race"), self.client("race")
         for i in range(11):
             self.post(one, {"op": "addFavorite", "revision": i, "id": str(i+1)}, 200)
-        barrier = threading.Barrier(2)
-        def writer(pair):
-            client, key = pair
-            try:
-                barrier.wait(timeout=5)
-                return client.post("/acces/collection/modifier", {"op": "addFavorite", "revision": 11, "id": key},
-                                   content_type="application/json", secure=True).status_code
-            finally:
-                connections.close_all()
-        with concurrent.futures.ThreadPoolExecutor(2) as pool:
-            self.assertEqual(sorted(pool.map(writer, [(one, "51"), (two, "52")])), [200, 409])
+        self.concurrent_add(one, two, 11)
         self.assertEqual(len(self.read(one)["favorites"]), 12)
         with sqlite3.connect(self.root / "auth.sqlite3") as lock:
             lock.execute("BEGIN IMMEDIATE")
@@ -100,6 +89,23 @@ class Authority(unittest.TestCase):
             self.post(one, {"op": "removeFavorite", "revision": 12, "id": "1"}, 503)
             self.assertLess(time.monotonic()-start, 7)
             lock.rollback()
+
+    def test_racing_first_write(self):
+        self.concurrent_add(self.client("first"), self.client("first"), 0)
+
+    def concurrent_add(self, one, two, revision):
+        from django.db import connections
+        barrier = threading.Barrier(2)
+        def writer(pair):
+            client, key = pair
+            try:
+                barrier.wait(timeout=5)
+                return client.post("/acces/collection/modifier", {"op": "addFavorite", "revision": revision, "id": key},
+                                   content_type="application/json", secure=True).status_code
+            finally:
+                connections.close_all()
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            self.assertEqual(sorted(pool.map(writer, [(one, "51"), (two, "52")])), [200, 409])
 
     def test_contract_limits_and_denials(self):
         from django.test import Client
@@ -153,9 +159,9 @@ class Authority(unittest.TestCase):
         self.django("migrate", "--check")
 
     def test_corpus(self):
-        from member_library.contract import criteria_valid, name_valid
+        from member_library.contract import criteria_valid, name_valid, listing_id
         data = json.loads(CORPUS.read_text())
-        for check, validate in [("criteria", criteria_valid), ("names", name_valid)]:
+        for check, validate in [("criteria", criteria_valid), ("names", name_valid), ("listingIds", listing_id)]:
             for value, expected in data[check]:
                 self.assertEqual(validate(value), expected, value)
 

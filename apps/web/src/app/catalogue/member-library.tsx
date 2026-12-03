@@ -6,6 +6,9 @@ import { isState, type Command, type MemberState } from "../../catalogue/member-
 const unavailable = "Bibliothèque indisponible. Vérifiez votre connexion puis réessayez.";
 const conflict = "La sélection a changé ou sa limite est atteinte. Vérifiez la collection actualisée.";
 type Snapshot = { state: MemberState | null; pending: boolean; message: string };
+type Failure = "session" | "network" | "busy" | "conflict";
+const messages: Record<Failure, string> = { session: "Votre session a changé.", network: unavailable,
+  busy: "Bibliothèque occupée. Réessayez.", conflict };
 const initial: Snapshot = { state: null, pending: true, message: "" };
 
 function createLibrary(scope: string | null) {
@@ -13,6 +16,7 @@ function createLibrary(scope: string | null) {
   let generation = 0;
   let suspended = false;
   let writing = false;
+  let resumeFailed = false;
   let controller: AbortController | undefined;
   const listeners = new Set<() => void>();
   function publish(state: MemberState | null, pending: boolean, message = "") {
@@ -20,6 +24,7 @@ function createLibrary(scope: string | null) {
     listeners.forEach(listener => listener());
   }
   function invalidate() {
+    resumeFailed = false;
     generation++;
     controller?.abort();
     writing = false;
@@ -27,11 +32,11 @@ function createLibrary(scope: string | null) {
     document.documentElement.style.visibility = "hidden";
     publish(null, true);
   }
-  async function request(command?: Command, notice = "", expected?: number): Promise<string | null> {
-    if (writing || suspended || document.hidden || !scope) return unavailable;
+  async function request(command?: Command, notice = "", expected?: number): Promise<Failure | null> {
+    if (writing || suspended || document.hidden || !scope) return "busy";
     const before = snapshot.state;
-    if (command && (!before || snapshot.pending)) return unavailable;
-    if (command && expected !== before?.revision) return conflict;
+    if (command && (!before || snapshot.pending)) return "busy";
+    if (command && expected !== before?.revision) return "conflict";
     const epoch = ++generation;
     controller?.abort();
     controller = new AbortController();
@@ -49,29 +54,29 @@ function createLibrary(scope: string | null) {
         redirect: "error", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]),
         body: command && before ? JSON.stringify({ ...command, revision: before.revision }) : undefined,
       });
-      if (epoch !== generation) return unavailable;
+      if (epoch !== generation) return "busy";
       if (result.status === 401 || result.status === 403) {
         invalidate();
         window.location.reload();
-        return unavailable;
+        return "session";
       }
-      if (!result.ok) throw new Error(result.status === 409 ? conflict : unavailable);
+      if (!result.ok) throw new Error(result.status === 409 ? "conflict" : result.status === 503 || result.status === 429 ? "busy" : "network");
       const data: unknown = await result.json();
-      if (epoch !== generation) return unavailable;
+      if (epoch !== generation) return "busy";
       if (!isState(data)) throw new Error(unavailable);
       publish(data, false, notice);
       return null;
     } catch (error) {
-      if (epoch !== generation) return unavailable;
-      const reason = error instanceof Error && error.message === conflict ? conflict : unavailable;
-      publish(null, true, reason);
+      if (epoch !== generation) return "busy";
+      const reason: Failure = error instanceof Error && (error.message === "conflict" || error.message === "busy") ? error.message : "network";
+      publish(null, true, messages[reason]);
       writing = false;
       if (command) {
-        const notice = reason === conflict ? conflict : "Modification non confirmée. Votre collection a été relue.";
+        const notice = reason === "conflict" ? conflict : "Modification non confirmée. Votre collection a été relue.";
         const readError = await request(undefined, notice);
-        return readError ?? notice;
+        return readError ?? reason;
       }
-      publish(null, false, reason);
+      publish(null, false, messages[reason]);
       return reason;
     } finally {
       if (epoch === generation) writing = false;
@@ -81,11 +86,16 @@ function createLibrary(scope: string | null) {
     let active = true;
     let windowBlurred = false;
     async function resume() {
-      if (!suspended || document.hidden || windowBlurred) return;
+      if ((!suspended && !resumeFailed) || document.hidden || windowBlurred) return;
       suspended = false;
       const error = await request();
       if (!active || suspended || document.hidden || windowBlurred) return;
-      if (error) { window.location.reload(); return; }
+      if (error === "session") return;
+      resumeFailed = Boolean(error);
+      if (resumeFailed) {
+        publish(null, false, "Hors ligne / reprise impossible");
+        return;
+      }
       // The GET checks the current session scope. Reference readers were
       // unmounted when the collection was cleared and now load admitted facts.
       document.documentElement.style.visibility = "";
@@ -103,6 +113,8 @@ function createLibrary(scope: string | null) {
     if (channel) channel.onmessage = event => {
       if (event.data === "logout") { invalidate(); resume(); }
     };
+    window.addEventListener("online", resume);
+    window.addEventListener("aw-member-retry", resume);
     window.addEventListener("blur", blur);
     window.addEventListener("pagehide", invalidate);
     window.addEventListener("focus", focus);
@@ -115,6 +127,8 @@ function createLibrary(scope: string | null) {
       generation++;
       controller?.abort();
       channel?.close();
+      window.removeEventListener("online", resume);
+      window.removeEventListener("aw-member-retry", resume);
       window.removeEventListener("blur", blur);
       window.removeEventListener("pagehide", invalidate);
       window.removeEventListener("focus", focus);
@@ -132,10 +146,18 @@ const empty = () => initial;
 export function MemberProvider({ scope, children }: { scope: string | null; children: ReactNode }) {
   const [library] = useState(() => createLibrary(scope));
   useEffect(() => library.mount(), [library]);
-  return <Context.Provider value={library}>{children}</Context.Provider>;
+  const snapshot = useSyncExternalStore(library.subscribe, library.get, empty);
+  return <Context.Provider value={library}>
+    {snapshot.message === "Hors ligne / reprise impossible" && <div role="status" style={{ visibility: "visible" }}>
+      {snapshot.message} <button type="button" onClick={() => window.dispatchEvent(new Event("aw-member-retry"))}>Réessayer</button>
+    </div>}
+    {children}</Context.Provider>;
 }
 export function useMemberLibrary() {
   const library = useContext(Context);
   const snapshot = useSyncExternalStore(library?.subscribe ?? noop, library?.get ?? empty, empty);
-  return library && { ...snapshot, request: (command?: Command, notice?: string) => library.request(command, notice, snapshot.state?.revision), current: library.get };
+  return library && { ...snapshot, request: async (command?: Command, notice?: string) => {
+    const reason = await library.request(command, notice, snapshot.state?.revision);
+    return reason && messages[reason];
+  }, current: library.get };
 }

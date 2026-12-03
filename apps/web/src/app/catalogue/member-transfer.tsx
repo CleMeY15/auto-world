@@ -1,5 +1,7 @@
 "use client";
 
+import { listingReference } from "../../catalogue/listing-id";
+
 import { useState, useSyncExternalStore } from "react";
 import { Button } from "@auto-world/design-system";
 import { favoriteIds, favoritesPrefix } from "../../catalogue/favorites";
@@ -67,7 +69,7 @@ export function Transfer({ scope, kind }: { scope: string; kind: Kind }) {
       <select className="site-select" value={entryKey(choice)} disabled={member?.pending}
         onChange={event => { setSelected(event.target.value); setMessage(""); }}>
         {entries.map(entry => <option key={entryKey(entry)} value={entryKey(entry)}>
-          {typeof entry === "string" ? `Annonce n° ${entry}` : `${entry.name} · ${savedCriteriaLabel(entry.criteria)}`}
+          {typeof entry === "string" ? listingReference(entry) : `${entry.name} · ${savedCriteriaLabel(entry.criteria)}`}
         </option>)}
       </select>
     </label>
