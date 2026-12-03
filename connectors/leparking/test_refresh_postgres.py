@@ -27,14 +27,21 @@ class ReleaseContract(unittest.TestCase):
         service = unit["Service"]
         for setting in (
             "NoNewPrivileges",
-            "PrivateTmp",
+            "RestrictNamespaces",
+            "MemoryDenyWriteExecute",
+            "RestrictRealtime",
             "RestrictSUIDSGID",
             "LockPersonality",
         ):
             self.assertEqual(service[setting], "yes")
         self.assertEqual(service["UMask"], "0077")
-        self.assertEqual(service["ProtectSystem"], "strict")
-        self.assertEqual(service["ProtectHome"], "read-only")
+        self.assertEqual(service["SystemCallErrorNumber"], "EPERM")
+        self.assertEqual(service["KeyringMode"], "private")
+        path = Path(__file__).parent / "systemd/aw-leparking-catalog-refresh.service"
+        self.assertEqual(
+            [s for s in path.read_text().splitlines() if s.startswith("SystemCallFilter=")],
+            ["SystemCallFilter=@system-service", "SystemCallFilter=~@privileged @resources"],
+        )
         self.assertEqual(
             service["RestrictAddressFamilies"].split(),
             ["AF_UNIX", "AF_INET", "AF_INET6"],
