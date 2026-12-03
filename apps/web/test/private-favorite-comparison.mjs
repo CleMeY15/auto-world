@@ -59,9 +59,9 @@ export async function checkComparison({ page, base, inspect, name, firstScope, s
       /Valeurs différentes · Données incomplètes/, /Données incomplètes/]);
     const sourceLink = table.locator("[data-comparison-source]").first();
     await sourceLink.focus();
-    await page.evaluate(() => globalThis.dispatchEvent(new Event("blur")));
+    await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("blur")));
     await expect(sourceLink).toHaveCount(0);
-    await page.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
+    await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("focus")));
     await expect(sourceLink).toBeFocused();
     await inspect(page, name);
     await returnLink.click();

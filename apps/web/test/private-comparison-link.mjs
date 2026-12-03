@@ -84,9 +84,9 @@ export async function checkSharedComparison({ page, browser, viewport, size, bas
     assert.deepEqual(bodies, [{ scope: recipientScope, ids: senderIds, compare: true }, { scope: recipientScope, ids: [] }]);
     const sourceLink = table.locator("[data-comparison-source]").first();
     await sourceLink.focus();
-    await tab.evaluate(() => globalThis.dispatchEvent(new Event("blur")));
+    await tab.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("blur")));
     await expect(sourceLink).toHaveCount(0);
-    await tab.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
+    await tab.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("focus")));
     await expect(sourceLink).toBeFocused();
     await inspect(tab, "chromium-" + size + "-received");
     if (size === "mobile") {
