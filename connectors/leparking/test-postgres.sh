@@ -47,5 +47,10 @@ fi
 grep -F 'apply 005.down.sql before 004.down.sql' "$tmp/rollback.log"
 rm "$tmp/rollback.log"
 psql_test -c "SELECT 'aw_leparking.current_identity'::regclass, 'aw_leparking.choices_identity'::regclass"
+psql_test -c "CREATE ROLE aw_leparking_writer LOGIN; CREATE ROLE af_rust_export_reader LOGIN; GRANT USAGE ON SCHEMA aw_leparking TO aw_leparking_writer, af_rust_export_reader"
+psql_test < migrations/006.up.sql
+python -m unittest -v test_taxonomy
+psql_test < migrations/006.down.sql
+psql_test -c "SELECT 1 / (to_regclass('aw_leparking.taxonomy') IS NULL AND to_regprocedure('aw_leparking.clear_taxonomy()') IS NULL)::int"
 psql_test < migrations/005.down.sql
 psql_test < migrations/004.down.sql

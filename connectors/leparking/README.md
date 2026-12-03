@@ -204,3 +204,25 @@ ci-dessus. Le script utilise les services libpq `aw_leparking_refresher` et
 | (211, 0) | Verrou de session du collecteur |
 | (211, 1) | Verrou transactionnel du quota dans `save()` |
 | (211, 2) | Verrou de session du rafraîchissement des projections |
+
+## Référentiel des marques et modèles
+
+Après 005, le pilote applique `migrations/006.up.sql` avec le propriétaire
+du schéma. Les rôles nommés doivent déjà exister et disposer de USAGE sur
+le schéma. Lancer mensuellement ou au début de chaque plan.
+
+```sh
+python cli.py --service aw_leparking_writer taxonomy --archive "$ARCHIVE"
+```
+
+La commande lit l’index A–Z et une page par marque, archive chaque réponse
+et attend au moins 1,5 s avant chaque GET. Elle utilise le verrou du collecteur.
+Les pages sont hors quota d’annonces. Une interruption, un défi, une erreur
+HTTP ou une structure inconnue laisse le dernier référentiel publié accessible.
+Après examen du reçu, relancer avec la même archive privée pour reprendre
+les pages validées. La publication remplace le contenu de
+`aw_leparking.taxonomy` dans une transaction. Une marque dont le compteur
+indique zéro possède une ligne avec modèle NULL. Les lecteurs peuvent
+joindre les clés aux projections du catalogue. Pour revenir à 005, arrêter
+la commande, sauvegarder le référentiel si nécessaire et appliquer
+`migrations/006.down.sql`.
