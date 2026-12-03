@@ -1,5 +1,7 @@
 """Authenticated AutoFindex site's internal PostgreSQL reader, served over a Unix socket."""
+import fcntl
 import json
+from threading import BoundedSemaphore
 import logging
 import os
 import re
@@ -113,6 +115,13 @@ def listing(row):
     }
 
 
+def taxonomy_label(value):
+    # Labels are bound SQL values and rendered as text in native options.
+    if not isinstance(value, str) or not value or len(value) > 100 or any(unicodedata.category(c)[0] == "C" or c in "<>" for c in value):
+        raise ValueError
+    return value
+
+
 def filter_label(value, punctuation=" .&!+-/,’'()×"):
     if value and (len(value) > 50 or not value[0].isalnum()
                   or any(not c.isalnum() and c not in punctuation for c in value)):
@@ -160,8 +169,16 @@ def page_cursor(sort, row):
 
 
 def filter_params(params, id_pattern=LISTING_ID):
-    brand = filter_label(params.get("brand", ""), " .&-")
-    model = filter_label(params.get("model", ""))
+    brand = params.get("brand", "")
+    model = params.get("model", "")
+    if id_pattern == PARKING_ID:
+        if brand:
+            taxonomy_label(brand)
+        if model:
+            taxonomy_label(model)
+    else:
+        filter_label(brand, " .&-")
+        filter_label(model)
     if model and not brand:
         raise ValueError
     filters = {**page_position(params.get("sort", "default"), params.get("after"), id_pattern),
@@ -231,34 +248,87 @@ PARKING_LABELS = {"electrique": "Électrique", "ethanol": "Éthanol", "citroen":
                   "gpl": "GPL", "gnv": "GNV", "bmw": "BMW", "suv": "SUV"}
 
 
-def parking_choices(grant):
-    rows = query_rows("""SELECT facet, brand, value, display FROM aw_leparking.catalog_choices
-        WHERE now() < %(valid_until)s::timestamptz AND last_seen BETWEEN %(valid_from)s::timestamptz AND now()
-          AND last_seen >= now() - %(seconds)s * interval '1 second' ORDER BY facet, value""", grant, timeout_ms=1000)
-    models = {}
-    options = {key: [] for key in FILTER_OPTIONS}
-    brand_labels = {}
+_taxonomy_cache = None
+_count_slot = BoundedSemaphore(1)
+_count_file = None
+_count_pid = None
+
+
+def count_file():
+    # A fork inherits the parent's open file description, including its flock.
+    global _count_file, _count_pid
+    if _count_pid != os.getpid():
+        if _count_file is not None:
+            _count_file.close()
+        _count_file = Path(__file__).with_name("leparking.sql").open("rb")
+        _count_pid = os.getpid()
+    return _count_file
+
+
+def parking_taxonomy(grant):
+    global _taxonomy_cache
+    if _taxonomy_cache and monotonic() < _taxonomy_cache[0] and grant == _taxonomy_cache[1]:
+        return _taxonomy_cache[2]
+    rows = query_rows("""SELECT brand_display, brand_key, model, model_key, source
+        FROM aw_leparking.taxonomy ORDER BY brand_display, model""", {}, timeout_ms=1000)
+    brands, models, keys = {}, {}, {}
+    site_brands = set()
+    rejected = 0
     for row in rows:
-        facet, brand, value = row["facet"], row["brand"], row["value"]
-        display = row["display"].strip()
-        if not display:
-            continue
-        label = PARKING_LABELS.get(value, display if facet == "model" or not display.isupper() else display.capitalize())
-        brand = brand_labels.get(brand, "")
         try:
-            filter_label(label, " .&-" if facet == "brand" else " .&!+-/,’'()")
-            filter_label(brand, " .&-")
+            label = taxonomy_label(row["brand_display"])
+        except ValueError:
+            rejected += 1
+            continue
+        brand_key = row["brand_key"]
+        if row["source"] == "site":
+            site_brands.add(label)
+        brands[label] = brand_key
+        keys[fold_search(label)] = brand_key
+        group = models.setdefault(brand_key, {})
+        try:
+            model = taxonomy_label(row["model"])
+        except ValueError:
+            rejected += 1
+            continue
+        group[model] = row["model_key"]
+    if rejected:
+        LOG.warning("parking_taxonomy_rejected rows=%d", rejected)
+    if len(brands) > 1000:
+        LOG.warning("parking_taxonomy_brand_count brands=%d limit=1024", len(brands))
+    if len(brands) > 1024:
+        counts = {row["brand_key"]: row["total"] for row in query_rows("""
+            SELECT brand_key, count(*) AS total FROM aw_leparking.catalog_current
+            WHERE eligible AND now() < %(valid_until)s::timestamptz
+              AND last_seen BETWEEN %(valid_from)s::timestamptz AND now()
+              AND last_seen >= now() - %(seconds)s * interval '1 second'
+            GROUP BY brand_key""", grant, timeout_ms=1000)}
+        ordered = sorted(brands, key=lambda b: (b not in site_brands, -counts.get(brands[b], 0), b))
+        brands = {b: brands[b] for b in ordered[:1024]}
+        keys = {fold_search(b): k for b, k in brands.items()}
+        models = {k: models[k] for k in brands.values()}
+    result = brands, models, keys
+    _taxonomy_cache = (monotonic() + 60, grant, result)
+    return result
+
+
+def parking_choices(grant, selected=""):
+    brands, models, keys = parking_taxonomy(grant)
+    selected_key = keys.get(fold_search(selected), fold_search(selected))
+    rows = query_rows("""SELECT facet, value, display FROM aw_leparking.catalog_choices
+        WHERE facet IN ('fuel','gearbox','color','body') AND now() < %(valid_until)s::timestamptz
+          AND last_seen BETWEEN %(valid_from)s::timestamptz AND now()
+          AND last_seen >= now() - %(seconds)s * interval '1 second' ORDER BY facet, value""", grant, timeout_ms=1000)
+    options = {key: [] for key in FILTER_OPTIONS}
+    for row in rows:
+        display = row["display"].strip()
+        label = PARKING_LABELS.get(row["value"], display.capitalize() if display.isupper() else display)
+        try:
+            if label and filter_label(label):
+                options[row["facet"]].append(label)
         except ValueError:
             continue
-        if facet == "brand":
-            brand_labels[value] = label
-            models[label] = []
-        elif facet == "model":
-            if brand:
-                models[brand].append(label)
-        else:
-            options[facet].append(label)
-    return sorted(models), models, options
+    return sorted(brands), {b: list(models[k]) for b, k in brands.items() if k == selected_key}, options
 
 
 def parking_grant():
@@ -282,7 +352,7 @@ def parking_grant():
         raise CatalogUnavailable("leparking_publication_unavailable") from None
 
 
-def parking_statement(listing_id, count, search, filters, grant, presence=False):
+def parking_statement(listing_id, count, search, filters, grant, presence=False, counting=False):
     args = {**filters, **grant, "listing_id": listing_id.removeprefix("lp-"), "page_size": count,
             "after_id": filters["after_id"].removeprefix("lp-"), "search_patterns": search_patterns(search)}
     column = {"default": "", "price": "price_eur", "km": "mileage_km", "year": "year",
@@ -316,7 +386,8 @@ def parking_statement(listing_id, count, search, filters, grant, presence=False)
         field = "category" if key == "body" else key
         features.append(f"AND {field}_key = %({key})s")
         args[key] = fold_search(value)
-    args.update(brand=fold_search(filters["brand"]), model=fold_search(filters["model"]))
+    brand, model = fold_search(filters["brand"]), fold_search(filters["model"])
+    args.update(brand=filters.get("brand_key", brand), model=filters.get("model_key", model))
     patterns = args.pop("search_patterns")
     search_sql = "AND FALSE" if patterns is None else ""
     for index, pattern in enumerate(patterns or []):
@@ -324,8 +395,10 @@ def parking_statement(listing_id, count, search, filters, grant, presence=False)
         search_sql += f" AND search_text LIKE %({key})s"
         args[key] = pattern
     projection = "SELECT TRUE AS present FROM page" if presence else f"SELECT * FROM page {order}"
-    sql = PARKING_QUERY.replace("{features}", " ".join(features)).replace("{search}", search_sql)
-    return sql.replace("{cursor}", cursor).replace("{order}", "" if presence else order).replace("{projection}", projection), args
+    if counting:
+        projection = "SELECT count(*) AS total FROM page"
+    sql = PARKING_QUERY.replace("{page_columns}", "1" if counting or presence else "*").replace("{features}", " ".join(features)).replace("{search}", search_sql)
+    return sql.replace("{cursor}", cursor).replace("{order}", "" if presence or counting else order).replace("{projection}", projection), args
 
 
 def parking_rows(listing_id, count, search, filters):
@@ -359,6 +432,25 @@ def query_rows(sql, args, timeout_ms=3500):
 
 
 def read(path, query):
+    if path != PARKING + "/count":
+        return read_catalog(path, query)
+    if not _count_slot.acquire(blocking=False):
+        return "503 Service Unavailable", {"error": "count_busy"}
+    try:
+        lock = count_file()
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return "503 Service Unavailable", {"error": "count_busy"}
+        try:
+            return read_catalog(path, query)
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+    finally:
+        _count_slot.release()
+
+
+def read_catalog(path, query):
     listing_id = ""
     limit = 20
     search = ""
@@ -371,7 +463,7 @@ def read(path, query):
     if path == PARKING + "/presence" and not query:
         rows = query_rows(*parking_statement("", 1, "", filter_params({}), parking_grant(), presence=True), timeout_ms=100)
         return "200 OK", {"present": bool(rows)}
-    if path == endpoint:
+    if path == endpoint or path in (PARKING + "/count", PARKING + "/models"):
         try:
             pairs = parse_qsl(query, strict_parsing=True, max_num_fields=len(LIST_PARAMS), keep_blank_values=True)
             params = dict(pairs)
@@ -398,6 +490,21 @@ def read(path, query):
         return "400 Bad Request", {"error": "invalid_query"}
     if parking:
         try:
+            if filters["brand"]:
+                _, models, keys = parking_taxonomy(parking_grant())
+                brand = fold_search(filters["brand"])
+                filters["brand_key"] = keys.get(brand, brand)
+                filters["model_key"] = models.get(filters["brand_key"], {}).get(filters["model"], fold_search(filters["model"]))
+            if path == PARKING + "/models":
+                if params.keys() != {"brand"} or not filters["brand"]:
+                    raise ValueError
+                return "200 OK", {"models": list(models.get(filters["brand_key"], {}))}
+            if path == PARKING + "/count":
+                if "after" in params:
+                    raise ValueError
+                statement = parking_statement("", 10001, search, filters, parking_grant(), counting=True)
+                total = query_rows(*statement, timeout_ms=300)[0]["total"]
+                return "200 OK", {"count": min(10000, total), "capped": total > 10000}
             rows = parking_rows(listing_id, 1 if listing_id else limit + 1, search, filters)
         except ValueError:
             return "400 Bad Request", {"error": "invalid_query"}
@@ -405,7 +512,7 @@ def read(path, query):
         rows = query_listings(publication_grant(), listing_id, 1 if listing_id else limit + 1, search, filters)
     if listing_id:
         return ("200 OK", rows[0]) if rows else ("404 Not Found", {"error": "not_found"})
-    brands, models, options = parking_choices(parking_grant()) if parking else (BRANDS, VEHICLE_MODELS, FILTER_OPTIONS)
+    brands, models, options = parking_choices(parking_grant(), filters["brand"]) if parking else (BRANDS, VEHICLE_MODELS, FILTER_OPTIONS)
     return "200 OK", {"dataset": "autoworld/leparking" if parking else DATASET, "items": rows[:limit], "brands": brands, "modelsByBrand": models,
                       "filterOptions": options,
                       "next_cursor": page_cursor(params.get("sort", "default"), rows[limit - 1]) if len(rows) > limit else None}

@@ -22,7 +22,7 @@ WITH eligible AS (
      {features}
      {search}
 ), page AS MATERIALIZED (
-  SELECT * FROM eligible
+  SELECT {page_columns} FROM eligible
    WHERE ({cursor}) AND (NOT %(hasPhotos)s OR has_photos)
    {order} LIMIT %(page_size)s
 )

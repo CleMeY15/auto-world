@@ -15,11 +15,14 @@ export type PageWindow = {
   readonly brand?: string;
 } & Readonly<Partial<Record<NumericFilter, number> & Record<FlagKey, 1> & Record<"model" | OptionKey, string>>>;
 
+export function isTaxonomyLabel(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && [...value].length <= 100 && !/[\p{C}<>]/u.test(value);
+}
 export function isBrandLabel(value: unknown): value is string {
   return typeof value === "string" && /^[\p{L}\p{N}][\p{L}\p{N} .&-]{0,49}$/u.test(value);
 }
 export function isFilterLabel(value: unknown): value is string {
-  return typeof value === "string" && /^[\p{L}\p{N}][\p{L}\p{N} .&!+’'(),/-]{0,49}$/u.test(value);
+  return typeof value === "string" && /^[\p{L}\p{N}][\p{L}\p{N} .&!+×’'(),/-]{0,49}$/u.test(value);
 }
 export function validCursor(value: unknown, sort: CatalogSort): value is string {
   if (sort === "default") return isListingId(value);
@@ -65,7 +68,7 @@ export function pageWindow(query: Query): PageWindow | null {
   }
   if (typeof limit !== "string" || !/^(?:[1-9][0-9]?|100)$/u.test(limit)) return null;
   const brand = query.brand;
-  if (brand !== undefined && brand !== "" && !isBrandLabel(brand)) return null;
+  if (brand !== undefined && brand !== "" && !(query.source ? isTaxonomyLabel : isBrandLabel)(brand)) return null;
   const flags: Partial<Record<FlagKey, 1>> = {};
   for (const key of flagKeys) {
     const raw = query[key];
@@ -77,7 +80,7 @@ export function pageWindow(query: Query): PageWindow | null {
   for (const key of textFilters) {
     const raw = query[key];
     if (raw === undefined || raw === "") continue;
-    if (!isFilterLabel(raw)) return null;
+    if (!(query.source && key === "model" ? isTaxonomyLabel : isFilterLabel)(raw)) return null;
     if (!query.source && key === "model" && !/^[\p{L}\p{N} .&!+-]+$/u.test(raw)) return null;
     labels[key] = raw;
   }

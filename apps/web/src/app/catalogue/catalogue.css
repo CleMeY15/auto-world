@@ -180,3 +180,5 @@ html:has(main#catalogue:target) { scroll-behavior: auto; }
 
 .catalogue-brand-choice { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
 .catalogue-brand-choice .site-select { flex: 1 1 auto; width: auto; }
+
+.catalogue-count { display: block; min-height: 1.5em; margin-bottom: .25rem; font-size: .9rem; }

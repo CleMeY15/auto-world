@@ -48,14 +48,14 @@ class Gateway(unittest.TestCase):
         client = Client()
         def probe(path):
             return client.get("/session-check", HTTP_X_ORIGINAL_URI=path, HTTP_X_AW_FAVORITES_SCOPE="spoofed")
-        for path in ("/catalogue/favoris", "/catalogue/favoris/lecture"):
+        for path in ("/catalogue/favoris", "/catalogue/favoris/lecture", "/catalogue/apercu?brand=BMW"):
             response = probe(path)
             self.assertEqual(response.status_code, 401)
             self.assertNotIn("X-Aw-Favorites-Scope", response)
         client.force_login(self.account)
         scope = probe("/catalogue/favoris")["X-Aw-Favorites-Scope"]
         self.assertRegex(scope, r"^[0-9a-f]{64}$")
-        for path in ("/catalogue", "/catalogue/42", "/catalogue/favoris/lecture"):
+        for path in ("/catalogue", "/catalogue/42", "/catalogue/favoris/lecture", "/catalogue/apercu?brand=BMW"):
             self.assertEqual(probe(path)["X-Aw-Favorites-Scope"], scope)
         for path in ("/", "/api/demo/v2/catalog", "/catalogue/favoris/extra"):
             self.assertNotIn("X-Aw-Favorites-Scope", probe(path))
