@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, ChevronLeftIcon, Field, FilterIcon } from "@auto-world/design-system";
 import type { PageWindow } from "../../catalogue/reader";
 import { sortLabels, numericFilterLimits, type FilterOptions, type OptionKey, type FlagKey } from "../../catalogue/filters";
@@ -72,8 +72,62 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
 }) {
   const appliedBrand = matchingLabel(brands, criteria.brand, criteria.source);
   const [brand, setBrand] = useState(appliedBrand);
-  const models = Object.hasOwn(modelsByBrand, brand) ? modelsByBrand[brand] ?? [] : [];
+  const initialModels = Object.hasOwn(modelsByBrand, brand) ? modelsByBrand[brand] : undefined;
+  const [loaded, setLoaded] = useState<{ brand: string; models: string[] }>();
+  const models = initialModels ?? (loaded?.brand === brand ? loaded.models : []);
   const [model, setModel] = useState(() => matchingLabel(models, criteria.model, criteria.source));
+  const form = useRef<HTMLFormElement>(null);
+  const [revision, setRevision] = useState(0);
+  const [preview, setPreview] = useState("");
+  useEffect(() => {
+    if (!criteria.source || !brand || initialModels) return;
+    const controller = new AbortController();
+    fetch("/catalogue/apercu?" + new URLSearchParams({ facet: "models", brand }), { signal: controller.signal })
+      .then(async response => {
+        if (response.ok) {
+          const data = await response.json();
+          if (!controller.signal.aborted) setLoaded({ brand, models: data.models });
+        }
+      }).catch(() => {});
+    return () => controller.abort();
+  }, [brand, criteria.source, initialModels]);
+
+  useEffect(() => {
+    if (!criteria.source || !form.current) return;
+    const controller = new AbortController();
+    const offline = () => { controller.abort(); setPreview("Hors ligne"); };
+    const retry = () => setRevision(value => value + 1);
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", retry);
+    const query = new URLSearchParams();
+    for (const [key, value] of new FormData(form.current)) {
+      if (typeof value === "string" && value && !["source", "html", "limit", "sort"].includes(key)) query.set(key, value);
+    }
+    const numericInputs = form.current.querySelectorAll<HTMLInputElement>('input[type="number"]');
+    const valid = Array.from(numericInputs).every(input => input.validity.valid);
+    for (const input of numericInputs) {
+      if (input.value) query.set(input.name, String(input.valueAsNumber));
+    }
+    setPreview(!valid ? "" : navigator.onLine ? "Calcul en cours…" : "Hors ligne");
+    const timer = window.setTimeout(async () => {
+      if (!valid || !navigator.onLine || controller.signal.aborted) return;
+      try {
+        const response = await fetch("/catalogue/apercu?" + query, { signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const { count, capped } = await response.json();
+        if (!controller.signal.aborted) setPreview(count === 0 ? "0 annonce correspondante" :
+          new Intl.NumberFormat("fr-FR").format(count) + (capped ? "+" : "") + (count === 1 ? " annonce" : " annonces"));
+      } catch {
+        if (!controller.signal.aborted) setPreview("");
+      }
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", retry);
+    };
+  }, [revision, brand, model, criteria.source]);
   const readNativeChoice = useCallback((select: HTMLSelectElement | null) => {
     // The member may already have changed the native select while scripts were loading.
     if (select && select.value !== appliedBrand) {
@@ -82,7 +136,7 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
     }
   }, [appliedBrand]);
 
-  const filters = <form action="/catalogue" method="get" aria-label="Filtrer les annonces" className="catalogue-filter-form"
+  const filters = <form ref={form} onChange={() => setRevision(value => value + 1)} action="/catalogue" method="get" aria-label="Filtrer les annonces" className="catalogue-filter-form"
     onInvalidCapture={event => {
       if (!(event.target instanceof Element)) return;
       let group = event.target.closest("details");
@@ -180,7 +234,10 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
         </div>
       </div>
     </details>
-    <Button className="catalogue-filter-submit" type="submit">Appliquer les filtres</Button>
+    <div className="catalogue-filter-submit">
+      {criteria.source && <span className="catalogue-count" aria-live="polite">{preview}</span>}
+      <Button type="submit">Appliquer les filtres</Button>
+    </div>
   </form>;
 
   return <>

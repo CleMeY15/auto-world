@@ -1,0 +1,21 @@
+import { validScope } from "../../../catalogue/favorites";
+import { privateCatalogEnabled } from "../../../catalogue/mode";
+import { pageWindow, parkingPreview } from "../../../catalogue/reader";
+
+export async function GET(request: Request) {
+  const headers = { "Cache-Control": "private, no-store" };
+  if (!privateCatalogEnabled() || !validScope(request.headers.get("x-aw-favorites-scope"))) {
+    return new Response(null, { status: 403, headers });
+  }
+  const query = new URL(request.url).searchParams;
+  const models = query.get("facet") === "models";
+  if (models) query.delete("facet");
+  const window = pageWindow({ ...Object.fromEntries(query), source: "leparking" });
+  if (!window || window.after || (models && (!window.brand || query.size !== 1))
+    || new Set(query.keys()).size !== query.size) return new Response(null, { status: 400, headers });
+  try {
+    return Response.json(await parkingPreview(window, models), { headers });
+  } catch {
+    return new Response(null, { status: 503, headers });
+  }
+}

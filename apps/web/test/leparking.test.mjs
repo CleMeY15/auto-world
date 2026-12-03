@@ -46,3 +46,12 @@ test("Le Parking validates each outbound destination independently", () => {
   assert.equal(parkingPublication({ ...row, detail_url, original_url: null }).parking.detailUrl, detail_url);
   assert.equal(resultPageIds("1,lp-AAAAAAAA", "lp-AAAAAAAA", 20), null);
 });
+
+test("Le Parking taxonomy labels round-trip through the member URL", () => {
+  const criteria = { source: "leparking", brand: "Test/Brand", model: "(Série) 4×4" };
+  const page = pageWindow(criteria);
+  assert.deepEqual(Object.fromEntries(new URL(windowPath(page), "https://example.invalid").searchParams), criteria);
+  for (const model of ["<script>", "a\nb", "x".repeat(161)]) {
+    assert.equal(pageWindow({ ...criteria, model }), null);
+  }
+});

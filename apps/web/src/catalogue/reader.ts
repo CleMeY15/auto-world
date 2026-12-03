@@ -3,7 +3,7 @@ export { isListingId } from "./listing-id.ts";
 import http from "node:http";
 import { leboncoinCatalogueEnabled, privateCatalogEnabled } from "./mode.ts";
 import { optionKeys, type CatalogSort, type FilterOptions, type OptionKey } from "./filters.ts";
-import { isBrandLabel, isFilterLabel, validCursor, windowQuery, type PageWindow } from "./window.ts";
+import { isTaxonomyLabel, isBrandLabel, isFilterLabel, validCursor, windowQuery, type PageWindow } from "./window.ts";
 export { maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, type PageWindow } from "./window.ts";
 
 export interface Publication {
@@ -201,13 +201,14 @@ export async function fetchList(window: PageWindow) {
   query.delete("source");
   const page = await fetchReader(`/internal/${window.source ?? "catalog"}?${query}`);
   if (!object(page) || page.dataset !== (window.source ? "autoworld/leparking" : "autoworld/leboncoin") || !Array.isArray(page.items) || page.items.length > window.limit
-    || !Array.isArray(page.brands) || (!window.source && page.brands.length > 256) || !page.brands.every(isBrandLabel)) {
+    || !Array.isArray(page.brands) || (!window.source && page.brands.length > 256) || !page.brands.every(window.source ? isTaxonomyLabel : isBrandLabel)) {
     throw new Error("catalog_page_invalid");
   }
+  const brands = page.brands;
   const modelMap = page.modelsByBrand;
   const options = page.filterOptions;
-  if (!object(modelMap) || Object.keys(modelMap).length !== page.brands.length || !object(options)
-    || !page.brands.every(brand => Object.hasOwn(modelMap, brand) && validChoices(modelMap[brand], Boolean(window.source)))
+  if (!object(modelMap) || (!window.source && Object.keys(modelMap).length !== page.brands.length) || !object(options)
+    || !Object.entries(modelMap).every(([brand, values]) => brands.includes(brand) && (window.source ? Array.isArray(values) && values.every(isTaxonomyLabel) : validChoices(values, false)))
     || !optionKeys.every(key => validChoices(options[key], Boolean(window.source)))) throw new Error("catalog_filters_invalid");
   const items = page.items.map(window.source ? parkingPublication : readPublication);
   const order = window.sort ?? "default";
@@ -236,4 +237,17 @@ export async function fetchDetail(id: string) {
   const item = isParkingId(id) ? parkingPublication(payload) : readPublication(payload);
   if (item.id !== id) throw new Error("catalog_id_mismatch");
   return item;
+}
+
+export async function parkingPreview(window: PageWindow, models: boolean) {
+  const query = windowQuery(window);
+  query.delete("source");
+  const payload = await fetchReader(`/internal/leparking/${models ? "models" : "count"}?${query}`, 1500);
+  if (object(payload)) {
+    if (models && Array.isArray(payload.models) && payload.models.every(isTaxonomyLabel)) return { models: payload.models };
+    if (!models && typeof payload.count === "number" && Number.isInteger(payload.count)
+      && payload.count >= 0 && payload.count <= 10000 && typeof payload.capped === "boolean"
+      && (!payload.capped || payload.count === 10000)) return { count: payload.count, capped: payload.capped };
+  }
+  throw new Error("invalid_parking_preview");
 }

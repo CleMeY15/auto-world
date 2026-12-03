@@ -64,6 +64,14 @@ class ParkingTests(fixtures.NativeMigrationTests):
             GRANT USAGE ON SCHEMA aw_leparking TO af_rust_export_reader;
             GRANT SELECT ON aw_leparking.catalog_choices,aw_leparking.catalog_current TO af_rust_export_reader""")
         cur.execute("""UPDATE observation SET brand=CASE WHEN source_listing_id='CCCCCCCC' THEN 'Donkervoort' ELSE 'Citroen' END,model='C3',category='CITADINE',gearbox='-'""")
+        for role in ["aw_leparking_reader", "aw_leparking_writer"]:
+            cur.execute("SELECT FROM pg_roles WHERE rolname=%s", (role,))
+            if cur.fetchone() is None:
+                cur.execute("CREATE ROLE " + role)
+        for migration in ["006.up.sql", "007.up.sql"]:
+            apply_migration(cur, catalog.ROOT / "connectors/leparking/migrations" / migration)
+        cur.execute("""INSERT INTO taxonomy_site(brand,brand_display,model,brand_slug)
+          VALUES ('Citroen','Citroën','C3','citroen'), ('TEST BRAND','Test/Brand','4×4','test-brand')""")
         refresh(cur)
         cur.execute("DROP INDEX aw_leparking.current_fuel")
         with self.assertRaises(psycopg2.errors.UniqueViolation):
@@ -93,7 +101,12 @@ class ParkingTests(fixtures.NativeMigrationTests):
                     return payload
                 query = "sort=price-desc&limit=1&q=electrique&yearMin=2020&kmMax=50000&hasPhotos=1&fuel=%C3%89lectrique"
                 first = page(query)
-                self.assertEqual(first["modelsByBrand"], {"Citroën": ["C3"], "Donkervoort": ["C3"]})
+                self.assertEqual(first["modelsByBrand"], {})
+                self.assertEqual(first["brands"], ["Citroën", "Donkervoort", "Test/Brand"])
+                self.assertEqual(catalog.read(catalog.PARKING + "/models", "brand=Test%2FBrand")[1], {"models": ["4×4"]})
+                for criteria in ("brand=Test%2FBrand", query.replace("limit=1&", ""), "brand=Citro%C3%ABn&model=c3"):
+                    self.assertEqual(catalog.read(catalog.PARKING + "/count", criteria)[1],
+                                     {"count": len(page(criteria)["items"]), "capped": False})
                 self.assertEqual(first["filterOptions"]["body"], ["Citadine"])
                 self.assertEqual(first["filterOptions"]["gearbox"], [])
                 self.assertEqual(len(page("brand=Citro%C3%ABn&model=c3")["items"]), 2)
@@ -117,6 +130,15 @@ class ParkingTests(fixtures.NativeMigrationTests):
 
 
 class GrantTests(TestCase):
+    def test_count_ceiling(self):
+        for total in (0, 10000, 10001):
+            with patch.object(catalog, "parking_grant", return_value={}), patch.object(
+                    catalog, "query_rows", return_value=[{"total": total}]) as read_rows:
+                self.assertEqual(catalog.read(catalog.PARKING + "/count", "")[1],
+                                 {"count": min(total, 10000), "capped": total > 10000})
+                self.assertEqual(read_rows.call_args.args[1]["page_size"], 10001)
+                self.assertEqual(read_rows.call_args.kwargs["timeout_ms"], 300)
+
     @patch.dict(os.environ, {"AUTOFIND_PRIVATE_CATALOG": "1"})
     def test_real_node_policy_and_cache_deadline(self):
         import json
