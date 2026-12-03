@@ -1,16 +1,27 @@
 import { readFileSync } from "node:fs";
 
-const { services } = JSON.parse(readFileSync(process.argv[2] ?? "infra/compose.json", "utf8"));
-if (!services || typeof services !== "object" || Array.isArray(services) || !Object.keys(services).length) {
-  throw new Error("Expected a non-empty services object");
+function entries(file, key) {
+  const values = JSON.parse(readFileSync(file, "utf8"))[key];
+  if (!values || typeof values !== "object" || Array.isArray(values) || !Object.keys(values).length) {
+    throw new Error(`Expected non-empty ${key} in ${file}`);
+  }
+  return Object.entries(values);
 }
 
-const include = Object.entries(services).map(([service, config]) => {
-  const image = config?.image;
+const images = new Map();
+function add(service, image) {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(service) ||
       typeof image !== "string" || !/^[a-z0-9][a-zA-Z0-9./:_-]*@sha256:[0-9a-f]{64}$/.test(image)) {
     throw new Error(`Invalid service or missing sha256-pinned image for ${service}`);
   }
-  return { service, image };
-});
-console.log(JSON.stringify({ include }));
+  if (!images.has(image)) images.set(image, { service, image });
+}
+
+for (const [service, config] of entries(process.argv[2] ?? "infra/compose.json", "services")) {
+  add(service, config?.image);
+}
+for (const [service, pin] of entries(process.argv[3] ?? "infra/images.json", "images")) {
+  if (typeof pin?.repository !== "string" || !pin.repository) throw new Error(`Missing repository for ${service}`);
+  add(service, `${pin.repository}@${pin.manifestDigest}`);
+}
+console.log(JSON.stringify({ include: [...images.values()] }));

@@ -7,12 +7,16 @@ on:
   pull_request:
     paths:
       - infra/compose.json
+      - infra/images.json
+      - infra/trivyignore
       - .github/workflows/image-audit.yml
       - scripts/image-audit/**
   push:
     branches: [main]
     paths:
       - infra/compose.json
+      - infra/images.json
+      - infra/trivyignore
       - .github/workflows/image-audit.yml
       - scripts/image-audit/**
 
@@ -44,6 +48,11 @@ jobs:
     env:
       IMAGE: ${{ matrix.image }}
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Validate dated exceptions
+        run: node scripts/image-audit/exceptions.mjs "$IMAGE" > "$RUNNER_TEMP/.trivyignore"
       - name: Install verified Trivy
         env:
           VERSION: 0.76.2
@@ -56,17 +65,17 @@ jobs:
       - name: Scan immutable image and summarize findings
         run: |
           "$RUNNER_TEMP/trivy" image --image-src remote --platform linux/amd64 --scanners vuln \
-            --severity HIGH,CRITICAL --format json --output report.json "$IMAGE"
+            --ignorefile /dev/null --severity HIGH,CRITICAL --format json --output report.json "$IMAGE"
           echo "### \`$IMAGE\`" >> "$GITHUB_STEP_SUMMARY"
           jq -r '[.Results[]?.Vulnerabilities[]?] |
             "CRITICAL: \(map(select(.Severity == "CRITICAL")) | length); with a fix: \(map(select(.Severity == "CRITICAL" and (.FixedVersion // "") != "")) | length); HIGH: \(map(select(.Severity == "HIGH")) | length)"' \
             report.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         with:
-          name: image-audit-${{ matrix.service }}-${{ github.run_attempt }}
+          name: image-audit-${{ matrix.service }}-${{ strategy.job-index }}-${{ github.run_attempt }}
           path: report.json
           if-no-files-found: error
       - name: Reject fixed critical vulnerabilities
         run: |
           "$RUNNER_TEMP/trivy" image --image-src remote --platform linux/amd64 --scanners vuln \
-            --skip-db-update --skip-java-db-update --severity CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE"
+            --ignorefile "$RUNNER_TEMP/.trivyignore" --skip-db-update --skip-java-db-update --severity CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE"
