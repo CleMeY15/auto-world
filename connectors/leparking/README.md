@@ -118,3 +118,14 @@ nécessaire puis appliquer `psql "$MIGRATION_DSN" -X -v ON_ERROR_STOP=1 -f migra
 Le down efface les colonnes ajoutées et le suivi des segments. Il conserve les
 observations, les valeurs 001 éventuellement complétées et le quota, puis rétablit
 la vue 001 et son droit SELECT pour le lecteur nommé.
+
+## Migrations du catalogue privé
+
+Après 001, 002 puis 003 (plan de collecte), le propriétaire du schéma applique
+`psql "service=aw_migration" -X -v ON_ERROR_STOP=1 -f migrations/004.up.sql`.
+004 installe l’extension de confiance `pg_trgm` dans `public` (privilège CREATE
+sur la base requis) et construit les index des deux vues matérialisées en
+autocommit. Une relance reprend les index invalides. Le retrait applicatif
+précède `004.down.sql`, exécutée de la même façon.
+
+[Cadence de rafraîchissement, droits et retrait](../../docs/operations/PRIVATE_CATALOG_RELEASE.md#migration-004-et-surveillance)

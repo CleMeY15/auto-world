@@ -9,3 +9,5 @@ Le web et le lecteur dépendent du contrat SQL enrichi de TASK-0212 pour l’act
 [Architecture](../../docs/decisions/ADR-0046-private-catalog-leparking.md) · [Validation](../../docs/validation/TASK-0213-catalogue.md) · [Publication](../../docs/operations/PRIVATE_CATALOG_RELEASE.md#task-0213--activation-privée-de-le-parking)
 
 Tour de corrections 1 livré pour nouvelle revue de la PR en brouillon. La migration 004 est un prérequis d’activation à appliquer avec le propriétaire du schéma après 001 et 002. Les mesures sur un million de listings, les contrôles du lecteur et le parcours navigateur figurent dans la fiche de validation.
+
+Tour 2 livré pour arbitrage du pilote sur la PR en brouillon. Le banc final comprend 27 plans sous 300 ms sur un million d’annonces. Le propriétaire appliquera 004 après 003 et intégrera le rafraîchissement concurrent au cycle de scan avant activation. Les mesures de stockage et de rafraîchissement et les vérifications de reprise figurent dans la fiche de validation.

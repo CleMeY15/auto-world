@@ -30,6 +30,10 @@ const dir = await mkdtemp(join(tmpdir(), "parking-browser-"));
 const socket = join(dir, "reader.sock");
 let failed = false;
 let holdPresence = false;
+let presenceRequests = 0;
+const realNow = Date.now;
+let elapsed = 0;
+const clock = mock.method(Date, "now", () => realNow() + elapsed);
 const reader = http.createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
   const leboncoin = makeCatalogueRows()[0];
@@ -37,14 +41,17 @@ const reader = http.createServer((req, res) => {
   if (url.pathname === "/internal/catalog") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
     dataset: "autoworld/leboncoin", brands: Object.keys(modelsByBrand), modelsByBrand, filterOptions, items: [leboncoin], next_cursor: null,
   }));
+  if (url.pathname === "/internal/leparking/presence") presenceRequests++;
   if (failed) return res.writeHead(503).end();
   if (holdPresence && url.pathname === "/internal/leparking/presence") return;
   if (url.pathname === "/internal/leparking/presence") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ present: true }));
   const selected = rows.filter(row => (!url.searchParams.has("after") || row.source_listing_id > url.searchParams.get("after"))
+    && ["brand","model","body"].every(key => !url.searchParams.get(key) || row[key] === url.searchParams.get(key))
     && (!url.searchParams.has("q") || row.title.includes(url.searchParams.get("q"))));
   const size = Number(url.searchParams.get("limit"));
   const body = url.pathname === "/internal/leparking"
-    ? { dataset: "autoworld/leparking", brands: Object.keys(modelsByBrand), modelsByBrand, filterOptions,
+    ? { dataset: "autoworld/leparking", brands: ["Peugeot","Renault"], modelsByBrand: { Peugeot: ["208"], Renault: ["Zoé"] },
+      filterOptions: { fuel: ["Électrique"], gearbox: ["Automatique"], body: ["Citadine"], color: ["Bleu"], upholstery: [] },
       items: selected.slice(0, size), next_cursor: selected.length > size ? selected[size - 1].source_listing_id : null }
     : rows.find(item => url.pathname === "/internal/leparking/" + item.source_listing_id);
   if (!body) return res.writeHead(404).end();
@@ -95,6 +102,7 @@ try {
           console.log(name, width, paint);
           await page.screenshot({ fullPage: true, path: join(dir, width + "-" + name + ".png") });
         }
+        elapsed += 31_000;
         holdPresence = true;
         await page.goto(base + "/catalogue?html=1", { timeout: 3500 });
         await expect(page.locator('[data-catalog-dataset="autoworld/leboncoin"] li')).toHaveCount(1);
@@ -102,6 +110,10 @@ try {
         holdPresence = false;
         await page.goto(base + "/catalogue");
         await expect(page.getByRole("link", { name: "Consulter Le Parking" })).toBeVisible();
+        const probes = presenceRequests;
+        await page.goto(base + "/catalogue?html=1");
+        await expect(page.getByRole("link", { name: "Consulter Le Parking" })).toBeVisible();
+        assert.equal(presenceRequests, probes);
         await page.goto(base + "/catalogue?source=leparking&limit=1");
         await page.getByRole("link", { name: "Page suivante" }).click();
         await expect(page.locator("#catalogue-results li")).toHaveCount(1);
@@ -117,6 +129,16 @@ try {
         await expect(page.locator("#catalogue-results")).toContainText("31000 · Occitanie · France");
         await expect(page.locator('[name="upholstery"], [name="doors"], [name="seatsMin"], [name="firstOwner"], [name="serviceBook"], [name="inspectionValid"]')).toHaveCount(0);
         await capture("liste");
+        await page.locator("#catalogue-brand").selectOption("Renault");
+        await page.locator("#catalogue-model").selectOption("Zoé");
+        await page.locator(".catalogue-filters > summary").click();
+        await page.getByLabel("Carrosserie", { exact: true }).selectOption("Citadine");
+        await page.getByRole("button", { name: "Appliquer les filtres" }).click();
+        await expect(page).toHaveURL(/body=Citadine/);
+        assert.equal(new URL(page.url()).searchParams.get("source"), "leparking");
+        await expect(page.locator("#catalogue-results li")).toHaveCount(1);
+        await expect(page.locator("#catalogue-results")).toContainText("Renault Zoé");
+        await page.goto(base + "/catalogue?source=leparking");
         await first.press("Enter");
         const origin = page.getByRole("link", { name: /Voir l'annonce d'origine · Garage <Témoin>/ });
         await expect(origin).toHaveAttribute("href", rows[0].original_url);
@@ -147,6 +169,7 @@ try {
         await page.getByRole("button", { name: "Comparer", exact: true }).click();
         await expect(page.getByRole("table")).toContainText("Le Parking · N° 00000001");
         await page.goto(detail);
+        elapsed += 31_000;
         failed = true;
         assert.equal((await page.reload()).status(), 503);
         await expect(page.getByRole("heading", { name: "Annonce indisponible" })).toBeVisible();
@@ -170,6 +193,7 @@ try {
 } finally {
   server.closeAllConnections();
   reader.closeAllConnections();
+  clock.mock.restore();
   transport.mock.restore();
   await Promise.all([new Promise(resolve => server.close(resolve)), new Promise(resolve => reader.close(resolve)), app.close()]);
   await rm(dir, { recursive: true, force: true });

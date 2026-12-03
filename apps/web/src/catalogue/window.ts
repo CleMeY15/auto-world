@@ -78,7 +78,7 @@ export function pageWindow(query: Query): PageWindow | null {
     const raw = query[key];
     if (raw === undefined || raw === "") continue;
     if (!isFilterLabel(raw)) return null;
-    if (key === "model" && !/^[\p{L}\p{N} .&!+-]+$/u.test(raw)) return null;
+    if (!query.source && key === "model" && !/^[\p{L}\p{N} .&!+-]+$/u.test(raw)) return null;
     labels[key] = raw;
   }
   if (labels.model && !brand) return null;

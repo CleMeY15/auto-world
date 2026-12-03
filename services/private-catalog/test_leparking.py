@@ -1,11 +1,16 @@
 """Both readers exercised on a local disposable PostgreSQL socket."""
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import os
 import sys
+import subprocess
 import tempfile
+import unicodedata
 from unittest import TestCase
 from unittest.mock import patch
+
+import psycopg2
 
 import catalog_reader as catalog
 from test_catalog_reader import call
@@ -14,14 +19,32 @@ sys.path.insert(0, str(catalog.PROJECTION.parent))
 import test_native_migration as fixtures
 
 
+def apply_migration(cur, path):
+    socket = cur.connection.info.host
+    subprocess.run(["docker", "run", "--rm", "-i", "--network", "none", "--pull", "never",
+                    "-e", "PGOPTIONS=-c lock_timeout=3s", "-v", f"{socket}:/socket", os.environ["AUTOFIND_TEST_POSTGRES_IMAGE"],
+                    "psql", "-Xq", "-h", "/socket", "-U", "postgres", "-d", "autoworld"],
+                   input=path.read_bytes(), check=True)
+
+
+def refresh(cur):
+    cur.execute("BEGIN; REFRESH MATERIALIZED VIEW CONCURRENTLY aw_leparking.catalog_current; "
+                "REFRESH MATERIALIZED VIEW CONCURRENTLY aw_leparking.catalog_choices; COMMIT")
+
+
 def schema(cur):
     root = catalog.ROOT / "connectors/leparking/migrations"
-    for filename in ["001.up.sql", "002.up.sql", "004.up.sql", "004.down.sql", "004.up.sql", "004.up.sql"]:
-        path = root / filename
-        # The catalogue PR precedes integration of the connector migrations.
-        if not path.exists() and filename in ("001.up.sql", "002.up.sql"):
-            path = Path(__file__).with_name("fixtures") / "leparking" / filename
-        cur.execute(path.read_text())
+    for filename in ["001.up.sql", "002.up.sql"]:
+        cur.execute((root / filename).read_text())
+    plan = root / "003.up.sql"
+    if plan.exists():
+        cur.execute(plan.read_text())
+    # A collector transaction holding write locks must not block catalogue migration.
+    with closing(psycopg2.connect(host=cur.connection.info.host, dbname="autoworld", user="postgres")) as writer:
+        with writer.cursor() as locks:
+            locks.execute("LOCK TABLE aw_leparking.observation, aw_leparking.listing IN ROW EXCLUSIVE MODE")
+            for filename in ["004.up.sql", "004.down.sql", "004.up.sql", "004.up.sql"]:
+                apply_migration(cur, root / filename)
     cur.execute("""SET search_path=aw_leparking,pg_catalog;
         INSERT INTO run VALUES (gen_random_uuid(),now(),'done');
         INSERT INTO page SELECT gen_random_uuid(),id,repeat('0',64),'x','x','GET',200,now(),0 FROM run""")
@@ -39,7 +62,23 @@ class ParkingTests(fixtures.NativeMigrationTests):
             FROM page CROSS JOIN (VALUES ('AAAAAAAA',20000), ('BBBBBBBB',20000), ('CCCCCCCC',null::int)) v(id,price);
             INSERT INTO listing SELECT source_id,source_listing_id,page_id,now(),now() FROM observation;
             GRANT USAGE ON SCHEMA aw_leparking TO af_rust_export_reader;
-            GRANT SELECT ON aw_leparking.catalogue TO af_rust_export_reader""")
+            GRANT SELECT ON aw_leparking.catalog_choices,aw_leparking.catalog_current TO af_rust_export_reader""")
+        cur.execute("""UPDATE observation SET brand=CASE WHEN source_listing_id='CCCCCCCC' THEN 'Donkervoort' ELSE 'Citroen' END,model='C3',category='CITADINE',gearbox='-'""")
+        refresh(cur)
+        cur.execute("DROP INDEX aw_leparking.current_fuel")
+        with self.assertRaises(psycopg2.errors.UniqueViolation):
+            cur.execute("CREATE UNIQUE INDEX CONCURRENTLY current_fuel ON aw_leparking.catalog_current(fuel_key)")
+        def index_valid():
+            cur.execute("SELECT indisvalid FROM pg_index WHERE indexrelid='aw_leparking.current_fuel'::regclass")
+            return cur.fetchone()[0]
+        self.assertFalse(index_valid())
+        apply_migration(cur, catalog.ROOT / "connectors/leparking/migrations/004.up.sql")
+        self.assertTrue(index_valid())
+        marks = "".join(chr(i) for i in range(sys.maxunicode + 1)
+                        if unicodedata.category(chr(i)).startswith("M"))
+        for sample in ("Él\u1ab0ectrique", "a" + marks + "Z"):
+            cur.execute("SELECT aw_leparking.catalog_fold(%s)", (sample,))
+            self.assertEqual(cur.fetchone()[0], catalog.fold_search(sample))
         now = datetime.now(timezone.utc)
         grant = {"valid_from": (now - timedelta(days=1)).isoformat(),
                  "valid_until": (now + timedelta(days=1)).isoformat(), "seconds": 86400}
@@ -54,6 +93,11 @@ class ParkingTests(fixtures.NativeMigrationTests):
                     return payload
                 query = "sort=price-desc&limit=1&q=electrique&yearMin=2020&kmMax=50000&hasPhotos=1&fuel=%C3%89lectrique"
                 first = page(query)
+                self.assertEqual(first["modelsByBrand"], {"Citroën": ["C3"], "Donkervoort": ["C3"]})
+                self.assertEqual(first["filterOptions"]["body"], ["Citadine"])
+                self.assertEqual(first["filterOptions"]["gearbox"], [])
+                self.assertEqual(len(page("brand=Citro%C3%ABn&model=c3")["items"]), 2)
+                self.assertEqual(len(page("brand=Donkervoort")["items"]), 1)
                 row = first["items"][0]
                 self.assertEqual(row["images"], ["https://cloud.leparking.fr/test.jpg"])
                 self.assertEqual(row["source_listing_id"], "lp-AAAAAAAA")
@@ -67,7 +111,7 @@ class ParkingTests(fixtures.NativeMigrationTests):
                 self.assertEqual(page("priceMin=30000")["items"], [])
                 self.assertEqual(page("firstOwner=1")["items"], [])
                 self.assertEqual(catalog.read(catalog.PARKING + "/lp-AAAAAAAA", "")[0], "200 OK")
-                cur.execute("REVOKE SELECT ON aw_leparking.catalogue FROM af_rust_export_reader")
+                cur.execute("REVOKE SELECT ON aw_leparking.catalog_current FROM af_rust_export_reader")
                 with self.assertRaises(catalog.CatalogUnavailable):
                     page("")
 

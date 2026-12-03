@@ -96,7 +96,7 @@ La qualification locale utilise des fixtures. La recette hébergée relève de l
    ```sql
    BEGIN;
    GRANT USAGE ON SCHEMA aw_leparking TO af_rust_export_reader;
-   GRANT SELECT ON aw_leparking.catalogue TO af_rust_export_reader;
+   GRANT SELECT ON aw_leparking.catalog_current, aw_leparking.catalog_choices TO af_rust_export_reader;
    COMMIT;
    ```
 
@@ -106,7 +106,7 @@ La qualification locale utilise des fixtures. La recette hébergée relève de l
 
    ```sql
    BEGIN;
-   REVOKE SELECT ON aw_leparking.catalogue FROM af_rust_export_reader;
+   REVOKE SELECT ON aw_leparking.catalog_current, aw_leparking.catalog_choices FROM af_rust_export_reader;
    REVOKE USAGE ON SCHEMA aw_leparking FROM af_rust_export_reader;
    COMMIT;
    ```
@@ -115,14 +115,25 @@ La qualification locale utilise des fixtures. La recette hébergée relève de l
 
 ### Migration 004 et surveillance
 
-Avant les droits de lecture de l’étape 2 et avant la préparation, le pilote coordonne avec le propriétaire de `aw_leparking` l’application de `connectors/leparking/migrations/004.up.sql` sur le schéma 001 + 002. Les créations d’index transactionnelles prennent un verrou qui suspend les écritures. Prévoir une fenêtre hors collecte, vérifier l’espace disponible et analyser les tables après la création. En cas de retour arrière, restaurer d’abord le lecteur précédent puis appliquer `004.down.sql` dans une fenêtre hors collecte.
+Appliquer 001 → 002 → 003 (#373) → 004 avant l’étape 2. Le propriétaire du schéma exécute `psql "$MIGRATION_DSN" -X -v ON_ERROR_STOP=1 -f connectors/leparking/migrations/004.up.sql` avec CREATE sur la base pour installer pg_trgm dans public. Exécuter le fichier en autocommit. En cas d’interruption le rejouer intégralement. Il détecte les index invalides de 004, les retire et reprend les constructions. Contrôler l’espace libre pour les vues, index, fichiers temporaires et WAL. Restaurer le lecteur précédent avant de passer `004.down.sql` par la même commande. L’extension reste disponible aux autres consommateurs.
+
+Après chaque lot et au moins à chaque scan de huit heures, le propriétaire exécute le bloc suivant. Intégrer ce bloc au suivi du scan avant activation. Enregistrer heure, durée et succès du commit, alerter sur échec ou absence de réussite depuis huit heures et relancer. La dernière version validée reste accessible pendant la reconstruction.
+
+```sql
+BEGIN;
+REFRESH MATERIALIZED VIEW CONCURRENTLY aw_leparking.catalog_current;
+REFRESH MATERIALIZED VIEW CONCURRENTLY aw_leparking.catalog_choices;
+COMMIT;
+ANALYZE aw_leparking.catalog_current;
+ANALYZE aw_leparking.catalog_choices;
+```
 
 Le pilote contrôle la fraîcheur sur la vue et déclenche une investigation si la source est vide ou si la dernière observation sort de la fenêtre autorisée.
 
 ```sql
 SELECT max(last_seen) AS derniere_observation,
        coalesce(max(last_seen) >= now() - interval '30 days', false) AS fraiche
-FROM aw_leparking.catalogue;
+FROM aw_leparking.catalog_current WHERE eligible;
 ```
 
 L’accord ADS4ALL déclaré par le propriétaire est sans échéance. Le registre de publication fait l’objet d’un réexamen annuel. Sur la révision livrée, exécuter `node packages/source-registry/bin/leparking-catalog-grant.mjs`, contrôler son statut et comparer le champ UTC `valid_until` à la date courante. Alerter en cas d’échec ou si la durée restante est inférieure à trente jours. Avant échéance, le pilote reconfirme le périmètre avec le propriétaire, ajoute une révision du registre avec les dates et preuves de revue, puis vérifie la décision consommateur et le rejet à échéance. Après revue et fusion de la PR, reprendre les contrôles du SHA main, prepare, publish et la recette membre des étapes 1 à 4.

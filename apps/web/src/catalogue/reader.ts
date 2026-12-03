@@ -127,9 +127,20 @@ export function readPublication(value: unknown): Publication {
     doors: countOrNull(value.doors), seats: countOrNull(value.seats), firstOwner: flagOrNull(value.firstOwner),
     inspectionValid: flagOrNull(value.inspectionValid), serviceBook: flagOrNull(value.serviceBook) };
 }
+let presence: { expires: number; result: Promise<boolean> } | undefined;
+
 export async function parkingPresent() {
-  const payload = await fetchReader("/internal/leparking/presence", 150);
-  return object(payload) && payload.present === true;
+  if (!privateCatalogEnabled()) return false;
+  const now = Date.now();
+  if (presence && now < presence.expires) return presence.result;
+  const result = fetchReader("/internal/leparking/presence", 150)
+    .then(payload => object(payload) && payload.present === true)
+    .catch(error => {
+      if (presence?.result === result) presence = undefined;
+      throw error;
+    });
+  presence = { result, expires: now + 30_000 };
+  return result;
 }
 
 async function fetchReader(path: string, timeout = 6000) {
@@ -178,14 +189,14 @@ export async function fetchList(window: PageWindow) {
   query.delete("source");
   const page = await fetchReader(`/internal/${window.source ?? "catalog"}?${query}`);
   if (!object(page) || page.dataset !== (window.source ? "autoworld/leparking" : "autoworld/leboncoin") || !Array.isArray(page.items) || page.items.length > window.limit
-    || !Array.isArray(page.brands) || page.brands.length > 256 || !page.brands.every(isBrandLabel)) {
+    || !Array.isArray(page.brands) || (!window.source && page.brands.length > 256) || !page.brands.every(isBrandLabel)) {
     throw new Error("catalog_page_invalid");
   }
   const modelMap = page.modelsByBrand;
   const options = page.filterOptions;
   if (!object(modelMap) || Object.keys(modelMap).length !== page.brands.length || !object(options)
-    || !page.brands.every(brand => Object.hasOwn(modelMap, brand) && validChoices(modelMap[brand]))
-    || !optionKeys.every(key => validChoices(options[key]))) throw new Error("catalog_filters_invalid");
+    || !page.brands.every(brand => Object.hasOwn(modelMap, brand) && validChoices(modelMap[brand], Boolean(window.source)))
+    || !optionKeys.every(key => validChoices(options[key], Boolean(window.source)))) throw new Error("catalog_filters_invalid");
   const items = page.items.map(window.source ? parkingPublication : readPublication);
   const order = window.sort ?? "default";
   const ids = new Set<string>();
@@ -202,8 +213,8 @@ export async function fetchList(window: PageWindow) {
   return { dataset: page.dataset, items, next: page.next_cursor, brands: page.brands,
     modelsByBrand: modelMap as Readonly<Record<string, readonly string[]>>, filterOptions: options as FilterOptions };
 }
-function validChoices(values: unknown): values is string[] {
-  return Array.isArray(values) && values.length <= 256 && values.every(isFilterLabel) && new Set(values).size === values.length;
+function validChoices(values: unknown, parking: boolean): values is string[] {
+  return Array.isArray(values) && (parking || values.length <= 256) && values.every(isFilterLabel) && new Set(values).size === values.length;
 }
 export async function fetchDetail(id: string) {
   if (!isListingId(id)) throw new Error("catalog_id_invalid");

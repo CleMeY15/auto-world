@@ -98,3 +98,73 @@ Mesure finale sur 1 000 000 de listings, 20 000 pages de 50 annonces, 1 000 000 
 | `NEXT_PUBLIC_PRIVATE_WEB=1 node apps/web/test/private-catalog-browser.mjs` | Matrice Leboncoin terminée, Chromium et WebKit mobile et bureau |
 
 Pour les commandes Python, exporter le digest PostgreSQL local et extraire le lecteur de référence comme indiqué dans la section de reproduction ci-dessus. La recette hébergée et la qualification de la distribution réelle relèvent du pilote après fusion.
+
+## Tour de corrections 2 · 3 décembre 2026
+
+Révision relue `15c57ed1`. Développement GPT-6.2 Astra, effort élevé, Codex direct VPS. La branche intègre `main` à `cf7c4e7a` pour qualifier les sources 001 et 002 fusionnées. Les mesures portent sur des données synthétiques et la PR reste en brouillon pour arbitrage.
+
+| Défaut | Correction | Mesure ou régression |
+| --- | --- | --- |
+| N-1 | Instantané courant indexé, booléens de lien et photo, recherche repliée et GIN pg_trgm. Limite SQL 1 000 ms, sonde 100 ms. | Ferrari 10–12 s → 3,229 ms ; recherche vide de résultats 10–11 s → 1,410 ms ; Électrique 6,5–7,4 s → 0,600 ms ; Peugeot + recherche + prix 3,9–5,3 s → 8,137 ms ; marque/modèle rare et année 2025 1,1 s → 0,573 ms. |
+| N-2 | 004 crée les index en autocommit sur les projections. Une relance supprime les index invalides avant leur reconstruction. Le down utilise DROP INDEX CONCURRENTLY. | Le test garde un verrou de rédacteur sur listing et observation pendant up/down/up/up. Un échec réel de création UNIQUE laisse indisvalid=false ; après reprise il vaut true. |
+| N-3 | Les listes proviennent des valeurs admissibles regroupées dans catalog_choices, avec contrôle de rétention. | Le lecteur propose Citroën pour Citroen, accepte Donkervoort, renvoie Citadine et élimine la boîte « - ». Chromium et WebKit soumettent Renault + Zoé + Citadine et vérifient le résultat unique et la source. |
+| N-4 | Cache web de 30 s partagé par les vues d’un processus, incluant la requête en cours. | Deux vues Leboncoin successives affichent le lien avec un seul appel au lecteur. Après avance de 31 s le navigateur vérifie le retrait en panne. |
+| N-5 | Repli NFKD et suppression des classes Unicode M dans le texte et les clés. | U+1AB0, hors du bloc U+0300–036F traité précédemment, et le é précomposé donnent le même texte en Python et SQL. |
+
+### Banc PostgreSQL 17.11
+
+Le générateur reprend la distribution asymétrique du relecteur avec la graine 0,42. Il produit 1 000 000 d’annonces, 2 500 527 observations et 500 133 annonces vues depuis moins de trente jours. Les tirages couvrent 60 jours, 30 % de photos absentes, 5 % d’hôtes refusés, les trois URL L/D/T et 1 % de liens invalides. Le curseur `lp-80000000` coupe l’espace des identifiants en deux. Le filtre combiné utilise Peugeot, M2, une photo, un plafond de 40 000 € et le prix croissant.
+
+004 complète, installation de pg_trgm comprise : **55,0 s**. La projection occupe 320 339 968 octets de table et 461 201 408 octets d’index. Avec TOAST et les 212 992 octets de la projection des filtres, l’empreinte persistante totale est **781 778 944 octets (745,6 Mio)**. Le rafraîchissement concurrent des deux vues sur données stables dure **30,9 s**. Le pic temporaire, le WAL et la durée sous mutations soutenues restent à mesurer en exploitation. L’ancien 004 mesuré par le relecteur construisait 1,58 Go d’index en 36,6 s et bloquait les écritures. Un contrôle séparé a appliqué 001, 002, le SQL 003 de #373 à `07a8d865`, puis 004 up/down sur une base jetable avec un verrou de rédacteur maintenu pendant le up.
+
+Les temps ci-dessous viennent de `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` sous le rôle lecteur, hors transport et rendu, sur un serveur jetable après chargement, ANALYZE et rafraîchissement. Chaque plan doit rester sous 300 ms. La variable `DUMP` accepte les noms des cas séparés par des virgules pour réimprimer les plans détaillés.
+
+| Cas | Exécution (ms) | Lignes | Index du plan |
+| --- | ---: | ---: | --- |
+| default | 0.947 | 21 | current_identity |
+| km-asc | 0.385 | 21 | current_km_asc |
+| km-desc | 0.289 | 21 | current_km_desc |
+| observed-asc | 0.152 | 21 | current_observed_asc |
+| observed-desc | 0.237 | 21 | current_observed_desc |
+| price-asc | 0.304 | 21 | current_price_asc |
+| price-desc | 0.628 | 21 | current_price_desc |
+| year-asc | 0.302 | 21 | current_year_asc |
+| year-desc | 0.259 | 21 | current_year_desc |
+| presence | 0.051 | 1 | Lecture séquentielle arrêtée à la première ligne |
+| cursor-deep | 0.765 | 21 | current_identity |
+| peugeot-search-price | 8.137 | 21 | current_price_asc |
+| rare-brand-default | 10.657 | 21 | current_identity |
+| rare-brand-km | 9.541 | 21 | current_km_asc |
+| rare-brand-price | 3.552 | 21 | current_price_asc |
+| brand+rare-model-price | 50.119 | 21 | current_price_asc |
+| brand+rare-model-default | 45.229 | 21 | current_identity |
+| q-rare-default | 3.229 | 21 | current_identity |
+| q-nomatch-default | 1.410 | 0 | current_text |
+| q-nomatch-price | 0.050 | 0 | current_text |
+| photos-price-desc | 0.282 | 21 | current_price_desc |
+| narrow-price-default | 5.868 | 21 | current_price_desc |
+| narrow-price-km | 2.644 | 21 | current_price_desc |
+| fuel-elec-default | 0.600 | 21 | current_fuel |
+| yearMin2025-km | 3.321 | 21 | current_km_asc |
+| nomatch-brand | 0.909 | 0 | current_brand_model |
+| brand-model-year | 0.573 | 3 | current_brand_model |
+
+### Contrôles sur le VPS
+
+Pour Python, exporter `AUTOFIND_TEST_POSTGRES_IMAGE=sha256:67f41722b7a8cbdb868a44a4995c846eddfdc2973bccb291ce937dce88ad5675`. Les conteneurs utilisent un socket local, avec réseau désactivé. Les commandes de build et navigateur utilisent la configuration privée sur fixtures.
+
+| Commande depuis la racine | Sortie |
+| --- | --- |
+| `pnpm install --offline --frozen-lockfile` | Done |
+| `pnpm --filter @auto-world/source-registry --filter @auto-world/web lint` | Done × 2 |
+| `pnpm --filter @auto-world/source-registry --filter @auto-world/web typecheck` | Done × 2 |
+| `pnpm --filter @auto-world/web test` | 279 pass, 0 fail |
+| `pnpm --filter @auto-world/source-registry test` | 86 pass, 0 fail |
+| `/usr/bin/python3 -m unittest discover -s services/private-catalog` | Ran 9 tests, OK |
+| `/usr/bin/python3 services/private-catalog/benchmark_leparking.py` | 27 plans sous 300 ms, Ran 1 test, OK |
+| `git show 8b7a22733f0fe79f4f5a6e823ea5cc379de349d8:services/private-catalog/catalog_reader.py > /tmp/213base.py` puis `/usr/bin/python3 services/private-catalog/compare_leboncoin.py /tmp/213base.py` | 154 identical Leboncoin responses |
+| `NEXT_PUBLIC_PRIVATE_WEB=1 NEXT_TELEMETRY_DISABLED=1 pnpm exec turbo run build --filter=@auto-world/web` | 7 successful, 7 total |
+| `NODE_ENV=production NEXT_PUBLIC_PRIVATE_WEB=1 node apps/web/test/leparking-browser.mjs` | Chromium et WebKit, 390 et 1440 px, 4 parcours OK, axe sans violation sur les états contrôlés. LCP Chromium max 92 ms, CLS max 0,033. |
+| `NEXT_PUBLIC_PRIVATE_WEB=1 node apps/web/test/private-catalog-browser.mjs` | 70 contrôles, Chromium et WebKit mobile et bureau, sortie 0. Le premier passage a expiré en attendant le bouton Favori pendant la reconstruction du web. La reprise sur le build figé a terminé les quatre parcours. |
+
+[Procédure d’activation, rafraîchissement et retrait](../operations/PRIVATE_CATALOG_RELEASE.md#migration-004-et-surveillance)
