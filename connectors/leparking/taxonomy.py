@@ -5,7 +5,7 @@ import re
 import time
 from datetime import datetime
 from functools import partial
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from lxml import etree, html
 from psycopg2.extras import execute_values
@@ -19,14 +19,20 @@ MAX_CHECKPOINT_AGE = 7 * 86400
 MODEL_URL = re.compile(re.escape(BASE) + r"[a-z0-9]+(?:-[a-z0-9]+)*\.html")
 
 
-ACRONYMS = {"BMW", "BYD", "DS", "GMC", "MG", "RAM", "TVR", "VW"}
+ACRONYMS = frozenset(
+    json.loads(Path(__file__).with_name("brand_display.json").read_text())
+)
 
 
-def display_name(brand):
-    return brand if brand in ACRONYMS else brand.title()
+def display_name(brand, index_label=""):
+    if not index_label.isupper() and not index_label.islower() and index_label:
+        return index_label
+    if brand in ACRONYMS or re.fullmatch(r"[B-DF-HJ-NP-TV-Z]{2,4}", brand):
+        return brand
+    return re.sub(r"\bMc[ -]?([A-Za-z])", lambda m: "Mc" + m[1].upper(), brand.title())
 
 
-def models(body, brand, url):
+def models(body, brand, url, index_label=""):
     try:
         tree = html.fromstring(body.decode("utf-8"))
     except (UnicodeError, etree.ParserError):
@@ -67,12 +73,7 @@ def models(body, brand, url):
         ):
             raise ValueError("unrecognized_page")
         rows.append((name, ids[0] if ids else None))
-    heading = content(headings[0])
-    display = (
-        heading
-        if not heading.isupper() and not heading.islower()
-        else display_name(brand)
-    )
+    display = display_name(brand, index_label)
     return display, rows or [(None, None)]
 
 
@@ -98,30 +99,42 @@ def refresh(db, root, request, receipt=None):
 
     def read(url, parse):
         if url in state and (root / (state[url]["sha256"] + ".gz")).is_file():
-            body = archive.read_body(root, state[url]["sha256"])
-            result = parse(body)
-        else:
-            body, record = request(url)
-            result = parse(body)
-            state[url] = {key: record[key] for key in ("sha256", "observed_at")}
-            archive.atomic(checkpoint, json.dumps(state).encode())
+            digest = state[url]["sha256"]
+            try:
+                body = archive.read_body(root, digest)
+            except ValueError as exc:
+                if str(exc) != "archive_integrity":
+                    raise
+                (root / (digest + ".gz")).unlink()
+                del state[url]
+                archive.atomic(checkpoint, json.dumps(state).encode())
+            else:
+                return parse(body)
+        body, record = request(url)
+        result = parse(body)
+        state[url] = {key: record[key] for key in ("sha256", "observed_at")}
+        archive.atomic(checkpoint, json.dumps(state).encode())
         return result
 
-    brands = read(segments.INDEX, segments.brand_index)
+    brands = read(segments.INDEX, segments.brand_directory)
     entries = {}
-    for brand, search_url in brands.items():
+    for brand, (search_url, index_label) in brands.items():
         slug = PurePosixPath(search_url).stem
         url = BASE + slug + ".html"
         try:
-            display, models_found = read(url, partial(models, brand=brand, url=url))
+            display, models_found = read(
+                url, partial(models, brand=brand, url=url, index_label=index_label)
+            )
         except ValueError as exc:
-            if str(exc) not in {"http_error", "unrecognized_page"}:
+            if str(exc) not in {"http_error", "server_error", "unrecognized_page"}:
                 raise
             failed.append(brand)
+            if len(failed) * 20 > len(brands):
+                raise ValueError("too_many_failed_brands")
             entries[brand] = [
                 (
                     brand,
-                    display_name(brand),
+                    display_name(brand, index_label),
                     None,
                     slug,
                     None,
@@ -133,8 +146,6 @@ def refresh(db, root, request, receipt=None):
             (brand, display, model, slug, model_id, state[url]["observed_at"])
             for model, model_id in models_found
         ]
-    if len(failed) * 20 > len(brands):
-        raise ValueError("too_many_failed_brands")
     with db, db.cursor() as cur:
         cur.execute("SELECT * FROM aw_leparking.clear_taxonomy(%s::text[])", (failed,))
         previous: dict[str, list] = {}

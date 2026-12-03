@@ -104,11 +104,37 @@ class DirectoryEvidence(unittest.TestCase):
             )
 
     def test_display(self):
+        fixture = Path(__file__).parent / "fixtures/taxonomy/index.html"
+        directory = taxonomy.segments.brand_directory(fixture.read_bytes())
         self.assertEqual(
-            taxonomy.models(page(0).replace(b"AUDI", b"AuDi"), "AUDI", URL)[0], "AuDi"
+            [label for _, label in directory.values()],
+            ["AUDI", "KTM", "LAND ROVER", "MC LAREN"],
         )
-        for acronym in ("BMW", "MG", "DS", "GMC"):
-            self.assertEqual(taxonomy.display_name(acronym), acronym)
+        self.assertEqual(taxonomy.display_name(directory["MC LAREN"][1]), "McLaren")
+        for expected in (
+            "KTM",
+            "NSU",
+            "BMW",
+            "MG",
+            "DS",
+            "GMC",
+            "AMC",
+            "TVR",
+            "BYD",
+            "MAN",
+            "DAF",
+            "McLaren",
+            "Mercedes-Benz",
+            "Land Rover",
+            "Alfa Romeo",
+            "Rolls-Royce",
+            "Ssangyong",
+            "Audi",
+            "Volvo",
+            "Ford",
+        ):
+            with self.subTest(expected=expected):
+                self.assertEqual(taxonomy.display_name(expected.upper()), expected)
 
     def test_expired_checkpoint(self):
         with TemporaryDirectory() as tmp:
@@ -123,6 +149,33 @@ class DirectoryEvidence(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "blocked"):
                 taxonomy.refresh(None, root, request)
+
+    def test_damaged_checkpoint_refetches_and_repairs_blob(self):
+        import json
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            index = taxonomy.segments.INDEX
+            requested = []
+
+            def request(url):
+                requested.append(url)
+                if url != index:
+                    raise ValueError("blocked")
+                body = b'<a href="modeles/audi.html">AUDI</a>'
+                return body, archive.capture(root, str(uuid4()), body, url, 200, 0)
+
+            with self.assertRaisesRegex(ValueError, "blocked"):
+                taxonomy.refresh(None, root, request)
+            digest = json.loads((root / "taxonomy.checkpoint").read_bytes())[index][
+                "sha256"
+            ]
+            (root / (digest + ".gz")).write_bytes(b"damaged")
+            for _ in range(2):
+                with self.assertRaisesRegex(ValueError, "blocked"):
+                    taxonomy.refresh(None, root, request)
+            self.assertEqual(requested, [index, URL, index, URL, URL])
+            self.assertIn(b"AUDI", archive.read_body(root, digest))
 
     def test_cli_wiring(self):
         import json
@@ -187,6 +240,8 @@ class Publication(unittest.TestCase):
         self.reader = connect("af_rust_export_reader")
         self.pages: dict[str, bytes] = {}
         self.receipt: dict = {}
+        self.errors: dict[str, str] = {}
+        self.requested: list[str] = []
         self.brands: dict[str, str] = {}
 
     def add_brand(self, slug, name, labels=LABEL):
@@ -208,6 +263,9 @@ class Publication(unittest.TestCase):
         )
 
         def request(url):
+            self.requested.append(url)
+            if url in self.errors:
+                raise ValueError(self.errors[url])
             if url not in self.pages:
                 raise ValueError("http_error")
             body = self.pages[url]
@@ -262,3 +320,37 @@ class Publication(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "blocked"):
             self.publish()
         self.assertEqual(self.snapshot(), before)
+
+    def test_server_failure_budget_and_resume(self):
+        for i in range(20):
+            self.add_brand(f"brand-{i}", f"Brand {i}")
+        urls = [taxonomy.BASE + slug + ".html" for slug in self.brands]
+        self.errors[urls[1]] = "server_error"
+        self.publish()
+        original = self.snapshot()
+        self.assertEqual(len(original), 20)
+        self.assertEqual(self.receipt["failed_brands"], ["BRAND 1"])
+        self.assertIn(("BRAND 1", "Brand 1", None), [row[:3] for row in original])
+        for error in ("server_error", "http_error", "unrecognized_page"):
+            self.requested.clear()
+            self.errors[urls[2]] = error
+            with self.assertRaisesRegex(ValueError, "too_many_failed_brands"):
+                self.publish()
+            expected = (
+                [taxonomy.segments.INDEX, urls[0]] if error == "server_error" else []
+            ) + urls[1:3]
+            self.assertEqual(self.requested, expected)
+            self.assertEqual(self.snapshot(), original)
+        self.errors.clear()
+        self.requested.clear()
+        self.publish()
+        self.assertEqual(self.requested, urls[1:])
+        self.assertEqual(self.receipt["failed_brands"], [])
+        self.assertEqual(len(self.snapshot()), 20)
+        self.assertTrue(all(row[2] == "A4 AVANT" for row in self.snapshot()))
+
+    def test_index_display_precedes_heading(self):
+        self.add_brand("audi", "AuDi")
+        self.pages[URL] = page(0)
+        self.publish()
+        self.assertEqual(self.snapshot()[0][:3], ("AUDI", "AuDi", None))

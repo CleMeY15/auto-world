@@ -114,26 +114,32 @@ PRIORITY = (
 )
 
 
-def brand_index(body):
+def brand_directory(body):
     try:
         tree = html.fromstring(body.decode("utf-8", "replace"))
     except etree.ParserError:
         raise ValueError("unrecognized_page") from None
-    brands: dict[str, str] = {}
+    brands: dict[str, tuple[str, str]] = {}
     for link in tree.xpath('//a[starts-with(@href,"modeles/")]'):
         match = re.fullmatch(
             r"modeles/([a-z0-9]+(?:-[a-z0-9]+)*)\.html", link.get("href")
         )
         if not match:
             raise ValueError("unrecognized_page")
-        name = content(link).upper()
+        label = content(link)
+        name = label.upper()
         url = ROOT + match[1] + ".html"
-        if not name or (name in brands and brands[name] != url):
+        if not name or (name in brands and brands[name][0] != url):
             raise ValueError("unrecognized_page")
-        brands[name] = url
+        if name not in brands or (not label.isupper() and not label.islower()):
+            brands[name] = (url, label)
     if not brands:
         raise ValueError("blocked" if CHALLENGE.search(body) else "unrecognized_page")
     return brands
+
+
+def brand_index(body):
+    return {name: url for name, (url, _) in brand_directory(body).items()}
 
 
 def resolve_brand(tree, brand):
