@@ -116,7 +116,7 @@ Authority failure cancels active work, denies new effects and initiates bounded 
 
 ## 2026-10-11 addendum — scanner correction and generation 5 boundary
 
-Current-audit run38176358212 failed at `SCANNER_CONTROLS / scanner_self_audit_blocked` before auditing the PostgreSQL image. Its original eight-role artifact is retained as failed diagnostic evidence. It supplies no complete current-audit projection, accepted P2 or authority. The fixed Go1.26.9 compiler and x/net0.60.0 closure require changed `scripts/scanner/build.mjs` and `scripts/scanner/controls.mjs`, both frozen generation4 execution pins. A current lock repair cannot be copied into generation4's installed or proposed immutable recipe.
+Current-audit run38176358212 failed at `SCANNER_CONTROLS / scanner_self_audit_blocked` before auditing the PostgreSQL image. Its original eight-role artifact is retained as failed diagnostic evidence. It supplies no complete current-audit projection, accepted P2 or authority. The fixed Go1.26.9 compiler and x/net0.60.0 closure require changed scanner build and control modules, both frozen generation4 execution pins. A current lock repair cannot be copied into generation4's installed or proposed immutable recipe.
 
 Advance the public inventory to generation5, revision1 `PENDING`, with null support/archive dates and null current evidence. Preserve the exact generation3 ACTIVE history and generation4 PENDING revision1 history; the retained generation4 constructor15 pair never passed the complete Root seal or checkpoint A and does not become an accepted revision2. A new tests-only fixture authenticates all original generation4 public inventory bytes. The new Root changes only its generation, distinct locator binding and the two scanner execution pins; its other72 pins, image, build and historical P1/P4/P5 bindings remain identical. The proposed private locator changes only its generation number, preserving every archived object and native identity. This source preparation installs no locator, recipe, maintenance input, health or scheduler duty.
 
@@ -127,7 +127,7 @@ Generation5 installation and activation require their own reviewed native preser
 ## 2026-11-16 addendum — shared archive changes and generation 6 PENDING
 
 PR 241's scanner-retention implementation changes three shared modules already in
-generation 5's immutable execution closure: `scripts/seaweed-image/archive.mjs`,
+generation 5's immutable execution closure: `archive.mjs`,
 `download-artifact-zip.mjs` and `read-artifact-zip.mjs`. Its first quality run
 43909367783 rejects the changed bytes against the original generation 5 pins.
 Behavior-compatible defaults do not make new bytes the old accepted recipe.

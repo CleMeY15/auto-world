@@ -2,36 +2,13 @@ connectors/leboncoin-spike/rust-export/producer-sale-price.patch -text -whitespa
 connectors/leboncoin-spike/rust-export/producer-vehicle-features.patch -text -whitespace
 docs/validation/attestation-canary/** -text
 docs/validation/attestation-canary/runs/** -whitespace
-docs/fixtures/attestation-canary.txt text eol=lf
-infra/scanner/patches/** -text -whitespace
-infra/scanner/materials/** -text
-infra/seaweed/*.patch -text -whitespace
-infra/seaweed/*.tsv -text
-infra/seaweed/required-tests.json -text
-infra/seaweed/DERIVATIVE-NOTICE.txt text eol=lf
 tests/fixtures/seaweed-source/upstream/** -text
-infra/seaweed-image/base-*.json -text
-infra/seaweed-image/candidate-publication-receipt.json -text
-infra/seaweed-image/candidate-remote-audit-receipt.json -text
-infra/seaweed-image/candidate-remote-runtime-receipt.json -text
-infra/seaweed-image/candidate-local-retention-receipt.json -text
-infra/seaweed-image/candidate-local-restore-receipt.json -text
 .github/workflows/*.yml text eol=lf
 *.sh text eol=lf
 *.sql text eol=lf
-tests/fixtures/scanner-official/** -text -whitespace
-infra/seaweed-image/attestation/** -text
 docs/validation/seaweed-attestation/** -text
 docs/validation/service-image-refresh/** -text
 docs/validation/service-image-audits/** -text
 docs/validation/aws-cli-refresh/** -text
-infra/postgres-image/materials/** -text
 connectors/synthetic/demo/corpus/*.json -text
-tests/fixtures/gosu-public-license/** -text
-infra/managed-images/postgres/** -text
-infra/managed-images/Dockerfile* text eol=lf
-infra/managed-images/opensearch-core/fixtures/** -text
-infra/managed-images/seaweedfs/normal-skip-sources.tsv text eol=lf
-infra/scanner/retention.json text eol=lf
-infra/scanner/scanner-retention-qualification-zip-profile-v2.json text eol=lf
 roadmap/plans/TASK-0005-scanner-retention.md text eol=lf

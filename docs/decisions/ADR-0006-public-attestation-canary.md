@@ -18,7 +18,7 @@ The reviewed diagnostic plan has SHA256 `d5fa3a181d1e24485748a7fdfdc98edd664c783
 
 `.github/workflows/attestation-canary.yml` is manual-only, has no inputs and one GitHub-hosted `ubuntu-24.04` job. It admits only main and the dedicated negative branch, rejects a rerun attempt, and has no automatic follow-up. The two-run budget is also checked against actual GitHub runs by the operator before each dispatch; workflow conditions alone cannot enforce a lifetime counter.
 
-The committed fixture is `docs/fixtures/attestation-canary.txt`, SHA256 `d8bacf5b23f03435e17bde784994c671270c6bc8b610aabe7883e304c8346663`. LF attributes keep its bytes and workflow bytes stable across Windows and Linux. The workflow checks the fixed checksum before issuance, records managed runner/gh identities and gh's actual flag interface, and executes no repository program, image or source adapter.
+The historical canary fixture had SHA256 `d8bacf5b23f03435e17bde784994c671270c6bc8b610aabe7883e304c8346663`. LF attributes keep its bytes and workflow bytes stable across Windows and Linux. The workflow checks the fixed checksum before issuance, records managed runner/gh identities and gh's actual flag interface, and executes no repository program, image or source adapter.
 
 New actions are full-commit pins, resolved directly from their official repositories on 2026-09-08:
 
