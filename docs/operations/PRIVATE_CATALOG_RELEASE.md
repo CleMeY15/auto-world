@@ -66,6 +66,8 @@ La transaction privilégiée du VPS intègre ces étapes. Son installation et la
 4. Si une phase échoue avant ce marqueur, empêcher tout trafic vers la version incomplète, restaurer le produit précédent et tous les fichiers protégés de son inventaire, retirer les fichiers absents avant l’opération, recharger systemd et rétablir exactement l’état des services précédent. Rejouer la santé et le contrôle fonctionnel propres à cette version. La reprise après interruption suit le même journal. Une restauration applicative n’efface ni la base véhicules ni les annonces ni la base des sessions.
 5. Avant le premier passage en ligne, répéter dans la pile isolée un échec de la nouvelle sonde et une interruption après l’échange de version. Vérifier la reconstruction de l’ancien état, SHA/build ID, permissions, unités, sockets, refus anonyme et résultat fonctionnel après reprise. Conserver les seuls digests, statuts et résultats. Pour étendre le jeu de fichiers du publisher, installer les dépendances hôte et vérifier la reprise sur le VPS.
 
+Pour revenir du catalogue Le Parking au produit `e052731b`, conserver les nouveaux scripts du publieur en place pendant la restauration du produit et sa recette. Une fois le catalogue précédent vérifié, restaurer éventuellement les scripts et la politique sauvegardés ensemble.
+
 Les pièces et décisions de publication sont administrées indépendamment des versions du site. Un retour arrière applicatif ne restaure jamais une autorisation retirée ou un lot exclu.
 
 

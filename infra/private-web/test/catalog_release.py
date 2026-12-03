@@ -83,6 +83,24 @@ class Acceptance(unittest.TestCase):
                              "/catalogue/favoris/lecture"} <= denied)
             return dataset
         self.assertEqual(check(), release.PARKING)
+        photo = "https://img.leparking.fr/photo.jpg"
+        anchor = f'<a href="{photo}">Photo</a>'.encode()
+        image = f'<img src="{photo}">'.encode()
+        button = f'<button data-photo-src="{photo}">Photo</button>'.encode()
+        for url, accepted, rejected in ((source, (anchor,), (image, button)), (None, (image, button), (anchor,))):
+            sample = {**row, "detail_url": url, "images": [photo]}
+            results = page if url else page.replace(source.encode(), b"/catalogue")
+            base = detail if url else detail.replace(source.encode(), b"/catalogue")
+            for ref in (*accepted, *rejected, b""):
+                with self.subTest(url=url, ref=ref):
+                    case = dict(row=sample, items=[sample], results=results, detail=base + ref)
+                    if ref in accepted:
+                        self.assertEqual(check(**case), release.PARKING)
+                    else:
+                        with self.assertRaises(release.Rejected):
+                            check(**case)
+        with self.assertRaises(release.Rejected):
+            check(results=page.replace(source.encode(), b"/catalogue"))
         for url, valid in json.loads((Path(__file__).resolve().parents[3] / "apps/web/test/fixtures/parking-urls.json").read_text()):
             sample = {**row, "detail_url": url, "images": ["https://img.leparking.fr/a/../b", "https://img.leparking.fr/%2e/a"]}
             replacement = (url if valid else "/catalogue").encode()

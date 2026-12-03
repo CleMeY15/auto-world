@@ -115,7 +115,7 @@ def accept(reader_get, site_get):
     row = rows[0]
     identifier = row.get("source_listing_id")
     if parking:
-        require(valid_parking_row(row), "Identifiant ou lien Le Parking invalide.")
+        require(valid_parking_row(row), "Identifiant Le Parking invalide")
         listing = reader(endpoint + "/" + identifier)
         require(listing == row, "La fiche Le Parking diffère de la liste.")
         source = row["detail_url"] if valid_parking_url(row) else None

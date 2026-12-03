@@ -77,10 +77,11 @@ export function PhotoGallery({ photos, label, linkPhotos = true, source = "Lebon
         <Button variant="secondary" aria-disabled={index + 1 === photos.length}
           onClick={() => move(1)}>Suivante</Button>
       </div>}
-      {!linkPhotos && photos.length > 1 && photos.map((photo, position) =>
-        <button key={position} data-photo-src={photo} aria-pressed={index === position} onClick={() => setIndex(position)}>
+      {!linkPhotos && photos.length > 1 && <div role="group" aria-label="Choisir une photo" className="catalogue-photo-controls">
+        {photos.map((photo, position) => <Button key={photo} variant="secondary" data-photo-src={photo} aria-pressed={index === position} onClick={() => setIndex(position)}>
           Photo {position + 1} sur {photos.length}
-        </button>)}
+        </Button>)}
+      </div>}
     </figure>
   </div>;
 }

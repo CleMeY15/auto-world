@@ -109,7 +109,8 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const criteria = await searchParams;
   const showLeboncoin = leboncoinCatalogueEnabled();
   if (!showLeboncoin && criteria.source !== undefined && criteria.source !== "leparking") redirect("/catalogue");
-  if (!showLeboncoin && typeof criteria.after === "string" && /^\d+$/.test(criteria.after)) redirect("/catalogue");
+  if (!showLeboncoin && criteria.after !== undefined &&
+      (typeof criteria.after !== "string" || !/lp-[A-Z0-9]{8}$/.test(criteria.after))) redirect("/catalogue");
   const window = pageWindow(showLeboncoin ? criteria : { ...criteria, source: "leparking" });
   if (!window) notFound();
   return <>
