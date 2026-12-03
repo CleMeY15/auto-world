@@ -82,6 +82,12 @@ export async function checkSharedComparison({ page, browser, viewport, size, bas
     await expect(table.getByRole("columnheader")).toHaveText(senderIds.map(id => new RegExp("N° " + id + "$")));
     await expect(table.locator(`td[headers='ad-${changedItem.source_listing_id} priceMinor']`)).toHaveText(/12\s345,67\s€/);
     assert.deepEqual(bodies, [{ scope: recipientScope, ids: senderIds, compare: true }, { scope: recipientScope, ids: [] }]);
+    const sourceLink = table.locator("[data-comparison-source]").first();
+    await sourceLink.focus();
+    await tab.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("blur")));
+    await expect(sourceLink).toHaveCount(0);
+    await tab.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("focus")));
+    await expect(sourceLink).toBeFocused();
     await inspect(tab, "chromium-" + size + "-received");
     if (size === "mobile") {
       const plain = await browser.newPage({ viewport, javaScriptEnabled: false });

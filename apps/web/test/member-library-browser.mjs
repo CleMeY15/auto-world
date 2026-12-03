@@ -67,7 +67,9 @@ async function searches(page) {
     }, {once: true});
   }, {capture: true, once: true}));
   await trigger.press("Enter");
-  const elapsed = Number.parseFloat(await trigger.getAttribute("data-open-ms"));
+  const measured = await trigger.getAttribute("data-open-ms");
+  assert.notEqual(measured, null, engine + " : la mesure d’ouverture du dialogue est absente");
+  const elapsed = Number.parseFloat(measured);
   assert.ok(elapsed < 100);
   console.log(engine, "dialog open ms", elapsed);
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -88,7 +90,27 @@ try {
       assert.equal(refusal.status(), expected);
       assert.match(refusal.headers()["cache-control"], /no-store/);
     }
-    await session("A2");
+    const second = await session("A2");
+    await a.goto("/catalogue?source=leparking");
+    await favorite(a).click();
+    await expect(favorite(a)).toHaveAttribute("aria-pressed", "true");
+    await searches(a);
+    await a.getByLabel("Nom de la recherche appliquée").fill("Offres Le Parking");
+    await a.getByRole("button", { name: "Enregistrer la recherche" }).click();
+    await expect(a.getByRole("button", {name:"Rouvrir · Offres Le Parking"})).toBeVisible();
+    await second.goto("/catalogue/favoris");
+    await expect(second.getByRole("list", {name:"Favoris"})).toContainText("Renault Zoé");
+    await second.goto("/catalogue");
+    await searches(second);
+    await second.getByRole("button", {name:"Rouvrir · Offres Le Parking"}).click();
+    await expect(second).toHaveURL(/source=leparking$/);
+    await expect(favorite(second)).toHaveAttribute("aria-pressed", "true");
+    await favorite(second).click();
+    await expect(favorite(second)).toHaveAttribute("aria-pressed", "false");
+    await searches(second);
+    await second.getByRole("button", {name:"Retirer · Offres Le Parking"}).click();
+    await expect(second.getByText("Aucune recherche enregistrée.")).toBeVisible();
+    await a.goto("/catalogue?brand=Peugeot");
     await session("B");
     await a.bringToFront();
     await favorite(a).click();
@@ -255,6 +277,15 @@ try {
     assert.equal(await first.evaluate(() => globalThis.document.documentElement.style.visibility), "hidden");
     await first.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("focus")));
     await expect(table).toBeVisible();
+    await first.context().setOffline(true);
+    await first.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("blur")));
+    await expect(table).not.toBeVisible();
+    await first.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("focus")));
+    await expect(first.getByRole("status").filter({hasText:"Hors ligne / reprise impossible"}).first()).toBeVisible();
+    await expect(first.getByText(/Session impossible à vérifier/).first()).toBeVisible();
+    assert.equal(await first.evaluate(() => globalThis.memberResumeMarker), true);
+    await first.context().setOffline(false);
+    await expect(table).toBeVisible();
     assert.equal(await first.evaluate(() => globalThis.memberResumeMarker), true);
     await first.getByRole("button", {name:"Retour aux résultats"}).click();
     await expect(choices.nth(0)).toBeChecked();
@@ -314,6 +345,14 @@ try {
     await first.evaluate(() => globalThis.dispatchEvent(new globalThis.Event("focus")));
     await expect(favorite(first)).toBeEnabled();
     assert.ok(scopes.get(first) === scopes.get(b), "Resumed document must use the current session scope");
+    if (engine === "webkit" && size === "mobile") {
+      const responses = await Promise.all(Array.from({length: 32}, () =>
+        first.context().request.post("/acces/collection/modifier", {data: {}})));
+      assert.ok(responses.some(response => response.status() === 429), "nginx doit limiter les mutations");
+      assert.equal((await first.context().request.get("/acces/collection", {
+        headers: {"X-Aw-Expected-Scope": scopes.get(first)},
+      })).status(), 200);
+    }
   }
   console.log(engine, size, phase, "PASS");
 } finally { await browser.close(); }

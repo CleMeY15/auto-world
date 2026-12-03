@@ -4,7 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { Button } from "@auto-world/design-system";
 import { sessionMatches } from "../../catalogue/session-receipt";
 import { useFavorites } from "./favorites";
-import { Comparison } from "./favoris/comparison";
+import { listingReference } from "../../catalogue/listing-id";
+import { Comparison, useComparisonPosition } from "./favoris/comparison";
 import "./direct-comparison.css";
 
 type Selection = { ids: string[]; ready: boolean; pending: boolean; toggle: (id: string) => void };
@@ -24,10 +25,7 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
   const [error, setError] = useState("");
   const [suspended, setSuspended] = useState(false);
   const surface = useRef<HTMLDivElement>(null);
-  const resumePosition = useRef<{
-    x: number; y: number; active: HTMLElement | null; sourceId?: string;
-    regionFocused: boolean; horizontal: number;
-  } | null>(null);
+  const { rememberPosition, restorePosition } = useComparisonPosition(surface);
   const [discarded, setDiscarded] = useState(false);
   const trigger = useRef<HTMLDivElement>(null);
   const position = useRef<number | null>(null);
@@ -35,39 +33,13 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
   const epoch = useRef({ value: 0 });
   const busy = useRef(false);
   const invalidate = useCallback(() => { invalidated.current = true; setDiscarded(true); }, []);
-  const restorePosition = useCallback((available: boolean) => {
-    const saved = resumePosition.current;
-    const root = surface.current;
-    if (!saved || !root) return;
-    resumePosition.current = null;
-    if (!available) {
-      root.querySelector<HTMLElement>("#favorite-comparison-title")?.focus({ preventScroll: true });
-      window.scrollTo({ top: 0, behavior: "instant" });
-      return;
-    }
-    const region = root.querySelector<HTMLElement>(".favorite-comparison-scroll");
-    const active = saved.active?.isConnected ? saved.active : saved.sourceId
-      ? [...root.querySelectorAll<HTMLElement>("[data-comparison-source]")].find(node => node.dataset.comparisonSource === saved.sourceId)
-      : saved.regionFocused ? region : null;
-    active?.focus({ preventScroll: true });
-    if (region) region.scrollLeft = saved.horizontal;
-    window.scrollTo({ left: saved.x, top: saved.y, behavior: "instant" });
-  }, []);
   useEffect(() => {
     const generation = epoch.current;
     let active = true;
     let needsConfirmation = false;
     let windowBlurred = false;
     function pause() {
-      if (!resumePosition.current && surface.current) {
-        const active = document.activeElement instanceof HTMLElement && surface.current.contains(document.activeElement)
-          ? document.activeElement : null;
-        const region = surface.current.querySelector<HTMLElement>(".favorite-comparison-scroll");
-        resumePosition.current = {
-          x: window.scrollX, y: window.scrollY, active, sourceId: active?.dataset.comparisonSource,
-          regionFocused: active === region, horizontal: region?.scrollLeft ?? 0,
-        };
-      }
+      rememberPosition();
       if (surface.current) surface.current.hidden = true;
       generation.value++;
       needsConfirmation = true;
@@ -99,6 +71,8 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
       }
     };
     document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("online", resume);
+    window.addEventListener("aw-member-retry", resume);
     window.addEventListener("blur", blur);
     window.addEventListener("focus", focus);
     window.addEventListener("pagehide", pause);
@@ -106,12 +80,14 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
     return () => {
       active = false; generation.value++;
       document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("online", resume);
+      window.removeEventListener("aw-member-retry", resume);
       window.removeEventListener("blur", blur);
       window.removeEventListener("focus", focus);
       window.removeEventListener("pagehide", pause);
       window.removeEventListener("pageshow", restore);
     };
-  }, [scope]);
+  }, [scope, rememberPosition]);
   useLayoutEffect(() => {
     if (!suspended && !comparison) restorePosition(true);
   }, [suspended, comparison, restorePosition]);
@@ -151,7 +127,7 @@ export function DirectComparison({ children, tools }: { children: ReactNode; too
     });
   }
   return <Context.Provider value={{ ids, ready: ready && Boolean(scope) && !suspended, pending, toggle }}>
-    {suspended && <div role="status">{error || "Vérification de la session…"}
+    {suspended && <div role="status" style={error ? { visibility: "visible" } : undefined}>{error || "Vérification de la session…"}
       {error && <Button variant="secondary" onClick={() => window.location.reload()}>Recharger les résultats</Button>}</div>}
     <div ref={surface} hidden={suspended}>
     {!discarded && <div hidden={Boolean(comparison)}>
@@ -185,7 +161,7 @@ export function DirectComparisonChoice({ id, label }: { id: string; label: strin
   if (!selection) return null;
   const checked = selection.ids.includes(id);
   return <label className="catalogue-check-filter direct-choice"><input type="checkbox" checked={checked}
-    aria-label={`Comparer · ${label} · N° ${id}`} aria-describedby="direct-selection-help"
+    aria-label={`Comparer · ${label} · ${listingReference(id)}`} aria-describedby="direct-selection-help"
     disabled={!selection.ready || selection.pending || (selection.ids.length >= 3 && !checked)}
     onChange={() => selection.toggle(id)} />Comparer</label>;
 }

@@ -36,7 +36,7 @@ def criteria_valid(value):
         if not raw:
             return False
         if key == "q":
-            if len(raw) > 80 or raw != trimmed(raw) or any(unicodedata.category(c) == "Cc" for c in raw):
+            if re.search(r"[\u202a-\u202e\u2066-\u2069]", raw) or len(raw) > 80 or raw != trimmed(raw) or any(unicodedata.category(c) == "Cc" for c in raw):
                 return False
         elif key == "source":
             if raw != "leparking":

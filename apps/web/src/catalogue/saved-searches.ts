@@ -9,6 +9,7 @@ export type SavedSearch = { name: string; criteria: string };
 export function appliedSearch(params: URLSearchParams): SavedSearch | null {
   const query: Record<string, string> = Object.create(null);
   for (const [key, value] of params) {
+    if (key === "q" && /[\u202a-\u202e\u2066-\u2069]/u.test(value)) return null;
     if (Object.hasOwn(query, key)) return null;
     query[key] = value;
   }

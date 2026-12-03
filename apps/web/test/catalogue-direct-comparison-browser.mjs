@@ -119,7 +119,7 @@ export async function checkDirectComparison({ page, base, inspect, name, firstSc
     await expect(table).toContainText("Non renseignée");
     await expect(table).toContainText("Observée le 29 nov. 2026");
     await expect(table).toContainText("Exportée le 22 nov. 2026");
-    const sources = table.getByRole("link", { name: /Voir l’offre source/ });
+    const sources = table.getByRole("link", { name: /Voir sur Leboncoin/ });
     for (let i = 0; i < 3; i++) {
       await expect(sources.nth(i)).toHaveAttribute("href", items[i].source_url);
       await expect(sources.nth(i)).toHaveAttribute("rel", "noopener noreferrer");
