@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Banner, Button, Skeleton } from "@auto-world/design-system";
+import { listingReference } from "../../../catalogue/listing-id";
 import type { ComparedFavorite } from "../../../catalogue/favorites";
 import { MemberLink } from "../member-link";
 import { formatKm } from "../format";
@@ -20,7 +21,7 @@ function publishedValue(item: ComparedFavorite, field: typeof fields[number][1])
 function ComparisonTable({ items }: { items: ComparedFavorite[] }) {
   return <table className="favorite-comparison" aria-label="Caractéristiques publiées">
     <thead><tr>{items.map(item => <th scope="col" id={`ad-${item.id}`} key={item.id}>
-      {item.label}<small>N° {item.id}</small></th>)}</tr></thead>
+      {item.label}<small>{listingReference(item.id)}</small></th>)}</tr></thead>
     {fields.map(([label, key]) => {
       const values = items.map(item => item[key]);
       const incomplete = values.includes(null);

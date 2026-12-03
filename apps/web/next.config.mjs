@@ -26,11 +26,23 @@ export default {
         { key: "Content-Security-Policy", value: "img-src 'self' https://img.leboncoin.fr/api/v1/lbcpb1/images/" },
       ],
     }, {
+      source: "/catalogue/:path*",
+      has: [{ type: "query", key: "source", value: "leparking" }],
+      headers: [{ key: "Content-Security-Policy", value: "img-src 'self' https://cloud.leparking.fr https://img.leparking.fr" }],
+    }, {
       source: "/carte-grise",
       headers: [{ key: "X-DNS-Prefetch-Control", value: "off" }],
     }, {
       source: "/importation",
       headers: [{ key: "X-DNS-Prefetch-Control", value: "off" }],
+    }, {
+      // TASK-0209: the pasted listing never leaves the page. No outbound fetch, form post or remote image.
+      source: "/analyser",
+      headers: [
+        { key: "X-DNS-Prefetch-Control", value: "off" },
+        { key: "Referrer-Policy", value: "no-referrer" },
+        { key: "Content-Security-Policy", value: "connect-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'" },
+      ],
     }, {
       source: "/historique-vehicule",
       headers: [{ key: "X-DNS-Prefetch-Control", value: "off" }],

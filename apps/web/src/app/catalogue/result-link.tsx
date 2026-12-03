@@ -3,7 +3,7 @@
 import { useCallback, useEffect, type ComponentProps, type SyntheticEvent } from "react";
 import { resultHref } from "../../catalogue/result-page";
 
-const focusFragment = /^#annonce-consultee-([1-9][0-9]{0,19})(#.*)?$/u;
+const focusFragment = /^#annonce-consultee-([1-9][0-9]{0,19}|lp-[A-Z0-9]{8})(#.*)?$/u;
 
 // Consume the transient focus fragment even when the returning list is empty.
 export function RestoreResultFocus() {

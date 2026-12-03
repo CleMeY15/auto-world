@@ -1,5 +1,5 @@
 import { readOfferHistory } from "./offer-price-history.ts";
-import { isListingId } from "./listing-id.ts";
+import { isListingId, isParkingId } from "./listing-id.ts";
 export { isListingId } from "./listing-id.ts";
 import http from "node:http";
 import { privateCatalogEnabled } from "./mode.ts";
@@ -9,6 +9,15 @@ export { maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, typ
 
 export interface Publication {
   offerPriceHistory?: true;
+  parking?: {
+    facts: [string, string][];
+    dates: [string, string][];
+    location: string;
+    seller: string | null;
+    sponsored: boolean;
+    oldPrice: number | null;
+    detailUrl: string | null;
+  };
   id: string;
   label: string;
   sourceUrl: string;
@@ -66,9 +75,43 @@ function flagOrNull(value: unknown) {
   if (typeof value !== "boolean") throw new Error("catalog_feature_invalid");
   return value;
 }
+export function parkingPublication(row: unknown): Publication {
+  if (!object(row) || !isParkingId(row.source_listing_id)
+      || !["L", "D", "T"].some(kind => row.original_url === `https://www.leparking.fr/tools/${String(row.source_listing_id).slice(3)}/0/${kind}/P.html`)
+      || typeof row.observed_at !== "string" || !Number.isFinite(Date.parse(row.observed_at))
+      || !numberOrNull(row.price_amount_minor) || !numberOrNull(row.old_price_minor)
+      || !numberOrNull(row.year) || !numberOrNull(row.mileage_km)
+      || !Array.isArray(row.images) || row.images.length > 200) throw new Error("parking_publication_invalid");
+  function label(value: unknown) {
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  }
+  const photos = row.images.filter((url): url is string => typeof url === "string"
+    && /^https:\/\/(?:cloud|img)\.leparking\.fr\/[A-Za-z0-9_./%~-]+$/u.test(url) && !/(?:^|\/)(?:\.|%2e){2}(?:\/|$)/iu.test(url));
+  const detailUrl = typeof row.detail_url === "string" && /^https:\/\/(?:www\.)?leparking\.fr\/voiture-occasion-detail\/(?:[\p{L}\p{N}_'~-]+\/+)+[A-Z0-9]{8}\.html$/u.test(row.detail_url)
+    && row.detail_url.endsWith("/" + row.source_listing_id.slice(3) + ".html") ? row.detail_url : null;
+  const facts: [string, string][] = [];
+  for (const [heading, value] of Object.entries({ Marque: row.brand, Modèle: row.model, Version: row.version,
+    Énergie: row.fuel, "Boîte de vitesses": row.gearbox, Couleur: row.color, Catégorie: row.body,
+    Motorisation: row.engine, Pays: row.country_name || row.country, Région: row.region,
+    "Code postal": row.postal_code, "Type de vendeur": row.seller_type,
+    "Site du vendeur": row.seller_site })) {
+    const text = label(value);
+    if (text) facts.push([heading, text]);
+  }
+  const dates: [string, string][] = [];
+  for (const [heading, value] of Object.entries({ "Première observation": row.first_seen, "Date de publication": row.published_on })) {
+    if (typeof value === "string" && Number.isFinite(Date.parse(value))) dates.push([heading, value]);
+  }
+  const features: Publication["features"] = Object.fromEntries(optionKeys.flatMap(key => label(row[key]) ? [[key, label(row[key])]] : []));
+  return { id: row.source_listing_id, label: label(row.title) || [row.brand,row.model,row.version].map(label).filter(Boolean).join(" ") || "Annonce Le Parking",
+    sourceUrl: String(row.original_url), observedAt: row.observed_at, dateKind: "source_capture", year: row.year,
+    km: row.mileage_km, price: row.price_amount_minor, photos, features, doors: null, seats: null,
+    firstOwner: null, inspectionValid: null, serviceBook: null,
+    parking: { facts, dates, location: [row.postal_code, row.region, row.country_name || row.country].map(label).filter(Boolean).join(" · "), seller: label(row.seller_site), sponsored: row.sponsored === true, oldPrice: row.old_price_minor, detailUrl } };
+}
 export function readPublication(value: unknown): Publication {
   if (!object(value) || !isListingId(value.source_listing_id)
-    || value.source_label !== "Leboncoin"
+    || isParkingId(value.source_listing_id) || value.source_label !== "Leboncoin"
     || value.source_url !== `https://www.leboncoin.fr/ad/voitures/${value.source_listing_id}`
     || typeof value.observed_at !== "string" || !Number.isFinite(Date.parse(value.observed_at))
     || (value.observed_at_kind !== undefined && value.observed_at_kind !== "source_capture" && value.observed_at_kind !== "file_export")
@@ -86,14 +129,30 @@ export function readPublication(value: unknown): Publication {
     doors: countOrNull(value.doors), seats: countOrNull(value.seats), firstOwner: flagOrNull(value.firstOwner),
     inspectionValid: flagOrNull(value.inspectionValid), serviceBook: flagOrNull(value.serviceBook) };
 }
-async function fetchReader(path: string) {
+let presence: { expires: number; result: Promise<boolean> } | undefined;
+
+export async function parkingPresent() {
+  if (!privateCatalogEnabled()) return false;
+  const now = Date.now();
+  if (presence && now < presence.expires) return presence.result;
+  const result = fetchReader("/internal/leparking/presence", 150)
+    .then(payload => object(payload) && payload.present === true)
+    .catch(error => {
+      if (presence?.result === result) presence = undefined;
+      throw error;
+    });
+  presence = { result, expires: now + 30_000 };
+  return result;
+}
+
+async function fetchReader(path: string, timeout = 6000) {
   if (!privateCatalogEnabled()) throw new Error("catalog_disabled");
   const response = await new Promise<http.IncomingMessage>((resolve, reject) => {
     http.get({
       socketPath: readerSocket,
       path,
       headers: { Host: "localhost", Accept: "application/json" },
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(timeout),
     }, resolve).once("error", reject);
   });
   try {
@@ -129,17 +188,18 @@ function cursorForLastItem(item: Publication, order: CatalogSort) {
 export async function fetchList(window: PageWindow) {
   const query = windowQuery(window);
   query.set("limit", String(window.limit));
-  const page = await fetchReader(`/internal/catalog?${query}`);
-  if (!object(page) || page.dataset !== "autoworld/leboncoin" || !Array.isArray(page.items) || page.items.length > window.limit
-    || !Array.isArray(page.brands) || page.brands.length > 256 || !page.brands.every(isBrandLabel)) {
+  query.delete("source");
+  const page = await fetchReader(`/internal/${window.source ?? "catalog"}?${query}`);
+  if (!object(page) || page.dataset !== (window.source ? "autoworld/leparking" : "autoworld/leboncoin") || !Array.isArray(page.items) || page.items.length > window.limit
+    || !Array.isArray(page.brands) || (!window.source && page.brands.length > 256) || !page.brands.every(isBrandLabel)) {
     throw new Error("catalog_page_invalid");
   }
   const modelMap = page.modelsByBrand;
   const options = page.filterOptions;
   if (!object(modelMap) || Object.keys(modelMap).length !== page.brands.length || !object(options)
-    || !page.brands.every(brand => Object.hasOwn(modelMap, brand) && validChoices(modelMap[brand]))
-    || !optionKeys.every(key => validChoices(options[key]))) throw new Error("catalog_filters_invalid");
-  const items = page.items.map(readPublication);
+    || !page.brands.every(brand => Object.hasOwn(modelMap, brand) && validChoices(modelMap[brand], Boolean(window.source)))
+    || !optionKeys.every(key => validChoices(options[key], Boolean(window.source)))) throw new Error("catalog_filters_invalid");
+  const items = page.items.map(window.source ? parkingPublication : readPublication);
   const order = window.sort ?? "default";
   const ids = new Set<string>();
   let previous = window.after ?? "";
@@ -155,20 +215,20 @@ export async function fetchList(window: PageWindow) {
   return { dataset: page.dataset, items, next: page.next_cursor, brands: page.brands,
     modelsByBrand: modelMap as Readonly<Record<string, readonly string[]>>, filterOptions: options as FilterOptions };
 }
-function validChoices(values: unknown): values is string[] {
-  return Array.isArray(values) && values.length <= 256 && values.every(isFilterLabel) && new Set(values).size === values.length;
+function validChoices(values: unknown, parking: boolean): values is string[] {
+  return Array.isArray(values) && (parking || values.length <= 256) && values.every(isFilterLabel) && new Set(values).size === values.length;
 }
 export async function fetchDetail(id: string) {
   if (!isListingId(id)) throw new Error("catalog_id_invalid");
-  const payload = await fetchReader(`/internal/catalog/${id}`);
+  const payload = await fetchReader(`/internal/${isParkingId(id) ? "leparking" : "catalog"}/${id}`);
   if (payload === undefined) return null;
-  const item = readPublication(payload);
+  const item = isParkingId(id) ? parkingPublication(payload) : readPublication(payload);
   if (item.id !== id) throw new Error("catalog_id_mismatch");
   return item;
 }
 
 export async function fetchOfferHistory(id: string) {
-  if (!isListingId(id)) throw new Error("catalog_id_invalid");
+  if (!isListingId(id) || isParkingId(id)) throw new Error("catalog_id_invalid");
   const payload = await fetchReader(`/internal/catalog/${id}/price-history`);
   return payload === undefined ? null : readOfferHistory(payload, id);
 }

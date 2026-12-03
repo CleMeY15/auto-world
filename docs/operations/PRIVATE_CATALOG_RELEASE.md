@@ -87,3 +87,93 @@ Pour qualifier le premier frontal qui transmet la portée des favoris, utiliser 
 Sur une recherche filtrée et triée, suivre deux pages, ouvrir une fiche, revenir aux résultats puis remonter deux pages au clavier. Contrôler le retour depuis une dernière page devenue vide. Sans JavaScript, le lien du squelette ouvre la version HTML complète. La page précédente est disponible dans la limite des huit derniers départs portés par l’URL. Les anciens liens directs permettent de revenir au début. Le lecteur reçoit uniquement la fenêtre active et revérifie les lots à chaque lecture.
 
 La qualification locale utilise des fixtures. La recette hébergée relève de la procédure de publication existante. Les compteurs HTTP de statut et de durée suffisent pour ce parcours. La restauration utilise la révision intégrée précédente, sans migration. Pour rouvrir un lien de cette version après restauration, retirer les paramètres web `trail` et `html` en conservant les critères et `after`.
+
+## TASK-0213 · Activation privée de Le Parking
+
+1. Faire relire la révision de la PR et son registre privé par le pilote. Le propriétaire fusionne dans `main`. Relever le SHA fusionné et le SHA/build actuellement servi avec `autofind-release status`. Pour **ce SHA de main**, vérifier la réussite de `ci.yml`, `tooling-compatibility.yml` et `prototype-web.yml` avec `gh run list --branch main --commit "$sha" --json workflowName,status,conclusion,url`. Le pilote confirme que la fenêtre de la politique est encore ouverte. La vue doit déjà fournir le contrat enrichi de TASK-0212.
+2. Terminer la [mise en place du minuteur horaire](#migration-004-et-surveillance) avant cette étape. Sur la base `autoworld`, le propriétaire SQL du schéma et de la vue exécute la transaction ci-dessous. Aucun droit sur les tables, aucun nouveau fichier dans `/etc`, aucune installation root ni modification du publisher. Les trois fichiers de publication Leboncoin existants gardent leur cycle indépendant.
+
+   ```sql
+   BEGIN;
+   GRANT USAGE ON SCHEMA aw_leparking TO af_rust_export_reader;
+   GRANT SELECT ON aw_leparking.catalog_current, aw_leparking.catalog_choices TO af_rust_export_reader;
+   COMMIT;
+   ```
+
+3. Depuis le compte délégué `autoworld`, lancer `sudo systemctl start aw-private-prepare.service`. Vérifier `systemctl show aw-private-prepare.service -p Result -p ExecMainStatus` (success, 0), le SHA candidat dans le reçu et la sonde de recette existante. Puis lancer `sudo systemctl start aw-private-publish.service`, vérifier les mêmes propriétés sur cette unité et le SHA/build servi avec `autofind-release status`.
+4. Sans session, ouvrir `/catalogue?source=leparking` et vérifier la demande de connexion. En session membre, ouvrir le catalogue, vérifier une fiche Leboncoin connue puis suivre « Consulter Le Parking ». Filtrer, changer de page, ouvrir une fiche et vérifier la photo, l’attribution, l’URL d’origine et la fiche secondaire lorsqu’elle est fournie. Confirmer le nouvel onglet et la conservation des filtres au retour. Ajouter un favori de chaque source et ouvrir la comparaison. Conserver SHA, build et verdicts dans le reçu de recette.
+5. Pour retirer Le Parking, le même administrateur SQL exécute la transaction suivante. Vérifier en session neuve que le lien de découverte disparaît, qu’une ancienne URL Le Parking ne livre plus les données et qu’une fiche Leboncoin fonctionne toujours.
+
+   ```sql
+   BEGIN;
+   REVOKE SELECT ON aw_leparking.catalog_current, aw_leparking.catalog_choices FROM af_rust_export_reader;
+   REVOKE USAGE ON SCHEMA aw_leparking FROM af_rust_export_reader;
+   COMMIT;
+   ```
+
+6. Si un retour applicatif est nécessaire après une bascule acceptée, préparer une PR de revert de TASK-0213 depuis `main` (pour un merge commit, `git revert -m 1 "$sha"`, pour un squash, `git revert "$sha"`). Faire fusionner le revert par le propriétaire, puis rejouer les étapes 1, 3 et le contrôle Leboncoin de l’étape 4. Pendant une bascule en échec, utiliser la restauration transactionnelle décrite plus haut. La révocation SQL reste effective dans les deux cas.
+
+### Migration 004 et surveillance
+
+Appliquer 001 → 002 → 003 (#373) → 004 avant l’étape 2. Le propriétaire du schéma exécute `psql "$MIGRATION_DSN" -X -v ON_ERROR_STOP=1 -f connectors/leparking/migrations/004.up.sql` avec CREATE sur la base pour installer pg_trgm dans public. Exécuter le fichier en autocommit. Il détecte les index invalides de 004, les retire et reprend les constructions. Avant de rejouer 004, arrêter le minuteur puis le service avec `systemctl --user stop aw-leparking-catalog-refresh.timer` et `systemctl --user stop aw-leparking-catalog-refresh.service`. Rejouer 004 intégralement puis reprendre la vérification initiale avant de redémarrer le minuteur. Contrôler l’espace libre pour les vues, index, fichiers temporaires et WAL. Restaurer le lecteur précédent avant de passer `004.down.sql` par la même commande. L’extension reste disponible aux autres consommateurs.
+
+Après 004, l’administrateur SQL crée une seule fois le login dédié avec `CREATE ROLE aw_leparking_refresher LOGIN CONNECTION LIMIT 2;` puis définit son secret avec `\password aw_leparking_refresher` dans psql. Dans `~/.config/aw-leparking/pg_service.conf` du compte autoworld, reprendre les paramètres du service lecteur sous `[aw_leparking_refresher]` avec `user=aw_leparking_refresher`. Ajouter à `~/.config/aw-leparking/pgpass` une entrée correspondant à cet hôte, port, base et login. Protéger ces deux fichiers en mode 0600. La migration 005 utilise le propriétaire des tables et projections. Le login dédié reçoit USAGE et MAINTAIN. Le lecteur existant obtient les quatre agrégats de suivi par une vue.
+
+Depuis la racine du checkout admis, sous le compte Unix autoworld, appliquer 005 et lancer le rafraîchissement initial.
+
+```sh
+export PGSERVICEFILE="$HOME/.config/aw-leparking/pg_service.conf"
+export PGPASSFILE="$HOME/.config/aw-leparking/pgpass"
+psql "$MIGRATION_DSN" -X -v ON_ERROR_STOP=1 -f connectors/leparking/migrations/005.up.sql
+install -m 0644 connectors/leparking/refresh_catalog.py "$HOME/.local/share/aw-leparking/"
+"$HOME/.local/share/aw-leparking/venv/bin/python" "$HOME/.local/share/aw-leparking/refresh_catalog.py"
+```
+
+Vérifier le statut JSON `ok` et le code 0 avant d’installer le minuteur. Si le statut est `skipped_busy`, vérifier le résultat du passage concurrent.
+
+```sh
+install -d "$HOME/.config/systemd/user"
+install -m 0644 connectors/leparking/systemd/aw-leparking-catalog-refresh.* "$HOME/.config/systemd/user/"
+systemctl --user daemon-reload
+systemctl --user enable --now aw-leparking-catalog-refresh.timer
+systemctl --user list-timers aw-leparking-catalog-refresh.timer
+systemctl --user --failed
+journalctl --user -u aw-leparking-catalog-refresh.service -n 30
+```
+
+Reprendre ensuite les étapes 2 à 4 (droits du lecteur produit, prepare, publish et recette). Le journal JSON donne `refresh_status` (ok, error, skipped_busy), les durées, les tailles des projections, `lag_seconds`, `collected` (max(last_seen)) et `collection_age_seconds`. Le lecteur mesure après chaque tentative, même en cas d’erreur ou de chevauchement.
+
+| Code | Interprétation et action |
+| --- | --- |
+| 0 | Métriques dans les seuils. Une erreur isolée de rafraîchissement apparaît avec son étape et son SQLSTATE. |
+| 2 | Arguments invalides. Vérifier la commande. |
+| 3 | `stale` : retard strictement supérieur à `--max-lag-hours` (8 h par défaut), ou collecte présente et projection vide. |
+| 4 | `collection_stale` : collecte vide ou âge strictement supérieur à `--max-collection-age-hours` (48 h par défaut). Cette alerte est prioritaire si les deux seuils sont dépassés. Abaisser ce seuil quand le scan toutes les 8 h sera en service. |
+| 5 | `metrics_error` : mesure impossible. Vérifier le lecteur et le peuplement des vues. |
+
+Les codes 2 à 5 placent l’unité en état `failed`. Cet état constitue l’alerte, visible avec `systemctl --user --failed`. Consulter le détail avec `journalctl --user -u aw-leparking-catalog-refresh`. Aucune notification active (`OnFailure=`) n’est configurée. Le choix du canal revient au propriétaire. Une exception imprévue ou l’absence de psycopg2 peut produire le code 1. Si `TimeoutStartSec` expire, systemd arrête le processus sans ligne JSON finale.
+
+Contrôler aussi les observations éligibles dans la fenêtre de publication. Investiguer un résultat faux, y compris une source vide.
+
+```sql
+SELECT max(last_seen) AS derniere_observation,
+       coalesce(max(last_seen) >= now() - interval '30 days', false) AS fraiche
+FROM aw_leparking.catalog_current WHERE eligible;
+```
+
+Si une vue est non peuplée, arrêter le minuteur et le service comme avant une reprise de 004. Le propriétaire repeuple les deux vues dans cet ordre, pendant une fenêtre de maintenance car les lectures peuvent attendre.
+
+```sql
+BEGIN;
+REFRESH MATERIALIZED VIEW aw_leparking.catalog_current;
+REFRESH MATERIALIZED VIEW aw_leparking.catalog_choices;
+COMMIT;
+```
+
+Relancer le script, vérifier `ok` et le code 0, puis redémarrer le minuteur.
+
+Pour retirer le minuteur, exécuter `systemctl --user disable --now aw-leparking-catalog-refresh.timer`, puis `systemctl --user stop aw-leparking-catalog-refresh.service`. Retirer les deux fichiers d’unité installés et exécuter `systemctl --user daemon-reload`. Appliquer `005.down.sql` avec le même service de migration avant tout retrait de 004. Les identifiants du login dédié sont gérés séparément par l’administrateur.
+
+L’accord ADS4ALL déclaré par le propriétaire est sans échéance. Le registre de publication fait l’objet d’un réexamen annuel. Sur la révision livrée, exécuter `node packages/source-registry/bin/leparking-catalog-grant.mjs`, contrôler son statut et comparer le champ UTC `valid_until` à la date courante. Alerter en cas d’échec ou si la durée restante est inférieure à trente jours. Avant échéance, le pilote reconfirme le périmètre avec le propriétaire, ajoute une révision du registre avec les dates et preuves de revue, puis vérifie la décision consommateur et le rejet à échéance. Après revue et fusion de la PR, reprendre les contrôles du SHA main, prepare, publish et la recette membre des étapes 1 à 4.
+
+Le catalogue de liste utilise le streaming Next.js. Lorsque les en-têtes HTTP 200 ont été envoyés, une panne du lecteur produit la bannière « Le catalogue est momentanément indisponible » et le lien de reprise dans le document. Surveiller le statut 503 du lecteur interne pour détecter ces pannes. Le statut HTTP de la page de liste ne suffit pas.

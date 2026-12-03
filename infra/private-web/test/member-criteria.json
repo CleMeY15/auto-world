@@ -1,5 +1,6 @@
 {
   "criteria": [
+    ["source=leparking&brand=A&model=C%2F3", true], ["source=unknown", false],
     ["q=Citro%C3%ABn+%F0%9F%9A%97", true], ["q=Test*%7E", true],
     ["sort=km-desc&brand=Citro%C3%ABn&model=C3&fuel=Diesel&firstOwner=1&priceMin=0&kmMax=9007199254740991", true],
     ["sort=default", false], ["priceMax=90071992547410", false], ["yearMin=1885", false],

@@ -9,7 +9,7 @@ LIMITS = {"priceMin": (0, 90071992547409), "priceMax": (0, 90071992547409),
           "yearMin": (1886, 9999), "yearMax": (1886, 9999),
           "kmMin": (0, 9007199254740991), "kmMax": (0, 9007199254740991),
           "doors": (1, 9), "seatsMin": (1, 9), "seatsMax": (1, 9)}
-ORDER = ("sort", "q", "brand", "model", *OPTIONS, *FLAGS, *LIMITS)
+ORDER = ("source", "sort", "q", "brand", "model", *OPTIONS, *FLAGS, *LIMITS)
 
 
 def trimmed(value):
@@ -38,6 +38,9 @@ def criteria_valid(value):
         if key == "q":
             if len(raw) > 80 or raw != trimmed(raw) or any(unicodedata.category(c) == "Cc" for c in raw):
                 return False
+        elif key == "source":
+            if raw != "leparking":
+                return False
         elif key == "sort":
             if not re.fullmatch(r"(price|km|year|observed)-(asc|desc)", raw):
                 return False
@@ -49,7 +52,7 @@ def criteria_valid(value):
             if not re.fullmatch(r"0|[1-9][0-9]{0,15}", raw) or not lo <= int(raw) <= hi:
                 return False
         else:
-            punctuation = " .&-" + ("" if key == "brand" else "!+" if key == "model" else "!+’'(),/")
+            punctuation = " .&-" + ("" if key == "brand" else "!+" if key == "model" and "source" not in fields else "!+’'(),/")
             if len(raw) > 50 or not raw[0].isalnum() or any(not c.isalnum() and c not in punctuation for c in raw):
                 return False
     if "model" in fields and "brand" not in fields:
@@ -59,7 +62,7 @@ def criteria_valid(value):
 
 
 def listing_id(value):
-    return isinstance(value, str) and bool(re.fullmatch(r"[1-9][0-9]{0,19}", value))
+    return isinstance(value, str) and bool(re.fullmatch(r"(?:[1-9][0-9]{0,19}|lp-[A-Z0-9]{8})", value))
 
 
 def command_valid(data):

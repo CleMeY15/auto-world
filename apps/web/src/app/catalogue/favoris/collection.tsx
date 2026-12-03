@@ -3,11 +3,25 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Banner, Button, Skeleton } from "@auto-world/design-system";
 import { favoriteIds, selectionKey, type FavoriteRow } from "../../../catalogue/favorites";
+import { listingReference, documentId, isParkingId } from "../../../catalogue/listing-id";
 import { sessionMatches } from "../../../catalogue/session-receipt";
 import { FavoriteNotice, useFavorites } from "../favorites";
 import { useMemberLibrary } from "../member-library";
 import { Transfer } from "../member-transfer";
 import { Comparison } from "./comparison";
+
+function favoriteHref(id: string, query: string) {
+  const criteria = new URLSearchParams(query);
+  const parking = isParkingId(id);
+  if (criteria.has("source") !== parking) {
+    criteria.delete("after");
+    criteria.delete("trail");
+  }
+  if (parking) criteria.set("source", "leparking");
+  else criteria.delete("source");
+  criteria.set("depuis", "favoris");
+  return `/catalogue/${documentId(id)}?${criteria}`;
+}
 
 function Loading() {
   return <div role="status"><p>Chargement des favoris…</p><Skeleton className="catalogue-loading-tools" /></div>;
@@ -97,16 +111,16 @@ function Entries({ ids, scope, query, onRemove, onCompare }: {
       const title = row.status === "available" ? row.label : row.status === "missing" ? "Annonce indisponible" : "Chargement impossible";
       const sameTitle = row.status === "available" && rows.some((other, otherIndex) =>
         otherIndex !== index && other.status === "available" && other.label === row.label);
-      const displayTitle = sameTitle ? `${title} · N° ${id}` : title;
+      const displayTitle = sameTitle || isParkingId(id) ? `${title} · ${listingReference(id)}` : title;
       return <li key={id}><div>{row.status === "available"
-        ? <><a className="site-nav" href={`/catalogue/${id}?${query ? query + "&" : ""}depuis=favoris`}>{displayTitle}</a>
+        ? <><a className="site-nav" href={favoriteHref(id, query)}>{displayTitle}</a>
           <p>{[row.year, row.price].filter(Boolean).join(" · ")}</p></>
         : <strong>{title}</strong>}</div>
         <div className="favorite-select-row">
           {row.status === "available" && canCompare &&
             <label className="catalogue-check-filter"><input type="checkbox" checked={selected.includes(id)}
               disabled={pending || (selected.length >= 3 && !selected.includes(id))}
-              aria-label={`Comparer · ${title} · N° ${id}`}
+              aria-label={`Comparer · ${title} · ${listingReference(id)}`}
               onChange={event => setSelected(event.target.checked ? [...selected, id] : selected.filter(value => value !== id))} />Comparer</label>}
         <Button variant="secondary" disabled={pending} aria-busy={pending} onClick={() => onRemove(id)} aria-label={`Retirer des favoris · ${displayTitle}`}>Retirer</Button></div></li>;
     })}</ul>
