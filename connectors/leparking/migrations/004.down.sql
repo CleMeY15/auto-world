@@ -1,0 +1,17 @@
+\set ON_ERROR_STOP on
+DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.current_observed_desc;
+DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.current_observed_asc;
+DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.current_year_desc;
+DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.current_year_asc;
+DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.current_km_desc;
+DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.current_km_asc;
+DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.current_price_desc;
+DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.current_price_asc;
+DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.current_fuel;
+DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.current_brand_model;
+DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.current_text;
+DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.choices_identity;
+DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.current_identity;
+DROP MATERIALIZED VIEW IF EXISTS aw_leparking.catalog_choices;
+DROP MATERIALIZED VIEW IF EXISTS aw_leparking.catalog_current;
+DROP FUNCTION IF EXISTS aw_leparking.catalog_fold(text);

@@ -182,3 +182,14 @@ Si toute facette manque, le parent garde son plafond. Pour revenir à 002,
 arrêter les lots, sauvegarder les points de reprise 003 si nécessaires et lancer
 `psql "$MIGRATION_DSN" -X -v ON_ERROR_STOP=1 -f migrations/003.down.sql`.
 Reprendre avec le code 002. Les enfants perdent leurs curseurs au rollback.
+
+## Migrations du catalogue privé
+
+Après 001, 002 puis 003 (plan de collecte), le propriétaire du schéma applique
+`psql "service=aw_migration" -X -v ON_ERROR_STOP=1 -f migrations/004.up.sql`.
+004 installe l’extension de confiance `pg_trgm` dans `public` (privilège CREATE
+sur la base requis) et construit les index des deux vues matérialisées en
+autocommit. Une relance reprend les index invalides. Le retrait applicatif
+précède `004.down.sql`, exécutée de la même façon.
+
+[Cadence de rafraîchissement, droits et retrait](../../docs/operations/PRIVATE_CATALOG_RELEASE.md#migration-004-et-surveillance)

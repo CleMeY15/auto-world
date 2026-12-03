@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Banner, Button, CloseIcon, SearchIcon, Skeleton } from "@auto-world/design-system";
 import { privateCatalogEnabled } from "../../catalogue/mode";
-import { fetchList, maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, type PageWindow } from "../../catalogue/reader";
+import { parkingPresent, fetchList, maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, type PageWindow } from "../../catalogue/reader";
 import { activeCriteria } from "./criteria";
 import { formatKm, formatPrice } from "./format";
 import { FavoriteButton, FavoriteNotice } from "./favorites";
@@ -33,7 +33,7 @@ async function Publications({ window, search }: { window: PageWindow; search: st
   }
   const sequence = page.items.map(item => item.id).join(",");
   const active = activeCriteria(window);
-  const noFilters = windowPath({ html: window.html, q: window.q, limit: window.limit, sort: window.sort });
+  const noFilters = windowPath({ source: window.source, html: window.html, q: window.q, limit: window.limit, sort: window.sort });
   const sharePath = memberSearchPath(window);
   const filtered = Boolean(window.q || active.length);
   return <>
@@ -46,6 +46,7 @@ async function Publications({ window, search }: { window: PageWindow; search: st
           <input id="catalogue-recherche" name="q" type="search" placeholder="Marque, modèle, année…"
             defaultValue={window.q ?? ""} maxLength={maxQueryLength} />
         </div>
+        {window.source && <input type="hidden" name="source" value={window.source} />}
         {window.html && <input type="hidden" name="html" value="1" />}
         {window.sort && <input type="hidden" name="sort" value={window.sort} />}
         {window.limit !== 20 && <input type="hidden" name="limit" value={window.limit} />}
@@ -70,11 +71,12 @@ async function Publications({ window, search }: { window: PageWindow; search: st
         <span>{page.items.length} {page.items.length === 1 ? "annonce affichée" : "annonces affichées"}</span>
         <SortResults criteria={window} />
       </div>
-      <ul id="catalogue-results" data-catalog-dataset={page.dataset} aria-label="Annonces Leboncoin" className="catalogue-list">{page.items.map(item => <li key={item.id}>
+      <ul id="catalogue-results" data-catalog-dataset={page.dataset} aria-label={window.source ? "Annonces Le Parking" : "Annonces Leboncoin"} className="catalogue-list">{page.items.map(item => <li key={item.id}>
         <ListingCard id={item.id} search={search} sequence={sequence} photos={item.photos} label={item.label}>
           <span className="catalogue-card-copy">
             <strong>{item.label}</strong>
             <span className="catalogue-meta">{[item.year, item.km !== null ? formatKm(item.km) : null, item.features.fuel, item.features.gearbox].filter(v => v != null).join(" · ")}</span>
+            {item.parking?.location && <span className="catalogue-meta">{item.parking.location}</span>}
             <span className="catalogue-card-bottom">
               <span className={item.price === null ? "catalogue-price catalogue-price-unknown" : "catalogue-price"}>{formatPrice(item)}</span>
               <span aria-hidden="true">↗</span>
@@ -87,10 +89,15 @@ async function Publications({ window, search }: { window: PageWindow; search: st
     </> : <section className="catalogue-empty" data-catalog-dataset={page.dataset}>
       <h2>{window.after ? "Fin des résultats" : filtered ? "Aucune annonce pour cette recherche" : "Aucune annonce disponible"}</h2>
       {window.after ? <Pagination window={window} next={null} empty />
-        : filtered ? <a className="site-nav" href={windowPath({ html: window.html, limit: window.limit, sort: window.sort })}>Voir toutes les annonces</a>
+        : filtered ? <a className="site-nav" href={windowPath({ source: window.source, html: window.html, limit: window.limit, sort: window.sort })}>Voir toutes les annonces</a>
         : <a className="site-nav" href={windowPath(window)}>Actualiser le catalogue</a>}
     </section>}
   </>;
+}
+
+async function ParkingLink() {
+  const present = await parkingPresent().catch(() => false);
+  return present ? <a className="site-nav" href="/catalogue?source=leparking">Consulter Le Parking</a> : null;
 }
 
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -101,7 +108,9 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   return <>
     <header className="catalogue-intro">
       <h1>Annonces automobiles</h1>
-      <p>Source des annonces · Leboncoin</p>
+      <p>Source des annonces · {window.source ? "Le Parking" : "Leboncoin"}</p>
+      {window.source ? <a className="site-nav" href="/catalogue">Consulter Leboncoin</a>
+        : window.html ? <ParkingLink /> : <Suspense fallback={null}><ParkingLink /></Suspense>}
     </header>
     <FavoriteNotice />
     {window.html ? <Publications window={window} search={resultSearch(criteria)} /> : <Suspense fallback={<div role="status" className="catalogue-loading">

@@ -24,14 +24,19 @@ function RangeFields({ label, unit, lowerName, upperName, lower, upper, min, max
   </fieldset>;
 }
 
-function matchingLabel(options: readonly string[], value = "") {
+function matchingLabel(options: readonly string[], value = "", source?: PageWindow["source"]) {
+  if (source) {
+    const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("‐", "-").toLowerCase();
+    const key = fold(value);
+    return options.find(option => fold(option) === key) ?? "";
+  }
   return options.find(option => option.toLowerCase() === value.toLowerCase()) ?? value;
 }
 
-function ChoiceField({ name, label, emptyLabel, options, selected }: {
-  name: OptionKey; label: string; emptyLabel: string; options: readonly string[]; selected?: string;
+function ChoiceField({ name, label, emptyLabel, options, selected, source }: {
+  name: OptionKey; label: string; emptyLabel: string; options: readonly string[]; selected?: string; source?: PageWindow["source"];
 }) {
-  const current = matchingLabel(options, selected);
+  const current = matchingLabel(options, selected, source);
   return <div className="catalogue-select-label">
     <label htmlFor={"catalogue-" + name}>{label}</label>
     <select id={"catalogue-" + name} className="site-select" name={name} defaultValue={current}>
@@ -65,10 +70,10 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
   criteria: PageWindow; brands: readonly string[]; modelsByBrand: Readonly<Record<string, readonly string[]>>;
   filterOptions: FilterOptions; active: number;
 }) {
-  const appliedBrand = matchingLabel(brands, criteria.brand);
+  const appliedBrand = matchingLabel(brands, criteria.brand, criteria.source);
   const [brand, setBrand] = useState(appliedBrand);
   const models = Object.hasOwn(modelsByBrand, brand) ? modelsByBrand[brand] ?? [] : [];
-  const [model, setModel] = useState(() => matchingLabel(models, criteria.model));
+  const [model, setModel] = useState(() => matchingLabel(models, criteria.model, criteria.source));
   const readNativeChoice = useCallback((select: HTMLSelectElement | null) => {
     // The member may already have changed the native select while scripts were loading.
     if (select && select.value !== appliedBrand) {
@@ -91,6 +96,7 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
         if (input.value) input.value = String(input.valueAsNumber);
       }
     }}>
+    {criteria.source && <input type="hidden" name="source" value={criteria.source} />}
     {criteria.html && <input type="hidden" name="html" value="1" />}
     {criteria.sort && <input type="hidden" name="sort" value={criteria.sort} />}
     {criteria.q && <input type="hidden" name="q" value={criteria.q} />}
@@ -131,9 +137,9 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
       <div className="catalogue-filter-section">
         <h2>Motorisation et carrosserie</h2>
         <div className="catalogue-filter-fields catalogue-technical-fields">
-          <ChoiceField name="fuel" label="Énergie" emptyLabel="Toutes les énergies" options={filterOptions.fuel} selected={criteria.fuel} />
-          <ChoiceField name="gearbox" label="Boîte de vitesses" emptyLabel="Toutes les boîtes" options={filterOptions.gearbox} selected={criteria.gearbox} />
-          <ChoiceField name="body" label="Carrosserie" emptyLabel="Toutes les carrosseries" options={filterOptions.body} selected={criteria.body} />
+          <ChoiceField source={criteria.source} name="fuel" label="Énergie" emptyLabel="Toutes les énergies" options={filterOptions.fuel} selected={criteria.fuel} />
+          <ChoiceField source={criteria.source} name="gearbox" label="Boîte de vitesses" emptyLabel="Toutes les boîtes" options={filterOptions.gearbox} selected={criteria.gearbox} />
+          <ChoiceField source={criteria.source} name="body" label="Carrosserie" emptyLabel="Toutes les carrosseries" options={filterOptions.body} selected={criteria.body} />
         </div>
       </div>
       <div className="catalogue-filter-section">
@@ -150,22 +156,22 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
         criteria.doors !== undefined || criteria.seatsMin !== undefined || criteria.seatsMax !== undefined)}>
         <summary>Habitacle et finition <ChevronLeftIcon className="catalogue-filter-chevron" /></summary>
         <div className="catalogue-filter-fields catalogue-interior-fields">
-          <ChoiceField name="color" label="Couleur extérieure" emptyLabel="Toutes les couleurs" options={filterOptions.color} selected={criteria.color} />
-          <ChoiceField name="upholstery" label="Sellerie" emptyLabel="Toutes les selleries" options={filterOptions.upholstery} selected={criteria.upholstery} />
+          <ChoiceField source={criteria.source} name="color" label="Couleur extérieure" emptyLabel="Toutes les couleurs" options={filterOptions.color} selected={criteria.color} />
+          {!criteria.source && <><ChoiceField source={criteria.source} name="upholstery" label="Sellerie" emptyLabel="Toutes les selleries" options={filterOptions.upholstery} selected={criteria.upholstery} />
           <Field id="doors" name="doors" label="Nombre de portes" type="number" inputMode="numeric"
             placeholder="Toutes" min={numericFilterLimits.doors[0]} max={numericFilterLimits.doors[1]} defaultValue={criteria.doors} />
           <RangeFields label="Nombre de places" unit="Places" lowerName="seatsMin" upperName="seatsMax"
-            lower={criteria.seatsMin} upper={criteria.seatsMax} min={numericFilterLimits.seatsMin[0]} max={numericFilterLimits.seatsMax[1]} />
+            lower={criteria.seatsMin} upper={criteria.seatsMax} min={numericFilterLimits.seatsMin[0]} max={numericFilterLimits.seatsMax[1]} /></>}
         </div>
       </details>
-      <div className="catalogue-filter-section">
+      {!criteria.source && <div className="catalogue-filter-section">
         <h2>Historique</h2>
         <div className="catalogue-filter-options">
           <CheckFilter name="firstOwner" label="Première main" selected={criteria.firstOwner} />
           <CheckFilter name="inspectionValid" label="Contrôle technique valide" selected={criteria.inspectionValid} />
           <CheckFilter name="serviceBook" label="Carnet d’entretien" selected={criteria.serviceBook} />
         </div>
-      </div>
+      </div>}
       <div className="catalogue-filter-section">
         <h2>Annonce</h2>
         <div className="catalogue-filter-options">

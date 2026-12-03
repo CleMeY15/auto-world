@@ -1,4 +1,5 @@
 import type { GetServerSideProps } from "next";
+import { parkingId } from "../../catalogue/listing-id";
 import Head from "next/head";
 import { Banner, ChevronLeftIcon } from "@auto-world/design-system";
 import { privateCatalogEnabled } from "../../catalogue/mode";
@@ -30,14 +31,15 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({ params, re
   if (!privateCatalogEnabled()) return { notFound: true };
   const header = req.headers["x-aw-favorites-scope"];
   const scope = validScope(header) ? header : null;
-  const id = params?.id;
+
   const url = new URL(resolvedUrl, "http://localhost");
   const query = url.searchParams;
   const criterionKeys = [...query.keys()].filter(key => key !== "parcours");
   const repeatedCriteria = new Set(criterionKeys).size !== criterionKeys.length;
   const { parcours, depuis, ...criteria } = Object.fromEntries(query);
   const window = pageWindow(criteria);
-  if (!isListingId(id) || repeatedCriteria || (depuis !== undefined && depuis !== "favoris") || !window) {
+  const id = window?.source ? parkingId(params?.id) : params?.id;
+  if (!/^\d+$/u.test(String(params?.id)) || !isListingId(id) || repeatedCriteria || (depuis !== undefined && depuis !== "favoris") || !window) {
     res.statusCode = 404;
     return { props: { scope, detail: null } };
   }
@@ -49,6 +51,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({ params, re
     if (!item) res.statusCode = 404;
     result = item ? { kind: "available", item } : { kind: "missing" };
   } catch {
+    if (window.source) res.statusCode = 503;
     result = { kind: "unavailable" };
   }
   const back = windowPath(window, fromFavorites ? "favoris" : undefined);

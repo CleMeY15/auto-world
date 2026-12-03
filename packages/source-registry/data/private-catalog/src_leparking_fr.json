@@ -1,0 +1,256 @@
+{
+  "schemaVersion": 1,
+  "sourceId": "src_leparking_fr",
+  "revisions": [
+    {
+      "revision": 1,
+      "state": "disabled",
+      "event": {
+        "eventId": "aud_leparking_fr_genesis",
+        "kind": "create",
+        "actorRef": "actor_codex",
+        "at": "2026-12-02T00:00:00.000Z",
+        "reasonRef": "reason_ads4all_owner_declaration_20261202"
+      },
+      "configuration": {
+        "displayName": "Le Parking France",
+        "territories": [
+          "FR"
+        ],
+        "acquisitionMethods": [
+          "crawl"
+        ],
+        "credentials": {
+          "kind": "none"
+        },
+        "legalStatus": "licensed_partner",
+        "policy": null,
+        "operations": {
+          "incremental": false,
+          "fullReconcileIntervalSeconds": 604800,
+          "deletionMode": "full_reconciliation",
+          "deletionPropagationSeconds": 86400,
+          "freshnessSeconds": 3600,
+          "requestsPerMinute": 60,
+          "concurrency": 1,
+          "timeoutMs": 30000,
+          "maxRetries": 2
+        },
+        "healthPolicy": {
+          "maxSampleAgeSeconds": 300,
+          "maxSuccessAgeSeconds": 3600,
+          "maxErrorBps": 0,
+          "maxParseErrorBps": 0,
+          "maxStaleBps": 0,
+          "maxLatencyP95Ms": 5000
+        }
+      }
+    },
+    {
+      "revision": 2,
+      "state": "disabled",
+      "configuration": {
+        "displayName": "Le Parking France",
+        "territories": [
+          "FR"
+        ],
+        "acquisitionMethods": [
+          "crawl"
+        ],
+        "credentials": {
+          "kind": "none"
+        },
+        "legalStatus": "licensed_partner",
+        "policy": {
+          "authorization": {
+            "basisRef": "evidence_ads4all_owner_20261202_03",
+            "reviewerRef": "actor_product_owner",
+            "reviewedAt": "2026-12-03T00:00:00.000Z",
+            "validFrom": "2026-12-02T00:00:00.000Z",
+            "validUntil": "2027-12-03T00:00:00.000Z"
+          },
+          "grants": [
+            {
+              "territory": "FR",
+              "acquisitionMethod": "crawl",
+              "audience": "internal",
+              "fields": [
+                "source_listing_id",
+                "url",
+                "description",
+                "mileage",
+                "price",
+                "media"
+              ]
+            },
+            {
+              "territory": "FR",
+              "acquisitionMethod": "crawl",
+              "audience": "consumer",
+              "fields": [
+                "source_listing_id",
+                "url",
+                "description",
+                "mileage",
+                "price",
+                "media"
+              ]
+            }
+          ],
+          "caching": {
+            "allowed": false,
+            "maxAgeSeconds": 0
+          },
+          "retention": {
+            "rawSeconds": 86400,
+            "normalizedSeconds": 2592000,
+            "mediaSeconds": 0,
+            "piiSeconds": 0
+          },
+          "media": {
+            "mode": "reference",
+            "attributionRequired": true
+          },
+          "pii": {
+            "mode": "none",
+            "purposeRef": null
+          },
+          "takedown": {
+            "contactRef": "contact_product_owner",
+            "procedureRef": "procedure_revoke_catalogue_view",
+            "maxResponseSeconds": 86400
+          }
+        },
+        "operations": {
+          "incremental": false,
+          "fullReconcileIntervalSeconds": 604800,
+          "deletionMode": "full_reconciliation",
+          "deletionPropagationSeconds": 86400,
+          "freshnessSeconds": 3600,
+          "requestsPerMinute": 60,
+          "concurrency": 1,
+          "timeoutMs": 30000,
+          "maxRetries": 2
+        },
+        "healthPolicy": {
+          "maxSampleAgeSeconds": 300,
+          "maxSuccessAgeSeconds": 3600,
+          "maxErrorBps": 0,
+          "maxParseErrorBps": 0,
+          "maxStaleBps": 0,
+          "maxLatencyP95Ms": 5000
+        }
+      },
+      "event": {
+        "kind": "replace_configuration",
+        "eventId": "aud_leparking_catalog_replace_configuration",
+        "at": "2026-12-03T00:00:00.000Z",
+        "reasonRef": "reason_ads4all_private_catalog",
+        "actorRef": "actor_product_owner"
+      }
+    },
+    {
+      "revision": 3,
+      "state": "enabled",
+      "configuration": {
+        "displayName": "Le Parking France",
+        "territories": [
+          "FR"
+        ],
+        "acquisitionMethods": [
+          "crawl"
+        ],
+        "credentials": {
+          "kind": "none"
+        },
+        "legalStatus": "licensed_partner",
+        "policy": {
+          "authorization": {
+            "basisRef": "evidence_ads4all_owner_20261202_03",
+            "reviewerRef": "actor_product_owner",
+            "reviewedAt": "2026-12-03T00:00:00.000Z",
+            "validFrom": "2026-12-02T00:00:00.000Z",
+            "validUntil": "2027-12-03T00:00:00.000Z"
+          },
+          "grants": [
+            {
+              "territory": "FR",
+              "acquisitionMethod": "crawl",
+              "audience": "internal",
+              "fields": [
+                "source_listing_id",
+                "url",
+                "description",
+                "mileage",
+                "price",
+                "media"
+              ]
+            },
+            {
+              "territory": "FR",
+              "acquisitionMethod": "crawl",
+              "audience": "consumer",
+              "fields": [
+                "source_listing_id",
+                "url",
+                "description",
+                "mileage",
+                "price",
+                "media"
+              ]
+            }
+          ],
+          "caching": {
+            "allowed": false,
+            "maxAgeSeconds": 0
+          },
+          "retention": {
+            "rawSeconds": 86400,
+            "normalizedSeconds": 2592000,
+            "mediaSeconds": 0,
+            "piiSeconds": 0
+          },
+          "media": {
+            "mode": "reference",
+            "attributionRequired": true
+          },
+          "pii": {
+            "mode": "none",
+            "purposeRef": null
+          },
+          "takedown": {
+            "contactRef": "contact_product_owner",
+            "procedureRef": "procedure_revoke_catalogue_view",
+            "maxResponseSeconds": 86400
+          }
+        },
+        "operations": {
+          "incremental": false,
+          "fullReconcileIntervalSeconds": 604800,
+          "deletionMode": "full_reconciliation",
+          "deletionPropagationSeconds": 86400,
+          "freshnessSeconds": 3600,
+          "requestsPerMinute": 60,
+          "concurrency": 1,
+          "timeoutMs": 30000,
+          "maxRetries": 2
+        },
+        "healthPolicy": {
+          "maxSampleAgeSeconds": 300,
+          "maxSuccessAgeSeconds": 3600,
+          "maxErrorBps": 0,
+          "maxParseErrorBps": 0,
+          "maxStaleBps": 0,
+          "maxLatencyP95Ms": 5000
+        }
+      },
+      "event": {
+        "kind": "enable",
+        "eventId": "aud_leparking_catalog_enable",
+        "at": "2026-12-03T00:00:00.000Z",
+        "reasonRef": "reason_ads4all_private_catalog",
+        "actorRef": "actor_product_owner"
+      }
+    }
+  ]
+}
