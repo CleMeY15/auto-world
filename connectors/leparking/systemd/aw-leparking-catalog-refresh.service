@@ -7,3 +7,12 @@ TimeoutStartSec=32min
 Environment=PGSERVICEFILE=%h/.config/aw-leparking/pg_service.conf
 Environment=PGPASSFILE=%h/.config/aw-leparking/pgpass
 ExecStart=%h/.local/share/aw-leparking/venv/bin/python %h/.local/share/aw-leparking/refresh_catalog.py
+NoNewPrivileges=yes
+UMask=0077
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native

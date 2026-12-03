@@ -13,9 +13,7 @@ from psycopg2 import sql
 
 def log(status: str, **fields: object) -> None:
     print(
-        json.dumps(
-            {"time": datetime.now(UTC).isoformat(), "status": status, **fields}
-        ),
+        json.dumps({"time": datetime.now(UTC).isoformat(), "status": status, **fields}),
         flush=True,
     )
 
@@ -33,20 +31,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--service", default="aw_leparking_refresher")
     parser.add_argument("--reader-service", default="aw_leparking_reader")
     parser.add_argument("--max-lag-hours", type=float, default=8)
+    parser.add_argument("--max-collection-age-hours", type=float, default=48)
     args = parser.parse_args(argv)
-    if not math.isfinite(args.max_lag_hours) or args.max_lag_hours < 0:
-        parser.error("--max-lag-hours must be finite and nonnegative")
+    for hours in (args.max_lag_hours, args.max_collection_age_hours):
+        if not math.isfinite(hours) or hours < 0:
+            parser.error("hour thresholds must be finite and nonnegative")
     log("started")
     stage = "connect"
+    outcome = "ok"
+    fields: dict[str, object] = {}
+    durations: dict[str, float] = {}
     try:
-        with closing(connect(args.service)) as refresh, refresh.cursor() as cur:
-            with refresh:
-                stage = "lock"
-                cur.execute("SELECT pg_try_advisory_lock(211, 1)")
-                if not cur.fetchone()[0]:
-                    log("skipped_busy")
-                    return 0
-                durations = {}
+        with (
+            closing(connect(args.service)) as refresh,
+            refresh,
+            refresh.cursor() as cur,
+        ):
+            stage = "lock"
+            cur.execute("SELECT pg_try_advisory_lock(211, 2)")
+            if not cur.fetchone()[0]:
+                outcome = "skipped_busy"
+            else:
                 for view in ("catalog_current", "catalog_choices"):
                     stage = view
                     start = monotonic()
@@ -56,38 +61,49 @@ def main(argv: list[str] | None = None) -> int:
                         )
                     )
                     durations[view] = round(monotonic() - start, 3)
-                stage = "commit"
-            stage = "metrics"
-            with (
-                closing(connect(args.reader_service)) as reader,
-                reader.cursor() as metrics,
-            ):
-                metrics.execute(
-                    "SELECT collected, displayed, current_rows, choices_rows "
-                    "FROM aw_leparking.catalog_refresh_metrics"
+                stage = "analyze"
+                cur.execute(
+                    "ANALYZE aw_leparking.catalog_current, aw_leparking.catalog_choices"
                 )
-                collected, displayed, current_rows, choices_rows = metrics.fetchone()
-            lag = (
-                (collected - displayed).total_seconds()
-                if collected and displayed
-                else None
-            )
-            stale = collected is not None and (
-                lag is None or lag > args.max_lag_hours * 3600
-            )
-            log(
-                "stale" if stale else "ok",
-                lag_seconds=lag,
-                durations_seconds=durations,
-                current_rows=current_rows,
-                choices_rows=choices_rows,
-            )
-            return 2 if stale else 0
+                stage = "commit"
     except psycopg2.Error as error:
-        log(
-            "error", stage=stage, sqlstate=error.pgcode, error_type=type(error).__name__
+        outcome = "error"
+        fields.update(
+            stage=stage, sqlstate=error.pgcode, error_type=type(error).__name__
         )
-        return 2
+
+    fields.update(refresh_status=outcome, durations_seconds=durations)
+    try:
+        with (
+            closing(connect(args.reader_service)) as reader,
+            reader.cursor() as metrics,
+        ):
+            metrics.execute(
+                "SELECT collected, displayed, current_rows, choices_rows, now() "
+                "FROM aw_leparking.catalog_refresh_metrics"
+            )
+            collected, displayed, current_rows, choices_rows, now = metrics.fetchone()
+    except psycopg2.Error as error:
+        log("metrics_error", metrics_sqlstate=error.pgcode, **fields)
+        return 5
+
+    lag = (collected - displayed).total_seconds() if collected and displayed else None
+    age = (now - collected).total_seconds() if collected else None
+    fields.update(
+        collected=collected.isoformat() if collected else None,
+        collection_age_seconds=age,
+        lag_seconds=lag,
+        current_rows=current_rows,
+        choices_rows=choices_rows,
+    )
+    if age is None or age > args.max_collection_age_hours * 3600:
+        log("collection_stale", **fields)
+        return 4
+    if lag is None or lag > args.max_lag_hours * 3600:
+        log("stale", **fields)
+        return 3
+    log(outcome, **fields)
+    return 0
 
 
 if __name__ == "__main__":

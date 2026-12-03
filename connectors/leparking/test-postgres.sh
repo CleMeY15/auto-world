@@ -24,8 +24,8 @@ python -m unittest -v test_postgres
 psql_test() {
   docker exec -i "$container" psql -X -U postgres -d aw0211_disposable -v ON_ERROR_STOP=1 "$@"
 }
-psql_test -c 'CREATE ROLE aw_leparking_refresher LOGIN; CREATE ROLE aw_leparking_reader LOGIN'
-for migration in 001.up 002.up 004.up 005.up 005.up 005.down; do
+psql_test -c 'CREATE ROLE aw_leparking_refresher LOGIN CONNECTION LIMIT 2; CREATE ROLE aw_leparking_reader LOGIN'
+for migration in 001.up 002.up 003.up 004.up 005.up 005.up 005.down; do
   psql_test < "migrations/$migration.sql" >/dev/null
 done
 psql_test <<'SQL'
@@ -40,3 +40,12 @@ GRANT USAGE ON SCHEMA aw_leparking TO aw_leparking_reader;
 SQL
 psql_test < migrations/005.up.sql >/dev/null
 python -m unittest -v test_refresh_postgres
+
+if psql_test < migrations/004.down.sql >"$tmp/rollback.log" 2>&1; then
+  exit 1
+fi
+grep -F 'apply 005.down.sql before 004.down.sql' "$tmp/rollback.log"
+rm "$tmp/rollback.log"
+psql_test -c "SELECT 'aw_leparking.current_identity'::regclass, 'aw_leparking.choices_identity'::regclass"
+psql_test < migrations/005.down.sql
+psql_test < migrations/004.down.sql

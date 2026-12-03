@@ -115,9 +115,9 @@ La qualification locale utilise des fixtures. La recette hébergée relève de l
 
 ### Migration 004 et surveillance
 
-Appliquer 001 → 002 → 003 (#373) → 004 avant l’étape 2. Le propriétaire du schéma exécute `psql "$MIGRATION_DSN" -X -v ON_ERROR_STOP=1 -f connectors/leparking/migrations/004.up.sql` avec CREATE sur la base pour installer pg_trgm dans public. Exécuter le fichier en autocommit. En cas d’interruption le rejouer intégralement. Il détecte les index invalides de 004, les retire et reprend les constructions. Contrôler l’espace libre pour les vues, index, fichiers temporaires et WAL. Restaurer le lecteur précédent avant de passer `004.down.sql` par la même commande. L’extension reste disponible aux autres consommateurs.
+Appliquer 001 → 002 → 003 (#373) → 004 avant l’étape 2. Le propriétaire du schéma exécute `psql "$MIGRATION_DSN" -X -v ON_ERROR_STOP=1 -f connectors/leparking/migrations/004.up.sql` avec CREATE sur la base pour installer pg_trgm dans public. Exécuter le fichier en autocommit. Avant de rejouer 004, arrêter le minuteur puis le service avec `systemctl --user stop aw-leparking-catalog-refresh.timer` et `systemctl --user stop aw-leparking-catalog-refresh.service`. Rejouer 004 intégralement puis reprendre la vérification initiale avant de redémarrer le minuteur. Il détecte les index invalides de 004, les retire et reprend les constructions. Contrôler l’espace libre pour les vues, index, fichiers temporaires et WAL. Restaurer le lecteur précédent avant de passer `004.down.sql` par la même commande. L’extension reste disponible aux autres consommateurs.
 
-Après 004, l’administrateur SQL crée une seule fois le login dédié avec `CREATE ROLE aw_leparking_refresher LOGIN;` puis définit son secret avec `\password aw_leparking_refresher` dans psql. Dans `~/.config/aw-leparking/pg_service.conf` du compte autoworld, reprendre les paramètres du service lecteur sous `[aw_leparking_refresher]` avec `user=aw_leparking_refresher`. Ajouter à `~/.config/aw-leparking/pgpass` une entrée correspondant à cet hôte, port, base et login. Protéger ces deux fichiers en mode 0600. La migration 005 utilise le propriétaire des tables et projections. Le login dédié reçoit USAGE et MAINTAIN. Le lecteur existant obtient les quatre agrégats de suivi par une vue.
+Après 004, l’administrateur SQL crée une seule fois le login dédié avec `CREATE ROLE aw_leparking_refresher LOGIN CONNECTION LIMIT 2;` puis définit son secret avec `\password aw_leparking_refresher` dans psql. Dans `~/.config/aw-leparking/pg_service.conf` du compte autoworld, reprendre les paramètres du service lecteur sous `[aw_leparking_refresher]` avec `user=aw_leparking_refresher`. Ajouter à `~/.config/aw-leparking/pgpass` une entrée correspondant à cet hôte, port, base et login. Protéger ces deux fichiers en mode 0600. La migration 005 utilise le propriétaire des tables et projections. Le login dédié reçoit USAGE et MAINTAIN. Le lecteur existant obtient les quatre agrégats de suivi par une vue.
 
 Depuis la racine du checkout admis, sous le compte Unix autoworld, appliquer 005 et lancer le rafraîchissement initial.
 
@@ -129,7 +129,7 @@ install -m 0644 connectors/leparking/refresh_catalog.py "$HOME/.local/share/aw-l
 "$HOME/.local/share/aw-leparking/venv/bin/python" "$HOME/.local/share/aw-leparking/refresh_catalog.py"
 ```
 
-Vérifier le statut JSON `ok` avant d’installer le minuteur. Si le statut est `skipped_busy`, vérifier le résultat du passage concurrent.
+Vérifier le statut JSON `ok` et le code 0 avant d’installer le minuteur. Si le statut est `skipped_busy`, vérifier le résultat du passage concurrent.
 
 ```sh
 install -d "$HOME/.config/systemd/user"
@@ -141,7 +141,34 @@ systemctl --user --failed
 journalctl --user -u aw-leparking-catalog-refresh.service -n 30
 ```
 
-Reprendre ensuite les étapes 2 à 4 (droits du lecteur produit, prepare, publish et recette). Le journal JSON fournit les durées et les nombres de lignes. Le code 2 signale un échec SQL ou un écart strictement supérieur à huit heures entre les dernières observations collectée et affichée. Une projection vide avec collecte présente déclenche aussi l’alerte. Une collecte ancienne déjà projetée donne un écart nul. Pour un seuil différent, passer `--max-lag-hours N` au script. Consulter `systemctl --user status aw-leparking-catalog-refresh.service`, corriger la cause puis relancer avec `systemctl --user start aw-leparking-catalog-refresh.service`.
+Reprendre ensuite les étapes 2 à 4 (droits du lecteur produit, prepare, publish et recette). Le journal JSON donne `refresh_status` (ok, error, skipped_busy), les durées, les tailles des projections, `lag_seconds`, `collected` (max(last_seen)) et `collection_age_seconds`. Le lecteur mesure après chaque tentative, même en cas d’erreur ou de chevauchement.
+
+| Code | Interprétation et action |
+| --- | --- |
+| 0 | Métriques dans les seuils. Une erreur isolée de rafraîchissement apparaît avec son étape et son SQLSTATE. |
+| 2 | Arguments invalides. Vérifier la commande. |
+| 3 | `stale` : retard strictement supérieur à `--max-lag-hours` (8 h par défaut), ou collecte présente et projection vide. |
+| 4 | `collection_stale` : collecte vide ou âge strictement supérieur à `--max-collection-age-hours` (48 h par défaut). Cette alerte est prioritaire si les deux seuils sont dépassés. Abaisser ce seuil quand le scan toutes les 8 h sera en service. |
+| 5 | `metrics_error` : mesure impossible. Vérifier le lecteur et le peuplement des vues. |
+
+Contrôler aussi les observations éligibles dans la fenêtre de publication. Investiguer un résultat faux, y compris une source vide.
+
+```sql
+SELECT max(last_seen) AS derniere_observation,
+       coalesce(max(last_seen) >= now() - interval '30 days', false) AS fraiche
+FROM aw_leparking.catalog_current WHERE eligible;
+```
+
+Si une vue est non peuplée, arrêter le minuteur et le service comme avant une reprise de 004. Le propriétaire repeuple les deux vues dans cet ordre, pendant une fenêtre de maintenance car les lectures peuvent attendre.
+
+```sql
+BEGIN;
+REFRESH MATERIALIZED VIEW aw_leparking.catalog_current;
+REFRESH MATERIALIZED VIEW aw_leparking.catalog_choices;
+COMMIT;
+```
+
+Relancer le script, vérifier `ok` et le code 0, puis redémarrer le minuteur.
 
 Pour retirer le minuteur, exécuter `systemctl --user disable --now aw-leparking-catalog-refresh.timer`, puis `systemctl --user stop aw-leparking-catalog-refresh.service`. Retirer les deux fichiers d’unité installés et exécuter `systemctl --user daemon-reload`. Appliquer `005.down.sql` avec le même service de migration avant tout retrait de 004. Les identifiants du login dédié sont gérés séparément par l’administrateur.
 

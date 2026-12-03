@@ -197,6 +197,10 @@ précède `004.down.sql`, exécutée de la même façon.
 Après 004, créer le login dédié puis appliquer 005, exécuter une première fois
 `refresh_catalog.py` et activer le minuteur utilisateur selon la procédure liée
 ci-dessus. Le script utilise les services libpq `aw_leparking_refresher` et
-`aw_leparking_reader`. Le code 2 et le journal JSON signalent un échec ou un
-retard de projection supérieur à huit heures. Le verrou (211, 1) couvre les deux
-rafraîchissements et la lecture des métriques après commit.
+`aw_leparking_reader`. Le lecteur mesure la fraîcheur après chaque tentative. Les seuils par défaut sont de 8 h de retard de projection et de 48 h depuis la dernière observation.
+
+| Clé consultative | Utilisation |
+| --- | --- |
+| (211, 0) | Verrou de session du collecteur |
+| (211, 1) | Verrou transactionnel du quota dans `save()` |
+| (211, 2) | Verrou de session du rafraîchissement des projections |

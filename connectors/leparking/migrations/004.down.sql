@@ -1,4 +1,9 @@
 \set ON_ERROR_STOP on
+DO $$ BEGIN
+ IF to_regclass('aw_leparking.catalog_refresh_metrics') IS NOT NULL THEN
+   RAISE EXCEPTION 'apply 005.down.sql before 004.down.sql';
+ END IF;
+END $$;
 DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.current_observed_desc;
 DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.current_observed_asc;
 DROP INDEX CONCURRENTLY IF EXISTS aw_leparking.current_year_desc;
