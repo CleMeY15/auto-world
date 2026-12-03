@@ -79,13 +79,13 @@ class Directory(unittest.TestCase):
                 reader.cursor() as cur,
             ):
                 cur.execute(
-                    "SELECT brand_key, model_key, model_id FROM aw_leparking.taxonomy"
+                    "SELECT brand_key, model_key, model_id FROM aw_leparking.taxonomy WHERE source='site'"
                 )
                 self.assertEqual(cur.fetchall(), [("audi", "a4 avant", "42")])
                 pages[URL] = page(0)
                 taxonomy.refresh(db, root, request)
                 cur.execute(
-                    "SELECT brand_key, model_key, model FROM aw_leparking.taxonomy"
+                    "SELECT brand_key, model_key, model FROM aw_leparking.taxonomy WHERE source='site'"
                 )
                 self.assertEqual(cur.fetchall(), [("audi", None, None)])
 
@@ -102,6 +102,65 @@ class DirectoryEvidence(unittest.TestCase):
             self.assertEqual(
                 (display, len(labels), labels[0]), (slug.title(), count, (first, None))
             )
+
+    def test_archived_malformed_cards_and_marked_headings(self):
+        for slug, count in (("ford", 193), ("puma", 6), ("ruf", 8)):
+            body = (
+                Path(__file__).parent / "fixtures/taxonomy" / (slug + ".html")
+            ).read_bytes()
+            url = taxonomy.BASE + slug + ".html"
+            self.assertEqual(len(taxonomy.models(body, slug.upper(), url)[1]), count)
+            with self.assertRaisesRegex(ValueError, "unrecognized_page"):
+                taxonomy.models(
+                    body.replace(f"{count} modèle".encode(), b"0 modele"),
+                    slug.upper(),
+                    url,
+                )
+
+    def test_archived_brand_displays(self):
+        fixture = Path(__file__).parent / "fixtures/taxonomy/display-index.html"
+        directory = taxonomy.segments.brand_directory(fixture.read_bytes())
+        expected = [
+            "AC",
+            "AMC",
+            "BAW",
+            "BMW",
+            "BSA",
+            "BYD",
+            "DAF",
+            "EMW",
+            "FAW",
+            "FSO",
+            "GAZ",
+            "GMC",
+            "IFA",
+            "IZH",
+            "JAC",
+            "KTM",
+            "MG",
+            "NIO",
+            "NSU",
+            "ORA",
+            "PGO",
+            "TVR",
+            "UAZ",
+            "UMM",
+            "XEV",
+            "ZAZ",
+            "ZIL",
+        ]
+        expected += [
+            "Chappe et Gessalin",
+            "Lynk and Co",
+            "MAN Truck",
+            "RAM Trucks",
+            "GAC Motor",
+            "ZX Auto",
+            "HRG Engineering Company",
+        ]
+        for display in expected:
+            brand = display.upper()
+            self.assertEqual(taxonomy.display_name(brand, directory[brand][1]), display)
 
     def test_display(self):
         fixture = Path(__file__).parent / "fixtures/taxonomy/index.html"

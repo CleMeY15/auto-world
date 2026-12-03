@@ -24,17 +24,42 @@ ACRONYMS = frozenset(
 )
 
 
+SMALL_WORDS = frozenset(
+    ["and", "et", "de", "du", "des", "la", "le", "von", "van", "di", "da"]
+)
+# These two archived headings differ from their canonical index entries.
+HEADING_ALIASES = {"PUMA": "PUMA^", "RUF": "RUF^"}
+# Single-link cards omit both enclosing div ends and the li end. Restore
+# only the observed boundary so libxml does not truncate deeply nested cards.
+OPEN_CARD = re.compile(
+    r'(<div class="my-model-link"><div class="bg-my-model-link">'
+    r'<a href="/voiture-occasion/[^"<>]+">[^<>]*</a>)(?=<li><div class="btn-view-link">)'
+)
+
+
 def display_name(brand, index_label=""):
     if not index_label.isupper() and not index_label.islower() and index_label:
         return index_label
-    if brand in ACRONYMS or re.fullmatch(r"[B-DF-HJ-NP-TV-Z]{2,4}", brand):
-        return brand
-    return re.sub(r"\bMc[ -]?([A-Za-z])", lambda m: "Mc" + m[1].upper(), brand.title())
+
+    def format_word(match):
+        word = match[0]
+        if word in ACRONYMS or (
+            word == brand and re.fullmatch(r"[B-DF-HJ-NP-TV-Z]{2,4}", word)
+        ):
+            return word
+        if match.start() and word.lower() in SMALL_WORDS:
+            return word.lower()
+        return word.title()
+
+    display = re.sub(r"[^\W_]+", format_word, brand)
+    return re.sub(r"\bM[cC][ -]?([A-Za-z])", lambda m: "Mc" + m[1].upper(), display)
 
 
 def models(body, brand, url, index_label=""):
     try:
-        tree = html.fromstring(body.decode("utf-8"))
+        tree = html.fromstring(
+            OPEN_CARD.sub(r"\1</div></div></li>", body.decode("utf-8"))
+        )
     except (UnicodeError, etree.ParserError):
         raise ValueError(
             "blocked" if CHALLENGE.search(body) else "unrecognized_page"
@@ -50,7 +75,7 @@ def models(body, brand, url, index_label=""):
     results = section.cssselect("section.result-modele")
     if (
         len(headings) != 1
-        or content(headings[0]).upper() != brand
+        or content(headings[0]).upper() not in (brand, HEADING_ALIASES.get(brand))
         or len(counts) != 1
         or len(results) != 1
     ):
@@ -154,7 +179,7 @@ def refresh(db, root, request, receipt=None):
         rows = [row for brand in brands for row in previous.get(brand, entries[brand])]
         inserted = execute_values(
             cur,
-            """INSERT INTO aw_leparking.taxonomy
+            """INSERT INTO aw_leparking.taxonomy_site
                (brand, brand_display, model, brand_slug, model_id, seen_at) VALUES %s
                ON CONFLICT (brand_key, model_key) DO NOTHING RETURNING 1""",
             rows,

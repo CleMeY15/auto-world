@@ -207,7 +207,8 @@ ci-dessus. Le script utilise les services libpq `aw_leparking_refresher` et
 
 ## Référentiel des marques et modèles
 
-Après 005, le pilote applique `migrations/006.up.sql` avec le propriétaire
+Après 005, le pilote applique successivement `migrations/006.up.sql` et
+`migrations/007.up.sql` avec le propriétaire
 du schéma. Les rôles nommés doivent déjà exister et disposer de USAGE sur
 le schéma. Lancer mensuellement ou au début de chaque plan.
 
@@ -225,9 +226,18 @@ liste les marques en échec et compte les collisions de clés ; le premier
 libellé dans l’ordre des pages gagne. Les erreurs de transport et TLS
 interrompent le run. Relancer avec la même archive privée pour reprendre les
 pages validées. Un bloc corrompu du point de reprise est écarté et sa page relue. Après sept jours, la reprise expire et l’index est relu.
-La publication remplace le contenu de `aw_leparking.taxonomy` dans une transaction.
+La publication remplace les lignes de `aw_leparking.taxonomy_site` dans une transaction.
+La vue de lecture `aw_leparking.taxonomy` conserve ces lignes (`source = 'site'`)
+et complète les couples absents à partir de la projection courante
+(`source = 'listing'`). Le rapprochement utilise exactement les deux clés SQL
+du catalogue. Chaque rafraîchissement de `catalog_current` actualise ainsi les
+modèles observés. Pour ces lignes, `seen_at` est la dernière observation et
+`model_id` est NULL. Une marque sans entrée site garde son libellé observé et
+un `brand_slug` NULL. Un modèle manquant dans une annonce ne crée pas de filtre.
 Un compteur de zéro donne un modèle NULL. Les filtres affichent `brand_display`
 (casse mixte du lien A–Z si disponible, sinon sigles et capitalisation par mot)
-et joignent les clés du catalogue ; `brand` conserve le libellé en majuscules. Pour revenir à 005, arrêter
+et joignent les clés du catalogue ; `brand` conserve le libellé en majuscules. Pour revenir à 006, appliquer `migrations/007.down.sql` et rétablir la version
+006 du connecteur avant le prochain chargement. Les lignes site restent en place.
+Pour revenir ensuite à 005, arrêter
 la commande, sauvegarder le référentiel si nécessaire et appliquer
 `migrations/006.down.sql`.
