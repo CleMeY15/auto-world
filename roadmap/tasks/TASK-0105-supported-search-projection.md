@@ -1,5 +1,7 @@
 # TASK-0105 — V1 prototype OpenSearch projection and API read adapter
 
+**Note du 3 décembre 2026 :** la qualification d'images TASK-0005/0005A que ce document décrit comme différée ou requise est close par [ADR-0047](../../docs/decisions/ADR-0047-close-image-admission.md). Ces mentions décrivent l'état à la date de leur rédaction ; elles ne sont pas un PASS.
+
 Status: DONE_FOR_V1_PROTOTYPE on `main` at `2e37541427cc2e8a871822c613d4c05272412daa`, accepted by the [PR226 final checkpoint](https://github.com/CleMeY15/auto-world/pull/226#issuecomment-6666281417). This supersedes the pre-delivery status, not the historical evidence in [validation](../../docs/validation/TASK-0105.md). TASK-0104 was accepted by the [PR224 checkpoint](https://github.com/CleMeY15/auto-world/pull/224#issuecomment-6662552697). Implementation follows [ADR-0030](../../docs/decisions/ADR-0030-prototype-search-projection.md) under [ADR-0028](../../docs/decisions/ADR-0028-v1-prototype-functional-gate.md). Deferred TASK-0005 image/security qualification remains deferred. Priority: P1. Owner: Search/API executor; independent architecture, security/privacy and data review excludes deferred image/scanner/admission qualification. TASK-0106 may now start within the isolated prototype boundary.
 
 ## Goal and dependencies

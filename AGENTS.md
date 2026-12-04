@@ -14,11 +14,11 @@ After `ROADMAP.md`, read [the current handoff](roadmap/CURRENT.md) and [the deve
 - Reuse the [task brief](roadmap/templates/TASK.md) and [validation record](docs/validation/TEMPLATE.md), linking existing criteria instead of duplicating them. Record actual model/effort, scope, dependencies, checks and resources before execution.
 - Use targeted checks and early visual inspection during iteration, then all applicable final gates. Freeze the validation revision, serialize quality commands within each checkout, and keep reviewers read-only there.
 - After two attempts at the same failure without new evidence, change the diagnostic hypothesis before retrying. Continue authorized reversible work autonomously; ask only for a material unresolved decision, new authority or indispensable input.
-- Maintain [the pilot](roadmap/pilots/FULL_CODEX.md) without inventing costs or claiming unmeasured savings. These rules never weaken the Definition of Done or ADR-0028.
+- Maintain [the pilot](roadmap/pilots/FULL_CODEX.md) without inventing costs or claiming unmeasured savings. These rules never weaken the Definition of Done, ADR-0028 or ADR-0047.
 
 ## GitHub Actions validation time
 
-For every new general CI or product validation workflow on GitHub-hosted runners, use the full six-hour job allowance (360 minutes) and let downloads, builds and test steps share it. Split work into independent jobs if a suite approaches six hours. Keep functional timeouts for individual requests, health checks, and user-facing performance assertions. Existing infrastructure admission, signing and publication workflows follow their owners’ contracts.
+For every new general CI or product validation workflow on GitHub-hosted runners, use the full six-hour job allowance (360 minutes) and let downloads, builds and test steps share it. Split work into independent jobs if a suite approaches six hours. Keep functional timeouts for individual requests, health checks, and user-facing performance assertions. Image hygiene workflows follow ADR-0047.
 
 ## Mission
 Build a global, mobile-first automotive search platform aggregating permitted/contracted vehicle listings, normalizing them into one canonical vehicle model, deduplicating identical vehicles, adding price/history/import intelligence, and exposing search through web, mobile and AI interfaces.
@@ -55,7 +55,7 @@ Read `docs/PRODUCT_UX.md` before implementing or reviewing any user-facing surfa
 
 ## Work selection
 - Pick only tasks whose dependencies are complete.
-- For isolated synthetic V1 development, apply [ADR-0028](docs/decisions/ADR-0028-v1-prototype-functional-gate.md): TASK-0005's accepted functional milestone satisfies the prototype infrastructure dependency; its image/security qualification is deferred until the usable V1 milestone, not marked passed. Keep task order, functional/UX quality and essential protections; production, public deployment, real data and image admission remain unauthorized.
+- TASK-0005 is DONE on its functional scope and TASK-0005A is abandoned ([ADR-0047](docs/decisions/ADR-0047-close-image-admission.md)). Container images follow ADR-0047's proportionate hygiene: official upstream images pinned by digest, loopback-only services, weekly official Trivy scan, digest updates by ordinary PR. Do not reintroduce the custom scanner or private image admission without a new owner decision.
 - Prefer P0 before P1 before P2 before P3.
 - One task = one focused branch/PR unless an explicit epic says otherwise.
 - If a contract/schema is ambiguous, create/update an ADR in `docs/decisions/` before coupling multiple services to it.

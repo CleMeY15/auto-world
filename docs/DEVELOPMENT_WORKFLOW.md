@@ -46,7 +46,7 @@ Dans T3, utiliser la délégation disponible : contexte natif Codex pour le trav
 - **Preuves explicites.** Source, commande, environnement, sortie, échecs, exclusions, retries, captures et limites. Vert après retry n'est pas premier passage réussi ; cache de build n'atteste pas un test dépendant du temps, des services ou du navigateur.
 - **Applicabilité justifiée.** Documents seuls : liens, cohérence, secrets et contrats concernés ; pas de nouveaux tests recopiant le texte. Les gates CI imposés restent exécutés. Code : lint/types/tests/build des packages affectés et contrôles requis. Aucun test, seuil ou workflow supprimé par ce guide.
 
-Après installation figée et environnement préparé, les commandes restent celles du README : `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:ui`, `pnpm secrets:check`, `pnpm run audit:dependencies`. Ne pas les lancer simultanément dans un même checkout. Les tests persistants suivent leur runbook et la tâche ; ne pas déclencher la qualification différée TASK-0005 pour valider un changement produit.
+Après installation figée et environnement préparé, les commandes restent celles du README : `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:ui`, `pnpm secrets:check`, `pnpm run audit:dependencies`. Ne pas les lancer simultanément dans un même checkout. Les tests persistants suivent leur runbook et la tâche ; la qualification d'images de TASK-0005/0005A est close par [ADR-0047](decisions/ADR-0047-close-image-admission.md).
 
 ## Budget et autonomie
 
@@ -58,7 +58,7 @@ Rapporter changements, preuves, coût observable, limites et prochaine action en
 
 Pas de daemon, ordonnanceur, nouvelle API payante, permission ou fusion automatique ajouté. Les agents suivent ces instructions dans T3 ; les contrôles du dépôt restent autoritaires. La collecte manuelle utilise les preuves existantes. Un collecteur automatique ou une modification de cache sera une tâche distincte, justifiée par le pilote et testée avant adoption.
 
-[ADR-0028](decisions/ADR-0028-v1-prototype-functional-gate.md) reste inchangée : prototype isolé synthétique, protections essentielles, qualification différée sans PASS, aucune exposition publique ni source réelle. Le parcours V1 complet reste à démontrer et accepter selon cette ADR.
+[ADR-0028](decisions/ADR-0028-v1-prototype-functional-gate.md) régit toujours le prototype isolé synthétique et ses protections essentielles. Sa qualification d'images différée est close par [ADR-0047](decisions/ADR-0047-close-image-admission.md), sans PASS rétroactif. Les expositions réelles autorisées par le propriétaire suivent leurs propres contrats. Le parcours V1 complet reste à démontrer et accepter selon cette ADR.
 
 Retour arrière : arrêter l'usage du pilote, conserver observations et preuves, retirer les ajouts de TASK-0125 par revert ciblé si nécessaire. Les contrats, commandes et historiques antérieurs restent utilisables ; aucune donnée produit ni ressource d'autre chantier supprimée.
 

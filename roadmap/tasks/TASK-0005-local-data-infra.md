@@ -1,5 +1,7 @@
 # TASK-0005 — Local data infrastructure
 
+**Statut au 3 décembre 2026 : DONE sur le périmètre fonctionnel**, par décision du propriétaire consignée dans [ADR-0047](../../docs/decisions/ADR-0047-close-image-admission.md). Les critères sont couverts par les dix-sept phases d'intégration de [PR222](https://github.com/CleMeY15/auto-world/pull/222#issuecomment-6656692551) et par l'exploitation du prototype. L'audit des conteneurs est remplacé par l'hygiène proportionnée d'ADR-0047. La protection des données réelles suit [TASK-0217](TASK-0217-real-data-runtime-protection.md). Tout ce qui suit est historique.
+
 18 November 2026. The [first full OpenSearch 3.10 comparison](../../docs/validation/TASK-0005-opensearch-3.10.md#first-full-distribution-measurement-on-pr257) measured seven HIGH occurrences on the candidate and 82 on the 3.9 control using the same databases. Candidate inventory qualification failed. The five catalogue images reproduced all 110 ordered blockers. TASK-0005/A remain IN_PROGRESS.
 
 18 November 2026. [AWS CLI 2.41.0 diagnostic qualification](../../docs/validation/TASK-0005-aws-cli-2.41.md) is in progress on the accepted PR252 documentation base. PR251 measured 159 upstream blocking occurrences, including 49 in AWS CLI 2.38.5. TASK-0005/0005A remain IN_PROGRESS.

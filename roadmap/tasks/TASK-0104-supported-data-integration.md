@@ -1,5 +1,7 @@
 # TASK-0104 — V1 prototype PostgreSQL transactional store
 
+**Note du 3 décembre 2026 :** la qualification d'images TASK-0005/0005A que ce document décrit comme différée ou requise est close par [ADR-0047](../../docs/decisions/ADR-0047-close-image-admission.md). Ces mentions décrivent l'état à la date de leur rédaction ; elles ne sont pas un PASS.
+
 Status: LOCAL_VALIDATED_FOR_V1_PROTOTYPE / DELIVERY_PENDING, 2026-11-05, on `codex/task-0104-prototype-postgres` from accepted main `b785f432`. [ADR-0028](../../docs/decisions/ADR-0028-v1-prototype-functional-gate.md) is delivered through PR223; TASK-0101/0102 are delivered and PR222 supplies the functional infrastructure prerequisite. [Storage ADR-0029](../../docs/decisions/ADR-0029-prototype-postgres-store.md) and independent code/data/migration review are approved; [validation evidence](../../docs/validation/TASK-0104.md) records 34 real PostgreSQL phases, ordinary quality gates and 518 browser passes. Exact-source CI, protected merge and merged-main CI remain required before completion. TASK-0005/0005A image/security qualification remains deferred until usable V1. Priority: P1. Owner: Data/platform executor; independent application-boundary, data-integrity and migration review, excluding deferred image/scanner/admission qualification. Neither task completion nor production acceptance is claimed.
 
 ## Goal and dependencies

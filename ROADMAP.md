@@ -19,7 +19,7 @@ Le propriétaire confie la suite à l'équipe T3 décrite dans [TEAM.md](TEAM.md
 | M4 — Inventaire sous contrat | Offres réelles par la porte d'entrée | Flux de concessionnaires et partenaires sous contrat ; registre canonique, provenance et retraits ; mesure 0204 sur le stock réel | Démarches commerciales du propriétaire |
 | M5 — Application et international | iOS/Android, corridors hors UE dont Corée, recherche en langage naturel | Expo sur le design system partagé ; corridors qualifiés un par un ; IA outillée qui appelle les moteurs déterministes | Horizon |
 
-M1 et l'étape de sourçage de M2 ne dépendent d'aucune source réelle et avancent en parallèle dans deux worktrees. M3 réutilise M1. M4 dépend de contrats que seul le propriétaire peut signer. La qualification d'infrastructure TASK-0005/0005A reste différée selon ADR-0028 : elle reprend dès la confirmation d'une V1 utilisable, et en tout cas avant toute exploitation sur données réelles ou activation d'un environnement supporté, même privé.
+M1 et l'étape de sourçage de M2 ne dépendent d'aucune source réelle et avancent en parallèle dans deux worktrees. M3 réutilise M1. M4 dépend de contrats que seul le propriétaire peut signer. Le 3 décembre, le propriétaire a clos TASK-0005 (DONE sur son périmètre fonctionnel) et abandonné l'admission d'images de TASK-0005A au profit d'une hygiène proportionnée ([ADR-0047](docs/decisions/ADR-0047-close-image-admission.md)). La protection des données réelles déjà en service suit [TASK-0217](roadmap/tasks/TASK-0217-real-data-runtime-protection.md).
 
 ### Ce qui rend le produit innovant
 
@@ -60,7 +60,7 @@ Le propriétaire demande maintenant la réalisation autonome des propositions. L
 
 Références : [recette V1](docs/RECETTE_PROTOTYPE_V1.md), [import 0158](roadmap/tasks/TASK-0158-impression-dossier-import.md), [session ADR-0038](docs/decisions/ADR-0038-private-catalogue-favorites.md), [recherche 0171](roadmap/tasks/TASK-0171-member-natural-search.md), [veille 0174](roadmap/tasks/TASK-0174-demo-price-watch.md).
 
-**Séquence active :** terminer [TASK-0200](roadmap/tasks/TASK-0200-recette-privee.md), effectuer [TASK-0199](roadmap/tasks/TASK-0199-recette-prototype.md), puis reprendre la qualification différée 0005/0005A selon ADR-0028. Le contrôle résiduel [0202](roadmap/tasks/TASK-0202-filtre-photos.md) et le suivi [0203](roadmap/tasks/TASK-0203-archive-catalogue.md) sont des clôtures ciblées, pas des fonctionnalités à reconstruire. Le nouveau diagnostic [TASK-0204](roadmap/tasks/TASK-0204-useful-inventory-baseline.md) est réalisé sur fixtures et en cours de qualification ; sa référence réelle reste non mesurée.
+**Séquence active :** terminer [TASK-0200](roadmap/tasks/TASK-0200-recette-privee.md), effectuer [TASK-0199](roadmap/tasks/TASK-0199-recette-prototype.md) ; la qualification différée 0005/0005A est close par ADR-0047. Le contrôle résiduel [0202](roadmap/tasks/TASK-0202-filtre-photos.md) et le suivi [0203](roadmap/tasks/TASK-0203-archive-catalogue.md) sont des clôtures ciblées, pas des fonctionnalités à reconstruire. Le nouveau diagnostic [TASK-0204](roadmap/tasks/TASK-0204-useful-inventory-baseline.md) est réalisé sur fixtures et en cours de qualification ; sa référence réelle reste non mesurée.
 
 ## Jalons acheteur
 
@@ -183,7 +183,7 @@ Le produit doit paraître simple même lorsqu'il orchestre des millions d'annonc
 Les phases restent des horizons de capacité. Les jalons acheteur et leurs dépendances pilotent les lots ; aucun quota de sources ou d'annonces ne remplace la preuve d'utilité.
 
 ### P0 — Fondation
-Contrats, provenance, sécurité, identité et règles versionnées. Les qualifications différées restent ouvertes ; respecter leur périmètre et leur reprise selon ADR-0028.
+Contrats, provenance, sécurité, identité et règles versionnées. La qualification différée des images est close par [ADR-0047](docs/decisions/ADR-0047-close-image-admission.md), qui la remplace par une hygiène proportionnée ; la protection des données réelles suit TASK-0217.
 
 ### P1 — Vertical Slice
 J0 puis J1/J2 : parcours complet sur fixtures, recette mobile et dossier import ; stock utile, fraîcheur et observations. Passer aux flux réels seulement après qualification des droits et de l'infrastructure pour l'exposition concernée. La comparaison et la préparation d'import appartiennent déjà à ce parcours.
@@ -229,4 +229,4 @@ Stopper une intégration si droits incertains, usage interdit, instabilité chro
 
 Lire AGENTS, cette roadmap, [CURRENT](roadmap/CURRENT.md), le [workflow](docs/DEVELOPMENT_WORKFLOW.md), puis l'epic et le ticket sélectionnés. Une tâche admissible par voie indépendante, dépendances acceptées, un auteur par checkout et revue distincte. Un jalon PLANNED ou un ticket DRAFT ne devient pas READY par sa présence ici. Les contrats et preuves de source/main restent requis.
 
-[ADR-0028](docs/decisions/ADR-0028-v1-prototype-functional-gate.md) conserve le périmètre synthétique et la qualification différée ; les expositions privées spécifiquement autorisées suivent leurs propres contrats. Le benchmark et cette révision n'étendent aucune autorisation de collecte, de données, de publication ou de service payant. Les fondations du Vehicle Graph continuent d'orienter les contrats même avant leurs fonctionnalités avancées.
+[ADR-0028](docs/decisions/ADR-0028-v1-prototype-functional-gate.md) conserve le périmètre synthétique du prototype ; la qualification différée des images est close par [ADR-0047](docs/decisions/ADR-0047-close-image-admission.md) ; les expositions privées spécifiquement autorisées suivent leurs propres contrats. Le benchmark et cette révision n'étendent aucune autorisation de collecte, de données, de publication ou de service payant. Les fondations du Vehicle Graph continuent d'orienter les contrats même avant leurs fonctionnalités avancées.

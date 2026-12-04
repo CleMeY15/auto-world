@@ -10,6 +10,7 @@ Pilotage : Claude Opus 5.5. Lire d'abord la [révision de roadmap](../ROADMAP.md
 | Voie | Prochaine action | Responsable |
 | --- | --- | --- |
 | Référentiel Le Parking | [TASK-0216](tasks/TASK-0216-leparking-taxonomy.md) en revue dans la PR 379 pour les filtres AutoFind.tech | GPT-6.2 Astra (Codex direct VPS) |
+| Infrastructure (0005/0005A) | Clôture décidée par le propriétaire le 3 décembre ([ADR-0047](../docs/decisions/ADR-0047-close-image-admission.md)) : retrait de la chaîne d'admission d'images, scan Trivy officiel des images déployées. Protection des données réelles : [TASK-0217](tasks/TASK-0217-real-data-runtime-protection.md), actions de production en attente d'accord | Pilote Claude Opus 5.5 ; développement GPT-6.2 Astra |
 | Voie Leboncoin | Laissée en l'état par décision du propriétaire du 2 décembre ; l'équipe T3 ne la modifie pas et ne la développe pas | Propriétaire |
 | Analyse d'annonce (M1) | [TASK-0209](tasks/TASK-0209-listing-copilot.md) acceptée par le propriétaire et intégrée (PR 366), avec un risque résiduel documenté sur le prix. Suivi : intitulé perdu sur certaines suggestions, question « plusieurs valeurs » erronée, « manual » seul | Développement GPT-6.2 Astra (TEAM.md) |
 | Coût réel (M2) | [TASK-0210](tasks/TASK-0210-registration-cost-engine.md) acceptée et intégrée (PR 367 et 368) : carte grise d'une voiture d'occasion déjà immatriculée en France métropolitaine. Suite : corridor Allemagne → France (import UE) | Développement GPT-6.2 Astra, revue Gemini 4 Carbon (TEAM.md) |
@@ -28,7 +29,7 @@ La [roadmap révisée](../ROADMAP.md) conserve meilleur achat, coût total d'imp
 
 Le reçu de publication du 30 novembre à 19:51:37 UTC identifie `6dcc3e155cae350907ea7a0808b5db5f4cc54a78` comme catalogue installé. Les mentions antérieures de `815934c0` ci-dessous sont historiques. [Synthèse des preuves et limites](../docs/validation/ROADMAP-2026-11-30.md). Aucun nouveau contrôle de production n'a été exécuté pour cette révision documentaire.
 
-- Voie recette : terminer 0200 (destination et backend dédiés), puis verdict 0199 ; reprendre 0005/0005A selon le jalon ADR-0028.
+- Voie recette : terminer 0200 (destination et backend dédiés), puis verdict 0199 ; 0005/0005A closes par ADR-0047 le 3 décembre.
 - Voie catalogue : contrôle ciblé « Avec photos » de 0202 et rapprochement des preuves de 0203. Ne pas recréer le correctif ou republier uniquement à cause d'un ancien état de cette passation.
 - Cadrage produit : protocole 0204, puis contrats recherche/rapprochement, dossier de coût et sélection durable selon l'epic. Aucun nouveau flux, calcul fiscal, abonnement ou déploiement n'est autorisé par ce cadrage.
 

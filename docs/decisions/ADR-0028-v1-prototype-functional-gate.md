@@ -1,6 +1,6 @@
 # ADR-0028 — Develop the functional V1 prototype before image security qualification
 
-Status: Sequencing explicitly authorized by the user on 2026-11-05; independent architecture/contract review APPROVE and local quality checks passed. Exact-source CI and repository delivery remain pending. This is not image admission or production approval.
+Status: La qualification images/scanner différée ici est close par [ADR-0047](ADR-0047-close-image-admission.md) le 3 décembre 2026 ; le reste de la séquence est historique. Historique : Sequencing explicitly authorized by the user on 2026-11-05; independent architecture/contract review APPROVE and local quality checks passed. Exact-source CI and repository delivery remain pending. This is not image admission or production approval.
 Scope: Isolated local/development CI and fabricated data, including the container-backed application path.
 
 ## Context and evidence

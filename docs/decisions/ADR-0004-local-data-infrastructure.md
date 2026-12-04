@@ -2,7 +2,7 @@
 
 Status: Accepted for TASK-0005 implementation after sequential independent Architect and Critic plan approval, 2026-09-06. Runtime acceptance remains pending.
 
-2026-09-24 amendment: ADR-0007 and TASK-0005A supersede this ADR's original `infra:audit` implementation. The corrected scanner and its unchanged image eligibility policy are the sole admission path. The four-service integration remains diagnostic until it runs against admitted exact image digests.
+**Remplacé partiellement le 3 décembre 2026 par [ADR-0047](ADR-0047-close-image-admission.md).** Toutes les clauses de ce document relatives au scanner (corrigé ou non), à l'admission d'images, aux rapports d'audit et à leurs seuils de blocage, y compris l'amendement ci-dessous, sont historiques. La règle applicable est celle d'ADR-0047 : scan Trivy officiel de chaque digest épinglé, blocage des CRITICAL corrigeables, rapport non bloquant des HIGH. Le contrat fonctionnel de l'infrastructure de données reste en vigueur. Historique — 2026-09-24 amendment: ADR-0007 and TASK-0005A supersede this ADR's original `infra:audit` implementation. The corrected scanner and its unchanged image eligibility policy are the sole admission path. The four-service integration remains diagnostic until it runs against admitted exact image digests.
 
 2026-10-25 reviewed diagnostic profile: [the maintained-image correction plan](../../roadmap/plans/TASK-0005-managed-image-corrections.md), under ADR-0026, received sequential actual Architect and distinct Critic CLEAR reviews. It selects the official OpenSearch3.9.0 minimal core source distribution for TASK-0005 index/search capabilities. It retains core modules with patched Jackson dependencies and explicitly excludes optional plugins, including plugin security/analytics features. It preserves non-root execution, the data directory, heap/resource limits, single-node discovery, internal listen address and loopback host publication. The upstream launcher runs directly with explicit core configuration; Docker-entrypoint plugin flags are removed. This is isolated development/CI only. Actual source/dependency tests, image audit, restart/restoration and final17-phase Compose validation remain required. Existing runtime pins and all admission requirements remain unchanged by this diagnostic implementation decision.
 
@@ -28,7 +28,9 @@ SeaweedFS is chosen for its maintained Apache-2.0 single-node path. Garage is a 
 
 ## Pinned artifacts and supported runtime
 
-The following tags and immutable manifest digests were re-resolved directly from Docker Registry on 2026-09-06. The Trivy row records the historical initial audit only; it is no longer part of `infra/images.json` or the integration runtime. The other five pins remain in that file. Compose is restricted initially to Linux/amd64; other platforms require their own validated pins and restore evidence.
+**Amendement du 3 décembre 2026 :** `infra/images.json` et `infra/compose.json` font foi pour les versions et digests en vigueur ; ils sont mis à jour par PR selon [ADR-0047](ADR-0047-close-image-admission.md). Au 3 décembre 2026 : PostgreSQL 17.12, OpenSearch 3.10.1, Redis 8.12.0, SeaweedFS 4.56, AWS CLI 2.43.2. Le tableau ci-dessous est l'historique du 6 septembre.
+
+The following tags and immutable manifest digests were re-resolved directly from Docker Registry on 2026-09-06. The Trivy row records the historical initial audit only; it is no longer part of `infra/images.json` or the integration runtime. The other five pins were the contents of that file until 3 December 2026, when they were replaced (see the amendment above). Compose is restricted initially to Linux/amd64; other platforms require their own validated pins and restore evidence.
 
 | Artifact | Version | Manifest digest | Linux/amd64 image digest |
 | --- | --- | --- | --- |

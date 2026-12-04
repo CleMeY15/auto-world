@@ -1,6 +1,6 @@
 # ADR-0006 — Diagnose exact-main attestation verification with a public file
 
-Status: Diagnostic PASS on 2026-09-14; producer retired in this change, delivery gates recorded in the associated PR. No image architecture accepted.
+Status: **Historique, remplacé par [ADR-0047](ADR-0047-close-image-admission.md) le 3 décembre 2026.** Diagnostic PASS on 2026-09-14; producer retired in this change, delivery gates recorded in the associated PR. No image architecture accepted.
 Date: 2026-09-08
 Scope: One bounded experiment under TASK-0005. No image architecture or activation is accepted.
 
