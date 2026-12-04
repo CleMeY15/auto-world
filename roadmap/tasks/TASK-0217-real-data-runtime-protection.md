@@ -2,7 +2,7 @@
 
 ## Brief / Definition of Ready
 
-- **Statut : READY pour le code, actions de production en attente d'accord.** P0, voie complète (données réelles, exploitation). Ouverte le 3 décembre 2026 après la décision du propriétaire consignée dans [ADR-0047](../../docs/decisions/ADR-0047-close-image-admission.md). Branche à créer depuis `main` après fusion d'ADR-0047, un worktree T3 par auteur.
+- **Statut : DONE le 4 décembre 2026**, lots A, B et C en service avec l'accord du propriétaire. Lot C : base déplacée vers `autofind-prod` en PostgreSQL 17.12 ([trace](../../docs/validation/TASK-0217-cutover.md), PR 387). Lots A et B : sauvegarde quotidienne et restauration hebdomadaire vérifiée, installées depuis `main@a4941e2d` (PR 386), première exécution réelle réussie ([validation](../../docs/validation/TASK-0217.md#première-exécution-en-production)). Reste hors périmètre : copie hors du VPS (destination à choisir par le propriétaire) et purge de la copie figée dans le projet du prototype. Historique : P0, voie complète, ouverte le 3 décembre 2026 après [ADR-0047](../../docs/decisions/ADR-0047-close-image-admission.md).
 - **Constat du 3 décembre 2026.** Le catalogue privé d'autofind.tech lit ses annonces réelles (Le Parking, Leboncoin masqué) dans la base `autoworld` du conteneur `aw-test-435e897c-…-postgres-1`. Le volume pèse environ 1,5 Go. Ce projet Compose porte le préfixe des projets de test du prototype et a été lancé depuis le checkout principal. La fonction `reset` de `scripts/data-infra/runtime.mjs` supprime les volumes d'un tel projet. Aucune sauvegarde automatique n'existe : le seul dump trouvé date du 26 novembre et pèse 17 Ko, avant l'import Le Parking.
 - **Résultat attendu.** Une perte du conteneur, du volume ou une commande de test mal ciblée ne fait perdre au plus qu'une journée d'annonces. La restauration est vérifiée chaque semaine. La base réelle ne partage plus un projet de test.
 - **Dépendances.** TASK-0005 (DONE fonctionnel), [ADR-0045](../../docs/decisions/ADR-0045-leparking-observations.md) et [ADR-0046](../../docs/decisions/ADR-0046-private-catalog-leparking.md) pour les rôles SQL, [procédure du catalogue](../../docs/operations/PRIVATE_CATALOG_RELEASE.md). Les composants Leboncoin relèvent d'[ADR-0043](../../docs/decisions/ADR-0043-leboncoin-stop-condition.md) : toute modification de leur configuration demande une décision du propriétaire.
@@ -50,7 +50,7 @@ Retirer le minuteur et l'unité suffit à revenir en arrière. Les dumps restent
 
 - [x] Lot A : commande, rotation et unités prêtes pour le pilote.
 - [x] Lot B : commande de restauration vérifiée et unités prêtes pour le pilote.
-- [ ] Installation et première observation réelle par le pilote (autorisation du propriétaire du 4 décembre).
-- [ ] Lot C : suivi distinct par le pilote.
+- [x] Installation et première observation réelle par le pilote (autorisation du propriétaire du 4 décembre) : [première exécution en production](../../docs/validation/TASK-0217.md#première-exécution-en-production).
+- [x] Lot C : bascule vers `autofind-prod` le 4 décembre : [reçu de bascule](../../docs/validation/TASK-0217-cutover.md).
 
 [Procédure](../../docs/operations/CATALOG_BACKUP.md) · [Validation des lots A et B](../../docs/validation/TASK-0217.md)
