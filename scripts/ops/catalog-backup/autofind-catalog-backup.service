@@ -6,7 +6,7 @@ StartLimitBurst=3
 
 [Service]
 Type=oneshot
-TimeoutStartSec=3h
+TimeoutStartSec=1h
 Restart=on-failure
 RestartSec=15min
 UMask=0077
