@@ -25,7 +25,7 @@ for (const file of candidateFiles) {
     continue;
   }
 
-  for (const rule of findHighConfidenceSecrets(contents.toString("utf8"), { file })) {
+  for (const rule of findHighConfidenceSecrets(contents.toString("utf8"))) {
     highConfidenceFindings.push(`${file}: ${rule}`);
   }
 }
