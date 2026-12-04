@@ -32,7 +32,7 @@ export function exceptionsFor(source, image, now = new Date(), known = [image]) 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const known = inventory(process.argv[4], process.argv[5]).map((entry) => entry.image);
+  const known = inventory(process.argv[4] ? [process.argv[4]] : undefined, process.argv[5]).map((entry) => entry.image);
   const source = readFileSync(process.argv[3] ?? "infra/trivyignore", "utf8");
   console.log(exceptionsFor(source, process.argv[2], new Date(), known).join("\n"));
 }
