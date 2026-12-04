@@ -9,7 +9,10 @@ function entries(file, key) {
   return Object.entries(values);
 }
 
-export function inventory(composeFile = "infra/compose.json", imagesFile = "infra/images.json") {
+// Every Compose file that runs images on the host, including production (ADR-0047, point 3).
+export const COMPOSE_FILES = ["infra/compose.json", "infra/catalog-db/compose.json"];
+
+export function inventory(composeFiles = COMPOSE_FILES, imagesFile = "infra/images.json") {
   const images = new Map();
   function add(service, image) {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(service) ||
@@ -18,8 +21,10 @@ export function inventory(composeFile = "infra/compose.json", imagesFile = "infr
     }
     if (!images.has(image)) images.set(image, { service, image });
   }
-  for (const [service, config] of entries(composeFile, "services")) {
-    add(service, config?.image);
+  for (const composeFile of [].concat(composeFiles)) {
+    for (const [service, config] of entries(composeFile, "services")) {
+      add(service, config?.image);
+    }
   }
   for (const [service, pin] of entries(imagesFile, "images")) {
     if (typeof pin?.repository !== "string" || !pin.repository) throw new Error(`Missing repository for ${service}`);
@@ -29,5 +34,5 @@ export function inventory(composeFile = "infra/compose.json", imagesFile = "infr
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.log(JSON.stringify({ include: inventory(process.argv[2], process.argv[3]) }));
+  console.log(JSON.stringify({ include: inventory(process.argv[2] ? [process.argv[2]] : COMPOSE_FILES, process.argv[3]) }));
 }

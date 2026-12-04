@@ -1,0 +1,73 @@
+{
+  "name": "autofind-prod",
+  "services": {
+    "postgres": {
+      "image": "postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9",
+      "platform": "linux/amd64",
+      "restart": "unless-stopped",
+      "command": [
+        "postgres",
+        "-c",
+        "password_encryption=scram-sha-256"
+      ],
+      "env_file": [
+        "postgres.env"
+      ],
+      "volumes": [
+        {
+          "type": "volume",
+          "source": "pgdata",
+          "target": "/var/lib/postgresql/data"
+        }
+      ],
+      "ports": [
+        {
+          "name": "postgres",
+          "target": 5432,
+          "published": "32782",
+          "host_ip": "127.0.0.1",
+          "protocol": "tcp"
+        }
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "pg_isready --username=aw_bootstrap --dbname=autoworld"
+        ],
+        "interval": "5s",
+        "timeout": "5s",
+        "retries": 30,
+        "start_period": "10s"
+      },
+      "cpus": 1,
+      "mem_limit": "768m",
+      "pids_limit": 512,
+      "stop_grace_period": "30s",
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-size": "10m",
+          "max-file": "3"
+        }
+      },
+      "labels": {
+        "io.autofind.role": "production-catalog-db",
+        "io.autofind.task": "TASK-0217"
+      }
+    }
+  },
+  "volumes": {
+    "pgdata": {
+      "labels": {
+        "io.autofind.role": "production-catalog-db"
+      }
+    }
+  },
+  "networks": {
+    "default": {
+      "driver_opts": {
+        "com.docker.network.bridge.host_binding_ipv4": "127.0.0.1"
+      }
+    }
+  }
+}

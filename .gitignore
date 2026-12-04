@@ -21,3 +21,6 @@ __pycache__/
 .venv/
 .pytest_cache/
 .local-data/
+
+# TASK-0217 : secrets de la base de production, jamais dans Git
+infra/catalog-db/postgres.env

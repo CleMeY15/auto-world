@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - infra/compose.json
+      - infra/catalog-db/compose.json
       - infra/images.json
       - infra/trivyignore
       - .github/workflows/image-audit.yml
@@ -15,6 +16,7 @@ on:
     branches: [main]
     paths:
       - infra/compose.json
+      - infra/catalog-db/compose.json
       - infra/images.json
       - infra/trivyignore
       - .github/workflows/image-audit.yml
