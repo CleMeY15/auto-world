@@ -22,7 +22,14 @@ docker compose -f compose.json logs --tail 50 postgres
 Arrêter la base coupe le catalogue. Avant tout arrêt prévu, suspendre les écrivains dans cet ordre :
 
 1. **Collecte Le Parking** (`aw-leparking-collect.service`, unité transitoire utilisateur). Attendre la fin du lot en cours, signalée par une nouvelle ligne `lot=… code=…` dans `~/.local/share/aw-leparking/collect-loop.log`, puis l'arrêter pendant sa pause de 30 s : `systemctl --user stop aw-leparking-collect.service`.
-2. **Minuteurs** : `systemctl --user stop aw-leparking-catalog-refresh.timer autofind-rust-exports.timer` et `sudo systemctl stop autofind-catalog-auto.timer`. Arrêter un minuteur laisse finir le service déjà lancé : attendre que `systemctl --user is-active aw-leparking-catalog-refresh.service autofind-rust-exports.service` et `systemctl is-active autofind-catalog-auto.service` ne renvoient plus `active`.
+2. **Minuteurs** : `systemctl --user stop aw-leparking-catalog-refresh.timer autofind-rust-exports.timer` et `sudo systemctl stop autofind-catalog-auto.timer`. Arrêter un minuteur laisse finir le service déjà lancé. Ces services sont de type `oneshot` et restent `activating` pendant leur exécution : attendre que **chacun** affiche `ActiveState=inactive` et `Result=success` :
+
+   ```sh
+   systemctl --user show -p ActiveState -p Result aw-leparking-catalog-refresh.service autofind-rust-exports.service
+   systemctl show -p ActiveState -p Result autofind-catalog-auto.service
+   ```
+
+   Un autre résultat impose de lire le journal du service (`journalctl --user -u …` ou `journalctl -u …`) avant de poursuivre.
 3. **Contrôle** : aucune session `aw_leparking_writer`, `af_rust_export_writer` ou `aw_leparking_refresher` dans `pg_stat_activity`.
 
 Les minuteurs `autofindex-*` suppriment des fichiers de preuve arrivés à échéance ; ils n'accèdent pas à la base et n'ont pas à être suspendus.
@@ -57,8 +64,14 @@ Un changement de version majeure exige une procédure séparée (pg_upgrade ou d
 - **Vers l'ancien emplacement (dernier recours).** L'ancienne copie reste dans le volume `aw-test-435e897c-…_postgres-data`. Le prototype l'utilise, et elle ne reçoit plus les écritures réelles depuis le 4 décembre à 05:37 UTC. Procédure :
   1. suspendre à nouveau tous les écrivains (voir plus haut) ;
   2. transférer vers l'ancienne copie les données reçues depuis la bascule, puis vérifier le transfert table par table ;
-  3. arrêter `auto-world-prototype.service`, ce qui arrête tout son projet et l'ancienne copie ; arrêter `autofind-prod-postgres-1` ; servir ensuite l'ancien volume sur 127.0.0.1:32782 par un conteneur dédié de même image, hors du projet du prototype, qui ne doit plus l'utiliser ;
-  4. avant de relancer les écrivains, vérifier par `docker port` et par le nom du conteneur que le port 32782 désigne bien la base voulue. Les deux copies ont le même `system_identifier` : ce contrôle seul ne les distingue pas.
+  3. arrêter puis masquer le prototype pour qu'il ne reprenne pas ce volume au prochain démarrage du gestionnaire utilisateur : `systemctl --user stop auto-world-prototype.service`, puis `systemctl --user mask auto-world-prototype.service`. L'arrêt coupe tout son projet, ancienne copie comprise. Le service reste masqué jusqu'à son rattachement à un volume de test distinct. Arrêter ensuite `autofind-prod-postgres-1` ;
+  4. servir l'ancien volume par un conteneur dédié, hors du projet du prototype, avec l'image qu'il utilisait, le montage `-v aw-test-435e897c-aa57-4574-8087-cff23603030f_postgres-data:/var/lib/postgresql/data`, la publication `-p 127.0.0.1:32782:5432`, `--env-file ~/.local/share/autofind-prod/postgres.env` et les limites du service de référence ;
+  5. avant de relancer les écrivains, vérifier que :
+     - `docker port` montre que 32782 est publié par ce conteneur dédié ;
+     - `docker inspect` montre que son montage a exactement le nom de volume attendu et la destination `/var/lib/postgresql/data` ;
+     - `docker ps --filter volume=aw-test-435e897c-aa57-4574-8087-cff23603030f_postgres-data` ne liste aucun autre conteneur actif.
+
+     Les deux copies ont le même `system_identifier` : ce contrôle seul ne les distingue pas.
 
 ## Données réelles dans le projet de test
 
