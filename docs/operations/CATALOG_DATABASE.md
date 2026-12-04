@@ -64,7 +64,20 @@ Un changement de version majeure exige une procédure séparée (pg_upgrade ou d
 - **Vers l'ancien emplacement (dernier recours).** L'ancienne copie reste dans le volume `aw-test-435e897c-…_postgres-data`. Le prototype l'utilise, et elle ne reçoit plus les écritures réelles depuis le 4 décembre à 05:37 UTC. Procédure :
   1. suspendre à nouveau tous les écrivains (voir plus haut) ;
   2. transférer vers l'ancienne copie les données reçues depuis la bascule, puis vérifier le transfert table par table ;
-  3. arrêter puis masquer le prototype pour qu'il ne reprenne pas ce volume au prochain démarrage du gestionnaire utilisateur : `systemctl --user stop auto-world-prototype.service`, puis `systemctl --user mask auto-world-prototype.service`. L'arrêt coupe tout son projet, ancienne copie comprise. Le service reste masqué jusqu'à son rattachement à un volume de test distinct. Arrêter ensuite `autofind-prod-postgres-1` ;
+  3. empêcher durablement le prototype de reprendre ce volume, alors que la production sert encore le catalogue. Son fichier d'unité se trouve dans `~/.config/systemd/user/`, là où `systemctl --user mask` doit créer son lien : il faut donc le déplacer avant de masquer.
+
+     ```sh
+     systemctl --user stop auto-world-prototype.service      # arrête tout son projet, ancienne copie comprise
+     systemctl --user disable auto-world-prototype.service
+     mkdir -p ~/.config/systemd/user-disabled
+     mv ~/.config/systemd/user/auto-world-prototype.service ~/.config/systemd/user-disabled/
+     systemctl --user daemon-reload
+     systemctl --user mask auto-world-prototype.service
+     systemctl --user show -p LoadState -p ActiveState auto-world-prototype.service
+     docker ps --filter volume=aw-test-435e897c-aa57-4574-8087-cff23603030f_postgres-data
+     ```
+
+     Poursuivre seulement si l'unité affiche `LoadState=masked` et `ActiveState=inactive`, et si aucun conteneur n'utilise l'ancien volume. Sinon, arrêter le retour arrière : la production sert toujours le catalogue. Le prototype reste masqué jusqu'à son rattachement à un volume de test distinct ; pour le rétablir, démasquer, remettre le fichier en place, recharger puis réactiver. Arrêter ensuite `autofind-prod-postgres-1` ;
   4. servir l'ancien volume par un conteneur dédié, hors du projet du prototype, avec l'image qu'il utilisait, le montage `-v aw-test-435e897c-aa57-4574-8087-cff23603030f_postgres-data:/var/lib/postgresql/data`, la publication `-p 127.0.0.1:32782:5432`, `--env-file ~/.local/share/autofind-prod/postgres.env` et les limites du service de référence ;
   5. avant de relancer les écrivains, vérifier que :
      - `docker port` montre que 32782 est publié par ce conteneur dédié ;
