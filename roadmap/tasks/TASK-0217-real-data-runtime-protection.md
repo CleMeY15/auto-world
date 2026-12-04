@@ -50,7 +50,7 @@ Retirer le minuteur et l'unité suffit à revenir en arrière. Les dumps restent
 
 - [x] Lot A : commande, rotation et unités prêtes pour le pilote.
 - [x] Lot B : commande de restauration vérifiée et unités prêtes pour le pilote.
-- [ ] Installation et première observation réelle par le pilote (autorisation du propriétaire du 4 décembre).
-- [ ] Lot C : suivi distinct par le pilote.
+- [x] Installation et première observation réelle par le pilote (autorisation du propriétaire du 4 décembre) : [première exécution en production](../../docs/validation/TASK-0217.md#première-exécution-en-production).
+- [x] Lot C : bascule vers `autofind-prod` le 4 décembre : [reçu de bascule](../../docs/validation/TASK-0217-cutover.md).
 
 [Procédure](../../docs/operations/CATALOG_BACKUP.md) · [Validation des lots A et B](../../docs/validation/TASK-0217.md)
