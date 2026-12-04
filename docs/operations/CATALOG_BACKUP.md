@@ -6,7 +6,7 @@ Le pilote utilise le compte Linux qui accède à Docker et qui conservera les du
 
 Depuis la racine du checkout validé, après la bascule vers le conteneur cible :
 
-```sh
+```bash
 src=scripts/ops/catalog-backup
 install -d -m 700 ~/.local/lib/autofind-catalog-backup
 install -m 600 "$src/catalog.py" ~/.local/lib/autofind-catalog-backup/
@@ -36,11 +36,20 @@ Seul un dump achevé est publié par renommage. Le reçu indique tailles, SHA-25
 
 Les commandes se sérialisent sur la racine. Elles retirent les conteneurs résiduels portant le label de vérification propre à cette racine. La vérification contrôle tailles et empreintes, restaure les rôles puis la base avec ses propriétaires dans un PostgreSQL neuf (ID d'image de la source, réseau isolé, volume disque jetable portant le même label, mémoire et mémoire + swap plafonnées à 1 Gio, deux CPU, oom-score-adj 1000). Avant le nettoyage, elle relève l’état OOMKilled du conteneur dans `verify.json` (champ `oom_killed`) et journalise tout arrêt par manque de mémoire. Elle compare chaque compte et enregistre le verdict dans le dossier restauré. Consulter le journal pour les échecs antérieurs à la sélection du dump. Les copies demeurent sur le VPS ; la perte de son disque emporte ces copies.
 
+Après un SIGKILL (délai d’arrêt dépassé ou `kill -9`), le nettoyage peut être interrompu et des backends pg_dump peuvent rester actifs. Un opérateur peut exécuter cette requête en lecture seule sur le serveur source et comparer le nom et l’heure de démarrage avec la sauvegarde interrompue.
+
+```sql
+SELECT pid, application_name, backend_start, state
+FROM pg_stat_activity
+WHERE application_name LIKE 'autofind-catalog-backup-%'
+ORDER BY backend_start;
+```
+
 ## Désinstallation
 
 Depuis le compte du pilote, remplacer la racine ci-dessous si une surcharge la modifie. Les deux commandes Docker doivent rendre une sortie vide.
 
-```sh
+```bash
 systemctl --user disable --now autofind-catalog-{backup,verify}.timer
 systemctl --user stop autofind-catalog-{backup,verify}.service
 units=(autofind-catalog-backup.service autofind-catalog-backup.timer

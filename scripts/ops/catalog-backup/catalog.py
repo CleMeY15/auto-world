@@ -156,16 +156,28 @@ def backup(root, source):
         partial.rename(root / stamp)
     finally:
         with defer_term():
+            clients = f" FROM pg_stat_activity WHERE application_name = '{app}';\n"
+            cmd = pg(source, PSQL + " -d postgres")
             try:
-                terminated = docker(*pg(source, PSQL + " -d postgres"), input=(
-                    "SELECT pg_terminate_backend(pid, 10000) FROM pg_stat_activity "
-                    f"WHERE application_name = '{app}';\n").encode())
-                if b"f" in terminated.stdout.splitlines():
-                    raise ValueError("backup connection termination timed out")
-            finally:
+                docker(*cmd, input=("SELECT pg_terminate_backend(pid, 10000)" + clients).encode())
+            except (OSError, sp.SubprocessError) as error:
+                print("Warning: backup connection termination failed:", error, file=sys.stderr)
+            remaining = 0
+            try:
+                result = docker(*cmd, input=("SELECT count(*)" + clients).encode())
+                remaining = int(result.stdout)
+            except (OSError, sp.SubprocessError, ValueError) as error:
+                print("Warning: could not check remaining backup connections:", error, file=sys.stderr)
+            if remaining:
+                print(f"Warning: {remaining} backup connections remain for {app}", file=sys.stderr)
+            try:
                 if partial.exists():
                     shutil.rmtree(partial)
+            except OSError as error:
+                print("Warning: could not remove partial backup:", error, file=sys.stderr)
     rotate(root)
+    if remaining:
+        raise ValueError(f"{remaining} backup connections remain for {app}")
     print("Backup complete", stamp)
 
 
