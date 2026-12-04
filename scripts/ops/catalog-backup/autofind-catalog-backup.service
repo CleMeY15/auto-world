@@ -1,0 +1,13 @@
+[Unit]
+Description=Autofind catalogue PostgreSQL backup
+
+StartLimitIntervalSec=2h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+TimeoutStartSec=1h
+Restart=on-failure
+RestartSec=15min
+UMask=0077
+ExecStart=/usr/bin/python3 -IB %h/.local/lib/autofind-catalog-backup/catalog.py backup
