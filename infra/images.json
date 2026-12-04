@@ -3,57 +3,57 @@
   "images": {
     "postgres": {
       "repository": "postgres",
-      "version": "17.11",
-      "manifestDigest": "sha256:67f41722b7a8cbdb868a44a4995c846eddfdc2973bccb291ce937dce88ad5675",
+      "version": "17.12",
+      "manifestDigest": "sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9",
       "platform": {
         "os": "linux",
         "architecture": "amd64",
         "variant": null,
-        "digest": "sha256:d13db94ae661d517c5ed57c509a578d5ea64aae639871ba25294f4f42d83de28"
+        "digest": "sha256:e711be2c7ff64c9eb8883fc87571621be6caa2f943d825a49e5d20ac5b0221d7"
       }
     },
     "opensearch": {
       "repository": "opensearchproject/opensearch",
-      "version": "3.8.0",
-      "manifestDigest": "sha256:bcc1797519726ceb6d651d4a3e60b7c30da91793914a8dfe75fd441d4f641509",
+      "version": "3.10.1",
+      "manifestDigest": "sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464",
       "platform": {
         "os": "linux",
         "architecture": "amd64",
         "variant": null,
-        "digest": "sha256:39a8f8c63028e8b5d6b70539af1d0339b15a6729002dd5b3f4a65f520376fd30"
+        "digest": "sha256:dcf11d06d266474b17529d0357d137f7a5823695f5f44c51ba203b40ff5a8edb"
       }
     },
     "redis": {
       "repository": "redis",
-      "version": "8.4.6",
-      "manifestDigest": "sha256:8df317692c59703c19ecfa90a8cb17703089f3c8e12c2bd0cd6b3c31005e69d8",
+      "version": "8.12.0",
+      "manifestDigest": "sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed",
       "platform": {
         "os": "linux",
         "architecture": "amd64",
         "variant": null,
-        "digest": "sha256:84025030277f4e008a6fceb9f816aff783e88667ff7bc94efdaa97d8ea7ba53f"
+        "digest": "sha256:29f0fcb48d8fe958e80767ca3f92d30aae798f940f257764620be3eec1b2fce5"
       }
     },
     "seaweedfs": {
       "repository": "chrislusf/seaweedfs",
-      "version": "4.45",
-      "manifestDigest": "sha256:fc9f76fa993ad69966ffeb2f65d0318fcae39c6f8e20cf68ef7b3a5cb97769e5",
+      "version": "4.56",
+      "manifestDigest": "sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d",
       "platform": {
         "os": "linux",
         "architecture": "amd64",
         "variant": null,
-        "digest": "sha256:0a94aac557ead0a6b3350df86b2d4fea0a5793590e1fbf5f35d41cac0dc22b40"
+        "digest": "sha256:0d48da8af95e2ce80422102a17c7dada7b4b8afdec7458ed0a792846c3bb460d"
       }
     },
     "awsCli": {
       "repository": "amazon/aws-cli",
-      "version": "2.36.40",
-      "manifestDigest": "sha256:b6aeb95d19d7f5a8cae4eb814cb16739b6b2a4f2f46f427ada6a8c9a20d9881d",
+      "version": "2.43.2",
+      "manifestDigest": "sha256:a78e90514d530c381797ce712a684c3213a0ef12b984837891041aa35766fd49",
       "platform": {
         "os": "linux",
         "architecture": "amd64",
         "variant": null,
-        "digest": "sha256:5b3fa9da281ab658171716b2c01beff540614f6697ac6d6ebd8e369aca75fb9c"
+        "digest": "sha256:813c68e150058b22d7b0321a64011dc9a14a70f971c753158b848943f5e4d39a"
       }
     }
   }
