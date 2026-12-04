@@ -45,3 +45,12 @@ Tests du script (Node ou Python, comme les outils voisins), `pnpm run lint`, `pn
 ## Exploitation et retour arrière
 
 Retirer le minuteur et l'unité suffit à revenir en arrière. Les dumps restent dans leur dossier privé. La séparation (lot C) conserve l'ancien projet et son volume intacts jusqu'à la validation du propriétaire ; avant la reprise des écritures, son retour arrière consiste à repointer lecteur et producteurs vers l'ancien projet. Après la reprise, un retour exige une nouvelle suspension des écrivains et le transfert vérifié, vers l'ancien projet, des écritures reçues depuis la bascule ; le runbook du lot C le décrit avant exécution. Aucune suppression de volume n'est prévue par cette tâche. Validation : `docs/validation/TASK-0217.md`, à créer avec le premier lot livré.
+
+## Livraison du développement — 4 décembre 2026
+
+- [x] Lot A : commande, rotation et unités prêtes pour le pilote.
+- [x] Lot B : commande de restauration vérifiée et unités prêtes pour le pilote.
+- [ ] Installation et première observation réelle par le pilote (autorisation du propriétaire du 4 décembre).
+- [ ] Lot C : suivi distinct par le pilote.
+
+[Procédure](../../docs/operations/CATALOG_BACKUP.md) · [Validation des lots A et B](../../docs/validation/TASK-0217.md)

@@ -1,0 +1,7 @@
+[Unit]
+Description=Autofind catalogue PostgreSQL verify
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 -IB %h/.local/lib/autofind-catalog-backup/catalog.py verify
