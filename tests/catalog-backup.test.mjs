@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -16,7 +15,8 @@ function ok(result) {
   return result.stdout.trim();
 }
 function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'catalog-backup-'));
+  // The verifier enforces production disk headroom. /tmp can be a small tmpfs.
+  const root = mkdtempSync(join(process.cwd(), '.catalog-backup-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return root;
 }
@@ -100,7 +100,7 @@ test('disposable PostgreSQL 17 restores roles, archive and exact table counts', 
       [2 ** 30, 2 ** 30, 2e9, 1000, 'none']);
     const mounts = JSON.parse(docker('inspect', '-f', '{{json .Mounts}}', running));
     const data = mounts.find(mount => mount.Destination === '/var/lib/postgresql/data');
-    assert.equal(data.type, 'volume');
+    assert.equal(data.Type, 'volume');
     assert.equal(docker('volume', 'inspect', '-f', '{{index .Labels "tech.autofind.catalog-verify"}}', data.Name),
       label.split('=')[1]);
     verifier.kill('SIGTERM');
