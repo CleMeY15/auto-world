@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { once } from 'node:events';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -66,9 +67,15 @@ test('disposable PostgreSQL 17 restores roles, archive and exact table counts', 
   docker('exec', cid, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', role, '-d', 'autoworld', '-c',
     'CREATE ROLE reader; CREATE TABLE listings(i int); INSERT INTO listings VALUES (1),(2); GRANT SELECT ON listings TO reader');
   const cli = command => run('python3', [script, command, '--root', root, '--container', cid]);
+  const foreign = docker('create', '--network', 'none', '--label', label + '-other', image);
+  t.after(() => docker('rm', '-fv', foreign));
+  const untouched = ['20251201T030000Z-manual.partial', 'misc.partial'];
+  for (const name of [...untouched, '20251201T030000Z.partial']) mkdirSync(join(root, name));
   ok(cli('backup'));
+  assert.ok(docker('inspect', '--format', '{{.Id}}', foreign));
+  assert.deepEqual(readdirSync(root).filter(name => name.endsWith('.partial')).sort(), untouched);
   assert.equal(docker('ps', '-aq', '--filter', 'label=' + label), '');
-  const dir = join(root, readdirSync(root)[0]);
+  const dir = join(root, readdirSync(root).find(name => /^\d{8}T\d{6}Z$/.test(name)));
   const json = name => JSON.parse(readFileSync(join(dir, name)));
   const receipt = json('receipt.json');
   assert.deepEqual(receipt.counts, [['public', 'listings', 2]]);
@@ -79,6 +86,34 @@ test('disposable PostgreSQL 17 restores roles, archive and exact table counts', 
   }
   ok(cli('verify'));
   assert.equal(json('verify.json').ok, true);
+  const verifier = spawn('python3', [script, 'verify', '--root', root, '--container', cid]);
+  const exited = once(verifier, 'exit');
+  try {
+    let running = '';
+    for (let i = 0; i < 200 && !running && verifier.exitCode === null; i++) {
+      running = docker('ps', '-q', '--filter', 'label=' + label);
+      if (!running) await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.ok(running, 'verification container started');
+    const limits = JSON.parse(docker('inspect', '-f', '{{json .HostConfig}}', running));
+    assert.deepEqual([limits.Memory, limits.MemorySwap, limits.NanoCpus, limits.OomScoreAdj, limits.NetworkMode],
+      [2 ** 30, 2 ** 30, 2e9, 1000, 'none']);
+    const mounts = JSON.parse(docker('inspect', '-f', '{{json .Mounts}}', running));
+    const data = mounts.find(mount => mount.Destination === '/var/lib/postgresql/data');
+    assert.equal(data.type, 'volume');
+    assert.equal(docker('volume', 'inspect', '-f', '{{index .Labels "tech.autofind.catalog-verify"}}', data.Name),
+      label.split('=')[1]);
+    verifier.kill('SIGTERM');
+    assert.deepEqual(await exited, [143, null]);
+  } finally {
+    if (verifier.exitCode === null && verifier.signalCode === null) {
+      verifier.kill('SIGTERM');
+      await exited;
+    }
+  }
+  assert.equal(docker('ps', '-aq', '--filter', 'label=' + label), '');
+  assert.equal(docker('volume', 'ls', '-q', '--filter', 'label=' + label), '');
+  assert.equal(json('verify.json').ok, false);
   const counts = Buffer.from('["public", "listings", 3]\n');
   receipt.counts[0][2] = 3;
   receipt.files['source-counts.txt'] = meta(counts);
@@ -93,4 +128,10 @@ test('disposable PostgreSQL 17 restores roles, archive and exact table counts', 
   const truncated = cli('verify');
   assert.equal(truncated.status, 1);
   assert.match(truncated.stderr, /SHA-256 mismatch: autoworld.dump/);
+  receipt.files['autoworld.dump'] = meta(Buffer.from('PGDMP'));
+  writeFileSync(join(dir, 'receipt.json'), JSON.stringify(receipt));
+  const invalidArchive = cli('verify');
+  assert.equal(invalidArchive.status, 1);
+  assert.match(invalidArchive.stderr, /pg_restore: error:/);
+  assert.equal(json('verify.json').ok, false);
 });

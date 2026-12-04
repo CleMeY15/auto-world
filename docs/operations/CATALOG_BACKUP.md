@@ -1,6 +1,6 @@
 # Sauvegarde et vérification du catalogue PostgreSQL
 
-Le pilote utilise le compte Linux qui accède à Docker et qui conservera les dumps. Prérequis : Python 3.11 ou ultérieur, Docker et PostgreSQL 17 officiel. Prévoir sur disque la place pour la rétention et un dump en cours. La vérification nécessite assez de mémoire et de capacité tmpfs pour la base décompressée, ses index et les fichiers temporaires de restauration.
+Le pilote utilise le compte Linux qui accède à Docker et qui conservera les dumps. Prérequis : Python 3.11 ou ultérieur, Docker et PostgreSQL 17 officiel. Prévoir sur disque la place pour la rétention et un dump en cours. Avant une sauvegarde, le script exige sur la racine au moins le maximum de 10 Gio et trois fois la taille du dernier dump. Avant une vérification, il exige sur le disque de Docker 10 Gio plus trois fois la taille de l’archive. Prévoir davantage si les données se compressent fortement.
 
 ## Installation par le pilote
 
@@ -26,23 +26,28 @@ Les deux commandes acceptent `--container NAME` (par défaut `autofind-prod-post
 
 ## Lecture des résultats
 
-`journalctl --user -u autofind-catalog-backup.service -u autofind-catalog-verify.service` donne l'issue de chaque exécution. Contrôler la fraîcheur du dernier dossier UTC et du dernier `verify.json` avec `ok: true`. Une erreur laisse le service en échec. Relancer le service concerné après correction, par exemple après avoir libéré de la mémoire si la restauration dépasse le tmpfs.
+`journalctl --user -u autofind-catalog-backup.service -u autofind-catalog-verify.service` donne l'issue de chaque exécution. Contrôler la fraîcheur du dernier dossier UTC et du dernier `verify.json` avec `ok: true`. Les délais maximaux sont de 3 h pour la sauvegarde et 4 h pour la vérification. Après échec, systemd réessaie après 15 minutes avec une limite de trois démarrages en deux heures.
 
 Le dossier racine appartient au compte du pilote et doit avoir le mode 0700. Les fichiers sont en 0600. Protéger particulièrement `globals.sql`, qui contient les vérificateurs de mot de passe des rôles. Le script lance les utilitaires dans le conteneur source, exporte un instantané en lecture seule et l'utilise pour le dump et les comptes de toutes les tables de base applicatives. Les lectures utilisent les verrous partagés de PostgreSQL. Les rôles proviennent du dump global séparé.
 
-Seul un dump achevé est publié par renommage. Le reçu indique tailles, SHA-256 et comptes par schéma et table. La rotation conserve l'union des dernières sauvegardes de sept dates UTC et de quatre semaines ISO distinctes. Un dump qui satisfait les deux critères compte une seule fois. La rotation ignore les dossiers manuels, partiels et les liens. Après interruption brutale, le pilote peut inspecter les dossiers `.partial` hors exécution.
+Seul un dump achevé est publié par renommage. Le reçu indique tailles, SHA-256 et comptes par schéma et table. La rotation conserve l'union des dernières sauvegardes de sept dates UTC et de quatre semaines ISO distinctes. Un dump qui satisfait les deux critères compte une seule fois. La rotation ignore les dossiers manuels, partiels et les liens. Avant le dump suivant, le script supprime sous verrou les répertoires résiduels au format exact `AAAAMMJJThhmmssZ.partial`.
 
-Les commandes se sérialisent sur la racine. Elles retirent les conteneurs résiduels portant le label de vérification propre à cette racine. La vérification contrôle tailles et empreintes, restaure les rôles puis la base avec ses propriétaires dans un PostgreSQL neuf (ID d'image de la source, réseau isolé, données en mémoire). Elle compare chaque compte et enregistre le verdict dans le dossier restauré. Consulter le journal pour les échecs antérieurs à la sélection du dump. Les copies demeurent sur le VPS ; la perte de son disque emporte ces copies.
+Les commandes se sérialisent sur la racine. Elles retirent les conteneurs résiduels portant le label de vérification propre à cette racine. La vérification contrôle tailles et empreintes, restaure les rôles puis la base avec ses propriétaires dans un PostgreSQL neuf (ID d'image de la source, réseau isolé, volume disque jetable portant le même label, mémoire et mémoire + swap plafonnées à 1 Gio, deux CPU, oom-score-adj 1000). Elle compare chaque compte et enregistre le verdict dans le dossier restauré. Consulter le journal pour les échecs antérieurs à la sélection du dump. Les copies demeurent sur le VPS ; la perte de son disque emporte ces copies.
 
 ## Désinstallation
 
-Attendre la fin de toute exécution en cours, puis :
+Depuis le compte du pilote, remplacer la racine ci-dessous si une surcharge la modifie. La dernière commande doit rendre une sortie vide.
 
 ```sh
 systemctl --user disable --now autofind-catalog-{backup,verify}.timer
+systemctl --user stop autofind-catalog-{backup,verify}.service
+systemctl --user reset-failed 'autofind-catalog-*'
 rm -f ~/.config/systemd/user/autofind-catalog-{backup,verify}.{timer,service}
-rm -f ~/.local/lib/autofind-catalog-backup/catalog.py
+rm -rf -- ~/.local/lib/autofind-catalog-backup
 systemctl --user daemon-reload
+root="$HOME/.local/share/autofind-db-backups"
+hash=$(python3 -c 'import hashlib,os,pathlib,sys; print(hashlib.sha256(os.fsencode(pathlib.Path(sys.argv[1]).resolve())).hexdigest())' "$root")
+docker ps -aq --filter "label=tech.autofind.catalog-verify=$hash"
 ```
 
 Retirer également les surcharges créées pour ces services, le cas échéant. Les dumps et reçus restent à la disposition du pilote.

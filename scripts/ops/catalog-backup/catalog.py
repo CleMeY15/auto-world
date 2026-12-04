@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import signal
 import stat
 import subprocess as sp
 import sys
@@ -31,10 +32,29 @@ ORDER BY table_schema COLLATE "C", table_name COLLATE "C";
 """
 
 
-def docker(*args, **kwargs):
-    # Utility diagnostics can include SQL from globals.sql, including role hashes.
-    return sp.run(["docker", *args], check=True, stderr=sp.DEVNULL,
-                  stdout=kwargs.pop("stdout", sp.PIPE), **kwargs)
+def docker(*args, sensitive=False, **kwargs):
+    try:
+        return sp.run(["docker", *args], check=True, stderr=sp.DEVNULL if sensitive else sp.PIPE,
+                      stdout=kwargs.pop("stdout", sp.PIPE), **kwargs)
+    except sp.CalledProcessError as error:
+        if error.stderr:
+            print("\n".join(error.stderr.decode(errors="replace").splitlines()[-20:]), file=sys.stderr)
+        raise
+
+
+@contextlib.contextmanager
+def defer_term():
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+
+
+def require_space(directory, required):
+    free = shutil.disk_usage(directory).free
+    if free < required:
+        raise ValueError(f"{directory}: {free} bytes free, {required} required")
 
 
 def pg(container, command):
@@ -83,6 +103,12 @@ def write_json(path, data):
 
 
 def backup(root, source):
+    for path in root.iterdir():
+        if re.fullmatch(r"[0-9]{8}T[0-9]{6}Z\.partial", path.name) and stat.S_ISDIR(path.lstat().st_mode):
+            shutil.rmtree(path)
+    latest = entries(root)
+    last_size = (latest[0][1] / FILES[1]).stat().st_size if latest else 0
+    require_space(root, max(10 * 1024**3, 3 * last_size))
     stamp = dt.datetime.now(dt.timezone.utc).strftime(STAMP)
     partial = root / (stamp + ".partial")
     partial.mkdir()
@@ -91,7 +117,7 @@ def backup(root, source):
             docker(*pg(source, 'pg_dumpall --globals-only -U "$POSTGRES_USER"'), stdout=out)
         # Keep the exporting transaction open while pg_dump imports its snapshot.
         cmd = pg(source, PSQL + " -d autoworld")
-        with sp.Popen(["docker", *cmd], stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.DEVNULL) as session:
+        with sp.Popen(["docker", *cmd], stdin=sp.PIPE, stdout=sp.PIPE) as session:
             try:
                 session.stdin.write(b"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSELECT pg_export_snapshot();\n")
                 session.stdin.flush()
@@ -128,6 +154,8 @@ def clear_orphans(root):
     label = verify_label(root)
     for cid in docker("ps", "-aq", "--no-trunc", "--filter", "label=" + label).stdout.decode().split():
         docker("rm", "-fv", cid)
+    for volume in docker("volume", "ls", "-q", "--filter", "label=" + label).stdout.decode().split():
+        docker("volume", "rm", volume)
 
 
 def verify(root, source):
@@ -138,6 +166,10 @@ def verify(root, source):
     require_private(path)
     report = {"utc": dt.datetime.now(dt.timezone.utc).isoformat(), "ok": False}
     try:
+        (path / "verify.json").unlink(missing_ok=True)
+        clear_orphans(root)
+        docker_root = docker("info", "--format", "{{.DockerRootDir}}").stdout.decode().strip()
+        require_space(docker_root or "/var/lib/docker", 10 * 1024**3 + 3 * (path / FILES[1]).stat().st_size)
         receipt = json.loads((path / "receipt.json").read_bytes())
         for name in FILES:
             if metadata(path / name) != receipt["files"][name]:
@@ -147,10 +179,17 @@ def verify(root, source):
             raise ValueError("counts disagree with receipt")
         image = docker("inspect", "--type=container", "-f", "{{.Image}}", source).stdout.decode().strip()
         role = "verify_" + secrets.token_hex(12)
-        cid = docker("run", "-d", "--network", "none", "--tmpfs", "/var/lib/postgresql/data",
-                     "--label", verify_label(root), "-e", "POSTGRES_USER=" + role, "-e", "POSTGRES_PASSWORD", image,
-                     env={**os.environ, "POSTGRES_PASSWORD": secrets.token_urlsafe(32)}).stdout.decode().strip()
+        # Defer TERM until the daemon has finished allocating both resources.
+        # Cleanup also discovers them by exact label after an interrupted allocation.
         try:
+            with defer_term():
+                volume = docker("volume", "create", "--label", verify_label(root)).stdout.decode().strip()
+                cid = docker("run", "-d", "--network", "none", "--memory", "1g", "--memory-swap", "1g",
+                             "--cpus", "2", "--oom-score-adj", "1000",
+                             "--mount", f"type=volume,src={volume},dst=/var/lib/postgresql/data",
+                             "--label", verify_label(root), "-e", "POSTGRES_USER=" + role,
+                             "-e", "POSTGRES_PASSWORD", image,
+                             env={**os.environ, "POSTGRES_PASSWORD": secrets.token_urlsafe(32)}).stdout.decode().strip()
             for _ in range(120):
                 try:
                     docker("exec", cid, "pg_isready", "-qh", "127.0.0.1", "-U", role, "-d", "postgres")
@@ -160,14 +199,15 @@ def verify(root, source):
             else:
                 raise ValueError("temporary PostgreSQL startup timed out")
             with (path / FILES[0]).open("rb") as globals_sql:
-                docker(*pg(cid, PSQL + " -d postgres"), stdin=globals_sql)
+                docker(*pg(cid, PSQL + " -d postgres"), stdin=globals_sql, sensitive=True)
             with (path / FILES[1]).open("rb") as archive:
                 docker(*pg(cid, 'pg_restore --exit-on-error --create -U "$POSTGRES_USER" -d postgres'), stdin=archive)
             actual = docker(*pg(cid, PSQL + " -d autoworld"), input=COUNTS.encode()).stdout
             if expected != actual:
                 raise ValueError("restored table counts differ from source")
         finally:
-            docker("rm", "-fv", cid)
+            with defer_term():
+                clear_orphans(root)
         report.update(ok=True, image=image)
     except Exception as error:
         report["error"] = str(error)
@@ -184,6 +224,7 @@ def require_private(path):
 
 
 def main():
+    signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(128 + signum))
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["backup", "verify"])
     parser.add_argument("--root", type=Path, default=Path.home() / ".local/share/autofind-db-backups")
@@ -198,7 +239,8 @@ def main():
         fd = os.open(args.root, os.O_DIRECTORY | os.O_NOFOLLOW)
         stack.callback(os.close, fd)
         fcntl.flock(fd, fcntl.LOCK_EX)
-        clear_orphans(args.root)
+        if args.command == "backup":
+            clear_orphans(args.root)
         (backup if args.command == "backup" else verify)(args.root, args.container)
 
 
