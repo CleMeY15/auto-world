@@ -1,0 +1,84 @@
+name: Image audit
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - infra/compose.json
+      - infra/images.json
+      - infra/trivyignore
+      - .github/workflows/image-audit.yml
+      - scripts/image-audit/**
+  push:
+    branches: [main]
+    paths:
+      - infra/compose.json
+      - infra/images.json
+      - infra/trivyignore
+      - .github/workflows/image-audit.yml
+      - scripts/image-audit/**
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    outputs:
+      matrix: ${{ steps.images.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: images
+        run: |
+          matrix=$(node scripts/image-audit/images.mjs)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  scan:
+    needs: inventory
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.inventory.outputs.matrix) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      IMAGE: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install verified Trivy
+        env:
+          VERSION: 0.76.2
+          SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 "https://github.com/aquasecurity/trivy/releases/download/v${VERSION}/trivy_${VERSION}_Linux-64bit.tar.gz" -o trivy.tgz
+          echo "$SHA256  trivy.tgz" | sha256sum --check
+          tar -xzf trivy.tgz trivy
+      - name: Scan immutable image and summarize findings
+        # Trivy runs outside the checkout so that no repository trivy.yaml can change its settings.
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$RUNNER_TEMP/trivy" image --image-src remote --platform linux/amd64 --scanners vuln \
+            --ignorefile /dev/null --severity HIGH,CRITICAL --format json --output report.json "$IMAGE"
+          echo "### \`$IMAGE\`" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '[.Results[]?.Vulnerabilities[]?] |
+            "CRITICAL: \(map(select(.Severity == "CRITICAL")) | length); with a fix: \(map(select(.Severity == "CRITICAL" and (.FixedVersion // "") != "")) | length); HIGH: \(map(select(.Severity == "HIGH")) | length)"' \
+            report.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: image-audit-${{ matrix.service }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/report.json
+          if-no-files-found: error
+      - name: Validate dated exceptions
+        run: node scripts/image-audit/exceptions.mjs "$IMAGE" > "$RUNNER_TEMP/.trivyignore"
+      - name: Reject fixed critical vulnerabilities
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$RUNNER_TEMP/trivy" image --image-src remote --platform linux/amd64 --scanners vuln \
+            --ignorefile "$RUNNER_TEMP/.trivyignore" --skip-db-update --skip-java-db-update --severity CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE"

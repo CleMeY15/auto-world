@@ -1,7 +1,7 @@
 {
   "services": {
     "postgres": {
-      "image": "postgres@sha256:67f41722b7a8cbdb868a44a4995c846eddfdc2973bccb291ce937dce88ad5675",
+      "image": "postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9",
       "platform": "linux/amd64",
       "restart": "unless-stopped",
       "environment": {
@@ -65,7 +65,7 @@
       }
     },
     "opensearch": {
-      "image": "opensearchproject/opensearch@sha256:bcc1797519726ceb6d651d4a3e60b7c30da91793914a8dfe75fd441d4f641509",
+      "image": "opensearchproject/opensearch@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464",
       "platform": "linux/amd64",
       "restart": "unless-stopped",
       "environment": {
@@ -125,7 +125,7 @@
       }
     },
     "redis": {
-      "image": "redis@sha256:8df317692c59703c19ecfa90a8cb17703089f3c8e12c2bd0cd6b3c31005e69d8",
+      "image": "redis@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed",
       "platform": "linux/amd64",
       "restart": "unless-stopped",
       "environment": {
@@ -180,7 +180,7 @@
       }
     },
     "object-store": {
-      "image": "chrislusf/seaweedfs@sha256:fc9f76fa993ad69966ffeb2f65d0318fcae39c6f8e20cf68ef7b3a5cb97769e5",
+      "image": "chrislusf/seaweedfs@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d",
       "platform": "linux/amd64",
       "restart": "unless-stopped",
       "entrypoint": ["/bin/sh", "/run/aw/bootstrap.sh"],

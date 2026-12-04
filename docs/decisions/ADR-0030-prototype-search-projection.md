@@ -55,4 +55,4 @@ Rollback stops the prototype process and restores the prior application version 
 - [Numeric sorting and missing values](https://docs.opensearch.org/latest/search-plugins/searching-data/sort/)
 - [Strict mapping](https://docs.opensearch.org/latest/mappings/mapping-parameters/dynamic/)
 
-These APIs are verified against the repository's pinned OpenSearch 3.8.0 in integration tests, not inferred from newer `latest` documentation alone.
+These APIs are verified against the repository's pinned OpenSearch version (3.8.0 at writing, 3.10.1 since 3 December 2026, see `infra/images.json`) in integration tests, not inferred from newer `latest` documentation alone.
