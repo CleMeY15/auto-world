@@ -24,7 +24,8 @@ La base `autoworld` est servie par `autofind-prod-postgres-1` (PostgreSQL 17.12,
 | 05:38:09 | Copie physique du volume (2,2 Go) |
 | 05:38:24 | `autofind-prod-postgres-1` sain, 17.12, port 32782, même identité |
 | 05:38:48 | Import Rust et admission des lots réussis sur la nouvelle base |
-| 05:40:10 | Collecte Le Parking relancée ; lecture du catalogue réussie (présence et liste) |
+| 05:39:54 | Collecte Le Parking relancée (unité transitoire réinitialisée puis recréée) |
+| 05:40:10 | Lecture du catalogue réussie sur son socket (présence et liste) |
 | 05:40:40 | Prototype relancé sur son projet de test, ports aléatoires |
 
 Indisponibilité de la base : environ 40 s. Écritures suspendues : environ 3 min pour la collecte, 1 min 30 pour les autres écrivains.
@@ -32,7 +33,18 @@ Indisponibilité de la base : environ 40 s. Écritures suspendues : environ 3 mi
 ## Contrôles
 
 - Lecteur du catalogue sur son socket : `/internal/leparking/presence` → 200 `{"present": true}` en 0,15 s ; liste Le Parking servie.
-- Comptes des 41 tables, production contre ancienne copie après reprise : seules les 5 tables Le Parking diffèrent, avec un lot de plus en production (`run` 165), conformément à la collecte reprise.
+- **Comptes avant coupure non relevés.** Le fichier `counts-before-20261204T053412Z.txt` est vide : la base était déjà arrêtée par l'incident quand le script a voulu compter. L'égalité avant/après a donc été établie autrement, à partir de l'ancienne copie, figée à l'arrêt propre du cluster (état `shut down`). Le prototype, relancé ensuite sur cette copie, n'écrit pas dans les tables réelles.
+- **Comparaison des 41 tables** relevée à 05:44 UTC, production contre ancienne copie. Les fichiers privés `~/.local/share/autofind-prod/counts-frozen-copy-20261204T0544Z.txt` (SHA-256 `e757dba5…babd90`) et `counts-prod-20261204T0544Z.txt` (SHA-256 `b0b665e3…01d79a`) contiennent les 41 paires. 36 tables sont identiques. Les 5 tables Le Parking diffèrent uniquement par les écritures reprises après la bascule :
+
+  | Table | Ancienne copie | Production à 05:44 | Production limitée à l'avant-bascule |
+  | --- | ---: | ---: | ---: |
+  | `aw_leparking.listing` | 754 819 | 755 763 | 754 819 (`first_seen` < 05:38) |
+  | `aw_leparking.monthly_quota` | 754 819 | 755 763 | 754 819 (annonces vues avant 05:38) |
+  | `aw_leparking.observation` | 770 092 | 771 048 | 770 092 (pages observées avant 05:38) |
+  | `aw_leparking.page` | 33 749 | 33 794 | 33 749 (`observed_at` < 05:38) |
+  | `aw_leparking.run` | 164 | 165 | 164 (`started_at` < 05:38) |
+
+  Le seul run postérieur a démarré à 05:40:07 UTC. Dans l'ancienne copie, aucun run, aucune page et aucune annonce ne date d'après 05:38, et le dernier run a démarré à 05:28:39. Restreinte à l'avant-bascule, la production reproduit exactement l'ancienne copie : aucune perte.
 - Admission des lots (`autofind-catalog-auto`) réussie : contrôle d'identité de la base passé.
 
 ## Écart et correction

@@ -19,7 +19,25 @@ docker compose -f compose.json ps
 docker compose -f compose.json logs --tail 50 postgres
 ```
 
-Arrêter la base coupe le catalogue. Avant tout arrêt prévu, suspendre les écrivains : `aw-leparking-collect.service` (unité transitoire : la relancer avec la même commande `systemd-run`, sorties `append:` vers `collect-loop.log` et `collect-loop.err`), `aw-leparking-catalog-refresh.timer`, `autofind-rust-exports.timer` (utilisateur) et `autofind-catalog-auto.timer` (système).
+Arrêter la base coupe le catalogue. Avant tout arrêt prévu, suspendre les écrivains dans cet ordre :
+
+1. **Collecte Le Parking** (`aw-leparking-collect.service`, unité transitoire utilisateur). Attendre la fin du lot en cours, signalée par une nouvelle ligne `lot=… code=…` dans `~/.local/share/aw-leparking/collect-loop.log`, puis l'arrêter pendant sa pause de 30 s : `systemctl --user stop aw-leparking-collect.service`.
+2. **Minuteurs** : `systemctl --user stop aw-leparking-catalog-refresh.timer autofind-rust-exports.timer` et `sudo systemctl stop autofind-catalog-auto.timer`. Arrêter un minuteur laisse finir le service déjà lancé : attendre que `systemctl --user is-active aw-leparking-catalog-refresh.service autofind-rust-exports.service` et `systemctl is-active autofind-catalog-auto.service` ne renvoient plus `active`.
+3. **Contrôle** : aucune session `aw_leparking_writer`, `af_rust_export_writer` ou `aw_leparking_refresher` dans `pg_stat_activity`.
+
+Les minuteurs `autofindex-*` suppriment des fichiers de preuve arrivés à échéance ; ils n'accèdent pas à la base et n'ont pas à être suspendus.
+
+Reprise après l'opération : relancer les trois minuteurs, puis recréer l'unité transitoire de collecte avec ses sorties :
+
+```sh
+systemctl --user reset-failed aw-leparking-collect.service 2>/dev/null || true
+systemd-run --user --unit=aw-leparking-collect --working-directory=/home/autoworld \
+  -p StandardOutput=append:/home/autoworld/.local/share/aw-leparking/collect-loop.log \
+  -p StandardError=append:/home/autoworld/.local/share/aw-leparking/collect-loop.err \
+  /bin/bash /home/autoworld/.local/share/aw-leparking/collect-loop.sh
+```
+
+Vérifier ensuite que l'unité est `active`, qu'une session `aw_leparking_writer` apparaît et que `collect-loop.err` montre des requêtes réussies. Ne relancer la collecte que si elle tournait avant l'arrêt.
 
 **Attention :** arrêter `auto-world-prototype.service` arrête tout son projet de test `aw-test-435e897c-…`. Depuis la séparation, cela n'affecte plus la production ; c'est ce comportement qui a provoqué la coupure non prévue du 4 décembre (voir la [trace](../validation/TASK-0217-cutover.md)).
 
@@ -35,8 +53,12 @@ Un changement de version majeure exige une procédure séparée (pg_upgrade ou d
 
 ## Retour arrière
 
-- **Vers l'image précédente** : remettre l'ancien digest dans `compose.json` et relancer comme ci-dessus ; les versions mineures 17.x lisent les mêmes données dans les deux sens.
-- **Vers l'ancien emplacement** : l'ancienne copie reste dans le volume `aw-test-435e897c-…_postgres-data`, mais le prototype l'utilise et elle ne reçoit plus les écritures réelles depuis le 4 décembre à 05:37 UTC. Y revenir ferait perdre ces écritures ; ce n'est donc qu'un dernier recours, après transfert vérifié des données reçues depuis.
+- **Vers l'image précédente.** Les versions mineures d'une même version majeure de PostgreSQL ne changent pas le format des données. Avant d'y revenir, vérifier dans les notes de version des versions concernées qu'aucune étape spécifique n'est demandée, et disposer d'une sauvegarde restaurable récente. Ensuite : suspendre les écrivains, remettre l'ancien digest dans le `compose.json` installé, relancer et contrôler comme pour une mise à jour.
+- **Vers l'ancien emplacement (dernier recours).** L'ancienne copie reste dans le volume `aw-test-435e897c-…_postgres-data`. Le prototype l'utilise, et elle ne reçoit plus les écritures réelles depuis le 4 décembre à 05:37 UTC. Procédure :
+  1. suspendre à nouveau tous les écrivains (voir plus haut) ;
+  2. transférer vers l'ancienne copie les données reçues depuis la bascule, puis vérifier le transfert table par table ;
+  3. arrêter `auto-world-prototype.service`, ce qui arrête tout son projet et l'ancienne copie ; arrêter `autofind-prod-postgres-1` ; servir ensuite l'ancien volume sur 127.0.0.1:32782 par un conteneur dédié de même image, hors du projet du prototype, qui ne doit plus l'utiliser ;
+  4. avant de relancer les écrivains, vérifier par `docker port` et par le nom du conteneur que le port 32782 désigne bien la base voulue. Les deux copies ont le même `system_identifier` : ce contrôle seul ne les distingue pas.
 
 ## Données réelles dans le projet de test
 

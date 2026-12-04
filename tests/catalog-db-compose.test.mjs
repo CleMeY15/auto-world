@@ -18,3 +18,18 @@ test("the production catalogue database stays on loopback port 32782 with a name
   assert.equal(postgres.environment, undefined);
   assert.equal(postgres.restart, "unless-stopped");
 });
+
+test("the production catalogue database keeps the resource and logging limits of the reference postgres service", () => {
+  const reference = JSON.parse(readFileSync("infra/compose.json", "utf8")).services.postgres;
+  for (const key of ["cpus", "mem_limit", "pids_limit", "logging", "stop_grace_period", "command", "healthcheck"]) {
+    assert.deepEqual(postgres[key], reference[key], key);
+  }
+});
+
+test("the weekly image audit inventories the production Compose file", async () => {
+  const { COMPOSE_FILES, inventory } = await import("../scripts/image-audit/images.mjs");
+  assert.ok(COMPOSE_FILES.includes("infra/catalog-db/compose.json"));
+  assert.ok(inventory().some(({ image }) => image === postgres.image));
+  const workflow = readFileSync(".github/workflows/image-audit.yml", "utf8");
+  assert.equal(workflow.split("- infra/catalog-db/compose.json").length - 1, 2);
+});
