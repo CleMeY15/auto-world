@@ -14,6 +14,9 @@ const registry = JSON.parse(readFileSync("packages/source-registry/data/private-
 const at = "2027-01-15T12:00:00.123456Z";
 const image = JSON.parse(readFileSync("infra/images.json")).images.postgres;
 const reader = "af_rust_export_reader";
+const dedicated = "aw_inventory_measure";
+const roleSql = readFileSync("scripts/ops/inventory-measure/role.sql", "utf8");
+const revokeSql = readFileSync("scripts/ops/inventory-measure/revoke.sql", "utf8");
 const restrictedText = "INDIVIDUAL_MARKER";
 const fixture = `SET search_path=aw_leparking,pg_catalog;
 CREATE TEMP TABLE examples(id text, seen timestamptz, eligible boolean);
@@ -133,12 +136,12 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
   };
   const db = await connect(reader);
   t.after(() => db.end());
-  const snapshot = async (instant=at, policy=registry) => {
-    await db.query("BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ");
+  const snapshot = async (instant=at, policy=registry, client=db) => {
+    await client.query("BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ");
     // Pin only the clock expression in the fixture. The production API cannot backdate a grant.
-    const clocked = { getTransactionStatus: () => db.getTransactionStatus(), query: (sql, params) => sql.includes("transaction_timestamp()") ?
-      db.query(sql.replace("transaction_timestamp()", "$1::timestamptz"), [instant]) : db.query(sql, params) };
-    try { return await measure(clocked, policy); } finally { await db.query("ROLLBACK"); }
+    const clocked = { getTransactionStatus: () => client.getTransactionStatus(), query: (sql, params) => sql.includes("transaction_timestamp()") ?
+      client.query(sql.replace("transaction_timestamp()", "$1::timestamptz"), [instant]) : client.query(sql, params) };
+    try { return await measure(clocked, policy); } finally { await client.query("ROLLBACK"); }
   };
   await t.test("refuse transaction inscriptible, rôle inattendu, registre étranger ou expiré", async () => {
     await db.query("SET default_transaction_read_only=on; SET default_transaction_isolation='repeatable read'");
@@ -168,10 +171,42 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     assert.equal(report.fields.price.unavailable, 2);
     assert.equal(report.intents[1].rejected.price_unverifiable, 2);
   });
-  psql(`GRANT SELECT ON aw_leparking.catalogue, aw_leparking.page, aw_leparking.run, aw_leparking.observation,
-    aw_leparking.segment, aw_leparking.country_plan, aw_leparking.brand_plan, aw_leparking.catalog_refresh_metrics TO af_rust_export_reader`);
+  await t.test("installation atomique, droits PUBLIC et rejeu", () => {
+    assert.throws(() => psql(roleSql), /Droits de base inattendus/u);
+    assert.match(psql("SELECT count(*) FROM pg_roles WHERE rolname='aw_inventory_measure'"), /\b0\b/u);
+    psql(`REVOKE TEMP ON DATABASE autoworld FROM PUBLIC;
+      REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC;
+      CREATE SEQUENCE aw_leparking.fixture_sequence;`);
+    psql(roleSql);
+    psql(roleSql);
+    psql("GRANT SELECT ON aw_acquisition_trial.rust_exports TO aw_inventory_measure");
+    assert.throws(() => psql(roleSql), /hors périmètre/u);
+    psql("REVOKE SELECT ON aw_acquisition_trial.rust_exports FROM aw_inventory_measure");
+    psql("GRANT UPDATE ON aw_leparking.page TO PUBLIC");
+    assert.throws(() => psql(roleSql), /Droit de relation inattendu/u);
+    psql("REVOKE UPDATE ON aw_leparking.page FROM PUBLIC");
+  });
+  await t.test("défauts de session, refus d’écriture et de lecture Leboncoin", async () => {
+    const raw = new Client({ host: socket, database: "autoworld", user: dedicated });
+    await raw.connect();
+    try {
+      for (const [setting, value] of Object.entries({
+        default_transaction_read_only: "on", statement_timeout: "15s",
+        lock_timeout: "1s", idle_in_transaction_session_timeout: "15s",
+      })) assert.equal((await raw.query("SHOW " + setting)).rows[0][setting], value);
+      // Les ACL doivent aussi tenir quand le client change son défaut de session.
+      await raw.query("SET default_transaction_read_only=off");
+      for (const sql of [
+        "INSERT INTO aw_leparking.page DEFAULT VALUES", "UPDATE aw_leparking.run SET status=status",
+        "CREATE TEMP TABLE tentative(i integer)", "REFRESH MATERIALIZED VIEW aw_leparking.catalog_current",
+        "SELECT nextval('aw_leparking.fixture_sequence')", "SELECT * FROM aw_acquisition_trial.rust_exports",
+      ]) await assert.rejects(raw.query(sql), { code: "42501" }, sql);
+    } finally { await raw.end(); }
+  });
+  const dedicatedDb = await connect(dedicated);
+  const fullSnapshot = () => snapshot(at, registry, dedicatedDb);
   await t.test("projection, rétention, couverture, intentions et plan mensuel", async () => {
-    const r = await snapshot();
+    const r = await fullSnapshot();
     reconcile(r);
     assert.deepEqual(r.counts, {inputRecords:7, excludedRecords:5, excluded:{invalid_identity:1,ineligible_link:1,before_grant:1,future_observation:1,retention_expired:1},
       admittedSourceOffers:2,qualifiedSourceOffers:2,exactRepeatRows:0,additionalRowsForOffer:0,conflictingOffers:0,uniqueVehicles:"unmeasured"});
@@ -202,7 +237,7 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
   });
   await t.test("retard de matérialisation et enrichissement devenu incomparable", async () => {
     psql("UPDATE aw_leparking.listing SET last_seen=last_seen+interval '10 seconds' WHERE source_listing_id='LP000001'");
-    const r = await snapshot();
+    const r = await fullSnapshot();
     assert.ok(r.refresh.lagSeconds>9);
     assert.equal(r.photos.unavailableOffers,1);
     assert.equal(r.fields.currency.unavailable,1);
@@ -214,14 +249,15 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
       'https://www.leparking.fr/tools/'||lpad(n::text,8,'0')||'/0/T/P.html', CASE WHEN n <= 5 THEN 'threshold.site' END FROM generate_series(1,10001)n;
       INSERT INTO listing SELECT source_id,source_listing_id,page_id,'${at}','${at}' FROM observation WHERE source_listing_id ~ '^[0-9]{8}$';
       REFRESH MATERIALIZED VIEW catalog_current; ANALYZE;`);
-    const r = await snapshot();
+    const r = await fullSnapshot();
     reconcile(r);
     assert.equal(r.counts.qualifiedSourceOffers,10002);
     assert.equal(r.sellerSites.unknown.offers, 9996);
     assert.ok(Object.entries(r.sellerSites).some(([key, g]) => /^site[0-9]+$/u.test(key) && g.offers === 5));
     assert.equal(r.sellerSites.small.offers, 1);
+    await dedicatedDb.end();
     const serviceFile = join(privateDir, "pg_service.conf");
-    writeFileSync(serviceFile, `[af_rust_export_reader]\nhost=${socket}\nport=5432\ndbname=autoworld\nuser=af_rust_export_reader\n`, { mode: 0o600 });
+    writeFileSync(serviceFile, `[${dedicated}]\nhost=${socket}\nport=5432\ndbname=autoworld\nuser=${dedicated}\nsslmode=disable\n`, { mode: 0o600 });
     const cli = spawnSync("/bin/sh", ["-c",
       'PGSERVICEFILE="$CREDENTIALS_DIRECTORY/pg_service.conf" exec "$1" scripts/useful-inventory-leparking.mjs',
       "measure", process.execPath], {
@@ -246,5 +282,14 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     assert.equal(refused.status, 1);
     assert.equal(refused.stdout, "");
     assert.equal(refused.stderr.trim(), "unexpected_database_identity");
+  });
+  await t.test("retrait atomique et connexion refusée", async () => {
+    psql("ALTER SEQUENCE aw_leparking.fixture_sequence OWNER TO aw_inventory_measure");
+    assert.throws(() => psql(revokeSql), /Dépendance ou session résiduelle/u);
+    psql("ALTER SEQUENCE aw_leparking.fixture_sequence OWNER TO postgres");
+    psql(revokeSql);
+    const removed = new Client({ host: socket, database: "autoworld", user: dedicated });
+    await assert.rejects(removed.connect(), { code: "28000" });
+    reconcile(await snapshot());
   });
 });

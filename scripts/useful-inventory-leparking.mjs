@@ -9,6 +9,8 @@ import { buyerIntents, buyerRejection } from "./useful-inventory-baseline.mjs";
 const { Client } = createRequire(new URL("../services/ingestion/package.json", import.meta.url))("pg");
 const source = "src_leparking_fr";
 const reader = "af_rust_export_reader";
+const dedicatedReader = "aw_inventory_measure";
+const readers = [reader, dedicatedReader];
 const registryFile = new URL("../packages/source-registry/data/private-catalog/src_leparking_fr.json", import.meta.url);
 const unavailable = "unavailable";
 const sum = values => values.reduce((a, b) => a + b, 0);
@@ -160,7 +162,7 @@ async function inspectSnapshot(db) {
     current_setting('transaction_read_only') ro, current_setting('transaction_isolation') iso,
     to_char(transaction_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS instant`)).rows[0];
   if (identity.ro !== "on" || identity.iso !== "repeatable read") throw Error("unsafe_transaction");
-  if (identity.db !== "autoworld" || identity.role !== reader || identity.login !== reader) throw Error("unexpected_database_identity");
+  if (identity.db !== "autoworld" || !readers.includes(identity.role) || identity.login !== identity.role) throw Error("unexpected_database_identity");
   return identity.instant;
 }
 
@@ -255,25 +257,33 @@ export async function run(db) {
   } finally { await db.query("ROLLBACK"); }
 }
 // The catalogue unit receives its libpq service file through systemd LoadCredential.
-// node-postgres does not parse that format. Parse only the fixed reader profile,
+// node-postgres does not parse that format. Parse only one allowed reader profile,
 // inside this process boundary; never forward parser/driver diagnostics to stdout.
 function connectionOptions() {
-  let host = process.env.PGHOST, port = process.env.PGPORT, password;
+  let ssl;
+  let host = process.env.PGHOST, port = process.env.PGPORT, password, user = reader;
   if (process.env.PGSERVICEFILE) {
     const profile = JSON.parse(execFileSync("/usr/bin/python3", ["-I", "-c", `
-import configparser, json, os
+import configparser, json, os, sys
 config = configparser.ConfigParser(interpolation=None)
 config.read(os.environ["PGSERVICEFILE"], encoding="utf-8")
-profile = config["af_rust_export_reader"]
-print(json.dumps({key: profile.get(key) for key in ("host", "port", "dbname", "user", "password", "passfile")}))
-`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 3000 }));
-    if (profile.user !== reader || profile.dbname !== "autoworld") throw Error("unexpected_database_identity");
-    ({ host, port, password } = profile);
+names = [name for name in config.sections() if name in json.loads(sys.argv[1])]
+name, = names
+profile = config[name]
+print(json.dumps(dict(profile=name, **{key: profile.get(key) for key in ("host", "port", "dbname", "user", "password", "passfile", "sslmode")})))
+`, JSON.stringify(readers)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 3000 }));
+    if (!readers.includes(profile.user) || profile.profile !== profile.user || profile.dbname !== "autoworld") throw Error("unexpected_database_identity");
+    ({ host, port, password, user } = profile);
+    if (user === dedicatedReader) {
+      if (!["disable", "verify-full"].includes(profile.sslmode)) throw Error("invalid_invocation");
+      ssl = profile.sslmode === "verify-full";
+    }
     if (!host?.startsWith("/") && !["127.0.0.1", "localhost", "::1"].includes(host)) throw Error("invalid_invocation");
     if (profile.passfile) process.env.PGPASSFILE = profile.passfile;
   }
   if (!host || !port || process.argv.length !== 2) throw Error("invalid_invocation");
-  return { host, port: Number(port), database: "autoworld", user: reader, password,
+  return { host, port: Number(port), database: "autoworld", user, password,
+    ssl,
     application_name: "useful-inventory-leparking", connectionTimeoutMillis: 3000 };
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

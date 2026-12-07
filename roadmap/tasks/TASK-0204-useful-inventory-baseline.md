@@ -51,3 +51,9 @@ Réalisation locale et corrections de revue : [validation](../../docs/validation
 Responsable développement GPT-6.2 Astra, Codex direct VPS, effort très élevé. Base `main@7071006a`, protocole revu (16 tests), ADR-0045/0046 et migrations 001–007. Autorisation du propriétaire du 7 décembre limitée à une mesure agrégée après revue par le pilote. Ce lot construit et teste uniquement l’outil.
 
 Plan figé : réutiliser les dix intentions, résoudre le droit de publication, parcourir la projection unique dans un instantané en lecture seule, qualifier les observations et les permissions auxiliaires, réconcilier effectifs, exclusions, champs, vendeurs et scénarios. Vérifier les bornes temporelles, l’absence de données individuelles et la fermeture en cas de mauvais rôle ou transaction. Ressources : PostgreSQL 17 jetable isolé par socket, aucun port publié ; lint, types, tests, secrets en série. Revue indépendante et mesure réelle à la charge du pilote. [Exploitation](../../docs/operations/USEFUL_INVENTORY_MEASURE.md).
+
+Extension du 7 décembre, base `ff329bdc`. Le propriétaire choisit le login dédié
+`aw_inventory_measure` pour la mesure complète. Développement GPT-6.2 Astra,
+effort très élevé, sur PostgreSQL 17 jetable. Vérifier le rejeu, les dix SELECT,
+le refus des écritures et du schéma Leboncoin, puis le retrait du rôle avant les
+quatre contrôles du dépôt en série. Le pilote soumet le SQL au propriétaire.
