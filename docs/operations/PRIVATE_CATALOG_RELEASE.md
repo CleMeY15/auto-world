@@ -207,8 +207,75 @@ Le catalogue de liste utilise le streaming Next.js. Lorsque les en-têtes HTTP 2
 2. Copier la politique installée et ses modules nécessaires dans un répertoire privé hors production. Utiliser un miroir Git nu indépendant et un compte sans privilèges. Rejouer `Admission.admit(sha)` avec les preuves GitHub réelles et la configuration effective du coordinateur. Consigner le premier refus, corriger la copie, recommencer. Comparer les modes et blobs Git ainsi que les SHA-256 des octets. Vérifier séparément la frontière installée avec la méthode de lecture `Publisher.verify_boundary()`.
 3. Préserver la preuve de la PR 295. Pour qualifier de nouveaux attributs d’archive, examiner le diff ligne par ligne, conserver les règles des fichiers scellés et rattacher le nouveau pin à la descendance d’une fusion précise. Pour les workflows, comparer les arbres complets et relire les déclencheurs `push`, branches, chemins et noms de jobs après expansion des matrices. Vérifier la dernière tentative réussie de chaque workflow applicable au SHA. Une suppression relève d’une décision de retrait et d’un arbre précis. Conserver les anciens profils pour les admissions historiques.
 4. Vérifier le profil de composants hérité, chaque paire ancien/nouveau, les pins du navigateur et du frontal, puis le classement fonctionnel du reçu admis. Rejouer l’ancienne version servie. Tester un commit altérant un composant scellé dans un miroir jetable dont il est la tête simulée. Consigner le refus de contenu pour distinguer ce test d’un simple échec d’ascendance. Une sonde ou un frontal dont l’identité diverge demande sa propre qualification.
-5. Avant toute intervention, consigner le périmètre, les empreintes des fichiers administrés avant/après, les résultats positifs et négatifs, le premier blocage restant et l’accord nommé du propriétaire. Depuis des fichiers revus placés dans un répertoire contrôlé par root, prendre le verrou du publisher, sauvegarder les originaux, construire les deux fichiers en staging puis les remplacer et les vérifier. Conserver le chemin de sauvegarde pour restaurer la paire sous le même verrou, y compris après interruption entre les deux renommages.
+5. Avant toute intervention, consigner le périmètre, les empreintes des fichiers administrés avant/après, les résultats positifs et négatifs, le premier blocage restant et l’accord nommé du propriétaire. Depuis des fichiers revus placés dans un répertoire contrôlé par root, prendre le verrou du publisher, sauvegarder les originaux, construire tous les fichiers en staging puis les remplacer et les vérifier. Conserver le chemin de sauvegarde pour restaurer le lot sous le même verrou, y compris après interruption entre deux renommages.
 
-**Annexe du 7 décembre 2026.** Le [diff unifié](publisher-requalification.patch) et le [script d’application et de restauration](apply-requalification.sh) correspondent à l’installation mesurée ce jour-là. Le script accepte `apply` ou `rollback /root/aw-publisher-backup-…`. Le préfixe `--copy RACINE` reproduit le même traitement sous un utilisateur ordinaire dans une arborescence miroir de `~/.cache/publisher-requal/`, avec le fichier de verrou déjà créé.
+### Intervention du pilote pour le candidat du 7 décembre 2026
 
-**Limite de cette annexe.** La répétition admet `94232f0eb4cf6dc79ca388ff46bc957324816459`. Le contrôle fonctionnel suivant refuse le blob `221a7e13` du frontal introduit par la PR 381. Le pilote doit qualifier le contrat de la route authentifiée `/catalogue/apercu` et la compatibilité du retour à `89abcd6e` avant d’engager une préparation. Le diff couvre uniquement l’admission.
+Le build privé de `94232f0eb4cf6dc79ca388ff46bc957324816459` passe le parcours catalogue et refuse `/analyser` au membre (403). Si le parcours d’analyse fait partie de la livraison, suspendre la publication de ce SHA. Son ouverture demande une décision de périmètre selon ADR-0035, une modification produit et la qualification du nouveau SHA. Pour une livraison du catalogue seul, consigner l’accord nommé du propriétaire sur ce périmètre, le SHA et les limites de validation des paramètres décrites dans la [recette sur fixtures](../validation/PUBLISHER-PREVIEW-2026-12-07.md).
+
+1. Faire relire la révision exacte de la PR 400. Déposer son [script](apply-requalification.sh), son [diff d’admission](publisher-requalification.patch) et son [diff fonctionnel](publisher-functional.patch) dans un même répertoire contrôlé par root. Dans ce répertoire, vérifier les octets et appliquer les deux diffs en une seule intervention. Conserver le chemin intégral imprimé après `Backup`. Un refus d’empreinte ou de verrou interrompt la procédure.
+
+   ```sh
+   set -eu
+   sha256sum --strict -c - <<'SUMS'
+   f100fb06a8111e36f338e46e18ff2e2470ff629305ad036b776db022ecbbfb98  apply-requalification.sh
+   55990319966e4015b1165334f704a84baa56bc1225355f4a7df36175db1ddad6  publisher-requalification.patch
+   b8172bc0d80fad628bfd49cb8e9808cb28dfd04c009929a7d057d1daa5224b95  publisher-functional.patch
+   SUMS
+   sudo /bin/bash ./apply-requalification.sh apply
+   ```
+
+2. Depuis le compte opérateur, vérifier la version active, puis préparer le SHA qualifié. Conserver le reçu et son build ID. Le build hébergé a son propre identifiant.
+
+   ```sh
+   set -eu
+   sha=94232f0eb4cf6dc79ca388ff46bc957324816459
+   ancien=89abcd6e22982c732c034938a573153d8a4b17d2
+   autofind-release status
+   python3 -I -c 'import json,sys; m=json.load(open("/opt/aw-private-product/INSTALLATION.json")); assert (m["sourceSha"],m["buildId"])==(sys.argv[1],"H4HG5h_i88iqSTUEBZk6u")' "$ancien"
+   autofind-release prepare "$sha"
+   autofind-release status
+   python3 -I - "$sha" "$ancien" <<'PY'
+   import json, sys
+   from pathlib import Path
+   r = json.loads(Path("/var/lib/aw-private-publish/status.json").read_bytes())
+   s = r["stage"]
+   assert (r["mode"], r["status"], r["requestedSha"], r["activeSha"]) == ("prepare", "PREPARED", *sys.argv[1:])
+   assert (s["mode"], s["status"], s["sha"], s["buildId"]) == ("stage", "CATALOG_ACCEPTED", sys.argv[1], r["buildId"])
+   assert s["dataset"] == "autoworld/leparking" and s["revocation"] == 401
+   assert all(s[k] is True for k in ("pass", "anonymousDenied", "parkingPreview", "sessionFavorite", "temporaryAccountRemoved"))
+   print(r["id"], r["buildId"])
+   PY
+   ```
+
+3. Après validation du reçu et avec l’accord de publication, depuis le même shell opérateur :
+
+   ```sh
+   autofind-release publish "$sha"
+   autofind-release status
+   python3 -I - "$sha" <<'PY'
+   import json, sys
+   from pathlib import Path
+   r = json.loads(Path("/var/lib/aw-private-publish/status.json").read_bytes())
+   m = json.loads(Path("/opt/aw-private-product/INSTALLATION.json").read_bytes())
+   h = r["transaction"]["health"]
+   assert r["status"] == "PUBLISHED" and r["requestedSha"] == m["sourceSha"] == h["sha"] == sys.argv[1]
+   assert r["buildId"] == m["buildId"] == h["buildId"] and h["mode"] == "live"
+   assert h["status"] == "CATALOG_ACCEPTED" and h["dataset"] == "autoworld/leparking"
+   assert h["revocation"] == 401 and all(h[k] is True for k in ("pass","anonymousDenied","parkingPreview","sessionFavorite","temporaryAccountRemoved"))
+   print(r["id"], r["buildId"])
+   PY
+   curl -sS -o /dev/null -D - https://autofind.tech/catalogue/apercu
+   ```
+
+   Attendre 401 avec `Cache-Control: private, no-store` sur la requête anonyme. Depuis un compte de recette nominatif sur autofind.tech, sélectionner marque et modèle, saisir un plafond, vérifier le compteur avant application, ouvrir une fiche, revenir à la liste et se déconnecter. Vérifier de nouveau le refus de l’aperçu. Consigner le SHA, le build ID et les verdicts dans le reçu opérateur.
+
+4. Si la bascule échoue, lire le reçu de transaction et vérifier d’abord quelle version sert le trafic. Si la transaction a déjà restauré le prédécesseur, en vérifier la santé. Si le candidat est actif et que la recette impose son retrait, restaurer le produit **avec le publisher requalifié encore en place** :
+
+   ```sh
+   autofind-release rollback
+   autofind-release status
+   python3 -I -c 'import json,sys; m=json.load(open("/opt/aw-private-product/INSTALLATION.json")); assert (m["sourceSha"],m["buildId"])==(sys.argv[1],"H4HG5h_i88iqSTUEBZk6u")' "$ancien"
+   ```
+
+   Vérifier le catalogue avec la session de recette, puis le refus de l’aperçu membre sur l’ancien frontal. Après confirmation du rollback produit, si le pilote retire aussi les correctifs administratifs, revenir dans le répertoire root revu et exécuter `sudo /bin/bash ./apply-requalification.sh rollback "$backup"`, avec `backup` égal au chemin exact de l’étape 1. En cas d’interruption pendant l’application des diffs, cette même commande rétablit les huit fichiers au moyen de leurs empreintes. Le mode `--copy RACINE` répète l’opération sans privilèges dans un miroir sous `~/.cache/publisher-requal/`.

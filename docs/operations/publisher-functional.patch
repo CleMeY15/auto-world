@@ -1,0 +1,134 @@
+--- a/catalog_functional.py
++++ b/catalog_functional.py
+@@ -9,0 +10,5 @@
++PREVIEW = "parking-preview"
++FAVORITE_MODES = (FAVORITES, PREVIEW)
++FILTER_MODES = (FILTERS, *FAVORITE_MODES)
++PREVIEW_GATEWAY_BLOB = "221a7e1395c426b237a84fb43c4cc39dddf21eee"
++PREVIEW_GATEWAY_SHA256 = "3aa69bc748a0e56c4e8ab0de7feaf59795efdbb28f2f947b2f5e5ded368762be"
+@@ -51 +56,5 @@
+-    require(isinstance(files, dict) and files.get(GATEWAY) == {
++    require(isinstance(files, dict))
++    gateway = files.get(GATEWAY)
++    if not historic and isinstance(gateway, dict) and gateway.get("blob") == PREVIEW_GATEWAY_BLOB:
++        mode, gateway_blob, gateway_digest = PREVIEW, PREVIEW_GATEWAY_BLOB, PREVIEW_GATEWAY_SHA256
++    require(gateway == {
+--- a/catalog_edge.py
++++ b/catalog_edge.py
+@@ -40 +40 @@
+-    if catalog_functional.classify(installation, expected_sha) != catalog_functional.FAVORITES:
++    if catalog_functional.classify(installation, expected_sha) not in catalog_functional.FAVORITE_MODES:
+--- a/catalog_check.py
++++ b/catalog_check.py
+@@ -186 +186,4 @@
+-            require(set(result) == set(FILTER_FLAGS) | extra and true_flags(result,FILTER_FLAGS), "filter probe receipt")
++            flags = FILTER_FLAGS
++            if catalog_functional.product(root) == catalog_functional.PREVIEW:
++                flags += ("parkingPreview",)
++            require(set(result) == set(flags) | extra and true_flags(result,flags), "filter probe receipt")
+@@ -240 +243 @@
+-            modern == (contract in (catalog_functional.FILTERS, catalog_functional.FAVORITES)), "catalogue profile mismatch")
++            modern == (contract in catalog_functional.FILTER_MODES), "catalogue profile mismatch")
+@@ -255,0 +259,2 @@
++        if contract == catalog_functional.PREVIEW:
++            flags += ("parkingPreview",)
+@@ -265 +270 @@
+-        if contract == catalog_functional.FAVORITES:
++        if contract in catalog_functional.FAVORITE_MODES:
+@@ -280 +285 @@
+-            **{k:probe[k] for k in FILTER_FLAGS if k in probe}, **browser, "dataset":dataset, "anonymousDenied":True,"temporaryAccountRemoved":True,
++            **{k:probe[k] for k in (*FILTER_FLAGS, "parkingPreview") if k in probe}, **browser, "dataset":dataset, "anonymousDenied":True,"temporaryAccountRemoved":True,
+--- a/probe_filters.py
++++ b/probe_filters.py
+@@ -137,0 +138,33 @@
++def check_preview(reader_get, site_get, sample):
++    require(sample is not None, "échantillon Le Parking requis")
++    route = "/catalogue/apercu"
++    for path in (route, route + "?" + urlencode({"facet": "models", "brand": sample["brand"]})):
++        status, _, body = site_get(path, False)
++        require(status == 401 and not body.strip(), "refus anonyme de l’aperçu")
++
++    for path, expected in ((route + "?priceMax=invalid", 400), (route + "?brand=A&brand=B", 400),
++                           (route + "?facet=models", 400), (route + "?inconnu=1", 400),
++                           ("/internal/leparking/count", 403), ("/internal/leparking/models", 403)):
++        require(site_get(path, True)[0] == expected, "frontière de l’aperçu")
++
++    for facet in ("count", "models"):
++        params = {"brand": sample["brand"]}
++        if facet == "count":
++            params["q"] = sample["id"][3:]
++        status, body = reader_get("/internal/leparking/" + facet + "?" + urlencode(params))
++        require(status == 200, "référence du lecteur pour l’aperçu")
++        reference = json.loads(body)
++        if facet == "models":
++            require(isinstance(reference, dict) and set(reference) == {"models"}
++                    and isinstance(reference["models"], list)
++                    and all(isinstance(item, str) for item in reference["models"]), "modèles du lecteur")
++            params["facet"] = "models"
++        else:
++            require(isinstance(reference, dict) and set(reference) == {"count", "capped"}
++                    and type(reference["count"]) is int and 1 <= reference["count"] <= 10000
++                    and type(reference["capped"]) is bool, "compteur du lecteur")
++        status, _, body = site_get(route + "?" + urlencode(params), True)
++        require(status == 200 and json.dumps(json.loads(body), sort_keys=True) ==
++                json.dumps(reference, sort_keys=True), "réponse HTTPS différente du lecteur")
++
++
+@@ -157,4 +190,8 @@
+-    require(contract in (catalog_functional.FILTERS, catalog_functional.FAVORITES), "profil des filtres")
+-    sample = accept(lambda path: get(reader, "localhost", path),
+-           lambda path, signed_in: edge_get(path, cookie if signed_in else None, stage),
+-           with_sequence=contract == catalog_functional.FAVORITES)
++    require(contract in catalog_functional.FILTER_MODES, "profil des filtres")
++    def reader_get(path):
++        return get(reader, "localhost", path)
++
++    def site_get(path, signed_in):
++        return edge_get(path, cookie if signed_in else None, stage)
++
++    sample = accept(reader_get, site_get, with_sequence=contract in catalog_functional.FAVORITE_MODES)
+@@ -161,0 +199,3 @@
++    if contract == catalog_functional.PREVIEW:
++        check_preview(reader_get, site_get, sample)
++        receipt["parkingPreview"] = True
+--- a/catalog_browser.cjs
++++ b/catalog_browser.cjs
+@@ -197 +197 @@
+-  assert(["basic-catalogue", "filtered-catalogue", "session-favorites"].includes(functionalContract));
++  assert(["basic-catalogue", "filtered-catalogue", "session-favorites", "parking-preview"].includes(functionalContract));
+@@ -199 +199 @@
+-  const withSequence = functionalContract === "session-favorites";
++  const withSequence = ["session-favorites", "parking-preview"].includes(functionalContract);
+@@ -257,0 +258,4 @@
++    if (functionalContract === "parking-preview") {
++      // The sampled listing matches both the current ID search and the selected brand.
++      await page.locator(".catalogue-count [role=status]").filter({hasText: /^[1-9][0-9\s]*\+? annonces?$/u}).waitFor();
++    }
+--- a/publisher.py
++++ b/publisher.py
+@@ -757 +757 @@
+-                or versioned != (contract in (catalog_functional.FILTERS, catalog_functional.FAVORITES))):
++                or versioned != (contract in catalog_functional.FILTER_MODES)):
+@@ -759 +759 @@
+-        if contract == catalog_functional.FAVORITES and result.get('sessionFavorite') is not True:
++        if contract in catalog_functional.FAVORITE_MODES and result.get('sessionFavorite') is not True:
+@@ -760,0 +761,2 @@
++        if contract == catalog_functional.PREVIEW and result.get('parkingPreview') is not True:
++            raise PublishError('catalogue preview check did not pass')
+--- a/policy.json
++++ b/policy.json
+@@ -1803,4 +1803,4 @@
+-    "catalog_browser.cjs": "63c1790e6d93998d0eee4f43b4ffc27f03ccfaed96044629c59d4577be7d6ee2",
+-    "catalog_check.py": "5fa1766576be445d439c7f7b8914d745ce4e5f5c04b3192d8000869834914714",
+-    "catalog_edge.py": "e26388f9dd7eb8272a4075ffbcd7eccc9b0f2f5e75eb1193dc57f8ab63c58dad",
+-    "catalog_functional.py": "a989a182b966ad215d5a03f28f2e52327f6a649c3e3489a63b9a8beb853556e2",
++    "catalog_browser.cjs": "fe64617619c1e34b67388c42d25df727d5f5c9701a25e3a1267b60b21d4195d0",
++    "catalog_check.py": "c33833079bae085035d52d0f616266d4a08a4af6a6aa2b6f9219c146d88c0597",
++    "catalog_edge.py": "5160d6e8a984d7433ea2ef738b422975efab1da6e2d9683918381b51c5f61608",
++    "catalog_functional.py": "dc807f6014fc321b65e1f26b6fa045061b5c1f54073bda337f5f31482c8ec7b8",
+@@ -1815 +1815 @@
+-    "probe_filters.py": "35bb73ad89822498ea5f953bb3fe3c40701fee7c7979ace583f6d45ac2adaff6",
++    "probe_filters.py": "312dff212396f31036fd15320db11b604068b4f4f58fec3ec60d69e1488fbd84",
+@@ -1817 +1817 @@
+-    "publisher.py": "029bb5513b2e76d264b6491b399d0ca6c530945323a41de8e06baba646340e64",
++    "publisher.py": "290f697f03e59500c38016d88a8feedfe6a8e6f7bc277af49c51f2ab911eb933",
