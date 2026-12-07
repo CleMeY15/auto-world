@@ -9,5 +9,5 @@
     "lib": ["dom", "dom.iterable", "esnext"],
     "types": ["node"]
   },
-  "include": ["src/app/catalogue/apercu/route.ts", "src/demo/**/*.ts", "src/catalogue/**/*.ts", "src/analyser/**/*.ts", "src/app/carte-grise/registration-input.ts"]
+  "include": ["src/app/catalogue/apercu/route.ts", "src/demo/**/*.ts", "src/catalogue/**/*.ts", "src/analyser/**/*.ts", "src/app/carte-grise/registration-input.ts", "src/app/importation/import-input.ts"]
 }
