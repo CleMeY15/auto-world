@@ -521,3 +521,19 @@ test("a restricted price suggestion displays the original block heading and the 
     await capture(page, testInfo, `restricted-price-${width}`);
   }
 });
+
+test("shows the heading, manual gearbox and neutral confirmation together", async ({ page }, testInfo) => {
+  await page.goto("/analyser");
+  await analyse(page, "Fictiva Ondine\nCaractéristiques :\n325 €\nManual diesel estate");
+  await expect(page.locator('.analysis-suggestion[data-field="price"] q')).toContainText("Caractéristiques :");
+  await expect(page.locator('.analysis-suggestion[data-field="gearbox"]')).toContainText("Manuelle");
+  await expect(page.locator('[data-request="confirm_value"]').filter({ hasText: "le prix" })).toHaveText("Pouvez-vous confirmer le prix ?");
+  for (const [width, height] of [[390, 844], [1280, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await noHorizontalOverflow(page);
+      await capture(page, testInfo, `task-0218-${width}-${colorScheme}`);
+    }
+  }
+});

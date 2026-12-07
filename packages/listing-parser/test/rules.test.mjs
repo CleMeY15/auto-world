@@ -268,3 +268,22 @@ test("currency prefixes do not match inside words and a declared US country reso
   assert.equal(analyze("Carrosserie : break").fields.body?.value, "wagon");
   assert.equal(analyze("Karosserie: Limousine").fields.body?.value, "sedan");
 });
+
+test("suggestions retain their vehicle specifications heading", () => {
+  const analysis = analyze("Fictiva Ondine\nCaractéristiques :\n325 €");
+  const price = analysis.suggestions.find((item) => item.field === "price");
+  assert.equal(price?.evidence[0].heading?.excerpt, "Caractéristiques :");
+  assert.equal(price.reason, "unlabeled_amount");
+});
+
+test("recognizes manual gearbox descriptions in the body and ignores documentation", () => {
+  for (const body of ["Manual", "manual", "Manuelle", "Manuell", "Manual diesel estate, kept indoors."]) {
+    const analysis = analyze("Fictiva Ondine\n" + body);
+    assert.equal(analysis.suggestions.find((item) => item.field === "gearbox")?.value, "manual", body);
+  }
+  for (const body of ["Owner’s manual", "Handbuch", "Owner's manual diesel edition"]) {
+    const analysis = analyze("Fictiva Ondine\n" + body);
+    assert.equal(analysis.fields.gearbox, undefined);
+    assert.ok(!analysis.suggestions.some((item) => item.field === "gearbox"));
+  }
+});

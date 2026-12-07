@@ -297,7 +297,7 @@ export function analyzeListing(raw: string, options: AnalyzeListingOptions): Lis
   };
   const checks = deriveChecks(derivation);
   const missing = deriveMissing(fields, extraction.reasons);
-  const requests = deriveRequests(derivation, checks, missing);
+  const requests = deriveRequests(derivation, checks, missing, suggestions);
   const analysis: ListingAnalysisV1 = {
     schemaVersion: 1,
     parserVersion: LISTING_PARSER_VERSION,

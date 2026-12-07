@@ -356,3 +356,12 @@ test("removal distinguishes session-only, unreadable storage and persisted effec
   assert.equal(await reopened.remove(id), "corrupt");
   assert.equal(reopened.getSnapshot().status, "corrupt");
 });
+
+test("the price question distinguishes distinct amounts from repeated evidence", () => {
+  for (const [body, plural] of [["325 €", false], ["325 €\n325 €", false], ["325 €\n450 €", true]]) {
+    const analysis = analysed("Fictiva Ondine\nCaractéristiques :\n" + body);
+    const request = analysis.requests.find((item) => item.id === "confirm_value" && item.field === "price");
+    assert.ok(request);
+    assert.equal(requestCopy(request).text.includes("plusieurs valeurs"), plural);
+  }
+});

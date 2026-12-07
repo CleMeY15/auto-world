@@ -44,7 +44,9 @@ interface RestrictedLine extends Clause {
   readonly heading?: Clause;
 }
 
-function restrictedBlocks(folded: string, titleEnd: number): readonly RestrictedLine[] {
+function listingBlocks(folded: string, titleEnd: number) {
+  const headedLines: RestrictedLine[] = [];
+  let originalHeading: Clause | undefined;
   const result: RestrictedLine[] = [];
   let heading: Clause | undefined;
   let hasLabeledBody = false;
@@ -57,22 +59,30 @@ function restrictedBlocks(folded: string, titleEnd: number): readonly Restricted
     const labeled = Object.values(LABELS).some((label) => label.test(line));
     if (line === "") {
       // A blank between a heading and its first field is common Markdown spacing.
-      if (hasLabeledBody) heading = undefined;
+      if (hasLabeledBody) {
+        heading = undefined;
+        originalHeading = undefined;
+      }
     } else if (line.endsWith(":")) {
       hasLabeledBody = false;
       const vehicleTitle = end === titleEnd && !SCOPE.test(line) && !OTHER_BLOCK.test(line) && !SEPARATE_ITEM.test(line);
-      heading = vehicleTitle || VEHICLE_HEADER.test(line) ? undefined : { start, end };
+      originalHeading = { start, end };
+      heading = vehicleTitle || VEHICLE_HEADER.test(line) ? undefined : originalHeading;
     } else if (heading) {
       result.push({ start, end, heading });
       hasLabeledBody ||= labeled;
     } else if (labeled && (previousRestricted || previousOtherBlock)) {
       result.push({ start, end });
     }
+    if (originalHeading && line && !line.endsWith(":")) {
+      headedLines.push({ start, end, heading: originalHeading });
+      hasLabeledBody ||= labeled;
+    }
     previousRestricted = !labeled && SCOPE.test(line);
     if (!labeled) previousOtherBlock = OTHER_BLOCK.test(line);
     start = end + 1;
   }
-  return result;
+  return { restrictedLines: result, headedLines };
 }
 
 export function attribution(context: TextContext, identity: {
@@ -91,7 +101,7 @@ export function attribution(context: TextContext, identity: {
   const textOf = (span: Clause) => folded.slice(span.start, span.end);
   const retained = sentences.filter((sentence) => RETAINED.test(textOf(sentence)) || KEEPING.test(textOf(sentence).trim()));
   const restricted = sentences.filter((sentence) => SCOPE.test(textOf(sentence)));
-  const blocks = restrictedBlocks(folded, titleEnd);
+  const { restrictedLines: blocks, headedLines } = listingBlocks(folded, titleEnd);
   const priceReason = priceScope(context);
   const blockAt = (start: number) => clauseAt(blocks, start) as RestrictedLine;
   const several = identity.severalVehicles || SEVERAL.test(folded)
@@ -165,7 +175,7 @@ export function attribution(context: TextContext, identity: {
 
   return {
     admit,
-    headingAt: (start: number) => blockAt(start).heading,
+    headingAt: (start: number) => (clauseAt(headedLines, start) as RestrictedLine).heading,
     reason: (field: ListingFieldName, evidence: ListingEvidence) =>
       reason(field, { start: evidence.sentence?.valueStart ?? evidence.start, end: evidence.end }),
   };

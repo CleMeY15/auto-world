@@ -110,6 +110,11 @@ const GEARBOX_RULES: readonly KeywordRule<Gearbox>[] = [
   { value: "manual", pattern: w("\\d-gang[- ]schaltung|\\d-gang[- ]schaltgetriebe|boîte manuelle|boite manuelle|bvm\\d*|boîte mécanique|boite mecanique|transmission manuelle|schaltgetriebe|handschaltung|handschalter|manual transmission|manual gearbox|stick shift") },
   {
     value: "manual",
+    pattern: w("manual(?=\\s+(?:diesel|petrol|gasoline|hybrid|electric)\\b)"),
+    excludeBefore: /(?:owner's|owners|service|user)\s*$/u,
+  },
+  {
+    value: "manual",
     pattern: w("manuelle|mécanique|manuell|manual"),
     requiresLabel: true,
     allowInTitle: true,
