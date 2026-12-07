@@ -13,3 +13,5 @@ Prête pour revue indépendante, voie légère, base `c21a94fe`, branche `fix/ta
 ## Contrôles et livraison
 
 Installation figée, lint, types, tests, build, Playwright de l’analyseur et secrets, en série. Résultats et mesures dans la [validation](../../docs/validation/TASK-0218.md). Risque local de faux rattachement ; politique de prix figée. Traitement local, aucun service ni migration. Retour arrière par réversion du changement. Le pilote organise la revue et décide de l’acceptation.
+
+La [reprise après la revue 1 de Gemini 4 Carbon](../../docs/validation/TASK-0218.md#revue-1-carbon-et-corrections) couvre les frontières d’intitulé, les vrais et faux positifs de boîte manuelle, les montants distincts et les accords au singulier. Revue 2 à organiser par le pilote. Les mesures comparent chaque déclaration à la tête précédente de la PR.
