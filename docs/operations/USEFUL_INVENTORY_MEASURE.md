@@ -65,6 +65,8 @@ Le JSON agrégé arrive après rollback. `durationMs`, `counts.inputRecords`, l�
 
 ## Coût et portée
 
+Sur PostgreSQL 17.12 jetable, avec 500 000 offres et 1,5 M d’observations de seize photos chacune, le passage complet corrigé a pris 15,274 s, dont 0,534 s pour le plus long lot. Le volume temporaire cumulé passe de 3,204 Go à 71,8 Mo. Au niveau minimal, prévoir comme référence de banc 7,200 s sans écriture temporaire. Ces durées dépendent du cache, du volume, des index et de la charge en service. [Méthode et résultats avant/après](../validation/TASK-0204.md#charge-avantaprès).
+
 Au niveau minimal, deux parcours de `catalog_current` comptent les exclusions puis les offres qualifiées. Au niveau complet, la vue de suivi ajoute un troisième parcours et un comptage de `catalog_choices`. Le `max(last_seen)` de cette vue lit intégralement `listing`, sans index adapté. Pour chaque offre qualifiée, le rapprochement dans `catalogue` cherche désormais une clé dans `listing` puis une clé dans `observation`. Le plan du banc utilise leurs deux clés primaires et évite un balayage complet des 1,5 M d’observations. Les présences au dernier run ajoutent une lecture de ses pages et des entrées correspondantes de l’index des observations. Les tables du plan mensuel et les statuts sont lus séparément. Le plan physique dépend des statistiques et de la distribution en service.
 
 Lots de 512, sans worker parallèle pour les requêtes de mesure. Connexion limitée à 3 s, attente de verrou à 1 s, instruction et inactivité transactionnelle à 15 s, transaction entière à 5 minutes. Éviter la période du rafraîchissement horaire. En cas d’échec, conserver le code et laisser le pilote statuer avant toute nouvelle mesure.
