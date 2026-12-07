@@ -2,7 +2,7 @@
 
 ## Brief / Definition of Ready
 
-**P1 · M2 · voie complète (règle fiscale). Étape A proposée à la revue fiscale, étape B `NOT_READY`.** Le particulier doit pouvoir distinguer le prix déjà payé au vendeur, les taxes françaises et les frais encore à engager, même lorsqu’un poste ne peut être chiffré.
+**P1 · M2 · voie complète (règle fiscale). Étape A acceptée par le propriétaire le 07/12/2026, étape B `READY`.** Le particulier doit pouvoir distinguer le prix déjà payé au vendeur, les taxes françaises et les frais encore à engager, même lorsqu’un poste ne peut être chiffré.
 
 - Dépendance intégrée sur la base `origin/main@c21a94fe` : [TASK-0210](TASK-0210-registration-cost-engine.md), PR 367 et 368. [ADR-0044](../../docs/decisions/ADR-0044-registration-cost-engine.md) couvre la mutation française. L’import exige une décision de périmètre et des preuves propres avant toute extension de `packages/fiscal-rules`.
 - Corridor : achat par un particulier, VP M1 déjà immatriculée en Allemagne, destination France métropolitaine. La qualification de neuf au sens de la TVA reste à examiner. Hors UE, DROM, usage professionnel, déménagement et mutation française relèvent d’autres parcours.
@@ -21,7 +21,7 @@
 ## Plan d’exécution
 
 1. Étape A : les deux lots sont intégrés. Relire le [lot malus](../../docs/fiscal/import-de-fr/malus.md), l’[ADR-0048 proposé](../../docs/decisions/ADR-0048-import-de-fr-cost.md), les [cas de référence](../../docs/fiscal/import-de-fr/reference-cases.md) et la [validation locale](../../docs/validation/TASK-0219.md). Le relecteur vérifie les sources sans écrire dans le checkout.
-2. Étape B : reste `NOT_READY` jusqu’à acceptation de A. Définir alors les entrées, la version des règles, les tests de référence, de dates limites, d’abstention et de non-régression de la mutation française.
+2. Étape B (`READY` depuis l’acceptation de A le 07/12/2026) : définir les entrées, la version des règles, les tests de référence, de dates limites, d’abstention et de non-régression de la mutation française.
 3. Vérifier les gates applicables de la [voie complète](../../docs/DEVELOPMENT_WORKFLOW.md) et de la [DoD](../../docs/DEFINITION_OF_DONE.md) sur la révision gelée. Toute surface utilisateur ultérieure devra satisfaire PRODUCT_UX.
 
 ## Commandes et gates
