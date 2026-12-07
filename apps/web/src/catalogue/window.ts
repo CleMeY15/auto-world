@@ -26,6 +26,9 @@ export function isBrandLabel(value: unknown): value is string {
 export function isFilterLabel(value: unknown): value is string {
   return typeof value === "string" && /^[\p{L}\p{N}][\p{L}\p{N} .&!+×’'(),/-]{0,49}$/u.test(value);
 }
+export function isModelLabel(value: unknown): value is string {
+  return isFilterLabel(value) && /^[\p{L}\p{N} .&!+-]+$/u.test(value);
+}
 export function validCursor(value: unknown, sort: CatalogSort): value is string {
   if (sort === "default") return isListingId(value);
   if (typeof value !== "string") return false;
@@ -94,8 +97,8 @@ export function pageWindow(query: Query): PageWindow | null {
   for (const key of textFilters) {
     const raw = query[key];
     if (raw === undefined || raw === "") continue;
-    if (!(query.source && key === "model" ? isTaxonomyLabel : isFilterLabel)(raw)) return null;
-    if (!query.source && key === "model" && !/^[\p{L}\p{N} .&!+-]+$/u.test(raw)) return null;
+    const valid = key === "model" ? (query.source ? isTaxonomyLabel : isModelLabel) : isFilterLabel;
+    if (!valid(raw)) return null;
     labels[key] = raw;
   }
   if (labels.model && !brand) return null;

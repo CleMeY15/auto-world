@@ -1,13 +1,13 @@
 import { ParkingLink } from "./parking-link";
 import { Suspense } from "react";
-import { notFound, redirect } from "next/navigation";
+import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { Banner, Button, CloseIcon, SearchIcon, Skeleton } from "@auto-world/design-system";
 import { leboncoinCatalogueEnabled, privateCatalogEnabled } from "../../catalogue/mode";
 import { parkingPresent, fetchList, maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, type PageWindow } from "../../catalogue/reader";
 import { activeCriteria } from "./criteria";
 import { formatKm, formatPrice } from "./format";
 import { FavoriteButton, FavoriteNotice } from "./favorites";
-import { resultSearch } from "../../catalogue/result-page";
+import { countryRedirect, resultSearch } from "../../catalogue/result-page";
 import { RestoreResultFocus } from "./result-link";
 import { ListingCard } from "./list-photos";
 import { FilterPanel, SortResults } from "./filters";
@@ -107,6 +107,8 @@ async function SourceLink({ parking }: { parking: boolean }) {
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (!privateCatalogEnabled()) notFound();
   const criteria = await searchParams;
+  const canonical = countryRedirect("/catalogue", criteria);
+  if (canonical) permanentRedirect(canonical);
   const showLeboncoin = leboncoinCatalogueEnabled();
   if (!showLeboncoin && criteria.source !== undefined && criteria.source !== "leparking") redirect("/catalogue");
   if (!showLeboncoin && criteria.after !== undefined &&

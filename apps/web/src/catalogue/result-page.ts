@@ -1,3 +1,4 @@
+import { leboncoinCatalogueEnabled } from "./mode.ts";
 import { isParkingId, isListingId, documentId } from "./listing-id.ts";
 
 export function resultPageIds(raw: unknown, current: string, limit: number): string[] | null {
@@ -16,6 +17,13 @@ export function resultSearch(criteria: Record<string, string | string[] | undefi
     else if (Array.isArray(value)) for (const entry of value) query.append(name, entry);
   }
   return query.size ? "?" + query : "";
+}
+
+// A country always names the Le Parking catalogue. Make that source visible
+// to native links and to clients that save or forward the document URL.
+export function countryRedirect(path: string, criteria: Record<string, string | string[] | undefined>) {
+  if (criteria.pays === undefined || criteria.source === "leparking" || leboncoinCatalogueEnabled()) return null;
+  return path + resultSearch({ ...criteria, source: "leparking" });
 }
 
 // The web-only parameter is appended last. Keep the original query spelling,

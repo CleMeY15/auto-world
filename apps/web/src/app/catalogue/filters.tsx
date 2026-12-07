@@ -57,6 +57,36 @@ function CheckFilter({ name, label, selected }: {
   </label>;
 }
 
+function CountryFilters({ countries, selected = [] }: {
+  countries: readonly CountryCount[]; selected?: readonly string[];
+}) {
+  const ranked = [...countries].sort((a, b) => b.total - a.total || a.country.localeCompare(b.country));
+  const visible = ranked.slice(0, 8);
+  const more = ranked.slice(8).filter(entry => !selected.includes(entry.country));
+  for (const country of selected) {
+    if (!visible.some(entry => entry.country === country)) {
+      visible.push(ranked.find(entry => entry.country === country) ?? { country, total: 0 });
+    }
+  }
+  function checkbox({ country, total }: CountryCount) {
+    return <label key={country} className="catalogue-check-filter">
+      <input type="checkbox" name="pays" value={country} defaultChecked={selected.includes(country)} />
+      {countryName(country)} ({total.toLocaleString("fr-FR")})
+    </label>;
+  }
+  return <fieldset className="catalogue-filter-section catalogue-country">
+    <legend>Pays</legend>
+    <div className="catalogue-filter-options">
+      {visible.map(checkbox)}
+      {!visible.length && <span>Aucun pays renseigné</span>}
+    </div>
+    {more.length > 0 && <details className="catalogue-refinements">
+      <summary>Autres pays ({more.length}) <ChevronLeftIcon className="catalogue-filter-chevron" /></summary>
+      <div className="catalogue-filter-options">{more.map(checkbox)}</div>
+    </details>}
+  </fieldset>;
+}
+
 const brandFormId = "catalogue-choix-marque";
 
 function NativeBrandForm({ criteria }: { criteria: PageWindow }) {
@@ -210,18 +240,7 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, co
         <span className="catalogue-filter-topics">{criteria.source ? "Pays, énergie, kilométrage…" : "Énergie, boîte, kilométrage…"}</span>
         <ChevronLeftIcon className="catalogue-filter-chevron" />
       </summary>
-      {criteria.source && <fieldset className="catalogue-filter-section catalogue-country">
-        <legend>Pays</legend>
-        <div className="catalogue-filter-options">
-          {[...countries, ...(criteria.pays ?? []).filter(code => !countries.some(c => c.country === code))
-            .map(country => ({ country, total: 0 }))].map(({ country, total }) =>
-            <label key={country} className="catalogue-check-filter">
-              <input type="checkbox" name="pays" value={country} defaultChecked={criteria.pays?.includes(country)} />
-              {countryName(country)} ({total.toLocaleString("fr-FR")})
-            </label>)}
-          {!countries.length && !criteria.pays?.length && <span>Aucun pays renseigné</span>}
-        </div>
-      </fieldset>}
+      {criteria.source && <CountryFilters countries={countries} selected={criteria.pays} />}
       <div className="catalogue-filter-section">
         <h2>Motorisation et carrosserie</h2>
         <div className="catalogue-filter-fields catalogue-technical-fields">

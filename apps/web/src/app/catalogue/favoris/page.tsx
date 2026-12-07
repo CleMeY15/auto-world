@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
 import { sharedComparisonIds, validScope } from "../../../catalogue/favorites";
 import { Comparison } from "./comparison";
-import { notFound } from "next/navigation";
+import { countryRedirect } from "../../../catalogue/result-page";
+import { notFound, permanentRedirect } from "next/navigation";
 import { pageWindow, windowPath } from "../../../catalogue/reader";
 import { SavedCollection } from "./collection";
 
@@ -17,6 +18,8 @@ export default async function FavoritesPage({ searchParams }: { searchParams: Pr
     </>;
     return <Comparison key={ids.join(",") + scope} ids={ids} scope={scope} favoritesHref="/catalogue/favoris" received />;
   }
+  const canonical = countryRedirect("/catalogue/favoris", params);
+  if (canonical) permanentRedirect(canonical);
   const criteria = pageWindow(params);
   if (!criteria) notFound();
   const back = windowPath(criteria);

@@ -200,3 +200,15 @@ Pour retirer le minuteur, exécuter `systemctl --user disable --now aw-leparking
 L’accord ADS4ALL déclaré par le propriétaire est sans échéance. Le registre de publication fait l’objet d’un réexamen annuel. Sur la révision livrée, exécuter `node packages/source-registry/bin/leparking-catalog-grant.mjs`, contrôler son statut et comparer le champ UTC `valid_until` à la date courante. Alerter en cas d’échec ou si la durée restante est inférieure à trente jours. Avant échéance, le pilote reconfirme le périmètre avec le propriétaire, ajoute une révision du registre avec les dates et preuves de revue, puis vérifie la décision consommateur et le rejet à échéance. Après revue et fusion de la PR, reprendre les contrôles du SHA main, prepare, publish et la recette membre des étapes 1 à 4.
 
 Le catalogue de liste utilise le streaming Next.js. Lorsque les en-têtes HTTP 200 ont été envoyés, une panne du lecteur produit la bannière « Le catalogue est momentanément indisponible » et le lien de reprise dans le document. Surveiller le statut 503 du lecteur interne pour détecter ces pannes. Le statut HTTP de la page de liste ne suffit pas.
+
+## TASK-0221 · Filtre pays et migration 008
+
+1. Sur le SHA intégré accepté, vérifier les migrations 004 à 007, le dernier rafraîchissement et l’espace disque pour construire l’index. Conserver le SHA, le build et le profil du bundle précédent. Après accord, le propriétaire SQL applique `psql "$MIGRATION_DSN" -X -v ON_ERROR_STOP=1 -f connectors/leparking/migrations/008.up.sql` en autocommit. La requête suivante doit retourner une ligne vraie avant publication. Rejouer 008.up en cas de construction interrompue.
+2. Construire et vérifier ensemble le frontal et le lecteur sur ce SHA. Le manifeste doit inclure `services/private-catalog/catalog_reader.py`, `services/private-catalog/leparking.sql` et `apps/web/src/catalogue/countries.json` au chemin attendu par le lecteur. Les deux premiers fichiers appartiennent au profil des composants du publisher. Faire revoir leurs nouvelles empreintes et requalifier le profil et le contrat fonctionnel du candidat en pile isolée selon TASK-0223, y compris preflight et restauration de la version précédente. Consigner le verdict avant prepare/publish. [Requalification du publisher](https://github.com/CleMeY15/auto-world/pull/400)
+3. Après la transaction, vérifier le refus anonyme puis, en session membre temporaire, la sélection FR + DE, le compteur, la fiche, le retour aux résultats, les favoris, le partage et la sauvegarde. Comparer les résultats au lecteur et révoquer la session.
+4. Pour revenir en arrière, restaurer d’abord le bundle lecteur/web précédent et son profil admis. Contrôler son preflight, la liste et la fiche. Appliquer ensuite `008.down.sql` en autocommit avec la même commande psql et vérifier que `to_regclass('aw_leparking.current_country')` renvoie NULL. Retirer 008 avant 004.
+
+```sql
+SELECT indisvalid FROM pg_catalog.pg_index
+WHERE indexrelid = to_regclass('aw_leparking.current_country');
+```
