@@ -152,7 +152,8 @@ function extract(context: TextContext, options: AnalyzeListingOptions, candidate
   if (price.decision.status === "none") {
     if (price.currencyAmbiguous.length > 0) {
       extraction.reasons.set("price", "ambiguous");
-      extraction.checks.push({ id: "price_currency_ambiguous", fields: ["price"], evidence: price.currencyAmbiguous.slice(0, 2).map((candidate) => candidateEvidence(context, candidate)), params: {} });
+      const count = new Set(price.currencyAmbiguous.map((candidate) => candidate.value.amountMinor)).size;
+      extraction.checks.push({ id: "price_currency_ambiguous", fields: ["price"], evidence: price.currencyAmbiguous.slice(0, 2).map((candidate) => candidateEvidence(context, candidate)), params: { count } });
     } else if (price.monthlyOnly) {
       extraction.checks.push({ id: "price_monthly_only", fields: ["price"], evidence: [], params: {} });
     } else {

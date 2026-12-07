@@ -119,7 +119,7 @@ export function deriveRequests(input: DerivationInput, checks: readonly ListingC
     if (field === "postalCode" && unsettled.includes("country")) continue;
     // Suggestions are grouped by distinct candidate value during extraction.
     const multipleValues = suggestions.filter((item) => item.field === field).length > 1
-      || checks.some((check) => (check.id === "conflicting_values" || check.id === "price_ambiguous")
+      || checks.some((check) => (check.id === "conflicting_values" || check.id === "price_ambiguous" || check.id === "price_currency_ambiguous")
         && check.fields.includes(field) && Number(check.params.count) > 1);
     requests.push({ id: "confirm_value", kind: "question", field, ...(multipleValues ? { multipleValues: true } as const : {}) });
   }

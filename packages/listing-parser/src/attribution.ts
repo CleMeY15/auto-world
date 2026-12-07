@@ -46,6 +46,7 @@ interface RestrictedLine extends Clause {
 
 function listingBlocks(folded: string, titleEnd: number) {
   const headedLines: RestrictedLine[] = [];
+  let hasDisplayBody = false;
   let originalHeading: Clause | undefined;
   const result: RestrictedLine[] = [];
   let heading: Clause | undefined;
@@ -61,9 +62,10 @@ function listingBlocks(folded: string, titleEnd: number) {
       // A blank between a heading and its first field is common Markdown spacing.
       if (hasLabeledBody) {
         heading = undefined;
-        originalHeading = undefined;
       }
+      if (hasDisplayBody) originalHeading = undefined;
     } else if (line.endsWith(":")) {
+      hasDisplayBody = false;
       hasLabeledBody = false;
       const vehicleTitle = end === titleEnd && !SCOPE.test(line) && !OTHER_BLOCK.test(line) && !SEPARATE_ITEM.test(line);
       originalHeading = { start, end };
@@ -73,9 +75,14 @@ function listingBlocks(folded: string, titleEnd: number) {
     } else if (labeled && (previousRestricted || previousOtherBlock)) {
       result.push({ start, end });
     }
+    // A bare scope marker starts a new subject. Immediately below an explicit
+    // restricted heading it can instead qualify that heading's first field.
+    if (!labeled && !line.endsWith(":") && (hasDisplayBody || !heading)
+      && (SCOPE.test(line) || OTHER_BLOCK.test(line))) originalHeading = undefined;
+    if (heading && labeled && !line.endsWith(":")) hasLabeledBody = true;
     if (originalHeading && line && !line.endsWith(":")) {
       headedLines.push({ start, end, heading: originalHeading });
-      hasLabeledBody ||= labeled;
+      hasDisplayBody = true;
     }
     previousRestricted = !labeled && SCOPE.test(line);
     if (!labeled) previousOtherBlock = OTHER_BLOCK.test(line);

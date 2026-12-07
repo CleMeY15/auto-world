@@ -237,7 +237,7 @@ export function summaryText(analysis: ListingAnalysisV1, ignored: readonly strin
   const pending = analysis.suggestions.filter((suggestion) => !ignored.includes(suggestion.id));
   const pendingFields = new Set(pending.map((suggestion) => suggestion.field));
   const missing = analysis.missing.filter((item) => !pendingFields.has(item.field)).length;
-  const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  const plural = (count: number, one: string, many: string) => `${count} ${count <= 1 ? one : many}`;
   return [
     plural(declared, "information déclarée", "informations déclarées"),
     ...(supplied > 0 ? [plural(supplied, "valeur apportée par vous", "valeurs apportées par vous")] : []),

@@ -1,11 +1,11 @@
 import { admitted, decideAll, type Candidate, type Decision } from "./candidates.js";
-import { clausePrefix, clauseSuffix, lastMatch, type TextContext } from "./text.js";
+import { clauseAt, clausePrefix, clauseSuffix, lastMatch, type TextContext } from "./text.js";
 import type { BodyType, FuelType, Gearbox, ListingLanguage } from "./types.js";
 
 interface KeywordRule<T> {
   readonly value: T;
   readonly pattern: RegExp;
-  /** The bare word is too generic: accept it only after a field label or alone on its line. */
+  /** The bare word is too generic: accept it only after a field label or alone in its clause. */
   readonly requiresLabel?: boolean;
   /** With requiresLabel: also accept the bare word in the listing title (first line). */
   readonly allowInTitle?: boolean;
@@ -17,12 +17,6 @@ interface KeywordRule<T> {
 const NEGATION = /(?<![\p{L}])(pas|non|ni|kein|keine|keinen|nicht|not|no|never|jamais|plutôt qu'une?|qu'une?|que les|als ein|als|than an?|than|instead of|statt|anstatt|contrairement|comme les|unlike|vs|versus|ou)\s*(?:de |d'|en |un |une |le |la |les |du |des |the |a |an |der |die |das |einen? )?$/u;
 
 const w = (source: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${source})(?![\\p{L}\\p{N}])`, "gu");
-
-function lineOf(context: TextContext, start: number, end: number): string {
-  const lineStart = context.folded.lastIndexOf("\n", start - 1) + 1;
-  const lineEndIndex = context.folded.indexOf("\n", end);
-  return context.folded.slice(lineStart, lineEndIndex < 0 ? context.folded.length : lineEndIndex);
-}
 
 function extractKeywords<T extends string>(context: TextContext, rules: readonly KeywordRule<T>[], label: RegExp): Candidate<T>[] {
   const candidates: Candidate<T>[] = [];
@@ -36,7 +30,8 @@ function extractKeywords<T extends string>(context: TextContext, rules: readonly
       if (rule.excludeAfter && rule.excludeAfter.test(clauseSuffix(context, end, 30))) continue;
       const labelMatch = lastMatch(prefix.text, label);
       if (rule.languages && !rule.languages.includes(context.language) && !labelMatch) continue;
-      const standalone = lineOf(context, start, end).replace(/[\s.:;,!*•-]+/gu, " ").trim() === match[0].trim();
+      const clause = clauseAt(context.clauses, start);
+      const standalone = context.folded.slice(clause.start, clause.end).replace(/[\s.:;,!*•-]+/gu, " ").trim() === match[0].trim();
       if (rule.requiresLabel && !labelMatch && !standalone && !(rule.allowInTitle && start < context.firstLineEnd)) continue;
       candidates.push({
         value: rule.value,
@@ -94,6 +89,10 @@ export function extractFuel(context: TextContext): Decision<FuelType> {
 }
 
 const GEARBOX_LABEL = /(?<![\p{L}])(boîte|boite|bv|transmission|getriebe|schaltung|gearbox|gear|vitesses)(?![\p{L}])/gu;
+const MANUAL_EXCLUSIONS = {
+  excludeBefore: /(?:clim(?:atisation)?|climat|(?:owner|operator|driver)'?s|instruction|workshop|repair|service|user|handbuch|livret|carnet|état|etat)\s*$/u,
+  excludeAfter: /^\s*(?:d'|de |del usuario|du |book|handbook|utilisateur|air|climate|climatisation|(?:(?:electric|diesel|petrol|gasoline|hybrid)\s+)?(?:windows?|mirrors?|seats?|sunroof|steering|choke|heater)\b)/u,
+};
 const GEARBOX_RULES: readonly KeywordRule<Gearbox>[] = [
   { value: "automatic", pattern: w("boîte auto(?:matique)?|boite auto(?:matique)?|bva\\d*|transmission automatique|double embrayage|automatikgetriebe|doppelkupplung(?:sgetriebe)?|automatic transmission|automatic gearbox|auto gearbox|dual-clutch|cvt") },
   {
@@ -110,16 +109,15 @@ const GEARBOX_RULES: readonly KeywordRule<Gearbox>[] = [
   { value: "manual", pattern: w("\\d-gang[- ]schaltung|\\d-gang[- ]schaltgetriebe|boîte manuelle|boite manuelle|bvm\\d*|boîte mécanique|boite mecanique|transmission manuelle|schaltgetriebe|handschaltung|handschalter|manual transmission|manual gearbox|stick shift") },
   {
     value: "manual",
-    pattern: w("manual(?=\\s+(?:diesel|petrol|gasoline|hybrid|electric)\\b)"),
-    excludeBefore: /(?:owner's|owners|service|user)\s*$/u,
+    pattern: w("\\d+[- ]speed manual|manual(?=\\s+(?:diesel|petrol|gasoline|hybrid|electric|estate)\\b)"),
+    ...MANUAL_EXCLUSIONS,
   },
   {
     value: "manual",
     pattern: w("manuelle|mécanique|manuell|manual"),
     requiresLabel: true,
     allowInTitle: true,
-    excludeBefore: /(clim(?:atisation)?|climat|owner's|owners|service|user|handbuch|livret|carnet|état|etat)\s*$/u,
-    excludeAfter: /^\s*(d'|de |du |book|handbook|utilisateur|air|climate|climatisation)/u,
+    ...MANUAL_EXCLUSIONS,
   },
 ];
 

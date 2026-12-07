@@ -287,3 +287,40 @@ test("recognizes manual gearbox descriptions in the body and ignores documentati
     assert.ok(!analysis.suggestions.some((item) => item.field === "gearbox"));
   }
 });
+
+test("display headings stop at blank lines after unlabeled values and at new subjects", () => {
+  const title = "Fictiva Ondine\nCaractéristiques :\n";
+  const costs = analyze(title + "325 €\nManual diesel estate\n\nRemorque vendue 450 €.").suggestions.filter((item) => item.field === "price");
+  assert.deepEqual(costs.map((item) => [item.value.amountMinor, item.evidence[0].heading?.excerpt]), [
+    [32500, "Caractéristiques :"], [45000, undefined],
+  ]);
+  for (const gap of ["\n", "\n\n"]) {
+    const analysis = analyze(title + "Kilométrage : 85 000 km" + gap + "Accessoires vendus à part\nPrix : 325 €");
+    const price = analysis.suggestions.find((item) => item.field === "price");
+    assert.equal(price.value.amountMinor, 32500);
+    assert.equal(price.evidence[0].heading, undefined);
+  }
+});
+
+test("manual gearbox is recognized in technical clauses", () => {
+  for (const phrase of ["Manual estate, kept indoors.", "6-speed manual, kept indoors.", "5 speed manual",
+    "Diesel, manual, estate.", "85 000 km, Manual, Diesel"]) {
+    const analysis = analyze("Fictiva Ondine\n" + phrase);
+    assert.equal(analysis.suggestions.find((item) => item.field === "gearbox")?.value, "manual", phrase);
+  }
+});
+
+test("manual equipment and books never identify a manual gearbox", () => {
+  for (const phrase of ["manual window", "manual windows", "manual mirrors", "manual seat", "manual sunroof",
+    "manual steering", "manual choke", "manual heater", "manual electric windows", "manual diesel heater",
+    "workshop manual diesel", "repair manual petrol models", "instruction manual hybrid system", "service manual",
+    "operator's manual", "operators manual", "driver's manual", "drivers manual", "owner's manual", "owners manual",
+    "manual de usuario", "manual del usuario"]) {
+    const analysis = analyze("Fictiva Ondine " + phrase + "\nPrix : 8 000 €");
+    assert.equal(analysis.fields.gearbox, undefined, phrase);
+    assert.ok(!analysis.suggestions.some((item) => item.field === "gearbox"), phrase);
+  }
+  const analysis = analyze("Automatic transmission with manual windows");
+  assert.equal(analysis.fields.gearbox?.value, "automatic");
+  assert.ok(!analysis.suggestions.some((item) => item.field === "gearbox"));
+});
