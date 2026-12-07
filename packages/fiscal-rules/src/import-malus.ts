@@ -1,5 +1,5 @@
 import { cv, wltp } from "./import-tariffs-2026-12-07.js";
-import { amount, date, evidence, integer, outside, plusMonths, read, unknown, type ImportFacts, type ImportPost, type PriorTax } from "./import-facts.js";
+import { amount, date, evidence, integer, outside, monthAnniversaries, read, unknown, type ImportFacts, type ImportPost, type PriorTax } from "./import-facts.js";
 import type { ImportSourceId } from "./sources.js";
 
 const ageBands = [[3,3],[6,6],[9,9],[12,12],[18,16],[24,20],[36,28],[48,33],[60,38],[72,43],
@@ -9,12 +9,28 @@ const useBands = [[20000,0],[25000,1],[30000,1.5],[35000,2],[40000,2.5],[45000,3
 function discount(f: ImportFacts, first: string, title: string) {
   const months = (Number(title.slice(0,4)) - Number(first.slice(0,4))) * 12
     + Number(title.slice(5,7)) - Number(first.slice(5,7));
-  const age = months + Number(title > plusMonths(first, months));
+  const current = monthAnniversaries(first, months);
+  // Une borne du mois précédent peut tomber le 1er du mois de délivrance.
+  const previous = months > 0 && title.endsWith("-01") ? monthAnniversaries(first, months - 1) : undefined;
+  function roundedMonths(convention: 0 | 1) {
+    if (previous?.[convention] === title) return months - 1;
+    return title > current[convention] ? months + 1 : months;
+  }
+  const earlyAge = roundedMonths(0), lateAge = roundedMonths(1);
+  const age = earlyAge === lateAge ? earlyAge : undefined;
+  const ambiguous = "Convention de fin de mois décisive pour la tranche de décote.";
   if (title < "2025-03-01") {
-    const percent = title < plusMonths(first, 6) ? 0 : Math.min(100, 10 * Math.ceil(age / 12));
+    function annualPercent(boundary: string) {
+      const completed = title < boundary ? months - 1 : months;
+      return completed < 6 ? 0 : Math.min(100, 10 * (Math.floor(completed / 12) + 1));
+    }
+    const percent = annualPercent(current[0]);
+    if (percent !== annualPercent(current[1])) return ambiguous;
     return { percent, source: "annual" as const, age };
   }
-  const agePercent = age === 0 ? 0 : ageBands.find(([end]) => age <= end)![1];
+  const bandPercent = (n: number) => n === 0 ? 0 : ageBands.find(([end]) => n <= end)![1];
+  const agePercent = bandPercent(earlyAge);
+  if (agePercent !== bandPercent(lateAge)) return ambiguous;
   if (title < "2027-01-01" || agePercent === 100) return { percent: agePercent, source: "months" as const, age };
   const days = (Date.parse(title) - Date.parse(first)) / 86400000;
   const km = integer(f.qualifiedTitleKm);
@@ -33,19 +49,20 @@ function co2Tariff(f: ImportFacts, first: string, title: string, children: numbe
   if (!method) return { post: unknown(5, "Établir la réception et le cycle homologué.") };
   let basis = method === "cv" ? integer(f.powerCv, 1) : integer(f.co2Gkm);
   if (basis === undefined) return { post: unknown(5, "Obtenir le P.6 français ou les émissions homologuées.") };
-  if (read(f.energy) === "E85") {
-    if (method === "cv" && basis <= 12) basis -= 2;
-    if (method !== "cv" && basis <= 250) basis = basis * 3 / 5;
+  const ethanol = read(f.energy) === "E85" && basis <= (method === "cv" ? 12 : 250);
+  if (ethanol) basis = method === "cv" ? basis - 2 : basis * 3 / 5;
+  function withRelief(post: ImportPost) {
+    return ethanol ? evidence(post, title, "ethanol") : post;
   }
   basis = Math.max(0, basis - children * (method === "cv" ? 1 : 20));
   // Une assiette fractionnaire sous le seuil reste nulle quelle que soit
   // la convention d’arrondi. Suspendre seulement si la cellule peut changer.
   const rounding = unknown(6, "Arrondi de l’assiette E85 décisif à établir.");
   if (method === "nedc") {
-    if (!Number.isInteger(basis) && Math.ceil(basis) >= 110 && Math.floor(basis) <= 184) return { post: rounding };
+    if (!Number.isInteger(basis) && Math.ceil(basis) >= 110 && Math.floor(basis) <= 184) return { post: withRelief(rounding) };
     const euros = basis < 110 ? 0 : basis === 110 ? 50 : basis === 184 ? 19641 : basis > 184 ? 20000 : undefined;
     if (first < "2020-01-01" || euros === undefined) return { post: unknown(5, "Cellule NEDC historique absente du dossier.") };
-    return { post: evidence(amount(euros * 100, "Ligne NEDC " + basis + " g/km"), first, "nedc") };
+    return { post: withRelief(evidence(amount(euros * 100, "Ligne NEDC " + basis + " g/km"), first, "nedc")) };
   }
   if (method === "wltp" && (first < "2020-03-01" || title < (reception === "eu-completed" ? "2024-01-01" : "2021-01-01"))) {
     return { post: unknown(5, "Dates incompatibles avec la réception WLTP présentée.") };
@@ -55,9 +72,9 @@ function co2Tariff(f: ImportFacts, first: string, title: string, children: numbe
   const lower = method === "cv" ? 2 : 102;
   const tariff = (n: number) => table[Math.min(table.length - 1, Math.max(0, n - lower))]!;
   const euros = tariff(Math.floor(basis));
-  if (euros !== tariff(Math.ceil(basis))) return { post: rounding };
+  if (euros !== tariff(Math.ceil(basis))) return { post: withRelief(rounding) };
   const source: ImportSourceId = `${method}${period}`;
-  return { post: evidence(amount(euros * 100, `Barème ${method}, assiette ${basis} : ${euros} €.`), first, source),
+  return { post: withRelief(evidence(amount(euros * 100, `Barème ${method}, assiette ${basis} : ${euros} €.`), first, source)),
     maximum: table[table.length - 1]! * 100 };
 }
 
@@ -108,7 +125,7 @@ function applyRights(post: ImportPost, f: ImportFacts, title: string, mass: bool
   if (post.status === "calculated" && post.cents === 0) return post;
   if (energy === undefined) return unknown(5, "Énergie homologuée nécessaire.");
   if (accessible === undefined || disability === undefined) return unknown(6, "Établir le droit personnel ou l’accessibilité.");
-  return energy === "E85" && !mass ? evidence(post, title, "ethanol") : post;
+  return post;
 }
 
 function both(post: ImportPost) { return { co2: post, mass: post }; }
@@ -116,11 +133,12 @@ function liquidate(f: ImportFacts, first: string, title: string, children: numbe
   if (read(f.vinMatches) !== true) return both(unknown(5, "Rapprocher le VIN des pièces techniques."));
   if (first < "2015-01-01" && title >= "2025-03-01") return both(evidence(amount(0, "Première immatriculation antérieure à 2015."), title, "months"));
   const grid = co2Tariff(f, first, title, children);
-  const discountInfo = discount(f, first, title);
+  const outcome = discount(f, first, title);
+  const discountInfo = typeof outcome === "string" ? undefined : outcome;
   const factor = discountInfo ? (100 - discountInfo.percent) * 2 : undefined;
   function reduce(post: ImportPost) {
     if (post.status !== "calculated" || !post.cents) return post;
-    if (factor === undefined || !discountInfo) return unknown(7, "Obtenir le kilométrage cumulé qualifié à la délivrance et un âge positif.");
+    if (factor === undefined || !discountInfo) return unknown(7, typeof outcome === "string" ? outcome : "Obtenir le kilométrage cumulé qualifié à la délivrance et un âge positif.");
     if (!Number.isSafeInteger(post.cents * factor)) return unknown(7, "Montant avant arrondi hors plage entière sûre.");
     const euros = Math.round(post.cents * factor / 20000);
     const result = { ...amount(euros * 100, `${post.formula} Décote ${discountInfo.percent} %, arrondi à l’euro.`), rules: post.rules,

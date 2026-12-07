@@ -279,7 +279,7 @@ export function estimateRegistration(
   return result;
 }
 
-export { estimateImportDeFr } from "./import-de-fr.js";
+export { estimateImportDeFr, type ImportEstimate, type ImportPostKey } from "./import-de-fr.js";
 export { importPublication } from "./import-facts.js";
-export type { ImportFacts, ImportFact, ImportPost, Quote, PriorTax } from "./import-facts.js";
-export { importSources } from "./sources.js";
+export type { ImportFacts, ImportFact, ImportPost, Quote, PriorTax, Expense, Question } from "./import-facts.js";
+export { importSources, type ImportSourceId } from "./sources.js";

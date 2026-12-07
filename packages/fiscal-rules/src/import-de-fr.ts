@@ -39,19 +39,25 @@ function sharedTitles(f: ImportFacts, asOf: string) {
     ? evidence(adapt(domestic(wwDate, true).Y4, wwDate), wwDate, "ww") : ww === "absent" ? wwUnknown : missing;
   return { Y1: permanent ? adapt(permanent.Y1, issue!) : missing, Y2: outside("VP M1 hors champ de Y2."),
     Y4: permanent ? adapt(permanent.Y4, issue!) : missing,
-    Y5: permanent && !(f.shipment && !date(f.shipment)) ? adapt(permanent.Y5, issue!) : missing,
+    Y5: permanent && !(f.shipment && !date(f.shipment)) ? adapt(permanent.Y5, date(f.shipment) ?? issue!) : missing,
     wwY1: wwUnknown, wwY4: wwFixed, wwY5: wwUnknown };
 }
 
+/** Estime les débours selon les preuves disponibles. La date civile evaluatedOn
+ * sert à vérifier la fraîcheur des sources. totalAdditionalCents est absent
+ * dès qu’un poste du sous-total est non calculé ou estimé.
+ */
 export function estimateImportDeFr(facts: ImportFacts, evaluatedOn: string) {
   if (!isCivilDate(evaluatedOn)) throw new RangeError("Date civile d’évaluation invalide");
   const scope = read(facts.corridor), history = read(facts.history);
+  const reimport = scope === "de-fr-private-m1" && history === "previous-french";
   const malus = importMalus(facts);
   const candidates = { ...formalities(facts), ...sharedTitles(facts, evaluatedOn), co2: malus.co2, mass: malus.mass };
   type Key = keyof typeof candidates;
   const included: Key[] = [], excluded: Key[] = [], unknownPosts: Key[] = [], estimated: Key[] = [];
   let subtotalCents = 0;
   function qualify(post: ImportPost, isMalus: boolean): ImportPost {
+    if (reimport) return outside("Réimportation après un titre français, hors corridor d’achat.");
     if (scope === "excluded") return outside("Opération exclue du corridor Allemagne–France.");
     if (!scope) return unknown(5, "Confirmer le corridor de l’opération.");
     if (scope === "later-title-witness" && history !== "previous-french") return unknown(8, "Établir le titre français antérieur.");
@@ -80,7 +86,10 @@ export function estimateImportDeFr(facts: ImportFacts, evaluatedOn: string) {
     ? posts.co2.cents + posts.mass.cents : undefined;
   return { publication: importPublication, evaluatedOn, facts, posts, included, excluded, unknownPosts, estimated, y3Cents,
     ...(landed !== undefined && Number.isSafeInteger(landed) ? { totalLandedCents: landed } : {}),
-    subtotalCents, ...(exact ? { totalAdditionalCents: subtotalCents } : {}),
+    ...(reimport ? {} : { subtotalCents }), ...(exact ? { totalAdditionalCents: subtotalCents } : {}),
     familyRefund: qualify(malus.refund, true), pricePaidEuroCents: facts.pricePaidEuroCents,
-    discount: scope && scope !== "excluded" && "discount" in malus ? malus.discount : undefined };
+    discount: !reimport && scope && scope !== "excluded" && "discount" in malus ? malus.discount : undefined };
 }
+
+export type ImportEstimate = ReturnType<typeof estimateImportDeFr>;
+export type ImportPostKey = keyof ImportEstimate["posts"];

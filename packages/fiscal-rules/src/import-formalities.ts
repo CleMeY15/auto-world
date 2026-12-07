@@ -1,5 +1,5 @@
 import { anniversaries } from "./dates.js";
-import { amount, date, evidence, integer, outside, plusMonths, quote, read, unknown, type ImportFacts } from "./import-facts.js";
+import { amount, date, evidence, integer, outside, monthAnniversaries, quote, read, unknown, type ImportFacts } from "./import-facts.js";
 
 export function importVat(f: ImportFacts) {
   const delivery = date(f.delivery), service = date(f.firstService);
@@ -8,13 +8,14 @@ export function importVat(f: ImportFacts) {
     return unknown(1, "Établir la livraison, le régime du vendeur, le trajet UE, le transport et la qualification du véhicule.");
   }
   if ((f.firstService && read(f.firstService) !== undefined && !service) || (service && service > delivery)) return unknown(1, "Mise en service postérieure à la livraison : vérifier les pièces.");
-  const end = service && plusMonths(service, 6);
+  const ends = service && monthAnniversaries(service, 6);
   const cibs = delivery >= "2027-01-01";
   const law = cibs ? "cibs" : "cgi";
-  const isNew = (km !== undefined && (km < 6000 || (cibs && km === 6000))) ||
-    (end !== undefined && (delivery < end || (cibs && delivery === end)));
-  if (!isNew && !(km !== undefined && km > 6000 && end && delivery > end)) {
-    return evidence(unknown(1, "Âge ou compteur décisif inconnu ou à la borne CGI."), delivery, law);
+  const newByKm = km !== undefined && (km < 6000 || (cibs && km === 6000));
+  // Neuf avec la borne la plus précoce ou occasion après la plus tardive.
+  const isNew = newByKm || (ends && (delivery < ends[0] || (cibs && delivery === ends[0])));
+  if (!isNew && !(km !== undefined && km > 6000 && ends && delivery > ends[1])) {
+    return evidence(unknown(1, "Vérifier le compteur, la borne d’âge et le quantième des six mois."), delivery, law);
   }
   if (read(f.foreignVatToCorrect) === true) return unknown(1, "Faire rectifier la TVA étrangère avant liquidation.");
   if (!isNew) return evidence(amount(0, "Occasion retirée en Allemagne, TVA française additionnelle nulle (" + seller + ")."),
@@ -64,8 +65,8 @@ function inspection(f: ImportFacts) {
   if (transfer <= early) return evidence(amount(0, "Mutation à quatre ans au plus."), transfer, "ct");
   if (transfer <= late && early !== late) return unknown(3, "Anniversaire bissextile du véhicule à qualifier.");
   const report = date(f.ctReport), retest = read(f.ctRetestRequired);
-  if (report && deposit && report <= deposit && deposit < plusMonths(report, 6)
-      && (retest === false || (retest && deposit < plusMonths(report, 2)))) {
+  if (report && deposit && report <= deposit && deposit < monthAnniversaries(report, 6)[0]
+      && (retest === false || (retest && deposit < monthAnniversaries(report, 2)[0]))) {
     return evidence(amount(0, "PV allemand recevable au dépôt."), deposit, "ct", "ctEU");
   }
   return quote(f.ctQuote);

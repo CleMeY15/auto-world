@@ -239,3 +239,66 @@ test("abattement E85 avant famille, bornes de 250 g et 12 CV", () => {
   assert.equal(run({ energy:"E85",reception:"non-eu",powerCv:12 }).posts.co2.liquidation.baseCents,2575000);
   assert.equal(run({ energy:"E85",reception:"non-eu",powerCv:13 }).posts.co2.liquidation.baseCents,4800000);
 });
+
+test("décote annuelle la veille, le jour et le lendemain de chaque seuil", () => {
+  const titleDates = ["2025-02-14", "2025-02-15", "2025-02-16"];
+  const percentages = (registration) => titleDates.map(titleDate =>
+    run({ ...first(registration), titleDate, co2Gkm: 150, massKg: 1609 }).discount.percent);
+  assert.deepEqual(percentages("2024-08-15"), [0, 10, 10]);
+  for (let years = 1; years <= 10; years++) {
+    const percent = Math.min(100, 10 * (years + 1));
+    assert.deepEqual(percentages((2025 - years) + "-02-15"), [10 * years, percent, percent]);
+  }
+  const { posts } = run({ ...first("2024-02-15"), titleDate: "2025-02-15", co2Gkm: 150, massKg: 1609 });
+  check(posts.co2, 176400);
+  check(posts.mass, 8000);
+});
+
+for (const titleDate of ["2026-03-01", "2025-02-28"]) test("décote du 29 février au " + titleDate, () => {
+  const vehicle = { ...first("2024-02-29"), co2Gkm: 150, massKg: 1609 };
+  // Au 2 mars, les deux conventions placent le titre dans la tranche 25–36.
+  assert.equal(run({ ...vehicle, titleDate: "2026-03-02" }).posts.co2.liquidation.discountPercent, 28);
+  // 13 et 14 mois arrondis relèvent tous deux de la tranche à 16 %.
+  const sameBand = run({ ...vehicle, ...first("2024-01-31"), titleDate: "2025-03-01" });
+  assert.equal(sameBand.posts.co2.liquidation.discountPercent, 16);
+  const result = run({ ...vehicle, titleDate });
+  for (const post of [result.posts.co2, result.posts.mass]) {
+    check(post, null);
+    assert.equal(post.question, 7);
+  }
+  assert.equal(result.discount, undefined);
+});
+
+test("TVA à six mois d’un quantième absent du mois de livraison", () => {
+  for (const day of [29, 30, 31]) {
+    const vehicle = { ...invoice, firstService: "2026-08-" + day, deliveryKm: 25000 };
+    check(run({ ...vehicle, delivery: "2027-02-28" }).posts.vat, 300000);
+    check(run({ ...vehicle, delivery: "2027-03-02" }).posts.vat, 0);
+    check(run({ ...vehicle, delivery: "2027-03-01", deliveryKm: 6000 }).posts.vat, 300000);
+    const post = run({ ...vehicle, delivery: "2027-03-01" }).posts.vat;
+    check(post, null);
+    assert.equal(post.question, 1);
+  }
+});
+
+test("réimportation avec titre français antérieur exclue du corridor d’achat", () => {
+  const input = { corridor: "de-fr-private-m1", history: "previous-french" };
+  assert.equal(run(input).posts.co2.status, "out-of-scope");
+  const result = run({ ...input, firstTechnicalModification: false });
+  for (const post of [...Object.values(result.posts), result.familyRefund]) assert.equal(post.status, "out-of-scope");
+  assert.deepEqual(result.included, []);
+  for (const field of ["subtotalCents", "totalAdditionalCents", "totalLandedCents", "y3Cents", "discount"]) {
+    assert.equal(result[field], undefined);
+  }
+});
+
+test("le zéro CO₂ obtenu par abattement E85 cite L. 421-68", () => {
+  const post = run({ co2Gkm: 113, massKg: 1609, energy: "E85" }).posts.co2;
+  check(post, 0);
+  assert.ok(post.rules.some(rule => rule.source === "ethanol"));
+});
+
+test("DEFR-17 rattache Y5 à la date d’expédition", () => {
+  const input = records.find(([id]) => id === "17")[1];
+  assert.deepEqual(run(input).posts.Y5.rules, [{ source: "title", on: input.shipment }]);
+});

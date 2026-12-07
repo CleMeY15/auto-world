@@ -83,13 +83,17 @@ export function integer(fact?: ImportFact<number>, minimum = 0) {
   const n = read(fact);
   return n !== undefined && Number.isSafeInteger(n) && n >= minimum ? n : undefined;
 }
-export function plusMonths(d: string, count: number) {
+export function monthAnniversaries(d: string, count: number): readonly [string, string] {
   const target = new Date(d + "T00:00:00Z");
   const day = target.getUTCDate();
   target.setUTCDate(1);
   target.setUTCMonth(target.getUTCMonth() + count + 1, 0);
-  target.setUTCDate(Math.min(day, target.getUTCDate()));
-  return target.toISOString().slice(0, 10);
+  const lastDay = target.getUTCDate();
+  target.setUTCDate(Math.min(day, lastDay));
+  const early = target.toISOString().slice(0, 10);
+  if (day <= lastDay) return [early, early];
+  target.setUTCDate(lastDay + 1);
+  return [early, target.toISOString().slice(0, 10)];
 }
 export type Question = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 type Trace = { readonly source: ImportSourceId; readonly on: string };
