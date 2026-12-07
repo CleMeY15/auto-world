@@ -1,52 +1,32 @@
 --- a/catalog_edge.py
 +++ b/catalog_edge.py
-@@ -22,7 +22,9 @@
- CREDENTIALS = Path('/run/credentials/aw-private-edge@online.service')
- # These identify two reviewed file formats. Release eligibility and source grants
+@@ -24,3 +24,5 @@
  # are decided elsewhere, even when a candidate uses precisely these files.
 -MEMBER_TEMPLATE = '7c83421291e7faa024fa995c8193abdaaa1bc5e98ff64e8e6b3fa217616f40cd'
 +PREVIOUS_MEMBER_TEMPLATE = '7c83421291e7faa024fa995c8193abdaaa1bc5e98ff64e8e6b3fa217616f40cd'
 +MEMBER_TEMPLATE = '77a91a7a7d9698dee07c4e2db2a5c019f35488a5b6d9cabd738def50aa3f001e'
 +MEMBER_TEMPLATES = (PREVIOUS_MEMBER_TEMPLATE, MEMBER_TEMPLATE)
  MEMBER_RENDERER = 'cdd0796e0ff184941a53b0de98935614efdc6b410da2b4db67b3afa2cb228c98'
- HOST_RENDERER = 'dace7118a693713312098cac322d020605f7679677e55a7e5d815d5f1ac61001'
- AUTH = b'        location / {\n            auth_request /session-check;\n'
-@@ -57,7 +59,7 @@
-         # Source-built descendants that ship the reviewed member edge files keep the
-         # same routing as the coordinated bundle (reserved /recette prefix, 403 when off).
+@@ -59,3 +61,3 @@
          bundled = installation_path.parent / 'infra/private-web'
 -        if (bundled / 'nginx.conf').is_file() and fingerprint(source_bytes(bundled / 'nginx.conf')) == MEMBER_TEMPLATE:
 +        if (bundled / 'nginx.conf').is_file() and fingerprint(source_bytes(bundled / 'nginx.conf')) in MEMBER_TEMPLATES:
              renderer = source_bytes(bundled / 'render-edge')
-             host = source_bytes(NGINX.parent / 'render-edge')
-             require(fingerprint(base) == CATALOG_FAVORITES and fingerprint(renderer) == MEMBER_RENDERER
-@@ -75,7 +77,7 @@
-     config = source_bytes(bundled / 'nginx.conf')
-     renderer = source_bytes(bundled / 'render-edge')
+@@ -77,3 +79,3 @@
      host = source_bytes(NGINX.parent / 'render-edge')
 -    if fingerprint(config) == MEMBER_TEMPLATE:
 +    if fingerprint(config) in MEMBER_TEMPLATES:
          require(fingerprint(base) == CATALOG_FAVORITES and fingerprint(renderer) == MEMBER_RENDERER
-                 and fingerprint(host) == HOST_RENDERER, 'unsupported member edge renderer')
-         # A coordinated catalogue has one destination. The deployment environment
-@@ -97,7 +99,7 @@
- 
- 
+@@ -99,3 +101,3 @@
  def member_only(config):
 -    require(fingerprint(config) == MEMBER_TEMPLATE, 'unrecognized member edge template')
 +    require(fingerprint(config) in MEMBER_TEMPLATES, 'unrecognized member edge template')
      return config.replace(b'@RECETTE_ENABLED@', b'0')
- 
- 
-@@ -109,7 +111,7 @@
-     require((fingerprint(config), fingerprint(renderer)) == (nginx_digest, renderer_digest),
-             'archived edge control files differ')
+@@ -111,3 +113,3 @@
      selected = select(metadata, sha)
 -    if (nginx_digest, renderer_digest) == (MEMBER_TEMPLATE, MEMBER_RENDERER):
 +    if nginx_digest in MEMBER_TEMPLATES and renderer_digest == MEMBER_RENDERER:
          require(fingerprint(host) == HOST_RENDERER, 'unsupported host renderer')
-         qualified = member_only(config)
-     else:
 --- a/catalog_stack.py
 +++ b/catalog_stack.py
 @@ -64,6 +64,33 @@
@@ -85,9 +65,7 @@
      sources = [(WEB, fixed), (release/'front', common)]
 --- a/stage.py
 +++ b/stage.py
-@@ -8,6 +8,26 @@
- SUPPLEMENT=Path("/usr/local/libexec/aw-private-publish/browser-supplement.cjs")
- BROWSER_GIT_BLOB="b89e2156ae81e5b628716e1a1057eeb61abb48b4"
+@@ -10,2 +10,22 @@
  RUNTIME_FILES=("accounts.py","settings.py","wsgi_private.py","product.cjs","nginx.conf","preflight.sh","render-edge","templates/access.html","templates/brand.css","launch/launch.webp")
 +RUNTIME_FILES += (
 +    'access_requests/__init__.py',
@@ -110,8 +88,6 @@
 +    'templates/request.html',
 +)
  FRONT_FILES=("gateway.py","templates/launch.html","launch/launch.js")
- 
- class StageError(RuntimeError): pass
 --- a/admission.py
 +++ b/admission.py
 @@ -688,6 +688,14 @@
