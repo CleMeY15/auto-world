@@ -39,6 +39,9 @@ INSERT INTO observation (source_id,source_listing_id,page_id,title,url,original_
  CASE WHEN id='LP000002' THEN 'other.site' ELSE '${restrictedText}.example' END,'80 kW' FROM examples;
 INSERT INTO listing SELECT source_id,source_listing_id,page_id,seen-interval '1 day',seen
  FROM observation JOIN examples ON id=source_listing_id;
+-- Both offers occur in the newer active run, only LP000002 in the complete one.
+INSERT INTO observation(page_id,source_id,source_listing_id,url,title)
+ VALUES ('00000000-0000-0000-0000-000000000002','src_leparking_fr','LP000002','x','x');
 INSERT INTO brand_plan VALUES ('2027-01-01','A','a',6,'{"f":["France",6],"d":["Germany",2]}',2020,2026);
 INSERT INTO country_plan VALUES ('2027-01-01','a','f',6,1);
 INSERT INTO segment(month,brand,country,brand_id,country_id,expected,capped,status)
@@ -46,7 +49,11 @@ INSERT INTO segment(month,brand,country,brand_id,country_id,expected,capped,stat
 REFRESH MATERIALIZED VIEW catalog_current;
 REFRESH MATERIALIZED VIEW catalog_choices;
 GRANT USAGE ON SCHEMA aw_leparking TO af_rust_export_reader;
-GRANT SELECT ON catalog_current TO af_rust_export_reader;
+CREATE SCHEMA aw_acquisition_trial;
+CREATE TABLE aw_acquisition_trial.rust_exports (id integer);
+REVOKE ALL ON SCHEMA aw_acquisition_trial FROM PUBLIC, af_rust_export_reader;
+REVOKE ALL ON aw_acquisition_trial.rust_exports FROM PUBLIC, af_rust_export_reader;
+GRANT SELECT ON catalog_current, catalog_choices TO af_rust_export_reader;
 `;
 
 function assertPrivate(value) {
@@ -108,6 +115,20 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
   const connect = async user => {
     const db = new Client({ host: socket, port: 5432, database: "autoworld", user });
     await db.connect();
+    // Inspect the resolved relations (including expanded views) of every stock query.
+    const query = db.query.bind(db);
+    db.query = async (sql, params) => {
+      assert.doesNotMatch(sql, /aw_acquisition_trial/iu);
+      if (/^(SELECT|WITH|DECLARE)\b/iu.test(sql.trim())) {
+        const { rows } = await query("EXPLAIN (VERBOSE, FORMAT JSON) " + sql, params);
+        const inspect = node => {
+          if (node.Schema) assert.ok(["aw_leparking", "pg_catalog"].includes(node.Schema), node.Schema);
+          for (const child of node.Plans ?? []) inspect(child);
+        };
+        inspect(rows[0]["QUERY PLAN"][0].Plan);
+      }
+      return query(sql, params);
+    };
     return db;
   };
   const db = await connect(reader);
@@ -139,6 +160,14 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     assert.equal(report.plan.segments,"unavailable");
     assert.equal(report.intents[1].rejected.price_unverifiable,2);
   });
+  await t.test("montant absent avec les seuls droits catalogue", async () => {
+    psql("UPDATE aw_leparking.observation SET price_eur=NULL WHERE source_listing_id='LP000001'; REFRESH MATERIALIZED VIEW aw_leparking.catalog_current");
+    const report = await snapshot();
+    psql("UPDATE aw_leparking.observation SET price_eur=13789 WHERE source_listing_id='LP000001'; REFRESH MATERIALIZED VIEW aw_leparking.catalog_current");
+    assert.equal(report.fields.priceEur.missing, 1);
+    assert.equal(report.fields.price.unavailable, 2);
+    assert.equal(report.intents[1].rejected.price_unverifiable, 2);
+  });
   psql(`GRANT SELECT ON aw_leparking.catalogue, aw_leparking.page, aw_leparking.run, aw_leparking.observation,
     aw_leparking.segment, aw_leparking.country_plan, aw_leparking.brand_plan, aw_leparking.catalog_refresh_metrics TO af_rust_export_reader`);
   await t.test("projection, rétention, couverture, intentions et plan mensuel", async () => {
@@ -162,7 +191,8 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     assert.deepEqual(r.freshness.lastSeen,{within1Day:1,within30Days:1});
     assert.equal(r.freshness.publishedOn.future,1);
     assert.deepEqual(r.sightings,{seenInLatestRun:1,retainedNotSeenInLatestRun:1,unknown:0});
-    assert.equal(Object.keys(r.sellerSites).length,2);
+    assert.deepEqual(r.sellerSites, { small: { offers: 2, fields: r.fields } });
+    assert.deepEqual(r.segments, { small: { offers: 2, fields: r.fields } });
     assert.equal(r.plan.brand_plan.entries,1);
     assert.equal(r.plan.country_plan.expected,6);
     assert.deepEqual(r.plan.countryCoverage,{targeted:2,planned:1});
@@ -179,17 +209,25 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
   });
   await t.test("plus de 10 000 offres et CLI sans export", async () => {
     psql(`SET search_path=aw_leparking,pg_catalog;
-      INSERT INTO observation(page_id,source_id,source_listing_id,url,title,original_url)
+      INSERT INTO observation(page_id,source_id,source_listing_id,url,title,original_url,seller_site)
       SELECT '00000000-0000-0000-0000-000000000001','src_leparking_fr',lpad(n::text,8,'0'),'x','${restrictedText}',
-      'https://www.leparking.fr/tools/'||lpad(n::text,8,'0')||'/0/T/P.html' FROM generate_series(1,10001)n;
+      'https://www.leparking.fr/tools/'||lpad(n::text,8,'0')||'/0/T/P.html', CASE WHEN n <= 5 THEN 'threshold.site' END FROM generate_series(1,10001)n;
       INSERT INTO listing SELECT source_id,source_listing_id,page_id,'${at}','${at}' FROM observation WHERE source_listing_id ~ '^[0-9]{8}$';
       REFRESH MATERIALIZED VIEW catalog_current; ANALYZE;`);
     const r = await snapshot();
     reconcile(r);
     assert.equal(r.counts.qualifiedSourceOffers,10002);
-    const serviceFile = join(privateDir, "reader.conf");
+    assert.equal(r.sellerSites.unknown.offers, 9996);
+    assert.ok(Object.entries(r.sellerSites).some(([key, g]) => /^site[0-9]+$/u.test(key) && g.offers === 5));
+    assert.equal(r.sellerSites.small.offers, 1);
+    const serviceFile = join(privateDir, "pg_service.conf");
     writeFileSync(serviceFile, `[af_rust_export_reader]\nhost=${socket}\nport=5432\ndbname=autoworld\nuser=af_rust_export_reader\n`, { mode: 0o600 });
-    const cli = spawnSync(process.execPath,["scripts/useful-inventory-leparking.mjs"],{env:{...process.env,PGSERVICEFILE:serviceFile},encoding:"utf8"});
+    const cli = spawnSync("/bin/sh", ["-c",
+      'PGSERVICEFILE="$CREDENTIALS_DIRECTORY/pg_service.conf" exec "$1" scripts/useful-inventory-leparking.mjs',
+      "measure", process.execPath], {
+      env: { ...process.env, CREDENTIALS_DIRECTORY: privateDir, PGHOST: join(privateDir, "absent"), PGPORT: "1" },
+      encoding: "utf8",
+    });
     assertPrivate(cli.stdout+cli.stderr);
     // CLI uses the actual transaction clock. The registry has a finite grant.
     const now = new Date().toISOString();

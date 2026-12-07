@@ -45,7 +45,7 @@ const population = `WITH clock AS (SELECT $1::timestamptz at),
 
 // Only select features used by the counters. Never select titles, identities or URLs.
 function projection(permissions, hasRun) {
-  return `SELECT c.brand_key, c.model_key, c.fuel_key, c.country_code, c.year, c.mileage_km,
+  const catalogFields = `SELECT c.source_listing_id, c.last_seen, c.price_eur, c.brand_key, c.model_key, c.fuel_key, c.country_code, c.year, c.mileage_km,
     c.price_eur::bigint * 100 AS price_minor,
     nullif(trim(c.region),'-') <> '' AS has_region, nullif(trim(c.postal_code),'-') <> '' AS has_postal_code,
     c.engine ~* '\\m[1-9][0-9]{0,3}([.,][0-9]+)?[[:space:]]*(kw|ch|ps|hp|bhp)\\M' AS power,
@@ -53,18 +53,28 @@ function projection(permissions, hasRun) {
     c.country IS NOT NULL AND trim(c.country) NOT IN ('','-') AS has_country_text,
     cardinality(c.images) kept, c.seller_site,
     ${ageBucket("c.first_seen")} first_age, ${ageBucket("c.last_seen")} last_age,
-    ${ageBucket("c.published_on")} published_age,
-    ${permissions.catalogue ? "o.source_id IS NOT NULL AS aligned, o.currency, cardinality(o.photos) raw_photos, o.anomalies" :
+    ${ageBucket("c.published_on")} published_age
+    FROM classified c WHERE c.reason IS NULL OFFSET 0`;
+  // Project photo counts below the joins. Keep each catalogue lookup keyed by the
+  // listing index (default collation; catalog_current uses "C" for the same ASCII ID).
+  // OFFSET 0 prevents the planner from flattening these projections.
+  return `SELECT c.brand_key, c.model_key, c.fuel_key, c.country_code, c.year, c.mileage_km,
+    c.price_minor, c.has_region, c.has_postal_code, c.power, c.has_engine, c.has_country_text,
+    c.kept, c.seller_site, c.first_age, c.last_age, c.published_age,
+    ${permissions.catalogue ? "o.aligned IS TRUE AS aligned, o.currency, o.raw_photos, o.anomalies" :
       "false AS aligned, NULL::text currency, NULL::int raw_photos, NULL::int anomalies"},
     ${hasRun ? "latest.source_listing_id IS NOT NULL" : "NULL::boolean"} AS reviewed
-    FROM classified c
-    ${permissions.catalogue ? `LEFT JOIN aw_leparking.catalogue o ON o.source_id='src_leparking_fr'
-      AND o.source_listing_id=c.source_listing_id AND o.last_seen=c.last_seen
-      AND o.price_eur IS NOT DISTINCT FROM c.price_eur` : ""}
+    FROM (${catalogFields}) c
+    ${permissions.catalogue ? `LEFT JOIN LATERAL (
+      SELECT true aligned, currency, cardinality(photos) raw_photos, anomalies
+      FROM aw_leparking.catalogue WHERE source_id='src_leparking_fr'
+        AND source_listing_id=c.source_listing_id COLLATE "default"
+        AND last_seen=c.last_seen AND price_eur IS NOT DISTINCT FROM c.price_eur
+      OFFSET 0
+    ) o ON true` : ""}
     ${hasRun ? `LEFT JOIN (SELECT DISTINCT o.source_listing_id FROM aw_leparking.observation o
       JOIN aw_leparking.page p ON p.id=o.page_id
-      WHERE p.run_id=$5 AND p.observed_at <= $1 AND o.source_id='src_leparking_fr') latest ON latest.source_listing_id=c.source_listing_id` : ""}
-    WHERE c.reason IS NULL`;
+      WHERE p.run_id=$5 AND p.observed_at <= $1 AND o.source_id='src_leparking_fr') latest ON latest.source_listing_id=c.source_listing_id` : ""}`;
 }
 
 function increment(counts, key, amount = 1) {
@@ -89,6 +99,25 @@ function aggregate(group, states) {
 function subgroup(groups, key) {
   if (!groups.has(key)) groups.set(key, group());
   return groups.get(key);
+}
+// Only groups with five or more qualified offers get an individual result.
+const minimumGroupSize = 5;
+function publishGroups(groups) {
+  const result = {};
+  for (const [key, current] of groups) {
+    if (current.offers >= minimumGroupSize) {
+      result[key] = current;
+      continue;
+    }
+    const small = result.small ??= group();
+    small.offers += current.offers;
+    for (const name of fieldNames) {
+      for (const [counter, value] of Object.entries(current.fields[name])) {
+        small.fields[name][counter] += value;
+      }
+    }
+  }
+  return result;
 }
 // Never echo arbitrary site/brand strings, even if they look like hostnames.
 function alias(map, value, prefix) {
@@ -148,7 +177,7 @@ export async function measure(db, registry) {
     WHERE reason IS NOT NULL GROUP BY reason`, params)).rows;
   const excluded = Object.fromEntries(excludedRows.map(r => [r.reason, r.n]));
   const latestRun = permissions.run && permissions.page && permissions.observation ?
-    (await db.query("SELECT id FROM aw_leparking.run WHERE started_at <= $1 ORDER BY started_at DESC, id DESC LIMIT 1", [at])).rows[0]?.id : null;
+    (await db.query("SELECT id FROM aw_leparking.run WHERE status='complete' AND started_at <= $1 ORDER BY started_at DESC, id DESC LIMIT 1", [at])).rows[0]?.id : null;
   const refresh = permissions.catalog_refresh_metrics ? (await db.query(`SELECT
     extract(epoch FROM collected-displayed)::float8 AS "lagSeconds",
     extract(epoch FROM $1::timestamptz-collected)::float8 AS "collectionAgeSeconds",
@@ -170,7 +199,7 @@ export async function measure(db, registry) {
       const saleCountry = textValue(row.country_code);
       const price = row.price_minor == null ? null : Number(row.price_minor);
       const states = {
-        price: price == null ? "missing" : !row.aligned ? unavailable : state(price, currency === "EUR"),
+        price: row.aligned ? state(price, currency === "EUR") : unavailable,
         priceEur: state(price),
         currency: row.aligned ? state(currency, supportedCurrency(currency)) : unavailable,
         year: state(row.year, row.year >= 1886 && row.year <= maxYear),
@@ -214,13 +243,13 @@ export async function measure(db, registry) {
     counts: { inputRecords: all.offers + excludedRecords, excludedRecords, excluded, admittedSourceOffers: all.offers, qualifiedSourceOffers: all.offers,
       exactRepeatRows: 0, additionalRowsForOffer: 0, conflictingOffers: 0, uniqueVehicles: "unmeasured" },
     permissions, fields: all.fields, freshness, refresh, sightings, photos, anomalies, plan,
-    segments: Object.fromEntries(segments), sellerSites: Object.fromEntries(sellers), intents: scenarios, eightOfTenDistinctVehicleTarget: "not_evaluated" };
+    segments: publishGroups(segments), sellerSites: publishGroups(sellers), intents: scenarios, eightOfTenDistinctVehicleTarget: "not_evaluated" };
 }
 
 export async function run(db) {
   await db.query("BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ");
   try {
-    await db.query(`SET LOCAL cursor_tuple_fraction=1; SET LOCAL search_path=pg_catalog; SET LOCAL timezone='UTC'; SET LOCAL statement_timeout='15s';
+    await db.query(`SET LOCAL cursor_tuple_fraction=1; SET LOCAL max_parallel_workers_per_gather=0; SET LOCAL search_path=pg_catalog; SET LOCAL timezone='UTC'; SET LOCAL statement_timeout='15s';
       SET LOCAL lock_timeout='1s'; SET LOCAL idle_in_transaction_session_timeout='15s'; SET LOCAL transaction_timeout='5min'`);
     return await measure(db, JSON.parse(await readFile(registryFile)));
   } finally { await db.query("ROLLBACK"); }
