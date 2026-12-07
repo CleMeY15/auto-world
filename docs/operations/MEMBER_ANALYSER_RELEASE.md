@@ -6,10 +6,11 @@ Le pilote intervient après revue indépendante, fusion par le propriétaire et 
 2. Depuis un répertoire revu appartenant à root, parents compris, réunir les deux fichiers ci-dessous. Le script exige les empreintes des six entrées installées par la requalification de la PR 400, prend le verrou du publisher et affiche le chemin du backup. Conserver ce chemin.
 
    ```sh
+   set -eu
    sha256sum --strict -c - <<'SUMS'
-0017d2d5ce5d1e3bf57712e04a6bbe03763ca5bdf751e5cbac31ba60422ee9cd  apply-analyser.sh
-47c44ca0ae4cf345e519834a1d3cdc457e6920acd336ea9ae6a07a8c0ba2c904  publisher-analyser.patch
-SUMS
+   0017d2d5ce5d1e3bf57712e04a6bbe03763ca5bdf751e5cbac31ba60422ee9cd  apply-analyser.sh
+   47c44ca0ae4cf345e519834a1d3cdc457e6920acd336ea9ae6a07a8c0ba2c904  publisher-analyser.patch
+   SUMS
    sudo /bin/bash ./apply-analyser.sh apply
    ```
 

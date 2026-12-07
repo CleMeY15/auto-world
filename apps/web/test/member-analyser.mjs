@@ -27,6 +27,16 @@ for (const engine of [chromium, webkit]) {
         await page.getByRole("button", { name: "Se connecter" }).click();
         await expect(page).toHaveURL(baseURL + "/catalogue");
         await expect(page.getByText("Aucune annonce disponible")).toBeVisible();
+        await expect(page.getByRole("link", { name: "Analyser une annonce" })).toHaveAttribute("href", "/analyser");
+        const emptySearch = await context.newPage();
+        await emptySearch.goto("/catalogue?q=Fictiva");
+        const empty = emptySearch.locator(".catalogue-empty");
+        await expect(empty.getByRole("heading")).toHaveText("Aucune annonce pour cette recherche");
+        await expect(empty.getByRole("link", { name: "Analyser une annonce" })).toHaveAttribute("href", "/analyser");
+        await emptySearch.close();
+        if (captures && engine === chromium && colorScheme === "light") {
+          await page.screenshot({ path: join(captures, "accueil-" + width + ".png") });
+        }
         const [response] = await Promise.all([
           page.waitForResponse(r => r.url() === baseURL + "/analyser"),
           page.getByRole("link", { name: "Analyser une annonce" }).click(),
@@ -50,6 +60,8 @@ for (const engine of [chromium, webkit]) {
         assert.deepEqual(audit.violations.map(v => v.id), []);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         if (captures) await page.screenshot({ path: join(captures, name + ".png"), fullPage: true });
+        await page.reload();
+        await expect(page.locator('#comparaison tr[data-row="price"] td').first()).toContainText("12 900 €");
         console.log(name, "PASS");
         await context.close();
       }
