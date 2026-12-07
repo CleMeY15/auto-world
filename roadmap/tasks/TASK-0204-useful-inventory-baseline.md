@@ -57,3 +57,8 @@ Extension du 7 décembre, base `ff329bdc`. Le propriétaire choisit le login dé
 effort très élevé, sur PostgreSQL 17 jetable. Vérifier le rejeu, les dix SELECT,
 le refus des écritures et du schéma Leboncoin, puis le retrait du rôle avant les
 quatre contrôles du dépôt en série. Le pilote soumet le SQL au propriétaire.
+
+Après revue 2, la qualification porte sur les colonnes utiles de neuf relations,
+le retrait indépendant du credential, le pré-contrôle HBA et le coût sous quotas.
+Le troisième et dernier tour reste au pilote, puis D1 au propriétaire avant
+installation. [Revue 2 et corrections](../../docs/validation/TASK-0204.md#revue-2-et-corrections).
