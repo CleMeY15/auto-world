@@ -17,8 +17,9 @@ django.setup()
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.management import call_command
-from django.db import connection
-from django.test import Client, TestCase, override_settings
+from django.db import connection, connections
+from django.conf import settings
+from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils.timezone import now
 from access_requests.models import Application, Bucket, Decision, Notice
 
@@ -165,5 +166,44 @@ class AccessTests(TestCase):
         self.assertNotContains(self.client.get("/acces/connexion"), "Demander un accès")
 
 
+
+@override_settings(ALLOWED_HOSTS=["testserver"],
+                   PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+class AccessRaces(TransactionTestCase):
+    def test_simultaneous_requests_and_decisions(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        password = os.urandom(24).hex()
+        def race(clients, url, payloads):
+            ready = Barrier(len(clients))
+            def submit(item):
+                browser, payload = item
+                try:
+                    ready.wait(timeout=10)
+                    return browser.post(url, payload).status_code
+                finally:
+                    connections.close_all()
+            with ThreadPoolExecutor(max_workers=len(clients)) as executor:
+                return sorted(executor.map(submit, zip(clients, payloads)))
+
+        form = dict(username="Lou", email="lou@example.test", password=password, informed="on")
+        self.assertEqual(race([Client(), Client()], "/acces/demande", [form, form]), [302, 302])
+        self.assertEqual(Application.objects.count(), 1)
+        self.assertEqual(Notice.objects.count(), 1)
+        User.objects.create_user("Pilote", password=password, is_staff=True)
+        admins = [Client(), Client()]
+        for admin in admins:
+            admin.post("/acces/connexion", {"username": "Pilote", "password": password})
+        target = Application.objects.get().user_id
+        changes = [dict(account=target, action=action, confirm="yes") for action in ["approve", "refuse"]]
+        self.assertEqual(race(admins, "/admin/acces", changes), [302, 409])
+        self.assertEqual(Decision.objects.count(), 1)
+        self.assertEqual(Notice.objects.count(), 2)
+        app = Application.objects.get()
+        self.assertEqual(app.user.is_active, app.state == "approved")
+
+
 if __name__ == "__main__":
+    settings.DATABASES["default"].setdefault("TEST", {})["NAME"] = Path(root.name, "tests.sqlite3")
     call_command("test", "__main__", verbosity=1)

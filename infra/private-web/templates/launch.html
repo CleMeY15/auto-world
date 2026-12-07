@@ -64,14 +64,14 @@ footer .shell { display: flex; align-items: center; flex-wrap: wrap; justify-con
 <body id="accueil"><a class="skip" href="#contenu">Aller au contenu</a>
 <header class="site-head"><div class="shell">
 <a class="brand" href="#accueil" aria-label="AutoFindex, accueil"><img src="/acces/launch.webp?variant=wordmark" width="735" height="98" alt="AutoFindex"></a>
-<nav aria-label="Navigation principale">{% if access_open %}<a class="header-road" href="/acces/demande">Demander un accès</a>{% endif %}<a class="header-road" href="#deploiement">Feuille de route</a><a class="login" href="/acces/connexion">Se connecter <span class="arrow" aria-hidden="true">↗</span></a></nav>
+<nav aria-label="Navigation principale"><a class="header-road" href="#deploiement">Feuille de route</a><a class="login" href="/acces/connexion">Se connecter <span class="arrow" aria-hidden="true">↗</span></a></nav>
 </div></header>
 <main id="contenu"><section class="hero" aria-labelledby="hero-title">
 <div class="hero-art" aria-hidden="true"><img src="/acces/launch.webp" alt="" width="1120" height="1120" fetchpriority="high"></div>
 <div class="shell"><div class="hero-copy">
 <h1 id="hero-title">Le marché auto mondial.<em>Une seule recherche.</em></h1>
 <p>Explorez le catalogue privé d’annonces en France. Notre ambition est de relier les marchés et de retrouver une voiture au fil de ses mises en vente.</p>
-<div class="hero-actions"><a class="cta" href="/acces/connexion">Accéder au catalogue <span class="arrow" aria-hidden="true">↗</span></a><a class="quiet-link" href="#deploiement">Découvrir le projet</a></div>
+<div class="hero-actions">{% if access_open %}<a class="cta" href="/acces/demande">Demander un accès <span class="arrow" aria-hidden="true">↗</span></a>{% else %}<a class="cta" href="/acces/connexion">Accéder au catalogue <span class="arrow" aria-hidden="true">↗</span></a>{% endif %}<a class="quiet-link" href="#deploiement">Découvrir le projet</a></div>
 </div></div></section>
 <section class="mission" aria-label="Le projet AutoFindex"><div class="shell">
 <article><h2>Explorer les annonces</h2><p>Les membres peuvent rechercher une voiture, parcourir ses photos et ouvrir l’annonce chez sa source.</p></article>

@@ -83,7 +83,7 @@ def administer(request):
     if not request.user.is_authenticated and request.method == "GET":
         return redirect("/acces/connexion?next=/admin/acces")
     if not request.user.is_staff:
-        return HttpResponse(status=403)
+        return render(request, "access_status.html", status=403)
     if request.method == "GET":
         return listing(request)
     if time() - request.session.get("authenticated_at", 0) >= 600:
@@ -106,7 +106,7 @@ def administer(request):
             notices.update(status="queued")
         else:
             if action != "delete" and (not app or app.state != TRANSITIONS[action][0]):
-                return HttpResponse("Cette demande a déjà changé d’état.", status=409)
+                return render(request, "access_status.html", {"conflict": True}, status=409)
             if action in ("refuse", "revoke", "delete") and request.POST.get("confirm") != "yes":
                 return render(request, "confirm.html", {"target": user, "action": action,
                                                        "label": ACTION_LABELS[action]})

@@ -10,7 +10,7 @@ async function main() {
   const browser = await ({ chromium, webkit })[engine].launch();
   const base = process.env.TEST_URL;
   const password = process.env.TEST_PASSWORD;
-  const options = { ignoreHTTPSErrors: true, baseURL: base, javaScriptEnabled: true };
+  const options = { viewport: {width: 390, height: 844}, ignoreHTTPSErrors: true, baseURL: base, javaScriptEnabled: true };
   const visitor = await browser.newContext(options);
   const admin = await browser.newContext(options);
   const member = await visitor.newPage();
@@ -88,6 +88,15 @@ async function main() {
     await member.goto("/acces/connexion");
     await login(member, refused);
     await expect(member.getByRole("alert")).toContainText("refusé");
+    if (engine === "webkit") {
+      let status;
+      for (let attempt = 0; attempt < 12 && status !== 429; attempt++) {
+        const response = await visitor.request.post("/acces/demande", {headers: {Origin: base}});
+        status = response.status();
+        assert.ok(status === 403 || status === 429);
+      }
+      assert.equal(status, 429);
+    }
     console.log("PASS", engine, "demande, tri administratif, courriers, accès Next, révocation, refus, axe et clavier");
   } finally {
     await browser.close();

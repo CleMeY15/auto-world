@@ -35,8 +35,15 @@ LOGGING = {"version": 1, "disable_existing_loggers": False,
            "loggers": {"django": {"handlers": ["discard"], "propagate": False}}}
 
 INSTALLED_APPS += ["access_requests"]
-DATABASES["default"]["OPTIONS"] = {"transaction_mode": "IMMEDIATE", "timeout": 10}
 ACCESS_OPEN = os.environ.get("AW_ACCESS_OPEN") == "1"
+# Older Django packages qualify the original, closed gateway in CI.
+# The open authority and its SQLite write transactions require Django 5.2.
+from django import VERSION as DJANGO_VERSION
+from django.core.exceptions import ImproperlyConfigured
+if DJANGO_VERSION >= (5, 2):
+    DATABASES["default"]["OPTIONS"] = {"transaction_mode": "IMMEDIATE", "timeout": 10}
+elif ACCESS_OPEN:
+    raise ImproperlyConfigured("L’ouverture des demandes nécessite Django 5.2.")
 ACCESS_CONTACT = os.environ.get("AW_ACCESS_CONTACT", "")
 ACCESS_NOTIFY_ADMIN = os.environ.get("AW_ACCESS_NOTIFY_ADMIN", "1") == "1"
 TEMPLATES[0]["OPTIONS"] = {"context_processors": ["access_requests.forms.access_context"]}
@@ -48,7 +55,6 @@ if ACCESS_OPEN:
 smtp_file = Path(os.environ.get("CREDENTIALS_DIRECTORY", "/nonexistent")) / "smtp.json"
 if smtp_file.is_file():
     import json
-    from django.core.exceptions import ImproperlyConfigured
     from django.core.validators import validate_email
     smtp = json.loads(smtp_file.read_text())
     EMAIL_HOST = smtp["host"]

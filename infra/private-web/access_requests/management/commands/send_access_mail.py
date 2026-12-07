@@ -27,6 +27,7 @@ class Command(BaseCommand):
             # An interrupted delivery has unknown outcome. Require explicit resend.
             Notice.objects.filter(status="sending").update(status="failed")
             ids = list(Notice.objects.filter(status="queued").order_by("pk").values_list("pk", flat=True)[:50])
+            delivered = failed = 0
             for pk in ids:
                 if not Notice.objects.filter(pk=pk, status="queued").update(status="sending"):
                     continue
@@ -40,3 +41,9 @@ class Command(BaseCommand):
                 except (OSError, smtplib.SMTPException):
                     sent = 0
                 Notice.objects.filter(pk=pk).update(status="sent" if sent else "failed")
+                if sent:
+                    delivered += 1
+                else:
+                    failed += 1
+            if delivered or failed:
+                self.stdout.write(f"Notifications acceptées={delivered} échouées={failed}")
