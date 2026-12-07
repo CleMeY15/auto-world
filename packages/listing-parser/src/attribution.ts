@@ -38,13 +38,19 @@ const CONVERSION = /(?<![\p{L}])(?:une fois|once|nach (?:dem )?umbau|apr[eè]s c
 const CURRENT = /^(?:currently|actuellement|derzeit|aktuell|gegenwärtig)\s*[:=–-]?\s*$/u;
 
 const SEPARATE_ITEM = /vendue?s? à part|verkauf\p{L}* separat|separat\s+verkauft|sold separately/u;
+// A sale statement can introduce any item. Omit the inherited display heading
+// when the relationship is uncertain, without changing price attribution.
+const SALE_STATEMENT = /(?<![\p{L}])(?:vendue?s?|sold|verkauft)(?![\p{L}])/u;
 const VEHICLE_HEADER = /^(?:caract[ée]ristiques(?: du v[ée]hicule)?|fiche technique|fiche du v[ée]hicule|informations(?: du v[ée]hicule)?|d[ée]tails(?: du v[ée]hicule)?|[ée]quipements?|technische daten|fahrzeugdaten|details|ausstattung|specs|specifications|vehicle (?:details|specifications))\s*:$/u;
 
 interface RestrictedLine extends Clause {
   readonly heading?: Clause;
 }
 
-function restrictedBlocks(folded: string, titleEnd: number): readonly RestrictedLine[] {
+function listingBlocks(folded: string, titleEnd: number) {
+  const headedLines: RestrictedLine[] = [];
+  let hasDisplayBody = false;
+  let originalHeading: Clause | undefined;
   const result: RestrictedLine[] = [];
   let heading: Clause | undefined;
   let hasLabeledBody = false;
@@ -57,22 +63,36 @@ function restrictedBlocks(folded: string, titleEnd: number): readonly Restricted
     const labeled = Object.values(LABELS).some((label) => label.test(line));
     if (line === "") {
       // A blank between a heading and its first field is common Markdown spacing.
-      if (hasLabeledBody) heading = undefined;
+      if (hasLabeledBody) {
+        heading = undefined;
+      }
+      if (hasDisplayBody) originalHeading = undefined;
     } else if (line.endsWith(":")) {
+      hasDisplayBody = false;
       hasLabeledBody = false;
       const vehicleTitle = end === titleEnd && !SCOPE.test(line) && !OTHER_BLOCK.test(line) && !SEPARATE_ITEM.test(line);
-      heading = vehicleTitle || VEHICLE_HEADER.test(line) ? undefined : { start, end };
+      originalHeading = { start, end };
+      heading = vehicleTitle || VEHICLE_HEADER.test(line) ? undefined : originalHeading;
     } else if (heading) {
       result.push({ start, end, heading });
-      hasLabeledBody ||= labeled;
     } else if (labeled && (previousRestricted || previousOtherBlock)) {
       result.push({ start, end });
+    }
+    // A bare scope marker starts a new subject. Immediately below an explicit
+    // restricted heading it can instead qualify that heading's first field.
+    if (!labeled && !line.endsWith(":") && (hasDisplayBody || !heading)
+      && (SCOPE.test(line) || OTHER_BLOCK.test(line))) originalHeading = undefined;
+    if (!labeled && !line.endsWith(":") && SALE_STATEMENT.test(line)) originalHeading = undefined;
+    if (heading && labeled && !line.endsWith(":")) hasLabeledBody = true;
+    if (originalHeading && line && !line.endsWith(":")) {
+      headedLines.push({ start, end, heading: originalHeading });
+      hasDisplayBody = true;
     }
     previousRestricted = !labeled && SCOPE.test(line);
     if (!labeled) previousOtherBlock = OTHER_BLOCK.test(line);
     start = end + 1;
   }
-  return result;
+  return { restrictedLines: result, headedLines };
 }
 
 export function attribution(context: TextContext, identity: {
@@ -91,7 +111,7 @@ export function attribution(context: TextContext, identity: {
   const textOf = (span: Clause) => folded.slice(span.start, span.end);
   const retained = sentences.filter((sentence) => RETAINED.test(textOf(sentence)) || KEEPING.test(textOf(sentence).trim()));
   const restricted = sentences.filter((sentence) => SCOPE.test(textOf(sentence)));
-  const blocks = restrictedBlocks(folded, titleEnd);
+  const { restrictedLines: blocks, headedLines } = listingBlocks(folded, titleEnd);
   const priceReason = priceScope(context);
   const blockAt = (start: number) => clauseAt(blocks, start) as RestrictedLine;
   const several = identity.severalVehicles || SEVERAL.test(folded)
@@ -165,7 +185,7 @@ export function attribution(context: TextContext, identity: {
 
   return {
     admit,
-    headingAt: (start: number) => blockAt(start).heading,
+    headingAt: (start: number) => (clauseAt(headedLines, start) as RestrictedLine).heading,
     reason: (field: ListingFieldName, evidence: ListingEvidence) =>
       reason(field, { start: evidence.sentence?.valueStart ?? evidence.start, end: evidence.end }),
   };

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { analyzeListing } from "@auto-world/listing-parser";
 import { corpus } from "../corpus/listings.mjs";
-import { evaluateCorpus, evaluateCorpusPartitions, evaluateReviews, LATENCY_P95_BUDGET_MS, passesPrecision, renderReport } from "../scripts/evaluation.mjs";
+import { analysisOptions, evaluateCorpus, evaluateCorpusPartitions, evaluateReviews, LATENCY_P95_BUDGET_MS, passesPrecision, renderReport } from "../scripts/evaluation.mjs";
 
 test("the corpus holds at least 60 written listings with the required traps", () => {
   assert.ok(corpus.length >= 60, `${corpus.length} listings`);
@@ -20,12 +21,22 @@ test("the corpus holds at least 60 written listings with the required traps", ()
   }
 });
 
+test("annotated equipment lists produce no unconfirmed attributes", () => {
+  const equipment = corpus.filter((entry) => entry.traps.includes("equipment_list"));
+  assert.ok(equipment.length >= 8);
+  for (const entry of equipment) {
+    const { analysis } = analyzeListing(entry.text, analysisOptions());
+    assert.deepEqual(analysis.suggestions, [], entry.id);
+    for (const field of ["gearbox", "fuel", "body"]) assert.equal(analysis.fields[field], undefined, entry.id);
+  }
+});
+
 const report = evaluateCorpus({ repetitions: 5 });
 const partitions = evaluateCorpusPartitions({ repetitions: 5 });
 const reviews = evaluateReviews({ repetitions: 5 });
 
 test("declared precision and zero false prices hold separately across the corpus and each review partition", () => {
-  assert.deepEqual(partitions.map((sample) => sample.listings), [2, 62]);
+  assert.deepEqual(partitions.map((sample) => sample.listings), [8, 70]);
   assert.deepEqual(reviews.map((sample) => sample.listings), [5, 26, 9, 24, 12, 18, 15, 15, 30, 10]);
   for (const sample of [report, ...partitions, ...reviews]) {
     assert.ok(passesPrecision(sample), JSON.stringify(sample.errors));

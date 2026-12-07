@@ -146,6 +146,7 @@ export type ListingRequestId =
 
 export interface ListingRequest {
   readonly id: ListingRequestId;
+  readonly multipleValues?: true;
   readonly kind: "question" | "document";
   readonly field?: ListingFieldName;
 }

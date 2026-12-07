@@ -7,6 +7,7 @@ import {
   type ListingFieldName,
   type ListingFields,
   type ListingRequest,
+  type ListingSuggestion,
   type MissingField,
   type MissingReason,
   type ModelYearRange,
@@ -108,7 +109,7 @@ const ASK_FOR: readonly (readonly [ListingFieldName, ListingRequest["id"]])[] = 
   ["power", "ask_power"],
 ];
 
-export function deriveRequests(input: DerivationInput, checks: readonly ListingCheck[], missing: readonly MissingField[]): readonly ListingRequest[] {
+export function deriveRequests(input: DerivationInput, checks: readonly ListingCheck[], missing: readonly MissingField[], suggestions: readonly ListingSuggestion[]): readonly ListingRequest[] {
   const { fields, reference } = input;
   const requests: ListingRequest[] = [];
   const missingFields = new Set(missing.map((item) => item.field));
@@ -116,7 +117,11 @@ export function deriveRequests(input: DerivationInput, checks: readonly ListingC
   for (const field of unsettled) {
     if (field === "model" && unsettled.includes("make")) continue;
     if (field === "postalCode" && unsettled.includes("country")) continue;
-    requests.push({ id: "confirm_value", kind: "question", field });
+    // Suggestions are grouped by distinct candidate value during extraction.
+    const multipleValues = suggestions.filter((item) => item.field === field).length > 1
+      || checks.some((check) => (check.id === "conflicting_values" || check.id === "price_ambiguous" || check.id === "price_currency_ambiguous")
+        && check.fields.includes(field) && Number(check.params.count) > 1);
+    requests.push({ id: "confirm_value", kind: "question", field, ...(multipleValues ? { multipleValues: true } as const : {}) });
   }
   if ((missingFields.has("make") || missingFields.has("model")) && !unsettled.includes("make") && !unsettled.includes("model")) {
     requests.push({ id: "ask_make_model", kind: "question" });
