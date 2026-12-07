@@ -2,7 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fixtureInventory, measureInventory, referenceTime } from "../scripts/useful-inventory-baseline.mjs";
 
-const measure = records => measureInventory({ scope: "synthetic", asOf: referenceTime, records });
+function measure(records) {
+  const report = measureInventory({ scope: "synthetic", asOf: referenceTime, records });
+  const counts = report.counts;
+  assert.equal(counts.inputRecords, counts.excludedRecords + counts.admittedSourceOffers + counts.additionalRowsForOffer);
+  assert.equal(counts.admittedSourceOffers, counts.qualifiedSourceOffers + counts.conflictingOffers);
+  return report;
+}
 test("baseline counts source offers and missing geography without claiming vehicle coverage", () => {
   const report = measure(fixtureInventory());
   assert.equal(report.counts.inputRecords, 3);
@@ -107,4 +113,66 @@ test("fixture mutations are isolated and real-stock mode cannot be accidentally 
   assert.equal(measure([null]).counts.excluded.invalid_record, 1);
   records[0].row.source_listing_id = 100;
   assert.equal(measure(records).counts.excluded.invalid_identity, 1);
+});
+test("withdrawal conflicts apply across admitted lots in either order", () => {
+  const records = fixtureInventory();
+  records.push({ ...records[0], lot: "synthetic-browser-v2", withdrawn: true });
+  for (const input of [records, [...records].reverse()]) {
+    const { counts } = measure(input);
+    assert.deepEqual(counts.excluded, { conflicting_withdrawal: 2 });
+    assert.equal(counts.qualifiedSourceOffers, 2);
+  }
+});
+test("withdrawals from expired or revoked lots do not disqualify an admitted offer", () => {
+  for (const [decision, reason] of [[{ validUntil: referenceTime }, "expired"], [{ revoked: true }, "revoked_or_unknown"]]) {
+    const records = fixtureInventory();
+    records.push({ ...records[0], lot: "old", withdrawn: true, ...decision });
+    const { counts } = measure(records);
+    assert.deepEqual(counts.excluded, { [reason]: 1 });
+    assert.equal(counts.qualifiedSourceOffers, 3);
+  }
+});
+test("three rows of one offer can contain both a repeat and a conflict", () => {
+  const [first] = fixtureInventory();
+  const { counts } = measure([first, globalThis.structuredClone(first), { ...first, row: { ...first.row, year: first.row.year + 1 } }]);
+  assert.equal(counts.additionalRowsForOffer, 2);
+  assert.equal(counts.exactRepeatRows, 1);
+  assert.equal(counts.conflictingOffers, 1);
+  assert.equal(counts.qualifiedSourceOffers, 0);
+});
+test("structurally invalid rows do not participate in lot decisions", () => {
+  const records = fixtureInventory();
+  const { source, lot } = records[0];
+  const { counts } = measure([...records, { source, lot }, { source, lot, row: {} }, "malformed"]);
+  assert.deepEqual(counts.excluded, { invalid_record: 2, invalid_identity: 1 });
+  assert.equal(counts.qualifiedSourceOffers, 3);
+});
+test("the lot decision requires a consistent declared territory", () => {
+  for (const territories of [["FR", "DE"], ["FR", undefined], [undefined, undefined]]) {
+    const records = fixtureInventory().slice(0, 2);
+    records.forEach((record, index) => { record.territory = territories[index]; });
+    assert.deepEqual(measure(records).counts.excluded, { conflicting_lot_decision: 2 });
+  }
+});
+test("photos require admission and a reference in every array slot", () => {
+  const [record] = fixtureInventory();
+  assert.equal(measure([record]).fields.photo.valid, 1);
+  record.row.photoReferencesAdmitted = false;
+  assert.equal(measure([record]).fields.photo.invalid, 1);
+  record.row.photoReferencesAdmitted = true;
+  record.row.images = Array(1);
+  assert.equal(measure([record]).fields.photo.invalid, 1);
+});
+test("the latest model year is the reference year plus one and invalid brands are unknown", () => {
+  const [record] = fixtureInventory();
+  record.row.year = 2027;
+  assert.equal(measure([record]).fields.year.valid, 1);
+  record.row.year++;
+  for (const brand of ["  ", 42]) {
+    record.row.brand = brand;
+    const report = measure([record]);
+    assert.equal(report.fields.year.invalid, 1);
+    assert.equal(report.intents.find(x => x.intent.id === "any-market-budget").rejected.year_not_satisfied, 1);
+    assert.equal(report.segments[0].segment, "unknown");
+  }
 });
