@@ -21,10 +21,21 @@ const supportedCurrency = value => ["EUR", "USD", "KRW"].includes(value);
 const iso2 = value => /^[A-Z]{2}$/u.test(value);
 const state = (value, valid = true) => value == null ? "missing" : valid ? "valid" : "invalid";
 
-const tables = ["catalogue", "catalog_refresh_metrics", "run", "page", "observation", "brand_plan", "country_plan", "segment"];
+const auxiliaryColumns = {
+  catalogue: "source_id source_listing_id last_seen price_eur currency photos anomalies",
+  catalog_refresh_metrics: "collected displayed current_rows choices_rows",
+  run: "id started_at status",
+  page: "id run_id observed_at",
+  observation: "source_listing_id page_id source_id",
+  brand_plan: "month expected brand_id countries",
+  country_plan: "month expected brand_id country_id",
+  segment: "status capped month",
+};
 async function readPermissions(db) {
-  const { rows } = await db.query(`SELECT name, has_table_privilege(current_user,
-    to_regclass('aw_leparking.' || name), 'SELECT') AS permitted FROM unnest($1::text[]) name`, [tables]);
+  const { rows } = await db.query(`SELECT key AS name, bool_and(coalesce(has_column_privilege(current_user,
+    to_regclass('aw_leparking.' || key), col, 'SELECT'), false)) AS permitted
+    FROM jsonb_each_text($1::jsonb) CROSS JOIN LATERAL unnest(string_to_array(value, ' ')) col GROUP BY key`,
+    [JSON.stringify(auxiliaryColumns)]);
   return Object.fromEntries(rows.map(row => [row.name, row.permitted === true]));
 }
 
@@ -36,7 +47,8 @@ function ageBucket(column) {
     WHEN ${column} >= at - interval '30 days' THEN 'within30Days' ELSE 'over30Days' END`;
 }
 const population = `WITH clock AS (SELECT $1::timestamptz at),
-  classified AS (SELECT c.*, at, CASE
+  classified AS (SELECT source_listing_id, eligible, last_seen, price_eur, brand_key, model_key, fuel_key,
+    country_code, year, mileage_km, region, postal_code, engine, country, images, seller_site, first_seen, published_on, at, CASE
     WHEN source_listing_id !~ '^[A-Z0-9]{8}$' THEN 'invalid_identity'
     WHEN NOT eligible THEN 'ineligible_link'
     WHEN last_seen < $2::timestamptz THEN 'before_grant'
@@ -57,9 +69,8 @@ function projection(permissions, hasRun) {
     ${ageBucket("c.first_seen")} first_age, ${ageBucket("c.last_seen")} last_age,
     ${ageBucket("c.published_on")} published_age
     FROM classified c WHERE c.reason IS NULL OFFSET 0`;
-  // Project photo counts below the joins. Keep each catalogue lookup keyed by the
-  // listing index (default collation; catalog_current uses "C" for the same ASCII ID).
-  // OFFSET 0 prevents the planner from flattening these projections.
+  // Reduce photo arrays before joining the two narrow projections. The unique
+  // listing key guarantees at most one matching observation per offer.
   return `SELECT c.brand_key, c.model_key, c.fuel_key, c.country_code, c.year, c.mileage_km,
     c.price_minor, c.has_region, c.has_postal_code, c.power, c.has_engine, c.has_country_text,
     c.kept, c.seller_site, c.first_age, c.last_age, c.published_age,
@@ -67,13 +78,11 @@ function projection(permissions, hasRun) {
       "false AS aligned, NULL::text currency, NULL::int raw_photos, NULL::int anomalies"},
     ${hasRun ? "latest.source_listing_id IS NOT NULL" : "NULL::boolean"} AS reviewed
     FROM (${catalogFields}) c
-    ${permissions.catalogue ? `LEFT JOIN LATERAL (
-      SELECT true aligned, currency, cardinality(photos) raw_photos, anomalies
-      FROM aw_leparking.catalogue WHERE source_id='src_leparking_fr'
-        AND source_listing_id=c.source_listing_id COLLATE "default"
-        AND last_seen=c.last_seen AND price_eur IS NOT DISTINCT FROM c.price_eur
-      OFFSET 0
-    ) o ON true` : ""}
+    ${permissions.catalogue ? `LEFT JOIN (
+      SELECT true aligned, source_listing_id, last_seen, price_eur, currency, cardinality(photos) raw_photos, anomalies
+      FROM aw_leparking.catalogue WHERE source_id='src_leparking_fr' OFFSET 0
+    ) o ON o.source_listing_id=c.source_listing_id AND o.last_seen=c.last_seen
+      AND o.price_eur IS NOT DISTINCT FROM c.price_eur` : ""}
     ${hasRun ? `LEFT JOIN (SELECT DISTINCT o.source_listing_id FROM aw_leparking.observation o
       JOIN aw_leparking.page p ON p.id=o.page_id
       WHERE p.run_id=$5 AND p.observed_at <= $1 AND o.source_id='src_leparking_fr') latest ON latest.source_listing_id=c.source_listing_id` : ""}`;
@@ -251,7 +260,7 @@ export async function measure(db, registry) {
 export async function run(db) {
   await db.query("BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ");
   try {
-    await db.query(`SET LOCAL cursor_tuple_fraction=1; SET LOCAL max_parallel_workers_per_gather=0; SET LOCAL search_path=pg_catalog; SET LOCAL timezone='UTC'; SET LOCAL statement_timeout='15s';
+    await db.query(`SET LOCAL work_mem='32MB'; SET LOCAL cursor_tuple_fraction=1; SET LOCAL max_parallel_workers_per_gather=0; SET LOCAL search_path=pg_catalog; SET LOCAL timezone='UTC'; SET LOCAL statement_timeout='15s';
       SET LOCAL lock_timeout='1s'; SET LOCAL idle_in_transaction_session_timeout='15s'; SET LOCAL transaction_timeout='5min'`);
     return await measure(db, JSON.parse(await readFile(registryFile)));
   } finally { await db.query("ROLLBACK"); }

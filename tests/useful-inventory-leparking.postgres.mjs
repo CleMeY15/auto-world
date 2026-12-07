@@ -83,6 +83,22 @@ function reconcile(report) {
   assertPrivate(report);
 }
 
+const runbook = readFileSync("docs/operations/USEFUL_INVENTORY_MEASURE.md", "utf8");
+const commandBlocks = Array.from(runbook.matchAll(/^```bash\n([\s\S]*?)\n```$/gmu), match => match[1]);
+function commandBlock(marker) {
+  const matches = commandBlocks.filter(block => block.includes(marker));
+  assert.equal(matches.length, 1, marker);
+  return matches[0];
+}
+
+test("profil privé — le contrôle Bash du runbook exige 32 caractères ASCII", () => {
+  const check = commandBlock("credential_installed").split("\n").find(line => line.includes("[[ $pw =~"));
+  assert.ok(check);
+  for (const [value, expected] of [["a".repeat(31), 1], ["Z0".repeat(16), 0], ["é".repeat(32), 1]]) {
+    assert.equal(spawnSync("bash", ["-c", 'export LC_ALL=C; pw=$1\n' + check, "profil", value]).status, expected);
+  }
+});
+
 test("synthetic capture retains microsecond order", () => {
   const records = fixtureInventory();
   records[0].row.observed_at = "2026-11-30T12:00:00.123457Z";
@@ -103,7 +119,7 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     docker(["rm","-v",container]);
     rmSync(privateDir, { recursive: true, force: true });
   });
-  const psql = sql => docker(["exec","-i",container,"psql","-Xq","-v","ON_ERROR_STOP=1","-U","postgres","-d","autoworld"],sql);
+  const psql = (sql, expiry = new Date(Date.now() + 23 * 3600000).toISOString()) => docker(["exec","-i",container,"psql","-Xq","-v","ON_ERROR_STOP=1","-v","valid_until="+expiry,"-U","postgres","-d","autoworld"],sql);
   for (let i=0; ; i++) {
     const logs = spawnSync("docker", ["logs", container], { encoding: "utf8" });
     if (logs.stdout.includes("PostgreSQL init process complete") &&
@@ -111,10 +127,13 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     assert.ok(i < 100, logs.stderr);
     await delay(200);
   }
-  psql("CREATE ROLE af_rust_export_reader LOGIN; CREATE ROLE aw_leparking_writer; CREATE ROLE aw_leparking_reader; CREATE ROLE aw_leparking_refresher;");
+  psql("CREATE ROLE aw_bootstrap LOGIN SUPERUSER; CREATE ROLE af_rust_export_reader LOGIN; CREATE ROLE aw_leparking_writer; CREATE ROLE aw_leparking_reader; CREATE ROLE aw_leparking_refresher;");
   const migrations = "connectors/leparking/migrations";
   for (const name of readdirSync(migrations).filter(n => n.endsWith(".up.sql")).sort()) psql(readFileSync(join(migrations,name)));
   psql(fixture);
+  const runBlock = marker => execFileSync("bash", ["-c", commandBlock(marker)], {
+    env: { ...process.env, PG_CONTAINER: container }, encoding: "utf8",
+  });
   const connect = async user => {
     const db = new Client({ host: socket, port: 5432, database: "autoworld", user });
     await db.connect();
@@ -172,16 +191,25 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     assert.equal(report.intents[1].rejected.price_unverifiable, 2);
   });
   await t.test("installation atomique, droits PUBLIC et rejeu", () => {
+    psql(`CREATE ROLE aw_migrator; CREATE ROLE aw_reader; CREATE ROLE aw_writer;
+      ALTER DATABASE autoworld OWNER TO aw_migrator;
+      REVOKE ALL ON DATABASE autoworld FROM PUBLIC;
+      GRANT CONNECT ON DATABASE autoworld TO aw_migrator, aw_reader, aw_writer;
+      GRANT CONNECT ON DATABASE autoworld TO af_rust_export_reader;
+      REVOKE ALL ON SCHEMA public FROM PUBLIC`);
     assert.throws(() => psql(roleSql), /Droits de base inattendus/u);
     assert.match(psql("SELECT count(*) FROM pg_roles WHERE rolname='aw_inventory_measure'"), /\b0\b/u);
-    psql(`REVOKE TEMP ON DATABASE autoworld FROM PUBLIC;
-      REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC;
-      CREATE SEQUENCE aw_leparking.fixture_sequence;`);
-    psql(roleSql);
-    psql(roleSql);
+    runBlock("REVOKE CONNECT ON DATABASE postgres, template1");
+    psql("CREATE SEQUENCE aw_leparking.fixture_sequence");
+    assert.throws(() => psql(roleSql, "infinity"), /Expiration attendue/u);
+    runBlock(" < scripts/ops/inventory-measure/role.sql");
+    runBlock(" < scripts/ops/inventory-measure/role.sql");
     psql("GRANT SELECT ON aw_acquisition_trial.rust_exports TO aw_inventory_measure");
     assert.throws(() => psql(roleSql), /hors périmètre/u);
     psql("REVOKE SELECT ON aw_acquisition_trial.rust_exports FROM aw_inventory_measure");
+    psql("GRANT SELECT (url) ON aw_leparking.page TO PUBLIC");
+    assert.throws(() => psql(roleSql), /Droit de relation inattendu/u);
+    psql("REVOKE SELECT (url) ON aw_leparking.page FROM PUBLIC");
     psql("GRANT UPDATE ON aw_leparking.page TO PUBLIC");
     assert.throws(() => psql(roleSql), /Droit de relation inattendu/u);
     psql("REVOKE UPDATE ON aw_leparking.page FROM PUBLIC");
@@ -190,6 +218,7 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     const raw = new Client({ host: socket, database: "autoworld", user: dedicated });
     await raw.connect();
     try {
+      assert.throws(() => psql(revokeSql), /session résiduelle/u);
       for (const [setting, value] of Object.entries({
         default_transaction_read_only: "on", statement_timeout: "15s",
         lock_timeout: "1s", idle_in_transaction_session_timeout: "15s",
@@ -197,6 +226,8 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
       // Les ACL doivent aussi tenir quand le client change son défaut de session.
       await raw.query("SET default_transaction_read_only=off");
       for (const sql of [
+        "SELECT title FROM aw_leparking.catalog_current", "SELECT title FROM aw_leparking.observation",
+        "SELECT url FROM aw_leparking.page", "SELECT title FROM aw_leparking.catalogue",
         "INSERT INTO aw_leparking.page DEFAULT VALUES", "UPDATE aw_leparking.run SET status=status",
         "CREATE TEMP TABLE tentative(i integer)", "REFRESH MATERIALIZED VIEW aw_leparking.catalog_current",
         "SELECT nextval('aw_leparking.fixture_sequence')", "SELECT * FROM aw_acquisition_trial.rust_exports",
@@ -287,7 +318,8 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     psql("ALTER SEQUENCE aw_leparking.fixture_sequence OWNER TO aw_inventory_measure");
     assert.throws(() => psql(revokeSql), /Dépendance ou session résiduelle/u);
     psql("ALTER SEQUENCE aw_leparking.fixture_sequence OWNER TO postgres");
-    psql(revokeSql);
+    assert.match(runBlock("role_and_sessions_removed"), /role_and_sessions_removed/u);
+    assert.match(runBlock("role_and_sessions_removed"), /déjà retiré/u);
     const removed = new Client({ host: socket, database: "autoworld", user: dedicated });
     await assert.rejects(removed.connect(), { code: "28000" });
     reconcile(await snapshot());

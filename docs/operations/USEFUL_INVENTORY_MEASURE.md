@@ -9,82 +9,204 @@ Le pilote est autorisé à mesurer une fois les agrégats de `src_leparking_fr`,
 
 ## Rôle dédié
 
-Le pilote soumet [role.sql](../../scripts/ops/inventory-measure/role.sql) et
-[revoke.sql](../../scripts/ops/inventory-measure/revoke.sql) au propriétaire.
-**Exécuter les commandes suivantes uniquement après son accord**, depuis le
-checkout revu. Le lecteur historique conserve ses propres droits.
+Le pilote travaille depuis la racine du checkout revu, après accord du propriétaire pour cette intervention unique. Chaque bloc Bash démarre dans un shell neuf. Le conteneur par défaut est celui du catalogue, le banc qualifie chaque commande SQL avec `PG_CONTAINER` fixé au conteneur jetable. Le point d’entrée du lecteur est `127.0.0.1:32782/autoworld`.
 
-**1. Vérifier la règle HBA et installer le rôle.** Le point d’entrée est
-`127.0.0.1:32782`, base `autoworld`, conteneur `autofind-prod-postgres-1`
-([base du catalogue](CATALOG_DATABASE.md)). Inspecter les règles dans leur ordre
-effectif. Pour le même trajet TCP via Docker que le lecteur actuel, vérifier
-la première correspondance pour chacun des deux logins (base, adresse cliente
-vue du serveur, type de connexion, utilisateur ou groupe et méthode SCRAM).
-Une règle réservée à l’ancien lecteur ne couvre pas le nouveau. En cas d’erreur,
-de règle incompatible ou d’authentification incertaine, suspendre ici et
-signaler au propriétaire. Ce contrôle laisse `pg_hba.conf` intact.
+### 0. Pré-contrôle global en lecture seule
+
 
 ```bash
-pgadmin=(docker exec -i autofind-prod-postgres-1 psql -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
-"${pgadmin[@]}" -c 'SELECT rule_number,type,database,user_name,address,netmask,auth_method,error FROM pg_hba_file_rules ORDER BY rule_number'
-"${pgadmin[@]}" < scripts/ops/inventory-measure/role.sql
+(
+set -euo pipefail
+pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" psql -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+(( ${#pgadmin[@]} )) || exit 1
+"${pgadmin[@]}" <<'SQL'
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SELECT version(), session_user, current_database(), pg_conf_load_time();
+SELECT name,setting,unit,pending_restart FROM pg_settings WHERE name IN
+ ('log_statement','log_min_duration_statement','log_min_duration_sample','log_transaction_sample_rate',
+  'log_min_error_statement','password_encryption','shared_preload_libraries') ORDER BY name;
+SELECT datname, datallowconn, ARRAY(SELECT privilege_type FROM
+ aclexplode(coalesce(datacl,acldefault('d',datdba))) WHERE grantee=0 ORDER BY 1) AS public_acl
+ FROM pg_database ORDER BY datname;
+SELECT rolname,rolsuper,rolcanlogin,rolconnlimit,rolvaliduntil FROM pg_roles
+ WHERE rolname IN ('aw_bootstrap','aw_inventory_measure');
+SELECT a.datname,a.usename,r.rolsuper,a.client_addr,a.state,t.ssl
+ FROM pg_stat_activity a LEFT JOIN pg_roles r ON r.oid=a.usesysid
+ LEFT JOIN pg_stat_ssl t USING(pid) WHERE a.backend_type='client backend'
+ ORDER BY a.datname,a.usename;
+SELECT rule_number,file_name,line_number,type,database,user_name,address,netmask,auth_method,error
+ FROM pg_hba_file_rules ORDER BY rule_number NULLS FIRST;
+SELECT reltuples AS offres_estimees, pg_total_relation_size('aw_leparking.observation') AS observation_octets
+ FROM pg_class WHERE oid='aw_leparking.catalog_current'::regclass;
+DO $$ BEGIN
+ IF current_setting('server_version_num')::int / 10000 <> 17 OR NOT (current_setting('log_statement') = 'none'
+     AND current_setting('log_min_duration_statement') = '-1'
+     AND current_setting('log_min_duration_sample') = '-1'
+     AND current_setting('log_transaction_sample_rate')::numeric = 0
+     AND current_setting('password_encryption') = 'scram-sha-256')
+ OR current_database() <> 'autoworld' OR session_user <> 'aw_bootstrap'
+ OR NOT (SELECT rolsuper FROM pg_roles WHERE rolname=session_user)
+ OR EXISTS (SELECT FROM pg_roles WHERE rolname='aw_inventory_measure')
+ OR NOT EXISTS (SELECT FROM pg_stat_activity WHERE usename='af_rust_export_reader'
+   AND datname=current_database() AND client_addr IS NOT NULL)
+ OR EXISTS (SELECT FROM pg_stat_activity a JOIN pg_stat_ssl t USING(pid)
+   LEFT JOIN pg_stat_gssapi g USING(pid) WHERE a.usename='af_rust_export_reader'
+   AND a.datname=current_database() AND a.client_addr IS NOT NULL AND (t.ssl OR g.encrypted))
+ OR EXISTS (SELECT FROM pg_hba_file_rules WHERE error IS NOT NULL)
+ OR (SELECT reltuples NOT BETWEEN 0 AND 505000 FROM pg_class WHERE oid='aw_leparking.catalog_current'::regclass)
+ OR pg_total_relation_size('aw_leparking.observation') > 3355443200
+ THEN RAISE EXCEPTION 'Pré-contrôle refusé : suspendre la mesure'; END IF;
+END $$;
+-- Vérifier le trajet TCP sans TLS du profil. Refuser les formes de règles
+-- dont la correspondance nécessiterait DNS, un groupe, une expression ou GSS.
+DO $$
+DECLARE
+ client_ip inet;
+ login text;
+ rule record;
+ method text;
+BEGIN
+ FOR client_ip IN SELECT DISTINCT client_addr FROM pg_stat_activity
+   WHERE datname=current_database() AND usename='af_rust_export_reader' AND client_addr IS NOT NULL LOOP
+  FOREACH login IN ARRAY ARRAY['af_rust_export_reader','aw_inventory_measure'] LOOP
+   method := NULL;
+   FOR rule IN SELECT * FROM pg_hba_file_rules ORDER BY rule_number LOOP
+    CONTINUE WHEN rule.type IN ('local','hostssl','hostgssenc');
+    IF rule.type NOT IN ('host','hostnossl','hostnogssenc') THEN
+      RAISE EXCEPTION 'Type HBA à examiner, règle %', rule.rule_number;
+    END IF;
+    IF rule.address <> 'all' THEN
+      IF rule.netmask IS NULL THEN RAISE EXCEPTION 'Adresse HBA à examiner, règle %', rule.rule_number; END IF;
+      CONTINUE WHEN family(client_ip) <> family(rule.address::inet);
+      CONTINUE WHEN (client_ip & rule.netmask::inet) <> (rule.address::inet & rule.netmask::inet);
+    END IF;
+    IF EXISTS (SELECT FROM unnest(rule.database || rule.user_name) token
+      WHERE token ~ '^[/+@]' OR token IN ('sameuser','samegroup','samerole')) THEN
+      RAISE EXCEPTION 'Correspondance HBA à examiner, règle %', rule.rule_number;
+    END IF;
+    CONTINUE WHEN NOT (rule.database && ARRAY['all',current_database()::text]);
+    CONTINUE WHEN NOT (rule.user_name && ARRAY['all',login]);
+    method := rule.auth_method;
+    EXIT;
+   END LOOP;
+   IF method IS DISTINCT FROM 'scram-sha-256' THEN
+    RAISE EXCEPTION 'HBA incompatible pour % depuis %, méthode %', login, client_ip, method;
+   END IF;
+  END LOOP;
+ END LOOP;
+END $$;
+ROLLBACK;
+SQL
+)
 ```
 
-Le script est transactionnel. Le rôle peut lire dix relations de `aw_leparking`.
-Des ACL de base PostgreSQL laissées à leurs valeurs initiales peuvent empêcher
-l’installation : `TEMP` sur `autoworld` ou `CONNECT` sur une autre base ouverte
-sont normalement accordés à `PUBLIC`. Un rôle ne peut pas soustraire un privilège
-reçu de `PUBLIC`. En cas de refus, conserver le diagnostic et revenir au
-propriétaire avant toute modification d’ACL partagées.
+Continuer uniquement si **toutes** les conditions suivantes sont remplies.
 
-**2. Définir le mot de passe.** Générer un secret aléatoire dans le gestionnaire
-de mots de passe et le saisir aux deux invites masquées de psql. Dans psql,
-exécuter la méta-commande ci-dessous puis quitter.
+- PostgreSQL 17 sur `autoworld`, administrateur `aw_bootstrap` superutilisateur. Pour une installation initiale, rôle dédié absent, aucune session dédiée. Si le rôle existe, identifier l’intervention précédente et terminer son retrait avant un nouveau cycle.
+- Journaux et chiffrement conformes aux tests SQL ci-dessus, aucune extension d’audit, trace cliente ou journal externe susceptible d’enregistrer le vérificateur. En cas de doute, arrêter et demander au propriétaire.
+- ACL de production d’`autoworld` conformes à `infra/postgres-init.sh`. Sur les autres bases ouvertes, aucun CONNECT de PUBLIC, hormis les deux bases visées par D1 avant son application.
+- Repérer une session TCP du lecteur actuel `af_rust_export_reader` sur ce trajet. Reporter son `client_addr` **vu du serveur** et son état TLS. Pour chacun des deux logins, parcourir les règles HBA dans l’ordre avec cette adresse, le type TCP/TLS prévu (le profil ci-dessous utilise TCP sans TLS), la base et les appartenances du login. La **première** règle applicable doit être `scram-sha-256`. Arrêter sur `trust`, `reject`, erreur, absence de session représentative, correspondance ambiguë ou règle incompatible. Confirmer que ces fichiers correspondent à la dernière configuration chargée (`pg_conf_load_time()`, aucun changement depuis). Aucun rechargement dans cette procédure.
+- Statistiques représentatives après le dernier rafraîchissement, au plus 505 000 offres estimées (marge de 1 % sur l’estimation du banc de 500 000) et 3 355 443 200 octets (3,125 Gio) pour `observation` index et TOAST compris. En cas de dépassement ou de statistiques incertaines, suspendre pour requalification. Prévoir cinq minutes hors rafraîchissement horaire et hors pointe du catalogue.
+
+### D1. Décision distincte du propriétaire avant installation
+
+Demande au propriétaire : autoriser le retrait du droit partagé de **nouvelle connexion** à `postgres` et `template1`. Initdb accorde CONNECT à PUBLIC sur ces deux bases. Le bootstrap restreint uniquement `autoworld` et son schéma public. Sans D1, le contrôle transactionnel de `role.sql` refuse l’installation. D1 touche tous les logins qui dépendent de ce droit partagé, y compris les futures tâches de maintenance. Les droits explicites restent applicables. `aw_bootstrap` est superutilisateur et la sonde `pg_isready --username=aw_bootstrap --dbname=autoworld` reste opérationnelle.
+
+Vérifier que les deux droits proviennent bien de PUBLIC avant la première application, qu’aucun consommateur non superutilisateur n’en dépend et qu’aucune session non superutilisateur n’y est ouverte. **Exécuter le bloc suivant seulement si D1 a été acceptée.**
 
 ```bash
-docker exec -it autofind-prod-postgres-1 psql -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld
+(
+set -euo pipefail
+pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" psql -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+(( ${#pgadmin[@]} )) || exit 1
+"${pgadmin[@]}" <<'SQL'
+BEGIN;
+DO $$ BEGIN
+ IF EXISTS (SELECT FROM pg_stat_activity a JOIN pg_roles r ON r.oid=a.usesysid
+   WHERE datname IN ('postgres','template1') AND NOT rolsuper)
+ THEN RAISE EXCEPTION 'Session non superutilisateur sur une base visée'; END IF;
+END $$;
+REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC;
+COMMIT;
+SQL
+)
 ```
 
-```text
-\password aw_inventory_measure
-\q
-```
+### 1. Installer le rôle
 
-**3. Installer le profil privé.** Utiliser un secret alphanumérique de forte
-entropie pour la saisie INI. Le shell root le lit sans écho sur le terminal.
-Le fichier est créé exclusivement et avec les permissions finales dès l’ouverture.
-Le profil utilise la connexion TCP locale du catalogue. Si le déploiement exige
-TLS, employer `verify-full` avec une identité serveur vérifiable.
+Les droits portent sur les seules colonnes lues de neuf relations. Le serveur fixe l’échéance du mot de passe à 24 heures. Le script refuse une échéance infinie ou hors fenêtre et annule l’installation en cas de droit supplémentaire.
 
 ```bash
-sudo bash -ec '
+(
+set -euo pipefail
+pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" psql -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+(( ${#pgadmin[@]} )) || exit 1
+expiry=$("${pgadmin[@]}" -Atc "SELECT to_char((now() + interval '24 hours') AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') || ' UTC'")
+"${pgadmin[@]}" -v valid_until="$expiry" < scripts/ops/inventory-measure/role.sql
+)
+```
+
+### 2. Définir le mot de passe
+
+Générer dans le gestionnaire un secret aléatoire ASCII correspondant à `^[A-Za-z0-9]{32,}$`. Saisir le même secret aux deux invites masquées. Les contrôles et la méta-commande tournent dans la même session. Sur refus, arrêter et demander au propriétaire. Le pilote gèle les changements de configuration pendant cette manipulation.
+
+```bash
+(
+set -euo pipefail
+pgadmin=(docker exec -it "${PG_CONTAINER:-autofind-prod-postgres-1}" psql -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+(( ${#pgadmin[@]} )) || exit 1
+"${pgadmin[@]}" -c "DO \$\$ BEGIN IF NOT (current_setting('log_statement') = 'none'
+     AND current_setting('log_min_duration_statement') = '-1'
+     AND current_setting('log_min_duration_sample') = '-1'
+     AND current_setting('log_transaction_sample_rate')::numeric = 0
+     AND current_setting('password_encryption') = 'scram-sha-256')
+ THEN RAISE EXCEPTION 'Journalisation ou chiffrement incompatible'; END IF; END \$\$" \
+  -c 'SET log_min_error_statement=panic' -c '\password aw_inventory_measure'
+)
+```
+
+### 3. Installer le credential
+
+Le shell root crée le fichier exclusivement. Une présence préalable impose de vérifier son origine. La locale C fixe la sémantique ASCII du contrôle. Si le déploiement exige TLS, qualifier le trajet et configurer `verify-full` avec une identité serveur vérifiable avant de continuer.
+
+```bash
+(
+set -euo pipefail
+sudo bash -c '
+  set -euo pipefail
   set +x
+  export LC_ALL=C
   umask 077
   set -C
   conf=/etc/aw-private-web/inventory-measure.conf
   IFS= read -rs -p "Mot de passe du rôle dédié : " pw </dev/tty
   printf "\n" >/dev/tty
-  [[ $pw =~ ^[[:alnum:]]+$ ]]
+  [[ $pw =~ ^[A-Za-z0-9]{32,}$ ]] || { echo "Format du secret refusé" >&2; exit 1; }
   printf "[aw_inventory_measure]\nhost=127.0.0.1\nport=32782\ndbname=autoworld\nuser=aw_inventory_measure\npassword=%s\nsslmode=disable\n" "$pw" > "$conf"
   chown root:root "$conf"
-  stat -c "%U:%G %a" "$conf"
+  [[ $(stat -c "%U:%G %a" "$conf") == "root:root 600" ]]
+  echo credential_installed
 '
+)
 ```
 
-Vérifier la sortie `root:root 600`.
+### 4. Préparer et mesurer
 
-**4. Préparer le registre et exécuter les étapes 0 et 1.**
-
-Depuis la racine du checkout revu, préparer Node 22.23.2, pnpm 10.15.0 et le registre compilé.
+Préparer Node 22.23.2, pnpm 10.15.0 et le registre compilé.
 
 ```bash
+(
+set -euo pipefail
 pnpm install --frozen-lockfile
 pnpm --filter @auto-world/source-registry... build
+)
 ```
 
-Utiliser le même shell Bash pour les deux étapes. L’étape 0 valide le montage et les deux comparaisons du pré-démarrage, la lisibilité du credential et le chargement du code, sans ouvrir de connexion SQL.
+Le même bloc attend le succès du pré-démarrage et de la vérification du montage, puis lance la mesure. Seul un succès imprime le chemin du rapport privé.
 
 ```bash
+(
+set -euo pipefail
 P=(--quiet --pipe --wait --collect --expand-environment=no
   -p DynamicUser=yes -p ProtectSystem=strict -p ProtectHome=tmpfs
   -p "BindReadOnlyPaths=$PWD:/opt/aw-inventory-measure"
@@ -95,7 +217,7 @@ P=(--quiet --pipe --wait --collect --expand-environment=no
   -p IPAddressDeny=any -p IPAddressAllow=localhost
   -p 'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6'
   -p UMask=0077 -p RuntimeMaxSec=420 -p MemoryMax=1G)
-
+(( ${#P[@]} )) || exit 1
 sudo systemd-run "${P[@]}" --unit=aw-useful-inventory-check /bin/sh -ec '
   mountpoint -q /opt/aw-inventory-measure
   test -r "$CREDENTIALS_DIRECTORY/pg_service.conf"
@@ -103,31 +225,93 @@ sudo systemd-run "${P[@]}" --unit=aw-useful-inventory-check /bin/sh -ec '
   test -x /usr/bin/python3
   /opt/aw-private-node/bin/node --import ./scripts/useful-inventory-leparking.mjs --import ./packages/source-registry/bin/leparking-catalog-grant.mjs -e ""
   echo sandbox_ok'
-```
-
-Étape 1, uniquement après `sandbox_ok`. Le shell du pilote crée le fichier horodaté sous `$HOME` en mode 0600. Seul un succès donne un rapport exploitable.
-
-```bash
-(
-  set -e
-  umask 077
-  report=$(mktemp "$HOME/stock-leparking-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX.json")
-  sudo systemd-run "${P[@]}" --unit=aw-useful-inventory-measure \
-    /bin/sh -c 'PGSERVICEFILE="$CREDENTIALS_DIRECTORY/pg_service.conf" exec /opt/aw-private-node/bin/node scripts/useful-inventory-leparking.mjs' >"$report"
-  printf '%s\n' "$report"
+umask 077
+report=$(mktemp "$HOME/stock-leparking-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX.json")
+(( ${#P[@]} )) || exit 1
+sudo systemd-run "${P[@]}" --unit=aw-useful-inventory-measure \
+  /bin/sh -c 'PGSERVICEFILE="$CREDENTIALS_DIRECTORY/pg_service.conf" exec /opt/aw-private-node/bin/node scripts/useful-inventory-leparking.mjs' >"$report" || { rm -f -- "$report"; exit 1; }
+node -e '
+  const r = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+  const expected = ["catalogue","catalog_refresh_metrics","run","page","observation","brand_plan","country_plan","segment"];
+  if (r.source !== "src_leparking_fr" || !expected.every(key => r.permissions[key] === true)) process.exit(1);
+' "$report" || { rm -f -- "$report"; exit 1; }
+printf '%s\n' "$report"
 )
 ```
 
-Le JSON agrégé arrive après rollback. `durationMs`, `counts.inputRecords`, l’instant UTC à six décimales et `registryRevision` identifient la mesure. Un refus du registre empêche toute lecture du stock. Un échec rend un code non nul et aucun rapport partiel. Pour interrompre la mesure, utiliser `sudo systemctl stop aw-useful-inventory-measure.service`. Retour arrière par réversion de la PR.
+Pour interrompre une mesure en cours, utiliser `sudo systemctl stop aw-useful-inventory-measure.service`. Le JSON arrive après rollback. L’instant UTC à six décimales, `durationMs`, `counts.inputRecords` et `registryRevision` identifient le passage.
 
-**5. Retirer le rôle et le credential**, y compris après un échec. Attendre la
-fin du service et la fermeture de sa connexion avant le retrait. Le retrait
-annule sa transaction en cas de dépendance inattendue. Examiner ce diagnostic
-avant de poursuivre.
+### 5. Retirer le credential et le rôle, y compris après un échec
+
+Attendre la fin des deux unités. Une unité collectée est inactive. Sur état transitoire persistant ou erreur du gestionnaire, suspendre et diagnostiquer.
 
 ```bash
-"${pgadmin[@]}" < scripts/ops/inventory-measure/revoke.sql &&
-  sudo rm -- /etc/aw-private-web/inventory-measure.conf
+(
+set -euo pipefail
+for unit in aw-useful-inventory-check.service aw-useful-inventory-measure.service; do
+  for ((i=0; i<30; i++)); do
+    state=$(systemctl show -p ActiveState --value "$unit")
+    case "$state" in inactive|failed) break;; esac
+    sleep 1
+  done
+  [[ $state == inactive || $state == failed ]] || { echo "$unit : $state" >&2; exit 1; }
+done
+)
+```
+
+Supprimer le fichier dans une étape indépendante du SQL, y compris s’il a déjà été supprimé.
+
+```bash
+(
+set -euo pipefail
+sudo bash -c '
+  set -euo pipefail
+  conf=/etc/aw-private-web/inventory-measure.conf
+  rm -f -- "$conf"
+  [[ ! -e $conf && ! -L $conf ]]
+  echo credential_removed
+'
+)
+```
+
+Retirer les ACL et le rôle. Une session ouverte ou une dépendance imprévue annule la transaction. Traiter le diagnostic puis rejouer. Exiger la confirmation finale.
+
+```bash
+(
+set -euo pipefail
+pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" psql -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+(( ${#pgadmin[@]} )) || exit 1
+"${pgadmin[@]}" < scripts/ops/inventory-measure/revoke.sql
+"${pgadmin[@]}" <<'SQL'
+DO $$ BEGIN
+ IF EXISTS (SELECT FROM pg_roles WHERE rolname='aw_inventory_measure')
+ OR EXISTS (SELECT FROM pg_stat_activity WHERE usename='aw_inventory_measure')
+ THEN RAISE EXCEPTION 'Rôle ou session encore présent'; END IF;
+END $$;
+\echo role_and_sessions_removed
+SQL
+)
+```
+
+### Retour arrière facultatif de D1
+
+Sur décision du propriétaire, après retrait du rôle et seulement pour restaurer les deux CONNECT présents à l’origine :
+
+```bash
+(
+set -euo pipefail
+pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" psql -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+(( ${#pgadmin[@]} )) || exit 1
+"${pgadmin[@]}" <<'SQL'
+BEGIN;
+DO $$ BEGIN
+ IF EXISTS (SELECT FROM pg_roles WHERE rolname='aw_inventory_measure')
+ THEN RAISE EXCEPTION 'Retirer le rôle avant le retour arrière de D1'; END IF;
+END $$;
+GRANT CONNECT ON DATABASE postgres, template1 TO PUBLIC;
+COMMIT;
+SQL
+)
 ```
 
 ## Coût et portée
@@ -143,7 +327,7 @@ Lots de 512, sans worker parallèle pour les requêtes de mesure. Connexion limi
 - `catalog_current` a un index unique par identifiant. Les deux égalités du protocole s’appliquent, sans répétitions de publication dans cette projection. Les motifs d’exclusion sont exclusifs, dans l’ordre identité, lien non éligible, observation avant autorisation, future, puis hors rétention. Les bornes de dernière observation sont inclusives. La borne de fin du droit est exclusive.
 - `priceEur` compte les montants structurés de la projection. `price` exige aussi une devise EUR vérifiée sur l’observation courante (centimes pour les intentions). Un montant étiqueté EUR ne devient jamais un montant USD. Pays brut et pays de vente au format ISO2 ont des compteurs distincts. La puissance exige une valeur accompagnée d’une unité dans `engine`. Les champs CO₂, masse, première immatriculation, origine douanière et montants de coût sont structurellement absents. Les dix scénarios gardent leurs contraintes et leurs premiers motifs de rejet.
 - `missing` signifie champ absent, `invalid` champ présent mais inutilisable, `unavailable` mesure inaccessible. Les quatre états (avec `valid`) couvrent le dénominateur de chaque champ. La devise, les références photo avant filtrage et les anomalies proviennent de `catalogue`, pour le même identifiant, la même dernière observation et le même prix que la projection. Une actualisation plus récente les rend indisponibles. L’identité de page n’est pas matérialisée. La comparaison photo porte sur les références brutes et les références retenues par 004 (y compris sa limite de 200) sur le sous-ensemble aligné. `admittedReferences` compte aussi les références affichables du reste des offres qualifiées.
-- Les groupes de marque et de site vendeur utilisent des alias locaux au rapport. Ils permettent de comparer les couvertures sans publier de texte tiers. Leur numérotation dépend de l’ordre du parcours. Chaque groupe site ou segment pays/marque de moins de cinq offres rejoint `small` dans sa dimension. Les effectifs et tous les compteurs de champs y sont additionnés. Une annonce du dernier run est une offre observée sur une page de ce run à l’instant de mesure. Seuls les runs de statut `complete` sont retenus, par début décroissant. En l’absence de run complet lisible, la présence reste inconnue. Une offre non revue mais encore sous rétention n’est pas un retrait constaté.
+- Les groupes de marque et de site vendeur utilisent des alias locaux au rapport. Ils permettent de comparer les couvertures sans publier de texte tiers. Leur numérotation dépend de l’ordre du parcours. La cellule `small` peut contenir une seule offre et son effectif se déduit par différence avec le total. Cette divulgation d’effectif sans identité est acceptée. Chaque groupe site ou segment pays/marque de moins de cinq offres rejoint `small` dans sa dimension. Les effectifs et tous les compteurs de champs y sont additionnés. Une annonce du dernier run est une offre observée sur une page de ce run à l’instant de mesure. Seuls les runs de statut `complete` sont retenus, par début décroissant. En l’absence de run complet lisible, la présence reste inconnue. Une offre non revue mais encore sous rétention n’est pas un retrait constaté.
 - Le plan couvre le mois UTC de mesure. Les attendus de marque et pays sont des comptes de facettes ; ne pas les additionner entre niveaux. La couverture des pays compte les couples marque/pays ciblés et ceux dont le plan pays existe. La part plafonnée prend toutes les lignes de segment du mois, parents compris. Le retard de matérialisation est l’écart entre les maxima de collecte et de projection dans la vue de suivi, distinct de l’âge de première découverte, dernière observation et publication. L’heure de première immatriculation et le nombre de véhicules résolus restent inconnus.
 - Le rôle du catalogue a besoin de lire `catalog_current`. La migration 005 donne le SELECT sur les métriques à `aw_leparking_reader`, un rôle distinct. Les permissions auxiliaires effectives du lecteur courant figurent dans `permissions`. En l’absence de SELECT sur une relation auxiliaire, sa mesure reste indisponible. La mesure utilise le même login durant toute la transaction. Les agrégats ne constituent pas une référence de couverture réelle avant l’exécution du pilote.
 
