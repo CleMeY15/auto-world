@@ -50,8 +50,8 @@ function listingBlocks(folded: string, titleEnd: number) {
   const result: RestrictedLine[] = [];
   let heading: Clause | undefined;
   let hasLabeledBody = false;
-  let previousOtherBlock = false;
-  let previousRestricted = false;
+  let previousOtherBlock: Clause | undefined;
+  let previousRestricted: Clause | undefined;
   let start = 0;
   for (const raw of folded.split("\n")) {
     const end = start + raw.length;
@@ -70,16 +70,17 @@ function listingBlocks(folded: string, titleEnd: number) {
       heading = vehicleTitle || VEHICLE_HEADER.test(line) ? undefined : originalHeading;
     } else if (heading) {
       result.push({ start, end, heading });
-      hasLabeledBody ||= labeled;
     } else if (labeled && (previousRestricted || previousOtherBlock)) {
       result.push({ start, end });
+      const qualifier = previousRestricted ?? previousOtherBlock;
+      if (!originalHeading && qualifier) headedLines.push({ start, end, heading: qualifier });
     }
     if (originalHeading && line && !line.endsWith(":")) {
       headedLines.push({ start, end, heading: originalHeading });
       hasLabeledBody ||= labeled;
     }
-    previousRestricted = !labeled && SCOPE.test(line);
-    if (!labeled) previousOtherBlock = OTHER_BLOCK.test(line);
+    previousRestricted = !labeled && SCOPE.test(line) ? { start, end } : undefined;
+    if (!labeled) previousOtherBlock = OTHER_BLOCK.test(line) ? { start, end } : undefined;
     start = end + 1;
   }
   return { restrictedLines: result, headedLines };
