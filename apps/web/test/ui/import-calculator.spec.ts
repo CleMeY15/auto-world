@@ -365,12 +365,19 @@ test("revue 2 · alignement et graisses des états sur mobile", async ({ page })
     const measured = await row.evaluate(el => {
       const range = document.createRange();
       range.selectNodeContents(el);
+      const canvas = document.createElement("canvas").getContext("2d")!;
+      const width = (node: Element) => {
+        const style = getComputedStyle(node);
+        canvas.font = style.fontWeight + " 20px " + style.fontFamily;
+        return canvas.measureText("Remboursement familial").width;
+      };
       return {
+        distinct: width(el) > width(el.parentElement!),
         aligned: Array.from(range.getClientRects()).every(r => Math.abs(r.right - el.parentElement!.getBoundingClientRect().right) < 2),
         weight:getComputedStyle(el).fontWeight, labelWeight:getComputedStyle(el.parentElement!).fontWeight
       };
     });
-    expect(measured).toEqual({aligned:true,weight:"700",labelWeight:"600"});
+    expect(measured).toEqual({aligned:true,distinct:true,weight:"700",labelWeight:"400"});
   }
 });
 
