@@ -12,15 +12,16 @@ pnpm --filter @auto-world/source-registry... build
 Commande de mesure réelle, depuis ce même répertoire :
 
 ```sh
-sudo systemd-run --quiet --pipe --wait --collect \
+sudo systemd-run --unit=aw-useful-inventory-measure --quiet --pipe --wait --collect \
   -p User=aw-private-catalog -p DynamicUser=yes -p ProtectSystem=strict -p ProtectHome=tmpfs \
   -p "BindReadOnlyPaths=$PWD:/opt/aw-inventory-measure" -p WorkingDirectory=/opt/aw-inventory-measure \
+  -p 'ExecStartPre=/usr/bin/cmp -s packages/source-registry/data/private-catalog/src_leparking_fr.json /opt/aw-private-product/packages/source-registry/data/private-catalog/src_leparking_fr.json' \
   -p LoadCredential=pg_service.conf:/etc/aw-private-web/catalog-readonly.conf \
   -p 'Environment=PGSERVICEFILE=%d/pg_service.conf' -p IPAddressDeny=any -p IPAddressAllow=localhost \
   /opt/aw-private-node/bin/node scripts/useful-inventory-leparking.mjs
 ```
 
-Le JSON agrégé arrive sur stdout après rollback. La durée et l’effectif lu figurent dans `durationMs` et `counts.inputRecords`. L’instant UTC à six décimales vient de PostgreSQL, et `registryRevision` du registre versionné. Un refus du registre empêche toute lecture du stock. Un échec rend un code non nul et aucun rapport partiel. Pour interrompre, utiliser Ctrl-C. Aucun service à redémarrer, aucune migration, aucun privilège à retirer. Pour retirer l’outil du checkout, révertir la PR.
+Le JSON agrégé arrive sur stdout après rollback. La durée et l’effectif lu figurent dans `durationMs` et `counts.inputRecords`. L’instant UTC à six décimales vient de PostgreSQL, et `registryRevision` du registre versionné. Un refus du registre empêche toute lecture du stock. Un échec rend un code non nul et aucun rapport partiel. La comparaison préalable avec le registre installé arrête l’unité en cas de divergence. Pour interrompre la mesure depuis un autre terminal, utiliser `sudo systemctl stop aw-useful-inventory-measure.service`. Aucun service à redémarrer, aucune migration, aucun privilège à retirer. Pour retirer l’outil du checkout, révertir la PR.
 
 ## Coût et portée
 
