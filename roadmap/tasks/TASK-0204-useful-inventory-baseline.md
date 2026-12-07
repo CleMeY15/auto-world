@@ -2,7 +2,7 @@
 
 ## Brief / Definition of Ready
 
-- **Statut : IN_PROGRESS, protocole synthétique autorisé. Priorité P1**, voie diagnostic produit/données de [EPIC-001](../epics/EPIC-001-buyer-decision.md). L’instruction de développement autonome du 30 novembre autorise le diagnostic isolé ci-dessous ; la référence de stock réel reste non mesurée.
+- **Statut : IN_PROGRESS, protocole synthétique corrigé en attente du tour 2 Gemini 4 Carbon. Priorité P1**, voie diagnostic produit/données de [EPIC-001](../epics/EPIC-001-buyer-decision.md). L’instruction de développement autonome du 30 novembre autorise le diagnostic isolé ci-dessous ; la référence de stock réel reste non mesurée.
 - Résultat : décider quels champs, segments et marchés renforcer pour qu'une recherche rende plusieurs choix pertinents et comparables, y compris pour un import.
 - Dépendances : contrats de [source registry](../../packages/source-registry/README.md), [catalogue](../../docs/decisions/ADR-0037-private-postgres-catalog.md), [données](../../docs/data/DATA_PLATFORM.md), [DoD](../../docs/DEFINITION_OF_DONE.md). Base de référence à revalider au démarrage : `main@6dcc3e155cae350907ea7a0808b5db5f4cc54a78`. 0200/0199 ne sont pas des dépendances du diagnostic isolé ; aucune lecture réelle n'est déduite d'ADR-0028.
 - Responsable/auteur : coordinateur Codex gpt-6-astra/ultra, checkout d’intégration propriétaire ; reviewer distinct pour dénominateurs et interprétation après réalisation. L’inventaire préalable Codex gpt-6.2-sol/high a identifié les trois publications du harness et les champs absents.
@@ -44,4 +44,4 @@ Pas de nouvelle UI : états, captures et tests d'interface non applicables à ce
 - Commandes exactes : `node --test tests/useful-inventory-baseline.test.mjs`, `pnpm exec eslint scripts/useful-inventory-baseline.mjs tests/useful-inventory-baseline.test.mjs apps/web/test/fixtures/private-catalog.mjs --max-warnings=0`, `node scripts/useful-inventory-baseline.mjs`. Artefact synthétique : `docs/validation/artifacts/TASK-0204/baseline.json`. Aucun build/type TS pour ces modules `.mjs` ; gates globaux et navigateur après intégration du harness restent requis.
 - Lecture réelle non exécutée par cette tranche ; pas d’export, de collecte ou d’affirmation de couverture réelle. La validation doit le dire et prioriser les lacunes du contrat, non conclure sur l’inventaire hébergé.
 
-Réalisation locale et corrections de revue : [validation](../../docs/validation/TASK-0204.md), neuf tests et artefact reproductible. Référence synthétique seulement ; lecture réelle et gates intégrés/source/main non acquis.
+Réalisation locale et corrections de revue : [validation](../../docs/validation/TASK-0204.md), seize tests et artefact reproductible. Référence synthétique seulement ; lecture réelle et gates intégrés/source/main non acquis.
