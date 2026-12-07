@@ -243,6 +243,13 @@ test("revue 1 · états visuels du dossier et résultat intégral", async ({ pag
   await page.setViewportSize({width:320,height:844});
   const zoom = await page.addStyleTag({content:"html {font-size:200%}"});
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const titleLines = await page.locator("#import-result-title").evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.setStart(el.firstChild!, "Votre ".length);
+    return range.getClientRects().length;
+  });
+  expect(titleLines).toBe(1);
   await result(page).screenshot({path:path.join(dir,browserName+"-320-200pct.png")});
   await zoom.evaluate(el => { el.parentNode?.removeChild(el); });
   await page.setViewportSize({width:794,height:1123});

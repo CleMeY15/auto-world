@@ -105,6 +105,9 @@
 .import-sharing button { margin-block: .5rem; }
 .import-estimator h3 { font-size: var(--aw-font-size-title); }
 .import-estimator h4 { border: 0; font-size: 1.05rem; }
+@media screen and (max-width: 22rem) {
+  .site-container.import-page, .import-estimator section { padding-inline: 3vw; }
+}
 @media print {
   .import-entry, .import-estimator > h2, .import-arrival, .import-version > summary { display: none; }
   .import-estimator { max-inline-size: none; border: 0; }
