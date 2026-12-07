@@ -50,8 +50,8 @@ function listingBlocks(folded: string, titleEnd: number) {
   const result: RestrictedLine[] = [];
   let heading: Clause | undefined;
   let hasLabeledBody = false;
-  let previousOtherBlock: Clause | undefined;
-  let previousRestricted: Clause | undefined;
+  let previousOtherBlock = false;
+  let previousRestricted = false;
   let start = 0;
   for (const raw of folded.split("\n")) {
     const end = start + raw.length;
@@ -72,15 +72,13 @@ function listingBlocks(folded: string, titleEnd: number) {
       result.push({ start, end, heading });
     } else if (labeled && (previousRestricted || previousOtherBlock)) {
       result.push({ start, end });
-      const qualifier = previousRestricted ?? previousOtherBlock;
-      if (!originalHeading && qualifier) headedLines.push({ start, end, heading: qualifier });
     }
     if (originalHeading && line && !line.endsWith(":")) {
       headedLines.push({ start, end, heading: originalHeading });
       hasLabeledBody ||= labeled;
     }
-    previousRestricted = !labeled && SCOPE.test(line) ? { start, end } : undefined;
-    if (!labeled) previousOtherBlock = OTHER_BLOCK.test(line) ? { start, end } : undefined;
+    previousRestricted = !labeled && SCOPE.test(line);
+    if (!labeled) previousOtherBlock = OTHER_BLOCK.test(line);
     start = end + 1;
   }
   return { restrictedLines: result, headedLines };

@@ -287,10 +287,3 @@ test("recognizes manual gearbox descriptions in the body and ignores documentati
     assert.ok(!analysis.suggestions.some((item) => item.field === "gearbox"));
   }
 });
-
-test("keeps the qualifying line that restricted an accessory price", () => {
-  const analysis = analyze("Fictiva Ondine\nAccessoires vendus séparément\nPrix : 325 €");
-  const price = analysis.suggestions.find((item) => item.field === "price");
-  assert.equal(price?.evidence[0].heading?.excerpt, "Accessoires vendus séparément");
-  assert.equal(price.reason, "limited_scope");
-});
