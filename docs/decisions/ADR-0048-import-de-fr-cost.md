@@ -34,7 +34,7 @@ Les deux extrémités des périodes datées ci-dessous sont incluses. Une condit
 
 Pour chacun de D1 à D3 : **décision du pilote, à confirmer par le propriétaire**.
 
-- **D1 — TVA.** À plus de six mois et exactement 6 000 km, TVA non calculée. Le CGI retient « moins de 6 000 kilomètres », F2991 et BOI-TVA-SECT-90-30 décrivent l’occasion au-delà de 6 000 km. En 2027, montrer le maximum inclus du nouveau texte en expliquant la réserve du pilote.
+- **D1 — TVA.** À plus de six mois et exactement 6 000 km, TVA non calculée. Le CGI retient « moins de 6 000 kilomètres », F2991 et BOI-TVA-SECT-90-30 décrivent l’occasion au-delà de 6 000 km. En 2027, montrer le maximum inclus du nouveau texte en expliquant la réserve du pilote. Cette abstention n’est plus exigée par le texte à partir de 2027 : L. 242-3 traite les maxima de six mois et de 6 000 km de la même façon, et le conflit avec F2991 tenait à la rédaction du CGI. Son maintien en 2027 est soumis au propriétaire.
 - **D2 — 2027.** L’étape B doit calculer les faits générateurs de 2027 couverts par une version publiée vérifiée mot à mot. Dès le 01/01/2027, suspendre uniquement le poste dont une version déterminante manque. Sélectionner la TVA à la livraison, le champ et la décote Y3 à la délivrance, le tarif Y3 à la première immatriculation mondiale.
 - **D3 — WW.** Y1 et Y5 du WW restent non calculés jusqu’à preuve officielle de leur exigibilité. Compter son Y4 si les conditions sont réunies, puis traiter séparément le titre permanent.
 
@@ -47,6 +47,7 @@ Pour chacun de D1 à D3 : **décision du pilote, à confirmer par le propriétai
 5. **Technique et Y3** — VIN, cycle, réception, masse, énergie ou historique de titre contradictoires : suspendre la composante dépendante. Pour un NEDC récent atypique, suspendre le plafond masse. Sans P.6 français, suspendre aussi Y1 et la branche CO₂ en CV si elle est requise.
 6. **Liquidation** — Ordre des arrondis décisif pour le plafond : suspendre la masse finale. Droit personnel incertain : suspendre le montant dépendant du droit. Pour la famille, isoler le remboursement incertain du débours initial.
 7. **Usage et validité** — En 2027, sans pièce kilométrique qualifiée, avec compteur remplacé non documenté ou âge nul, suspendre la décote si elle change la somme. Une preuve périmée ou une version non établie suspend seulement le poste dépendant (D2).
+8. **Lecture par taxe du 2° de L. 421-36 (2027)** — Le texte dit « l'une des taxes », pas « chacune ». Lecture retenue, à confirmer par le propriétaire : seule la taxe devenue positive est due, sans redéclencher la taxe CO₂ déjà acquittée. Sans confirmation, l’étape B suspend Y3 sur les titres relevant de ce 2° (cas hors du corridor d’achat).
 
 ## Résultat, incertitude et péremption
 
