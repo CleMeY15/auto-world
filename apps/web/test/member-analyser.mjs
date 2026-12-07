@@ -58,7 +58,7 @@ for (const engine of [chromium, webkit]) {
         assert.deepEqual(requests, []);
         const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
         assert.deepEqual(audit.violations.map(v => v.id), []);
-        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.ok(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth));
         if (captures) await page.screenshot({ path: join(captures, name + ".png"), fullPage: true });
         await page.reload();
         await expect(page.locator('#comparaison tr[data-row="price"] td').first()).toContainText("12 900 €");
