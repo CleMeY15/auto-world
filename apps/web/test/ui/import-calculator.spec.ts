@@ -39,6 +39,7 @@ const cases: [string, Record<string,string>, string, string, string?][] = [
 for (const [id, overrides, label, amount, subtotal] of cases) test("DEFR-" + id + " via le formulaire", async ({ page }) => {
   await open(page);
   await fill(page, { ...common, ...overrides });
+  await expect(page.locator("#import-firstRegistration-help time")).toHaveText(id === "24" ? "2 janvier 2026" : "2 décembre 2025");
   await calc(page);
   await expect(post(page,label)).toContainText(amount);
   if (subtotal) await expect(result(page).getByText("Sous-total des postes connus").locator("..")).toContainText(subtotal);

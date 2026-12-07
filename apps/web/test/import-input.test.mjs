@@ -49,3 +49,9 @@ test("adaptation et calcul local sous 5 ms sur dossier familial", async t => {
   t.diagnostic(mean.toFixed(3) + " ms par adaptation et calcul");
   assert.ok(mean < 5);
 });
+test("un département incompatible avec la région ne qualifie pas le quitus", () => {
+  const draft = { homeRegion:"ARA", department:"75" };
+  assert.match(fieldError("department", draft), /région/u);
+  assert.equal(importFacts(draft, {}, today).department, undefined);
+  assert.equal(fieldError("department", { homeRegion:"COR", department:"2B" }), undefined);
+});

@@ -23,6 +23,22 @@ function numeric(key: Field, raw: string) {
   return value;
 }
 
+const departmentsByRegion: Record<string, readonly string[]> = {
+  ARA: "01 03 07 15 26 38 42 43 63 69 73 74".split(" "),
+  BFC: "21 25 39 58 70 71 89 90".split(" "),
+  BRE: "22 29 35 56".split(" "),
+  COR: ["2A", "2B"],
+  CVL: "18 28 36 37 41 45".split(" "),
+  GES: "08 10 51 52 54 55 57 67 68 88".split(" "),
+  HDF: "02 59 60 62 80".split(" "),
+  IDF: "75 77 78 91 92 93 94 95".split(" "),
+  NAQ: "16 17 19 23 24 33 40 47 64 79 86 87".split(" "),
+  NOR: "14 27 50 61 76".split(" "),
+  OCC: "09 11 12 30 31 32 34 46 48 65 66 81 82".split(" "),
+  PAC: "04 05 06 13 83 84".split(" "),
+  PDL: "44 49 53 72 85".split(" "),
+};
+
 export function fieldError(key: Field, input: Inputs) {
   const raw = input[key];
   if (!raw) return;
@@ -36,7 +52,11 @@ export function fieldError(key: Field, input: Inputs) {
     if (key === "wwDate" && input.titleDate && raw > input.titleDate) return "Le WW est postérieur au titre définitif.";
     return;
   }
-  if (format === "department") return /^(?:0[1-9]|[1-8][0-9]|9[0-5]|2[AB])$/u.test(raw) && raw !== "20" ? undefined : "Indiquez un département métropolitain, par exemple 06.";
+  if (format === "department") {
+    if (!Object.values(departmentsByRegion).some(departments => departments.includes(raw))) return "Indiquez un département métropolitain, par exemple 06.";
+    if (input.homeRegion && Object.hasOwn(departmentsByRegion, input.homeRegion) && !departmentsByRegion[input.homeRegion]!.includes(raw)) return "Le département et la région du domicile doivent correspondre.";
+    return;
+  }
   if (numeric(key, raw) === undefined) return format === "money" ? "Indiquez un montant en euros avec deux décimales au maximum." : "Vérifiez la valeur et l’unité indiquée.";
 }
 

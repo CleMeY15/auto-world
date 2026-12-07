@@ -9,7 +9,7 @@ const qty = "integer";
 const date = "date";
 
 export const fields = {
-  corridor: ["Votre achat", "Particulier en métropole, voiture M1 déjà immatriculée en Allemagne, retirée sur place pour une première immatriculation permanente en France. Vérifiez la catégorie J et les titres antérieurs.", {
+  corridor: ["Votre achat", "Vous achetez comme particulier domicilié en métropole et retirez vous-même la voiture en Allemagne. Vérifiez la catégorie M1 en J et les titres antérieurs : première immatriculation permanente en France, hors déménagement ou transformation.", {
     "de-fr-private-m1": "Mon achat correspond", excluded: "Autre situation (y compris réimportation)",
   }],
   seller: ["Vendeur en Allemagne", sale, { private: "Particulier", "professional-normal": "Professionnel au régime normal", "professional-margin": "Professionnel avec TVA sur marge" }],

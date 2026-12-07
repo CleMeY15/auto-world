@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { estimateImportDeFr, isCivilDate, type ImportEstimate } from "@auto-world/fiscal-rules";
-import { parisToday } from "../carte-grise/registration-input";
+import { formatCivilDate, parisToday } from "../carte-grise/registration-input";
 import styles from "../carte-grise/registration.module.css";
 import { cents, expenses, fieldError, importFacts, linkPrefix, readFragment, shareFragment, visible, type ExpenseInput, type Expenses, type Inputs } from "./import-input";
 import { copy, fields, groups, postNames, type Field } from "./import-labels";
@@ -50,7 +50,7 @@ function Calculator({ hash }: { hash: string }) {
       {typeof format === "object" ? <select {...props} onChange={e => update(key, e.target.value)}>
         <option value="">{copy.choose}</option>{Object.entries(format).map(([v, text]) => <option key={v} value={v}>{text}</option>)}
       </select> : <input {...props} type={format === "date" ? "date" : "text"} inputMode={format === "date" || format === "department" ? undefined : ["money","decimal","positiveDecimal"].includes(format) ? "decimal" : "numeric"} onChange={e => update(key, e.target.value)} />}
-      <p id={id + "-help"}>{hint} {error && <strong>{error}</strong>}</p>
+      <p id={id + "-help"}>{format === "date" && isCivilDate(input[key]) && <><time dateTime={input[key]}>{formatCivilDate(input[key]!)}</time> · </>}{hint} {error && <strong>{error}</strong>}</p>
     </div>;
   }
   function submit(e: FormEvent<HTMLFormElement>) {
