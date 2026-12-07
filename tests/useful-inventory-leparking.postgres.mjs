@@ -152,10 +152,26 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     const hba = ["exec", container, "sh", "-ec"];
     docker([...hba, 'cp -p "$PGDATA/pg_hba.conf" "$PGDATA/pg_hba.fixture"; echo "host autoworld aw_inventory_measure 172.16.0.0/12 reject" >> "$PGDATA/pg_hba.conf"']);
     try {
+      // Sans rechargement, le fichier sur disque diffère de la configuration active : refus.
+      assert.throws(() => runBlock("Pré-contrôle refusé"), /Pré-contrôle refusé/u);
+      psql("SELECT pg_reload_conf()");
       assert.throws(() => runBlock("Pré-contrôle refusé"), /Méthode HBA incompatible/u);
     } finally {
       docker([...hba, 'mv "$PGDATA/pg_hba.fixture" "$PGDATA/pg_hba.conf"']);
+      psql("SELECT pg_reload_conf()");
     }
+  });
+  await t.test("refuse proprement un mot de passe administrateur absent du conteneur", () => {
+    const block = runbook.split("\n").find(line => line.startsWith("pgadmin=(docker exec -i "));
+    assert.ok(block, "définition pgadmin non interactive introuvable");
+    const withoutPassword = block.replace("docker exec -i ", "docker exec -i -e POSTGRES_PASSWORD= ");
+    const result = spawnSync("bash", ["-c", `set -euo pipefail\n${withoutPassword}\n"\${pgadmin[@]}" <<< "SELECT 1"`], {
+      env: { ...process.env, PG_CONTAINER: container }, encoding: "utf8", timeout: 20000,
+    });
+    assert.equal(result.error, undefined, "le bloc ne doit pas attendre une saisie");
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /mot de passe administrateur absent du conteneur/u);
+    assert.doesNotMatch(result.stdout + result.stderr, /Password for user/u);
   });
   const connect = async user => {
     const db = new Client({ password, host: socket, port: 5432, database: "autoworld", user });

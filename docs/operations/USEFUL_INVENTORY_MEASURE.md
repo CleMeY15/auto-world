@@ -17,7 +17,7 @@ Le pilote travaille depuis la racine du checkout revu, après accord du proprié
 ```bash
 (
 set -euo pipefail
-pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql "$@"' sh -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="${POSTGRES_PASSWORD:?mot de passe administrateur absent du conteneur}" exec psql "$@"' sh -Xw -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
 (( ${#pgadmin[@]} )) || exit 1
 "${pgadmin[@]}" <<'SQL'
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
@@ -36,7 +36,7 @@ SELECT a.datname,a.usename,r.rolsuper,a.client_addr,a.state,t.ssl
  ORDER BY a.datname,a.usename;
 SELECT rule_number,file_name,line_number,type,database,user_name,address,netmask,auth_method,error
  FROM pg_hba_file_rules ORDER BY rule_number NULLS FIRST;
-SELECT reltuples AS offres_estimees, n_live_tup, last_autoanalyze,
+SELECT reltuples AS offres_estimees, n_live_tup, last_analyze, last_autoanalyze, n_mod_since_analyze,
  greatest(reltuples::bigint,n_live_tup) AS offres_retenues,
  pg_total_relation_size('aw_leparking.observation') AS observation_octets
  FROM pg_class JOIN pg_stat_all_tables ON relid=oid
@@ -51,6 +51,9 @@ DO $$ BEGIN
  OR NOT (SELECT rolsuper FROM pg_roles WHERE rolname=session_user)
  OR EXISTS (SELECT FROM pg_roles WHERE rolname='aw_inventory_measure')
  OR EXISTS (SELECT FROM pg_hba_file_rules WHERE error IS NOT NULL)
+ -- pg_hba_file_rules lit le fichier sur disque : il doit être celui que le serveur a chargé.
+ OR EXISTS (SELECT FROM (SELECT DISTINCT file_name FROM pg_hba_file_rules) f
+   WHERE (pg_stat_file(f.file_name)).modification > pg_conf_load_time())
  OR NOT EXISTS (SELECT FROM pg_class JOIN pg_stat_all_tables ON relid=oid
    WHERE oid='aw_leparking.catalog_current'::regclass AND reltuples >= 0
    AND greatest(reltuples::bigint,n_live_tup) <= 850075)
@@ -99,7 +102,7 @@ Vérifier que les deux droits proviennent bien de PUBLIC avant la première appl
 ```bash
 (
 set -euo pipefail
-pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql "$@"' sh -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="${POSTGRES_PASSWORD:?mot de passe administrateur absent du conteneur}" exec psql "$@"' sh -Xw -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
 (( ${#pgadmin[@]} )) || exit 1
 "${pgadmin[@]}" <<'SQL'
 BEGIN;
@@ -121,7 +124,7 @@ Les droits portent sur les seules colonnes lues de neuf relations. Le serveur fi
 ```bash
 (
 set -euo pipefail
-pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql "$@"' sh -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="${POSTGRES_PASSWORD:?mot de passe administrateur absent du conteneur}" exec psql "$@"' sh -Xw -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
 (( ${#pgadmin[@]} )) || exit 1
 expiry=$("${pgadmin[@]}" -Atc "SELECT to_char((now() + interval '24 hours') AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') || ' UTC'")
 "${pgadmin[@]}" -v valid_until="$expiry" < scripts/ops/inventory-measure/role.sql
@@ -135,7 +138,7 @@ Générer dans le gestionnaire un secret aléatoire ASCII correspondant à `^[A-
 ```bash
 (
 set -euo pipefail
-pgadmin=(docker exec -it "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql "$@"' sh -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+pgadmin=(docker exec -it "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="${POSTGRES_PASSWORD:?mot de passe administrateur absent du conteneur}" exec psql "$@"' sh -Xw -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
 (( ${#pgadmin[@]} )) || exit 1
 "${pgadmin[@]}" -c "DO \$\$ BEGIN IF NOT (current_setting('log_statement') = 'none'
      AND current_setting('log_min_duration_statement') = '-1'
@@ -261,7 +264,7 @@ Retirer les ACL et le rôle. Une session ouverte ou une dépendance imprévue an
 ```bash
 (
 set -euo pipefail
-pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql "$@"' sh -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="${POSTGRES_PASSWORD:?mot de passe administrateur absent du conteneur}" exec psql "$@"' sh -Xw -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
 (( ${#pgadmin[@]} )) || exit 1
 role_oid=$("${pgadmin[@]}" -Atc "SELECT oid FROM pg_authid WHERE rolname='aw_inventory_measure'")
 "${pgadmin[@]}" < scripts/ops/inventory-measure/revoke.sql
@@ -283,7 +286,7 @@ Sur décision du propriétaire, après retrait du rôle et seulement pour restau
 ```bash
 (
 set -euo pipefail
-pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql "$@"' sh -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="${POSTGRES_PASSWORD:?mot de passe administrateur absent du conteneur}" exec psql "$@"' sh -Xw -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
 (( ${#pgadmin[@]} )) || exit 1
 "${pgadmin[@]}" <<'SQL'
 BEGIN;
