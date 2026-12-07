@@ -6,7 +6,7 @@
 
 - Dépendance intégrée sur la base `origin/main@c21a94fe` : [TASK-0210](TASK-0210-registration-cost-engine.md), PR 367 et 368. [ADR-0044](../../docs/decisions/ADR-0044-registration-cost-engine.md) couvre la mutation française. L’import exige une décision de périmètre et des preuves propres avant toute extension de `packages/fiscal-rules`.
 - Corridor : achat par un particulier, VP M1 déjà immatriculée en Allemagne, destination France métropolitaine. La qualification de neuf au sens de la TVA reste à examiner. Hors UE, DROM, usage professionnel, déménagement et mutation française relèvent d’autres parcours.
-- Propriétaire de l’intégration : pilote selon [TEAM.md](../../TEAM.md). Pilotage prévu Claude Opus 5.5, effort élevé. Développement lot 1 réalisé par GPT-6.2 Astra, Codex direct VPS, effort élevé. Lot 2 et synthèse ADR/cas réalisés par GPT-6.2 Astra, Codex direct VPS, effort élevé. Lots intégrés par Claude Opus 5.5. Revue indépendante prévue Gemini 4 Carbon, en lecture seule sur le SHA intégré. Effort réel de revue inconnu avant exécution. Aucun rôle de rédaction distinct mobilisé ici.
+- Propriétaire de l’intégration : pilote selon [TEAM.md](../../TEAM.md). Pilotage prévu Claude Opus 5.5, effort élevé. Développement lot 1 réalisé par GPT-6.2 Astra, Codex direct VPS, effort élevé. Lot 2 et synthèse ADR/cas réalisés par GPT-6.2 Astra, Codex direct VPS, effort élevé. Lots intégrés par Claude Opus 5.5. Revue 1 réalisée par Claude Opus 5.5, effort effectif non mesuré. Aucun rôle de rédaction distinct mobilisé ici.
 - Ressources du lot 1 : branche `docs/task-0219-import-de-fr-sources-lot1`, cette fiche et le [dossier TVA et formalités](../../docs/fiscal/import-de-fr/vat-and-formalities.md). Le lot 2 dispose de son checkout et de `docs/fiscal/import-de-fr/malus.md`. Aucun service, port ni budget chiffré requis. Réévaluer l’hypothèse après deux échecs identiques sans preuve nouvelle.
 
 ## Acceptation et vérification
@@ -33,3 +33,7 @@ Lot documentaire : contrôler les URL officielles avec `curl -sIL` ou lecture HT
 Dépôt documentaire, sans migration, télémétrie ni activation. Retour arrière par réversion du commit documentaire. Le pilote intègre les deux branches, rattache la validation de la révision complète au checkpoint et au pilote, puis sollicite la revue. L’acceptation de A reste ouverte.
 
 Contrôles du lot 1 le 07/12/2026 : chemins relatifs présents, contrôle des 35 URL consigné au dossier, `git diff --cached --check` et `pnpm secrets:check` réussis. Le premier lancement de secrets:check a signalé l’absence de dépendances dans le nouveau checkout. Installation depuis le lockfile avec `pnpm install --filter auto-world --frozen-lockfile --ignore-scripts`, puis nouvelle exécution. Le bilan ne porte que sur ces deux fichiers documentaires.
+
+## Revue 1 et corrections
+
+Claude Opus 5.5 a assuré le tour 1 en repli de Gemini 4 Carbon (quota Antigravity épuisé). Corrections depuis `0ed66306` par GPT-6.2 Astra, Codex direct VPS, effort élevé. L. 421-36 est versionné en 2026, 2027 et 2028. Le lot TVA distingue le CGI du CIBS à la livraison. Le cas WW isole ses postes inconnus. L’ADR porte D1–D3 et les abstentions. Cinq cas de 2027 et un rejeu rétroactif complètent les 17 cas du premier tour. L’étape A attend le verdict indépendant du tour 2 et l’acceptation du propriétaire.
