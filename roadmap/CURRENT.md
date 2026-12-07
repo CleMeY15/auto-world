@@ -3,7 +3,7 @@
 Leboncoin masqué le 3 décembre 2026. Le catalogue membre ouvre directement Le Parking. Pour réactiver Leboncoin, définir le drapeau d’environnement `LEBONCOIN_CATALOGUE_ENABLED=1` pour le web et le lecteur privé, puis redémarrer les deux services. Les données restent en base.
 
 
-7 décembre 2026 · [TASK-0221](tasks/TASK-0221-country-filter.md), filtre pays Le Parking qualifié sur fixtures, en revue dans la PR 396. [Preuves et passation](../docs/validation/TASK-0221.md).
+7 décembre 2026 · [TASK-0221](tasks/TASK-0221-country-filter.md), filtre pays Le Parking, corrections de la revue 1 dans la PR 396 (favoris, recherche enregistrée, facette de 40 pays et procédure de 008). [Preuves et passation](../docs/validation/TASK-0221.md).
 
 ## Reprise par l'équipe T3 — 2 décembre 2026
 
