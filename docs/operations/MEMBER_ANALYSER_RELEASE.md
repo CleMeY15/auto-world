@@ -2,6 +2,8 @@
 
 Le pilote intervient après revue indépendante, fusion par le propriétaire et réussite des contrôles du SHA intégré. Le frontal nginx existant vérifie la session pour chaque document et chunk via Django. La nouvelle gateway admet le document exact dans le catalogue privé. La CSP de Next accompagne la réponse et nginx ajoute le cache privé no-store.
 
+Le point de départ administratif est l’[intervention du pilote du 7 décembre, PR 400](https://github.com/CleMeY15/auto-world/blob/08a8556e42566870a813df9bc61de8283422fb8d/docs/operations/PRIVATE_CATALOG_RELEASE.md).
+
 1. Relever le SHA et le build actifs dans le statut et le manifeste sous /opt/aw-private-product. Le prédécesseur répété est `94232f0eb4cf6dc79ca388ff46bc957324816459`, build `sFLAI4IDM7xR8A8q4_50v`.
 2. Depuis un répertoire revu appartenant à root, parents compris, réunir les deux fichiers ci-dessous. Le script exige les empreintes des six entrées installées par la requalification de la PR 400, prend le verrou du publisher et affiche le chemin du backup. Conserver ce chemin.
 
