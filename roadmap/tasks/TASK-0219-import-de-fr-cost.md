@@ -2,11 +2,11 @@
 
 ## Brief / Definition of Ready
 
-**P1 · M2 · voie complète (règle fiscale). Étape A en cours, étape B `NOT_READY`.** Le particulier doit pouvoir distinguer le prix déjà payé au vendeur, les taxes françaises et les frais encore à engager, même lorsqu’un poste ne peut être chiffré.
+**P1 · M2 · voie complète (règle fiscale). Étape A proposée à la revue fiscale, étape B `NOT_READY`.** Le particulier doit pouvoir distinguer le prix déjà payé au vendeur, les taxes françaises et les frais encore à engager, même lorsqu’un poste ne peut être chiffré.
 
 - Dépendance intégrée sur la base `origin/main@c21a94fe` : [TASK-0210](TASK-0210-registration-cost-engine.md), PR 367 et 368. [ADR-0044](../../docs/decisions/ADR-0044-registration-cost-engine.md) couvre la mutation française. L’import exige une décision de périmètre et des preuves propres avant toute extension de `packages/fiscal-rules`.
 - Corridor : achat par un particulier, VP M1 déjà immatriculée en Allemagne, destination France métropolitaine. La qualification de neuf au sens de la TVA reste à examiner. Hors UE, DROM, usage professionnel, déménagement et mutation française relèvent d’autres parcours.
-- Propriétaire de l’intégration : pilote selon [TEAM.md](../../TEAM.md). Pilotage prévu Claude Opus 5.5, effort élevé. Développement lot 1 réalisé par GPT-6.2 Astra, Codex direct VPS, effort élevé. Exécution du lot 2 et du pilotage non observée depuis ce checkout. Revue indépendante prévue Gemini 4 Carbon, en lecture seule sur le SHA intégré. Effort réel de revue inconnu avant exécution. Aucun rôle de rédaction distinct mobilisé ici.
+- Propriétaire de l’intégration : pilote selon [TEAM.md](../../TEAM.md). Pilotage prévu Claude Opus 5.5, effort élevé. Développement lot 1 réalisé par GPT-6.2 Astra, Codex direct VPS, effort élevé. Lot 2 et synthèse ADR/cas réalisés par GPT-6.2 Astra, Codex direct VPS, effort élevé. Lots intégrés par Claude Opus 5.5. Revue indépendante prévue Gemini 4 Carbon, en lecture seule sur le SHA intégré. Effort réel de revue inconnu avant exécution. Aucun rôle de rédaction distinct mobilisé ici.
 - Ressources du lot 1 : branche `docs/task-0219-import-de-fr-sources-lot1`, cette fiche et le [dossier TVA et formalités](../../docs/fiscal/import-de-fr/vat-and-formalities.md). Le lot 2 dispose de son checkout et de `docs/fiscal/import-de-fr/malus.md`. Aucun service, port ni budget chiffré requis. Réévaluer l’hypothèse après deux échecs identiques sans preuve nouvelle.
 
 ## Acceptation et vérification
@@ -20,7 +20,7 @@
 
 ## Plan d’exécution
 
-1. Étape A : intégrer les deux lots documentaires. Le pilote rapproche les interfaces, instruit les divergences et fait établir l’ADR et les cas de référence. Le relecteur vérifie les sources sans écrire dans le checkout.
+1. Étape A : les deux lots sont intégrés. Relire le [lot malus](../../docs/fiscal/import-de-fr/malus.md), l’[ADR-0048 proposé](../../docs/decisions/ADR-0048-import-de-fr-cost.md), les [cas de référence](../../docs/fiscal/import-de-fr/reference-cases.md) et la [validation locale](../../docs/validation/TASK-0219.md). Le relecteur vérifie les sources sans écrire dans le checkout.
 2. Étape B : reste `NOT_READY` jusqu’à acceptation de A. Définir alors les entrées, la version des règles, les tests de référence, de dates limites, d’abstention et de non-régression de la mutation française.
 3. Vérifier les gates applicables de la [voie complète](../../docs/DEVELOPMENT_WORKFLOW.md) et de la [DoD](../../docs/DEFINITION_OF_DONE.md) sur la révision gelée. Toute surface utilisateur ultérieure devra satisfaire PRODUCT_UX.
 
