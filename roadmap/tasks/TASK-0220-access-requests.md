@@ -1,6 +1,6 @@
 # TASK-0220 — Demander et administrer un accès
 
-P1 · voie complète · en développement sur `feat/task-0220-access-requests`, base main 80258047. Dépend du socle TASK-0130 livré. PR 362 indépendante. Décision propriétaire du 7 décembre, [ADR-0049](../../docs/decisions/ADR-0049-access-requests.md). Frontière sensible identité, privilèges, notifications et effacement.
+P1 · voie complète · livrée pour revue indépendante sur `feat/task-0220-access-requests`, base main 80258047. Dépend du socle TASK-0130 livré. PR 362 indépendante. Décision propriétaire du 7 décembre, [ADR-0049](../../docs/decisions/ADR-0049-access-requests.md). Frontière sensible identité, privilèges, notifications et effacement.
 
 Développement dans un worktree unique par GPT-6.2 Astra, Codex direct VPS, xhigh. Le pilote porte l'intégration et attribue la revue indépendante prévue dans [TEAM.md](../../TEAM.md). Aucune sous-délégation. Coût inconnu. Après deux échecs identiques, changer d'hypothèse.
 
