@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -185,7 +185,9 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     const r = await snapshot();
     reconcile(r);
     assert.equal(r.counts.qualifiedSourceOffers,10002);
-    const cli = spawnSync(process.execPath,["scripts/useful-inventory-leparking.mjs"],{env:{...process.env,PGHOST:socket,PGPORT:"5432"},encoding:"utf8"});
+    const serviceFile = join(privateDir, "reader.conf");
+    writeFileSync(serviceFile, `[af_rust_export_reader]\nhost=${socket}\nport=5432\ndbname=autoworld\nuser=af_rust_export_reader\n`, { mode: 0o600 });
+    const cli = spawnSync(process.execPath,["scripts/useful-inventory-leparking.mjs"],{env:{...process.env,PGSERVICEFILE:serviceFile},encoding:"utf8"});
     assertPrivate(cli.stdout+cli.stderr);
     // CLI uses the actual transaction clock. The registry has a finite grant.
     const now = new Date().toISOString();
@@ -197,5 +199,12 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
       assert.equal(cli.stdout,"");
       assert.match(cli.stderr,/leparking_not_admitted/u);
     }
+    writeFileSync(serviceFile, `[af_rust_export_reader]\nhost=${socket}\ndbname=autoworld\nuser=${restrictedText}\n`);
+    const refused = spawnSync(process.execPath, ["scripts/useful-inventory-leparking.mjs"], {
+      env: { ...process.env, PGSERVICEFILE: serviceFile }, encoding: "utf8",
+    });
+    assert.equal(refused.status, 1);
+    assert.equal(refused.stdout, "");
+    assert.equal(refused.stderr.trim(), "unexpected_database_identity");
   });
 });

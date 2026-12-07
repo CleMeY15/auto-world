@@ -1,6 +1,6 @@
 # Mesure ponctuelle du stock utile Le Parking
 
-Le pilote peut lancer **une mesure** après revue de TASK-0204, depuis la racine du checkout revu. L’autorisation du propriétaire du 7 décembre 2026 porte sur les agrégats de `src_leparking_fr`. Utiliser le compte de lecture du catalogue `af_rust_export_reader` et la base `autoworld`. La connexion cible le loopback documenté dans [CATALOG_DATABASE](CATALOG_DATABASE.md). Le pilote doit disposer d’une entrée pgpass existante pour cet hôte, ce port, cette base et ce rôle dans le fichier privé indiqué ci-dessous (0600). Adapter uniquement le chemin si le fichier de ce lecteur est ailleurs. Ne copier aucun secret dans le checkout.
+Le pilote peut lancer **une mesure** après revue de TASK-0204, depuis la racine du checkout revu. L’autorisation du propriétaire du 7 décembre 2026 porte sur les agrégats de `src_leparking_fr`. Utiliser le compte de lecture du catalogue `af_rust_export_reader` et la base `autoworld`. La configuration privée de l’unité catalogue est fournie à la mesure par le même mécanisme systemd LoadCredential, sous la même identité Unix. Le pilote lance l’unité ponctuelle avec son habilitation d’exploitation. Python système lit le profil libpq nommé dans la limite du processus. Les identifiants de connexion restent hors du checkout. Le PostgreSQL de service écoute sur le loopback documenté dans [CATALOG_DATABASE](CATALOG_DATABASE.md).
 
 Préparer Node 22.23.2, pnpm 10.15.0 et le registre compilé, sans connexion SQL.
 
@@ -12,7 +12,12 @@ pnpm --filter @auto-world/source-registry... build
 Commande de mesure réelle, depuis ce même répertoire :
 
 ```sh
-PGHOST=127.0.0.1 PGPORT=32782 PGPASSFILE="$HOME/.config/aw-leparking/pgpass" node scripts/useful-inventory-leparking.mjs
+sudo systemd-run --quiet --pipe --wait --collect \
+  -p User=aw-private-catalog -p DynamicUser=yes -p ProtectSystem=strict -p ProtectHome=tmpfs \
+  -p "BindReadOnlyPaths=$PWD:/opt/aw-inventory-measure" -p WorkingDirectory=/opt/aw-inventory-measure \
+  -p LoadCredential=pg_service.conf:/etc/aw-private-web/catalog-readonly.conf \
+  -p 'Environment=PGSERVICEFILE=%d/pg_service.conf' -p IPAddressDeny=any -p IPAddressAllow=localhost \
+  /opt/aw-private-node/bin/node scripts/useful-inventory-leparking.mjs
 ```
 
 Le JSON agrégé arrive sur stdout après rollback. La durée et l’effectif lu figurent dans `durationMs` et `counts.inputRecords`. L’instant UTC à six décimales vient de PostgreSQL, et `registryRevision` du registre versionné. Un refus du registre empêche toute lecture du stock. Un échec rend un code non nul et aucun rapport partiel. Pour interrompre, utiliser Ctrl-C. Aucun service à redémarrer, aucune migration, aucun privilège à retirer. Pour retirer l’outil du checkout, révertir la PR.

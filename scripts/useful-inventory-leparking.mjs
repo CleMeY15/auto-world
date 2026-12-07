@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -223,17 +224,38 @@ export async function run(db) {
     return await measure(db, JSON.parse(await readFile(registryFile)));
   } finally { await db.query("ROLLBACK"); }
 }
+// The catalogue unit receives its libpq service file through systemd LoadCredential.
+// node-postgres does not parse that format. Parse only the fixed reader profile,
+// inside this process boundary; never forward parser/driver diagnostics to stdout.
+function connectionOptions() {
+  let host = process.env.PGHOST, port = process.env.PGPORT, password;
+  if (process.env.PGSERVICEFILE) {
+    const profile = JSON.parse(execFileSync("/usr/bin/python3", ["-I", "-c", `
+import configparser, json, os
+config = configparser.ConfigParser(interpolation=None)
+config.read(os.environ["PGSERVICEFILE"], encoding="utf-8")
+profile = config["af_rust_export_reader"]
+print(json.dumps({key: profile.get(key) for key in ("host", "port", "dbname", "user", "password", "passfile")}))
+`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 3000 }));
+    if (profile.user !== reader || profile.dbname !== "autoworld") throw Error("unexpected_database_identity");
+    ({ host, port, password } = profile);
+    if (!host?.startsWith("/") && !["127.0.0.1", "localhost", "::1"].includes(host)) throw Error("invalid_invocation");
+    if (profile.passfile) process.env.PGPASSFILE = profile.passfile;
+  }
+  if (!host || !port || process.argv.length !== 2) throw Error("invalid_invocation");
+  return { host, port: Number(port), database: "autoworld", user: reader, password,
+    application_name: "useful-inventory-leparking", connectionTimeoutMillis: 3000 };
+}
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const db = new Client({ host: process.env.PGHOST, port: Number(process.env.PGPORT), database: "autoworld", user: reader,
-    application_name: "useful-inventory-leparking", connectionTimeoutMillis: 3000 });
-  db.on("error", () => {}); // The next query fails; never print driver diagnostics or individual values.
+  let db;
   try {
-    if (process.argv.length !== 2 || !process.env.PGHOST || !process.env.PGPORT) throw Error("invalid_invocation");
+    db = new Client(connectionOptions());
+    db.on("error", () => {}); // The next query fails without exposing driver diagnostics.
     await db.connect();
     console.log(JSON.stringify(await run(db)));
   } catch (error) {
     const known = ["invalid_invocation", "unsafe_transaction", "unexpected_database_identity", "leparking_not_admitted"];
     console.error(known.includes(error.message) ? error.message : "leparking_measure_failed");
     process.exitCode = 1;
-  } finally { await db.end(); }
+  } finally { await db?.end(); }
 }
