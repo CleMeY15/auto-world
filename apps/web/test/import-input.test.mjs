@@ -55,3 +55,64 @@ test("un département incompatible avec la région ne qualifie pas le quitus", (
   assert.equal(importFacts(draft, {}, today).department, undefined);
   assert.equal(fieldError("department", { homeRegion:"COR", department:"2B" }), undefined);
 });
+
+test("les montants acceptent les groupes de trois chiffres et une virgule décimale", () => {
+  for (const space of [" ", "\u00a0", "\u202f"]) {
+    assert.equal(cents("15" + space + "000"), 1500000);
+    assert.equal(cents("15" + space + "000,50"), 1500050);
+  }
+  for (const invalid of ["15 00", "1 00 000", "15000, 50"]) assert.equal(cents(invalid), undefined);
+});
+
+test("une délivrance future doit être déclarée comme prévue", () => {
+  const title = {titleDate:"2027-01-02",titleTiming:"actual"};
+  assert.match(fieldError("titleDate", title, today), /future/u);
+  assert.equal(fieldError("titleDate", {...title,titleTiming:"planned"}, today), undefined);
+});
+
+test("dossiers DEFR du premier titre français depuis la saisie", async () => {
+  const { estimateImportDeFr } = await import("@auto-world/fiscal-rules");
+  const dec = "2026-12-02";
+  const first = date => ({firstRegistration:date, firstService:date});
+  const common = {
+    ...first("2025-12-02"), corridor:"de-fr-private-m1", delivery:dec, transfer:dec, titleDate:dec,
+    application:dec, shipment:dec, quitusRequest:dec, title:"permanent", titleTiming:"actual", ww:"absent",
+    homeRegion:"ARA", department:"69", deliveryKm:"25000", seller:"private", vatVehicle:"yes", euCirculation:"yes",
+    foreignVatToCorrect:"no", vinMatches:"yes", conformity:"provided", exportPlate:"no", reception:"eu-complete",
+    cycle:"wltp", co2Gkm:"102", massKg:"1499", energy:"essence", powerCv:"5", accessible:"no",
+    disabilityExempt:"no", dependentChildren:"0",
+  };
+  const heavy = {co2Gkm:"113", massKg:"1609"};
+  const south = {homeRegion:"PAC", department:"06"};
+  const invoice = {seller:"professional-normal", netEuroCents:"15 000"};
+  const jan = "2027-01-02";
+  const next = {...first("2026-01-02"), titleTiming:"planned", titleDate:jan, delivery:jan, shipment:jan,
+    qualifiedTitleKm:"25000", co2Gkm:"110", massKg:"1509"};
+  // Oracles de docs/fiscal/import-de-fr/reference-cases.md, en centimes.
+  for (const [id, overrides, vat, co2, mass, subtotal] of [
+    ["01",{},0,0,0,22876], ["02",{seller:"professional-margin"},0,0,0,22876],
+    ["03",{...south,seller:"professional-normal"},0,0,0,31376],
+    ["04",{...invoice,...first("2026-10-02")},300000,0,0,322876], ["05",{deliveryKm:"6000"},null,0,0,22876],
+    ["06",first("2026-06-02"),null,0,0,22876], ["07",heavy,0,4400,8800,36076],
+    ["08",{...first("2020-01-01"),cycle:"nedc",co2Gkm:"110",ctReport:"2026-10-01",ctRetestRequired:"no"},0,2600,0,25476],
+    ["09",{reception:"non-eu",presentation:dec,conformity:"rti-general"},0,352000,0,383566],
+    ["10",{...first("2026-01-02"),co2Gkm:"192",massKg:"1509"},0,7040000,0,7062876], ["11",{...south,energy:"EL"},0,0,0,31376],
+    ["12",{...heavy,dependentChildren:"3",seats:"5",familyIntervalEligible:"yes"},0,4400,8800,36076],
+    ["13",{cycle:"",co2Gkm:"113"},0,null,0,22876], ["14",{...first("2025-12-31"),co2Gkm:"110"},0,0,0,22876],
+    ["15",{...first("2026-01-01"),co2Gkm:"110"},0,8800,0,31676], ["16",{ww:"issued-taxable",wwDate:"2026-12-01"},0,0,0,23976],
+    ["17",{title:"ordinary-cpi-identical-final",cpiRegion:"ARA",shipment:"2026-12-06"},0,0,0,22876],
+    ["18",next,0,8700,8700], ["19",{...next,...invoice,...first("2026-07-02"),co2Gkm:"102",massKg:"1499"},300000,0,0],
+    ["20",{...next,...first("2027-01-01"),titleDate:"2027-02-01",shipment:"2027-02-01",co2Gkm:"105",qualifiedTitleKm:"1000"},null,9700,9700],
+    ["24",{...next,...invoice,deliveryKm:"6000",co2Gkm:"102",massKg:"1499"},300000,0,0],
+  ]) {
+    const estimate = estimateImportDeFr(importFacts({...common,...overrides}, {}, today), today);
+    for (const [key, expected] of Object.entries({vat,co2,mass})) {
+      const post = estimate.posts[key];
+      assert.equal(post.status, expected === null ? "not-calculated" : "calculated", id + "/" + key);
+      if (expected !== null) assert.equal(post.cents, expected, id + "/" + key);
+    }
+    if (subtotal !== undefined) assert.equal(estimate.subtotalCents, subtotal, id);
+    assert.equal(estimate.totalAdditionalCents, undefined, id);
+    if (id === "12") assert.equal(estimate.familyRefund.cents, 13200);
+  }
+});

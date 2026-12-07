@@ -83,25 +83,39 @@
   .import-source-date { font-size: 9pt; }
 }
 
-.import-estimator { border-top: 1px solid var(--aw-color-border); }
+.import-estimator { max-inline-size: 60rem; border-top: 1px solid var(--aw-color-border); }
 .import-entry > summary { padding-block: 1.15rem; }
-.import-entry h2 { display: inline; }
+.import-estimator > h2 { margin-block: 1.25rem 0; }
+.import-arrival:empty { margin: 0; }
 .import-entry > p, .import-sharing { max-inline-size: 64ch; }
 .import-entry form { max-inline-size: 60rem; margin-block: 1.25rem; }
 .import-entry form details { border-top: 1px solid var(--aw-color-border); }
 .import-entry form details[open] > summary { margin-bottom: .5rem; }
-.import-entry [aria-invalid=true] { border-color: currentColor; border-style: dashed; }
+.import-entry form :is(input, select)[aria-invalid=true] { border-color: var(--aw-color-danger); border-style: dashed; }
+.import-entry .import-error { display: block; color: var(--aw-color-danger); }
 .import-entry :is(button,input,select):focus-visible { outline: 3px solid var(--aw-color-focus); outline-offset: 3px; }
 .import-entry button { min-block-size: var(--aw-size-touch); }
 .import-estimator section, .import-sharing { margin-bottom: 1.5rem; }
 .import-estimator h4 { margin-block: 1.5rem .5rem; }
 .import-sharing label { display: block; margin-top: .75rem; }
-@media print { .import-entry { display: none; } .import-estimator { border: 0; } }
+
 @media (scripting: none) { .import-estimator { display: none; } }
-.import-estimator section { max-inline-size: 55rem; }
+.import-estimator details > summary > span { vertical-align: top; }
+.import-version { color: var(--aw-color-text-muted); font-size: var(--aw-font-size-small); }
+.import-sharing button { margin-block: .5rem; }
 .import-estimator h3 { font-size: var(--aw-font-size-title); }
 .import-estimator h4 { border: 0; font-size: 1.05rem; }
 @media print {
+  .import-entry, .import-estimator > h2, .import-arrival, .import-version > summary { display: none; }
+  .import-estimator { max-inline-size: none; border: 0; }
+  .import-estimator h3 { font-size: 14pt; break-after: avoid; }
+  .import-estimator h4 { font-size: 11pt; break-after: avoid; }
+  .import-estimator section > div > strong { font-size: 13pt; }
+  .import-version::details-content { content-visibility: visible; }
+  .import-publication { font-size: 8pt; color: #333; }
   .import-estimator section { background: white; color: black; border: 0; padding: 0; }
+  .import-estimator section details details:not([open]) { display: none; }
+  .import-estimator section summary { list-style: none; break-after: avoid; }
+  .import-estimator section summary::-webkit-details-marker { display: none; }
   .import-estimator summary { min-block-size: 0; padding-block: 2mm; }
 }

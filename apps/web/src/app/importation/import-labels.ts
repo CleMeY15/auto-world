@@ -1,5 +1,5 @@
 import { regions, type ImportPostKey } from "@auto-world/fiscal-rules";
-import { energies } from "../carte-grise/registration-input.ts";
+import { energies, formatCivilDate } from "../carte-grise/registration-input.ts";
 
 const yesNo = { yes: "Oui", no: "Non" };
 const certificate = "Certificat allemand ou certificat de conformité européen (COC).";
@@ -9,7 +9,7 @@ const qty = "integer";
 const date = "date";
 
 export const fields = {
-  corridor: ["Votre achat", "Vous achetez comme particulier domicilié en métropole et retirez vous-même la voiture en Allemagne. Vérifiez la catégorie M1 en J et les titres antérieurs : première immatriculation permanente en France, hors déménagement ou transformation.", {
+  corridor: ["Votre achat", "Vous achetez comme particulier domicilié en métropole et retirez vous-même la voiture en Allemagne. La rubrique J du certificat doit indiquer M1 (voiture destinée au transport de personnes). Il s’agit de sa première immatriculation permanente en France, hors déménagement ou transformation.", {
     "de-fr-private-m1": "Mon achat correspond", excluded: "Autre situation (y compris réimportation)",
   }],
   seller: ["Vendeur en Allemagne", sale, { private: "Particulier", "professional-normal": "Professionnel au régime normal", "professional-margin": "Professionnel avec TVA sur marge" }],
@@ -25,7 +25,7 @@ export const fields = {
   department: ["Département du domicile", "Numéro du département métropolitain, par exemple 06 ou 2A.", "department"],
   firstService: ["Première mise en service", "Facture initiale ou pièce attestant la mise en circulation pour la TVA.", date],
   transfer: ["Date de cession", sale, date],
-  pricePaidEuroCents: ["Prix payé au vendeur (€)", "Montant effectivement réglé en euros, centimes compris.", "money"],
+  pricePaidEuroCents: ["Prix payé au vendeur (€)", "Montant en euros figurant sur la preuve de paiement.", "money"],
   netEuroCents: ["Prix hors taxe (€)", "Base simple en euros sur la facture, hors TVA étrangère.", "money"],
   foreignVatToCorrect: ["TVA étrangère à rectifier", "Vérifiez les mentions de taxe sur la facture.", yesNo],
   euCirculation: ["Circulation ordinaire dans l’Union européenne", "Vérifiez le statut douanier sur les pièces de vente et de circulation.", yesNo],
@@ -72,14 +72,66 @@ export const groups = [
 export const postNames = {
   vat: "TVA française", customs: "Droits de douane", quitus: "Quitus fiscal", conformity: "Conformité",
   ct: "Contrôle technique", exportDecision: "Attribution des plaques export", plates: "Fabrication des plaques",
-  transport: "Transport", ancillary: "Frais annexes", Y1: "Taxe régionale (Y1)", Y2: "Taxe de transport (Y2)",
-  Y4: "Taxe fixe (Y4)", Y5: "Envoi du titre (Y5)", wwY1: "Taxe régionale du WW", wwY4: "Taxe fixe du WW",
+  transport: "Transport", ancillary: "Frais annexes", Y1: "Taxe régionale", Y2: "Taxe de transport",
+  Y4: "Taxe fixe", Y5: "Envoi du titre", wwY1: "Taxe régionale du WW", wwY4: "Taxe fixe du WW",
   wwY5: "Envoi du WW", co2: "Malus CO₂", mass: "Malus sur la masse",
 } satisfies Record<ImportPostKey, string>;
 
 export const reasons: Record<string, string> = {
+  "Absence de débours confirmée sur pièce.": "Votre justificatif confirme que vous n’avez rien à payer pour ce poste.",
+  "Ancienne rédaction hybride de ce millésime à vérifier.": "Faites confirmer le barème applicable à cette motorisation hybride pour l’année de première immatriculation.",
+  "Anniversaire bissextile du véhicule à qualifier.": "La première mise en service date d’un 29 février. Faites confirmer l’âge retenu à la cession.",
+  "Arrondi de la masse après abattement à qualifier.": "Faites confirmer la masse retenue après abattement et son arrondi.",
+  "Arrondi de l’assiette E85 décisif à établir.": "Faites confirmer l’arrondi après l’abattement pour le superéthanol.",
+  "Aucun WW.": "Vous n’avez pas demandé de certificat provisoire WW.",
+  "Aucune plaque export demandée.": "Vous n’avez pas demandé de plaque export.",
+  "Canal de dépôt à établir ou tarif du courriel inconnu.": "Vérifiez auprès des impôts comment déposer votre demande de quitus dans votre département et si des frais s’appliquent.",
+  "Canal et tarif historiques non établis.": "Vérifiez auprès des impôts la procédure et le tarif à la date de la demande.",
+  "Catégories hybrides concurrentes : vérifier la réception.": "Vérifiez la catégorie hybride sur le document d’homologation.",
+  "Cellule NEDC historique absente du dossier.": "Faites confirmer le tarif correspondant aux émissions selon le cycle NEDC pour l’année de première immatriculation.",
+  "Conditions familiales non remplies.": "Le nombre d’enfants, le nombre de places ou le délai déclaré ne permet pas de demander ce remboursement.",
+  "Confirmer le corridor de l’opération.": "Indiquez si votre achat correspond à la situation décrite en début de formulaire.",
+  "Convention de fin de mois décisive pour la tranche de décote.": "Faites confirmer la tranche de réduction applicable à la date anniversaire en fin de mois.",
+  "Date inconnue.": "Vérifiez les dates de première immatriculation et de délivrance du titre français.",
+  "Dates d’immatriculation et de délivrance à établir.": "Vérifiez la première immatriculation sur le certificat allemand et la date du titre français.",
+  "Dates incompatibles avec la réception WLTP présentée.": "Vérifiez le cycle de mesure des émissions et les dates figurant sur les certificats.",
+  "Décision export ou version tarifaire à établir.": "Vérifiez la date d’attribution et le tarif auprès du service allemand qui délivre les plaques export.",
+  "Faire rectifier la TVA étrangère avant liquidation.": "Demandez au vendeur de rectifier la TVA étrangère sur la facture.",
+  "Liquider les deux taxes avant et après abattements familiaux.": "Vérifiez les montants des deux malus, avant et après la réduction pour enfants à charge.",
+  "Mise en service postérieure à la livraison : vérifier les pièces.": "La mise en service indiquée suit la livraison. Vérifiez les deux dates sur vos pièces.",
+  "Obtenir la facture simple hors taxe en euros et rectifier une TVA étrangère ou une mention de marge.": "Demandez au vendeur une facture précisant le montant hors taxe en euros et le régime de TVA.",
+  "Obtenir la masse en service G.": "Relevez la masse en service à la rubrique G du certificat.",
+  "Obtenir la qualification hybride et l’autonomie urbaine homologuée.": "Vérifiez le type d’hybride et l’autonomie électrique urbaine sur le certificat de conformité.",
+  "Obtenir le P.6 français ou les émissions homologuées.": "Vérifiez la puissance fiscale française ou les émissions homologuées sur le certificat.",
+  "Obtenir le kilométrage cumulé qualifié à la délivrance et un âge positif.": "Vérifiez le kilométrage total à la délivrance du titre et la date de première immatriculation.",
+  "Obtenir un devis daté en euros ou confirmer l’absence de frais.": "Demandez un devis daté en euros ou vérifiez si vos pièces confirment l’absence de frais.",
+  "Obtenir voie de conformité, annexe et date de présentation.": "Vérifiez la procédure de conformité et, en cas de réception individuelle, l’annexe applicable et la date de présentation.",
+  "Opération exclue du corridor Allemagne–France.": "Cette opération ne correspond pas à un premier titre français après un achat en Allemagne.",
+  "Ordre des arrondis décisif au plafond commun.": "Faites confirmer le montant au plafond commun des deux malus. Il dépend de l’ordre des arrondis.",
+  "Plafond masse à établir avec le barème CO₂ WLTP ou CV.": "Vérifiez le barème du malus CO₂ pour déterminer le plafond applicable au malus sur la masse.",
+  "Première date du tarif AVDT inconnue.": "Vérifiez le tarif de l’attestation de vérification des données techniques à la date de présentation.",
+  "Puissance électrique de propulsion à établir.": "Relevez la puissance électrique de propulsion sur le certificat de conformité.",
+  "Qualifier la première modification et l’origine du zéro pour cette taxe.": "Vérifiez la première transformation du véhicule et le motif d’une éventuelle exonération antérieure.",
+  "Qualifier la séquence de titres et la délivrance.": "Vérifiez le type de certificat français et sa date de délivrance.",
+  "Qualifier la séquence des titres permanents.": "Vérifiez si le véhicule a déjà eu un titre français définitif.",
+  "Rapprocher le VIN des pièces techniques.": "Vérifiez que le numéro de série est identique sur le certificat et les pièces techniques.",
+  "Réimportation après un titre français, hors corridor d’achat.": "Le véhicule a déjà eu un titre français avant sa réimportation.",
+  "Source à revérifier après douze mois.": "Faites confirmer le tarif actuel auprès de l’administration.",
+  "Titre français ultérieur, hors corridor d’achat.": "Le véhicule a déjà eu un titre français définitif.",
+  "Titre ultérieur hors corridor d’achat.": "Le véhicule a déjà eu un titre français définitif.",
+  "Version de liquidation antérieure non couverte.": "Faites confirmer le barème en vigueur à la date du titre.",
+  "Vérifier enfants, sièges et délai du foyer.": "Vérifiez le nombre d’enfants à charge, le nombre de places et la date du précédent remboursement.",
+  "Vérifier la pièce de conformité au dépôt.": "Vérifiez que le justificatif de conformité correspond au véhicule à la date du dépôt.",
+  "Vérifier le compteur, la borne d’âge et le quantième des six mois.": "Vérifiez le kilométrage à la livraison et la date exacte des six mois de mise en service.",
+  "Énergie homologuée nécessaire.": "Relevez la source d’énergie à la rubrique P.3 du certificat.",
+  "Établir la circulation intracommunautaire ordinaire.": "Vérifiez le statut douanier du véhicule sur les documents de vente et de circulation.",
+  "Établir la livraison, le régime du vendeur, le trajet UE, le transport et la qualification du véhicule.": "Vérifiez la date de livraison, le régime de TVA du vendeur, les conditions de transport et les caractéristiques du véhicule.",
+  "Établir la réception et le cycle homologué.": "Relevez l’homologation et le cycle de mesure des émissions sur le certificat de conformité.",
+  "Établir le droit personnel ou l’accessibilité.": "Vérifiez votre justificatif d’exonération et la mention d’accessibilité du véhicule.",
+  "Établir le titre français antérieur.": "Vérifiez si un titre français a déjà été délivré.",
+  "Établir l’âge au moment de la cession.": "Vérifiez la date de première mise en service et la date de cession.",
   "scope-unknown": "Confirmez votre situation.",
-  "scope-excluded": "Utilisez le simulateur officiel pour cette démarche.",
+  "scope-excluded": "Cette estimation couvre le premier titre français d’une voiture particulière achetée en Allemagne et retirée par l’acheteur. Une voiture déjà immatriculée en France, un déménagement ou une transformation relèvent d’une autre démarche.",
   "event-unknown": "Indiquez le titre taxable, le type de date et la date de délivrance correspondante.",
   "region-unknown": "Indiquez la région compétente pour le titre taxable.",
   "power-unknown": "Indiquez la puissance fiscale P.6 en CV, avec un entier positif.",
@@ -92,29 +144,37 @@ export const reasons: Record<string, string> = {
   "shipment-transition": "Le tarif peut changer entre la délivrance et l’envoi. Vérifiez la redevance sur le simulateur officiel.",
   "shipment-before-issue": "La date d’envoi précède la date de délivrance.",
   "shipment-date-unknown": "Indiquez la date d’envoi ou la date de délivrance du titre taxable.",
+  "Y1/Y5 du WW non établis (D3), ou séquence inconnue.": "Vérifiez sur le certificat provisoire WW la taxe régionale et les frais d’envoi.",
+  "VP M1 hors champ de Y2.": "La taxe de transport ne s’applique pas à cette voiture particulière.",
+  "Montant non représentable en centimes.": "Vérifiez le montant sur votre justificatif.",
+  "Montant avant arrondi hors plage entière sûre.": "Vérifiez le montant avant arrondi sur votre justificatif.",
+  "Arrondi de TVA infracentime non documenté dans le dossier.": "Faites confirmer le montant de TVA arrondi sur la facture.",
   "stale-source": "La source doit être vérifiée de nouveau avant de chiffrer ce poste.",
 };
 export const copy = {
+  futureTitle: "Une date constatée ne peut pas être future. Choisissez « Prévue » ou corrigez la date.",
+  copyLink: "Copier le lien",
+  copied: "Lien copié.",
+  copyManually: "Sélectionnez le lien pour le copier manuellement.",
+  publication: "Date et version du calcul",
   simulator: "Vérifier sur le simulateur officiel",
   refundNote: "Le remboursement se demande après paiement et ne réduit pas la somme à avancer.",
   family: "Remboursement familial éventuel",
   afterTitle: "Après l’immatriculation",
-  outsidePosts: "Postes hors périmètre",
   excluded: "Postes hors du sous-total",
   included: "Postes inclus dans le sous-total",
   partial: "Estimation partielle. Seuls les montants calculés entrent dans le sous-total.",
   notProvided: "Non renseigné",
   noneCalculated: "Aucun poste calculé",
   subtotal: "Sous-total des postes connus",
-  outsidePurchase: "Opération hors périmètre de l’achat Allemagne–France.",
   unknown: "Non calculé",
   askEstimate: "Non calculé · Estimation à demander",
   outOfScope: "Hors périmètre",
   estimate: "Votre estimation",
   shareLink: "Lien à copier",
-  shareButton: "Partager par lien",
+  openForm: "Renseigner mon achat",
   quoteScope: "Devis limité à ce poste.",
-  invalidQuote: "Renseignez la date et le montant en euros, centimes compris.",
+  invalidQuote: "Renseignez la date du devis et son montant en euros.",
   quoteDate: "Date sur le devis",
   quoteAmount: "Montant du devis (€)",
   noExpense: "Absence de frais confirmée sur pièce",
@@ -122,7 +182,6 @@ export const copy = {
   getQuote: "Devis à obtenir",
   expenses: "Devis et frais annexes",
   shared: "Caractéristiques partagées chargées. Complétez votre situation avant le calcul.",
-  outside: "Opération hors périmètre.",
   invalid: "Vérifiez le champ signalé.",
   calculate: "Calculer les frais",
   choose: "Choisir…",
@@ -144,6 +203,25 @@ const formulaTerms: Record<string, string> = {
   electric: "motorisation électrique ou hydrogène", massEnergy: "motorisation exonérée",
   massEnergyOld: "motorisation exonérée",
 };
+const euro = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+export const money = (cents: number) => euro.format(cents / 100);
+export const importDate = (date: string) => formatCivilDate(date).replace(/^1 /u, "1er ");
+
 export function formulaLabel(formula: string) {
-  return formula.replace(/\b[A-Za-z]+(?:-[A-Za-z]+)?\b/gu, term => formulaTerms[term] ?? term);
+  return formula
+    .replace(/(\d+(?:,\d+)?) €/gu, (_, value: string) => euro.format(Number(value.replace(",", "."))))
+    .replace(/(\d+) centimes/gu, (_, value: string) => money(Number(value)))
+    .replace(/\b[A-Za-z]+(?:-[A-Za-z]+)?\b/gu, term => formulaTerms[term] ?? term)
+    .replace(/(\d+)\.(\d+)/gu, "$1,$2");
+}
+
+export function reasonLabel(reason: string, post: string) {
+  const missing = /^Version absente pour \S+ au (\d{4}-\d{2}-\d{2})$/u.exec(reason);
+  if (missing) return post + " · Vérifiez le tarif applicable le " + importDate(missing[1]!) + " auprès du service compétent.";
+  return reasons[reason] ?? "Vérifiez les justificatifs de ce poste auprès du service compétent.";
+}
+
+export function articleLabel(article: string) {
+  return article.replace("DGFiP", "Direction générale des finances publiques")
+    .replace("GebOSt", "Barème allemand des frais d’immatriculation");
 }

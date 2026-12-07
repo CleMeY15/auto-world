@@ -1,5 +1,6 @@
 import { importPublication, isCivilDate, type Expense, type ImportFact, type ImportFacts, type Quote } from "@auto-world/fiscal-rules";
-import { fields, postNames, type Field } from "./import-labels.ts";
+import { parisToday } from "../carte-grise/registration-input.ts";
+import { copy, fields, postNames, type Field } from "./import-labels.ts";
 
 export type Inputs = Partial<Record<Field, string>>;
 export const expenses = ["ct", "plates", "transport", "ancillary"] as const;
@@ -8,6 +9,7 @@ export type ExpenseInput = { status?: string; amount?: string; date?: string };
 export type Expenses = Partial<Record<ExpenseName, ExpenseInput>>;
 
 export function cents(raw: string) {
+  if (/^\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,2}(?:[.,]\d{1,2})?$/u.test(raw)) raw = raw.replace(/[ \u00a0\u202f]/gu, "");
   if (!/^\d{1,9}(?:[.,]\d{1,2})?$/u.test(raw)) return undefined;
   const [whole, fraction = ""] = raw.replace(",", ".").split(".");
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
@@ -39,13 +41,14 @@ const departmentsByRegion: Record<string, readonly string[]> = {
   PDL: "44 49 53 72 85".split(" "),
 };
 
-export function fieldError(key: Field, input: Inputs) {
+export function fieldError(key: Field, input: Inputs, today?: string) {
   const raw = input[key];
   if (!raw) return;
   const format = fields[key][2];
   if (typeof format === "object") return Object.hasOwn(format, raw) ? undefined : "Choisissez une valeur dans la liste.";
   if (format === "date") {
     if (!isCivilDate(raw)) return "Indiquez une date civile valide.";
+    if (key === "titleDate" && input.titleTiming === "actual" && raw > (today ?? parisToday(new Date()))) return copy.futureTitle;
     if (key === "delivery" && input.firstService && raw < input.firstService) return "La livraison précède la mise en service.";
     if (key === "titleDate" && input.firstRegistration && raw < input.firstRegistration) return "La délivrance précède la première immatriculation.";
     if (key === "shipment" && input.titleDate && raw < input.titleDate) return "L’envoi précède la délivrance.";
@@ -57,7 +60,7 @@ export function fieldError(key: Field, input: Inputs) {
     if (input.homeRegion && Object.hasOwn(departmentsByRegion, input.homeRegion) && !departmentsByRegion[input.homeRegion]!.includes(raw)) return "Le département et la région du domicile doivent correspondre.";
     return;
   }
-  if (numeric(key, raw) === undefined) return format === "money" ? "Indiquez un montant en euros avec deux décimales au maximum." : "Vérifiez la valeur et l’unité indiquée.";
+  if (numeric(key, raw) === undefined) return format === "money" ? "Indiquez un montant en euros avec deux décimales au maximum." : format === "positive" ? "Indiquez un entier positif." : "Vérifiez la valeur et l’unité indiquée.";
 }
 
 export function visible(key: Field, input: Inputs) {
@@ -83,7 +86,7 @@ export function importFacts(input: Inputs, costs: Expenses, today: string): Impo
     return value === undefined ? undefined : { value, evidence, observedOn };
   }
   function raw(key: Field) {
-    return visible(key, input) && !fieldError(key, input) ? input[key] || undefined : undefined;
+    return visible(key, input) && !fieldError(key, input, today) ? input[key] || undefined : undefined;
   }
   function option<K extends Field>(key: K) {
     // raw() vérifie l’appartenance à la liste fermée de ce champ.

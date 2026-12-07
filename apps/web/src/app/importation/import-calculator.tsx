@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { estimateImportDeFr, isCivilDate, type ImportEstimate } from "@auto-world/fiscal-rules";
-import { formatCivilDate, parisToday } from "../carte-grise/registration-input";
+import { parisToday } from "../carte-grise/registration-input";
 import styles from "../carte-grise/registration.module.css";
 import { cents, expenses, fieldError, importFacts, linkPrefix, readFragment, shareFragment, visible, type ExpenseInput, type Expenses, type Inputs } from "./import-input";
-import { copy, fields, groups, postNames, type Field } from "./import-labels";
-import { ImportResult, money } from "./import-result";
+import { copy, fields, groups, importDate, money, postNames, type Field } from "./import-labels";
+import { ImportResult } from "./import-result";
 
 function subscribe(callback: () => void) {
   for (const event of ["hashchange","online","offline"]) window.addEventListener(event, callback);
@@ -22,19 +22,51 @@ export function OfficialStepsLink() {
 
 export function ImportCalculator() {
   const hash = useSyncExternalStore(subscribe, () => location.hash.startsWith(linkPrefix) ? location.hash : "", () => "");
-  return <Calculator key={hash} hash={hash} />;
+  const [arrival, setArrival] = useState({ seen: "", link: "", sequence: 0 });
+  if (arrival.seen !== hash) {
+    setArrival(hash ? { seen: hash, link: hash, sequence: arrival.sequence + 1 } : { ...arrival, seen: "" });
+  }
+  return <section className="import-estimator">
+    <h2 id="import-calculator-title">{copy.heading}</h2>
+    <p role="status" className="import-arrival">{hash && (readFragment(hash) ? copy.shared : copy.invalidLink)}</p>
+    <Calculator key={arrival.sequence} hash={arrival.link} />
+  </section>;
+}
+
+function ShareLink({ input }: { input: Inputs }) {
+  const [feedback, setFeedback] = useState({ message: "", fallback: "" });
+  async function copyLink() {
+    const link = location.origin + location.pathname + shareFragment(input);
+    try {
+      await navigator.clipboard.writeText(link);
+      setFeedback({ message: copy.copied, fallback: "" });
+    } catch {
+      setFeedback({ message: copy.copyManually, fallback: link });
+    }
+  }
+  return <div className="import-sharing">
+    <p>{copy.sharing}</p>
+    <button type="button" className={styles.secondary} onClick={copyLink}>{copy.copyLink}</button>
+    <p role="status">{feedback.message}</p>
+    {feedback.fallback && <label className={styles.field}>{copy.shareLink}
+      <input value={feedback.fallback} readOnly onFocus={event => event.target.select()} />
+    </label>}
+  </div>;
 }
 
 function Calculator({ hash }: { hash: string }) {
+  useEffect(() => {
+    if (hash) document.getElementById("import-calculator-title")?.scrollIntoView({ block: "start" });
+  }, [hash]);
   const [shared] = useState(() => readFragment(hash));
   const [input, setInput] = useState<Inputs>(shared ?? {});
   const [costs, setCosts] = useState<Expenses>({});
   const [result, setResult] = useState<ImportEstimate>();
-  const [share, setShare] = useState("");
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [message, setMessage] = useState("");
   const online = useSyncExternalStore(subscribe, () => navigator.onLine, () => true);
 
-  function clearResult() { setResult(undefined); setShare(""); setMessage(""); }
+  function clearResult() { setResult(undefined); setMessage(""); }
   function update(key: Field, value: string) {
     setInput(previous => ({ ...previous, ...(key === "titleDate" ? { qualifiedTitleKm: "" } : {}), [key]: value }));
     clearResult();
@@ -43,20 +75,23 @@ function Calculator({ hash }: { hash: string }) {
     if (!visible(key, input)) return null;
     const [label, hint, format] = fields[key];
     const id = "import-" + key;
-    const error = fieldError(key, input);
-    const props = { id, value: input[key] ?? "", "aria-invalid": !!error, "aria-describedby": id + "-help" };
+    const problem = fieldError(key, input);
+    const error = checked[id] && problem;
+    const props = { id, "data-invalid": !!problem, value: input[key] ?? "", "aria-invalid": !!error, "aria-describedby": id + "-help" };
     return <div key={id} className={styles.field}>
       <label htmlFor={id}>{label}</label>
       {typeof format === "object" ? <select {...props} onChange={e => update(key, e.target.value)}>
         <option value="">{copy.choose}</option>{Object.entries(format).map(([v, text]) => <option key={v} value={v}>{text}</option>)}
       </select> : <input {...props} type={format === "date" ? "date" : "text"} inputMode={format === "date" || format === "department" ? undefined : ["money","decimal","positiveDecimal"].includes(format) ? "decimal" : "numeric"} onChange={e => update(key, e.target.value)} />}
-      <p id={id + "-help"}>{format === "date" && isCivilDate(input[key]) && <><time dateTime={input[key]}>{formatCivilDate(input[key]!)}</time> · </>}{hint} {error && <strong>{error}</strong>}</p>
+      <p id={id + "-help"}>{format === "date" && isCivilDate(input[key]) && <><time dateTime={input[key]}>{importDate(input[key]!)}</time> · </>}{hint} {error && <strong className="import-error">{error}</strong>}</p>
     </div>;
   }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const invalid = e.currentTarget.querySelector<HTMLElement>('[aria-invalid="true"]');
+    const problems = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-invalid=true]'));
+    const invalid = problems[0];
     if (invalid) {
+      setChecked(Object.fromEntries(problems.map(el => [el.id, true])));
       invalid.closest("details")?.setAttribute("open", "");
       invalid.focus();
       setMessage(copy.invalid);
@@ -67,17 +102,21 @@ function Calculator({ hash }: { hash: string }) {
     const estimate = estimateImportDeFr(importFacts(input, costs, today), today);
     setResult(estimate);
     const exact = estimate.totalAdditionalCents;
-    setMessage(input.corridor === "excluded" ? copy.outside : exact !== undefined ? "Total des frais à avancer · " + money(exact)
+    setMessage(input.corridor === "excluded" ? "" : exact !== undefined ? "Total des frais à avancer · " + money(exact)
       : "Estimation partielle · " + (estimate.included.length ? "Sous-total " + money(estimate.subtotalCents!) : "Aucun poste calculé."));
     requestAnimationFrame(() => document.getElementById("import-result-title")?.focus());
   }
-  return <section className="import-estimator">
-    <details className="import-entry">
-      <summary><h2>{copy.heading}</h2></summary>
+  function markField(target: EventTarget, show: boolean) {
+    if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) {
+      setChecked(previous => ({ ...previous, [target.id]: show }));
+    }
+  }
+  return <>
+    <details className="import-entry" open={!!hash}>
+      <summary>{copy.openForm}</summary>
       <p>{copy.intro}</p>
       {!online && <p role="status">{copy.offline}</p>}
-      {hash && <p>{shared ? copy.shared : copy.invalidLink}</p>}
-      <form className={styles.form} onSubmit={submit} autoComplete="off">
+      <form className={styles.form} onSubmit={submit} onBlur={e => markField(e.target, true)} onChangeCapture={e => markField(e.target, false)} autoComplete="off">
         {groups.map(([label, keys], index) => index === 0 ?
           <div className={styles.fields} key={label}>{keys.map(field)}</div> :
           <details key={label}><summary>{label}</summary><div className={styles.fields}>{keys.map(field)}</div></details>)}
@@ -91,19 +130,16 @@ function Calculator({ hash }: { hash: string }) {
               <option value="">{copy.getQuote}</option><option value="quote">{copy.datedQuote}</option>{name !== "ct" && <option value="absent">{copy.noExpense}</option>}
             </select>
             {cost.status === "quote" && <>
-              <label htmlFor={name + "-amount"}>{copy.quoteAmount}</label><input id={name + "-amount"} inputMode="decimal" value={cost.amount ?? ""} onChange={e => change({ amount: e.target.value })} aria-invalid={badAmount} aria-describedby={name + "-hint"} />
-              <label htmlFor={name + "-date"}>{copy.quoteDate}</label><input type="date" id={name + "-date"} value={cost.date ?? ""} onChange={e => change({ date: e.target.value })} aria-invalid={badDate} aria-describedby={name + "-hint"} />
-              <p id={name + "-hint"}>{badAmount || badDate ? copy.invalidQuote : copy.quoteScope}</p></>}
+              <label htmlFor={name + "-amount"}>{copy.quoteAmount}</label><input id={name + "-amount"} inputMode="decimal" value={cost.amount ?? ""} onChange={e => change({ amount: e.target.value })} data-invalid={badAmount} aria-invalid={!!checked[name + "-amount"] && badAmount} aria-describedby={name + "-hint"} />
+              <label htmlFor={name + "-date"}>{copy.quoteDate}</label><input type="date" id={name + "-date"} value={cost.date ?? ""} onChange={e => change({ date: e.target.value })} data-invalid={badDate} aria-invalid={!!checked[name + "-date"] && badDate} aria-describedby={name + "-hint"} />
+              <p id={name + "-hint"}>{(checked[name + "-amount"] && badAmount) || (checked[name + "-date"] && badDate) ? <strong className="import-error">{copy.invalidQuote}</strong> : copy.quoteScope}</p></>}
           </div>;
         })}</div></details>
         <button className="aw-button" type="submit">{copy.calculate}</button>
       </form>
       <p role="status">{message}</p>
-      {result && <div className="import-sharing"><p>{copy.sharing}</p>
-        <button type="button" className={styles.secondary} onClick={() => setShare(location.origin + location.pathname + shareFragment(input))}>{copy.shareButton}</button>
-        {share && <label>{copy.shareLink}<input className={styles.fallback} value={share} readOnly onFocus={e => e.target.select()} /></label>}
-      </div>}
+      {result && <ShareLink input={input} />}
     </details>
     {result && <ImportResult result={result} />}
-  </section>;
+  </>;
 }
