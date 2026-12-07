@@ -1,7 +1,7 @@
 import type { ModelId, TaxonomyReleaseV1 } from "@auto-world/vehicle-taxonomy";
 
 import { attribution } from "./attribution.js";
-import { candidateEvidence, type Candidate, type Decision } from "./candidates.js";
+import { groupByKey, candidateEvidence, type Candidate, type Decision } from "./candidates.js";
 import { extractIdentity, identityCandidates, nameMatches } from "./extract-identity.js";
 import { extractBody, extractFuel, extractGearbox } from "./extract-keywords.js";
 import { extractCountry, extractPostalCode, mentionsImport } from "./extract-location.js";
@@ -152,7 +152,8 @@ function extract(context: TextContext, options: AnalyzeListingOptions, candidate
   if (price.decision.status === "none") {
     if (price.currencyAmbiguous.length > 0) {
       extraction.reasons.set("price", "ambiguous");
-      extraction.checks.push({ id: "price_currency_ambiguous", fields: ["price"], evidence: price.currencyAmbiguous.slice(0, 2).map((candidate) => candidateEvidence(context, candidate)), params: {} });
+      const amounts = groupByKey(price.currencyAmbiguous);
+      extraction.checks.push({ id: "price_currency_ambiguous", fields: ["price"], evidence: amounts.slice(0, 2).map(([candidate]) => candidateEvidence(context, candidate!)), params: { count: amounts.length } });
     } else if (price.monthlyOnly) {
       extraction.checks.push({ id: "price_monthly_only", fields: ["price"], evidence: [], params: {} });
     } else {
@@ -297,7 +298,7 @@ export function analyzeListing(raw: string, options: AnalyzeListingOptions): Lis
   };
   const checks = deriveChecks(derivation);
   const missing = deriveMissing(fields, extraction.reasons);
-  const requests = deriveRequests(derivation, checks, missing);
+  const requests = deriveRequests(derivation, checks, missing, suggestions);
   const analysis: ListingAnalysisV1 = {
     schemaVersion: 1,
     parserVersion: LISTING_PARSER_VERSION,

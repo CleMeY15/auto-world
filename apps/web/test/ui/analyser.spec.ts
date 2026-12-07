@@ -33,7 +33,13 @@ async function capture(page: Page, testInfo: TestInfo, name: string) {
   await page.screenshot({ path: file, fullPage: true, scale: "css" });
 }
 
+async function waitForAnalyser(page: Page) {
+  // The comparison store switches from “Lecture…” to a count in the mount effect.
+  await expect(page.locator("#comparaison .comparison-count")).toContainText(/\d sur 3 annonces/u);
+}
+
 async function analyse(page: Page, text: string) {
+  await waitForAnalyser(page);
   await page.getByLabel("Texte de l’annonce").fill(text);
   await page.getByRole("button", { name: "Analyser l’annonce" }).click();
   await expect(page.locator("#analysis-title")).toBeFocused();
@@ -66,6 +72,7 @@ test("keyboard flow produces the five blocks with excerpts and announces the res
   const requests: string[] = [];
   await page.goto("/analyser");
   await page.waitForLoadState("networkidle");
+  await waitForAnalyser(page);
   page.on("request", (request) => requests.push(request.url()));
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Aller au contenu" })).toBeFocused();
@@ -113,6 +120,7 @@ test("keyboard flow produces the five blocks with excerpts and announces the res
 test("busy, empty, too long and invalid link states are explicit", async ({ page }, testInfo) => {
   await page.clock.install();
   await page.goto("/analyser");
+  await waitForAnalyser(page);
   await capture(page, testInfo, "empty");
   await audit(page, "empty");
   const textarea = page.getByLabel("Texte de l’annonce");
@@ -519,5 +527,21 @@ test("a restricted price suggestion displays the original block heading and the 
     await noHorizontalOverflow(page);
     await audit(page, `restricted price evidence at ${width}px`);
     await capture(page, testInfo, `restricted-price-${width}`);
+  }
+});
+
+test("shows the heading, manual gearbox and neutral confirmation together", async ({ page }, testInfo) => {
+  await page.goto("/analyser");
+  await analyse(page, "Fictiva Ondine\nCaractéristiques :\n325 €\nManual diesel estate");
+  await expect(page.locator('.analysis-suggestion[data-field="price"] q')).toContainText("Caractéristiques :");
+  await expect(page.locator('.analysis-suggestion[data-field="gearbox"]')).toContainText("Manuelle");
+  await expect(page.locator('[data-request="confirm_value"]').filter({ hasText: "le prix" })).toHaveText("Pouvez-vous confirmer le prix ?");
+  for (const [width, height] of [[390, 844], [1280, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await noHorizontalOverflow(page);
+      await capture(page, testInfo, `task-0218-${width}-${colorScheme}`);
+    }
   }
 });

@@ -268,3 +268,121 @@ test("currency prefixes do not match inside words and a declared US country reso
   assert.equal(analyze("Carrosserie : break").fields.body?.value, "wagon");
   assert.equal(analyze("Karosserie: Limousine").fields.body?.value, "sedan");
 });
+
+test("suggestions retain their vehicle specifications heading", () => {
+  const analysis = analyze("Fictiva Ondine\nCaractéristiques :\n325 €");
+  const price = analysis.suggestions.find((item) => item.field === "price");
+  assert.equal(price?.evidence[0].heading?.excerpt, "Caractéristiques :");
+  assert.equal(price.reason, "unlabeled_amount");
+});
+
+test("recognizes manual gearbox descriptions in the body and ignores documentation", () => {
+  for (const body of ["Manual", "manual", "Manuelle", "Manuell", "Manual diesel estate, kept indoors."]) {
+    const analysis = analyze("Fictiva Ondine\n" + body);
+    assert.equal(analysis.suggestions.find((item) => item.field === "gearbox")?.value, "manual", body);
+  }
+  for (const body of ["Owner’s manual", "Handbuch", "Owner's manual diesel edition"]) {
+    const analysis = analyze("Fictiva Ondine\n" + body);
+    assert.equal(analysis.fields.gearbox, undefined);
+    assert.ok(!analysis.suggestions.some((item) => item.field === "gearbox"));
+  }
+});
+
+test("display headings stop at blank lines after unlabeled values and at new subjects", () => {
+  const title = "Fictiva Ondine\nCaractéristiques :\n";
+  const costs = analyze(title + "325 €\nManual diesel estate\n\nRemorque vendue 450 €.").suggestions.filter((item) => item.field === "price");
+  assert.deepEqual(costs.map((item) => [item.value.amountMinor, item.evidence[0].heading?.excerpt]), [
+    [32500, "Caractéristiques :"], [45000, undefined],
+  ]);
+  for (const gap of ["\n", "\n\n"]) {
+    const analysis = analyze(title + "Kilométrage : 85 000 km" + gap + "Accessoires vendus à part\nPrix : 325 €");
+    const price = analysis.suggestions.find((item) => item.field === "price");
+    assert.equal(price.value.amountMinor, 32500);
+    assert.equal(price.evidence[0].heading, undefined);
+  }
+});
+
+test("manual gearbox is recognized in technical clauses", () => {
+  for (const phrase of ["Manual estate, kept indoors.", "6-speed manual, kept indoors.", "5 speed manual",
+    "Diesel, manual, estate.", "85 000 km, Manual, Diesel"]) {
+    const analysis = analyze("Fictiva Ondine\n" + phrase);
+    assert.equal(analysis.suggestions.find((item) => item.field === "gearbox")?.value, "manual", phrase);
+  }
+});
+
+test("manual equipment and books never identify a manual gearbox", () => {
+  for (const phrase of ["manual window", "manual windows", "manual mirrors", "manual seat", "manual sunroof",
+    "manual steering", "manual choke", "manual heater", "manual electric windows", "manual diesel heater",
+    "workshop manual diesel", "repair manual petrol models", "instruction manual hybrid system", "service manual",
+    "operator's manual", "operators manual", "driver's manual", "drivers manual", "owner's manual", "owners manual",
+    "manual de usuario", "manual del usuario"]) {
+    const analysis = analyze("Fictiva Ondine " + phrase + "\nPrix : 8 000 €");
+    assert.equal(analysis.fields.gearbox, undefined, phrase);
+    assert.ok(!analysis.suggestions.some((item) => item.field === "gearbox"), phrase);
+  }
+  const analysis = analyze("Automatic transmission with manual windows");
+  assert.equal(analysis.fields.gearbox?.value, "automatic");
+  assert.ok(!analysis.suggestions.some((item) => item.field === "gearbox"));
+});
+
+test("manual title attributes remain declared before years, door counts and service notes", () => {
+  for (const [title, fuel, body] of [
+    ["1.6 manual diesel 2019", "diesel"], ["manual diesel 5dr", "diesel"],
+    ["1.5 manual petrol 5 door", "petrol"], ["manual estate 2015", undefined, "wagon"],
+    ["manual diesel estate 2015", "diesel", "wagon"], ["2.0 TDI manual diesel FSH", "diesel"],
+  ]) {
+    const { fields } = analyze(`Fictiva Ondine ${title}\nPrice: €8,000`);
+    assert.deepEqual([fields.gearbox?.value, fields.fuel?.value, fields.body?.value], ["manual", fuel, body], title);
+  }
+});
+
+test("manual descriptions in prose keep each suggested vehicle attribute", () => {
+  for (const [phrase, body] of [
+    ["Manual diesel hatchback with sunroof.", "hatchback"], ["Lovely manual diesel estate, one owner.", "wagon"],
+    ["The car is a manual diesel."], ["1.6 manual diesel"], ["2019 manual diesel estate", "wagon"],
+    ["Manual diesel with full service history"],
+  ]) {
+    const { suggestions } = analyze(`Fictiva Ondine\n${phrase}`);
+    const value = (field) => suggestions.find((item) => item.field === field)?.value;
+    assert.deepEqual([value("gearbox"), value("fuel"), value("body")], ["manual", "diesel", body], phrase);
+  }
+});
+
+test("equipment lists and manual noun phrases yield no vehicle suggestions", () => {
+  for (const phrase of [
+    "Bon état général, mécanique, carrosserie et intérieur.", "Révisions faites : freins, mécanique, pneus.",
+    "Très bon état - mécanique - carrosserie", "Climatisation, manuelle", "Manual, workshop, service history",
+    "Owner's manual, manual, spare key", "Sièges en cuir, électrique, chauffants", "Seats: leather, electric, heated",
+    "Windows - electric, mirrors - manual", "Climatisation, automatique, bizone",
+    "Climate control: dual zone, automatic, with rear vents", "Phares, auto, essuie-glaces, auto",
+    "Leather, coupe, sport", "coupé, cabriolet ou break : nous consulter",
+    "manual diesel pump", "manual petrol cap release", "manual estate tailgate", "manual hybrid mode button",
+    "manual electric parking brake", "The manual diesel models are rare", "Not a manual diesel", "no 6-speed manual",
+  ]) {
+    const price = /^(Seats|Windows)/u.test(phrase) ? "Price: 8,000 EUR" : "Prix : 8 000 €";
+    const analysis = analyze(`Fictiva Ondine\n${price}\n${phrase}`);
+    assert.deepEqual(analysis.suggestions, [], phrase);
+    for (const field of ["gearbox", "fuel", "body"]) assert.equal(analysis.fields[field], undefined, phrase);
+  }
+});
+
+test("explicit manual descriptors keep the gearbox", () => {
+  assert.equal(analyze("Fictiva Ondine no 6-speed manual\nPrice: 8,000 EUR").fields.gearbox, undefined);
+  for (const phrase of ["Diesel - manuelle", "hybride, manuelle", "Manual diesel estate", "manual diesel.", "Manual gearbox", "Manual transmission"]) {
+    const analysis = analyze("Fictiva Ondine\n" + phrase);
+    assert.equal(analysis.fields.gearbox?.value ?? analysis.suggestions.find((s) => s.field === "gearbox")?.value, "manual", phrase);
+  }
+});
+
+test("a separately sold object ends the displayed vehicle heading", () => {
+  const analysis = analyze("Fictiva Ondine\nCaractéristiques :\n325 €\nDiesel\nRemorque vendue 450 €");
+  assert.deepEqual(analysis.suggestions.filter((s) => s.field === "price").map((s) =>
+    [s.value.amountMinor, s.evidence[0].heading?.excerpt]), [[32500, "Caractéristiques :"], [45000, undefined]]);
+});
+
+test("repeated dollar prices followed by a cash alternative use distinct evidence", () => {
+  const analysis = analyze("Price: $12,500\nAsking price: $12,500\nOr $11,900 cash");
+  const check = analysis.checks.find((item) => item.id === "price_currency_ambiguous");
+  assert.equal(check?.params.count, 2);
+  assert.deepEqual(check.evidence.map((span) => span.sentence.excerpt), ["Price: $12,500", "Or $11,900 cash"]);
+});
