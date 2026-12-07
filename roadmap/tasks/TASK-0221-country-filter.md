@@ -1,6 +1,6 @@
 # TASK-0221 · Filtrer les annonces par pays
 
-P1 · En développement · Demande propriétaire du 7 décembre 2026. Base 80258047, dépendances TASK-0213, TASK-0216 et PR #381 intégrées. Développement et validation locale par GPT-6.2 Astra, Codex direct VPS, effort très élevé. Revue indépendante et décision de publication sous responsabilité du pilote.
+P1 · En revue · Demande propriétaire du 7 décembre 2026. Base 80258047, dépendances TASK-0213, TASK-0216 et PR #381 intégrées. Développement et validation locale par GPT-6.2 Astra, Codex direct VPS, effort très élevé. Revue indépendante et décision de publication sous responsabilité du pilote.
 
 ## Parcours et acceptation
 
