@@ -17,7 +17,7 @@
 {% if field.help_text %}<div class="helptext" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}{{ field.errors }}</div>
 {% endif %}{% endfor %}
 <div class="meta"><p>{{ controller }} examine les demandes et gère les accès sur le fondement suivant : {{ legal_basis }}. L’identifiant, l’adresse et le mot de passe sont nécessaires au traitement. Seul le motif est facultatif.</p>
-<p>Les administrateurs habilités examinent les demandes. Le relais de messagerie traite les notifications. En base active, une demande sans décision est effacée après {{ retention_days }} jours. Un compte approuvé est conservé pendant son utilisation, puis effacé {{ retention_days }} jours après un refus ou une révocation.</p>
+<p>Les administrateurs habilités examinent les demandes. Le relais de messagerie traite les notifications. En base active, une demande sans décision est effacée après {{ retention_days }} jours. Le compte reste conservé tant que l’accès est actif. Après un refus ou une révocation, il est effacé au bout de {{ retention_days }} jours.</p>
 <p>Pour exercer vos droits d’accès, de rectification, d’effacement, de limitation ou, selon la base légale, d’opposition ou de portabilité, écrivez à {{ contact }}. Vous pouvez adresser une réclamation à la CNIL.</p></div>
 <label class="choice">{{ form.informed }}<span>{{ form.informed.label }}</span></label>{{ form.informed.errors }}
 <button class="cta">Envoyer la demande</button></form>

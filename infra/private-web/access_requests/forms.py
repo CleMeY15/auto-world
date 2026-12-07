@@ -17,7 +17,7 @@ validate_username = RegexValidator(r"\A[A-Za-z0-9._-]+\Z",
 
 class RequestForm(forms.Form):
     username = forms.CharField(label="Identifiant", max_length=150, validators=[validate_username])
-    email = forms.EmailField(label="Adresse e-mail", max_length=254,
+    email = forms.EmailField(label="Adresse e‑mail", max_length=254,
                             widget=forms.EmailInput(attrs={"autocomplete": "email"}))
     password = forms.CharField(label="Mot de passe", max_length=256, strip=False,
                                validators=[MinimumLengthValidator(14).validate, CommonPasswordValidator().validate],

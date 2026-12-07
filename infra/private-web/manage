@@ -40,7 +40,11 @@ except FileExistsError:
         ;;
     purge)
         test "$#" -eq 1
-        as_auth python3 -m django purge_access
+        if test -f /etc/aw-private-web/access-retention.env; then
+            systemctl start aw-private-access-purge.service
+        else
+            as_auth python3 -m django purge_access
+        fi
         as_auth python3 -m django clearsessions
         ;;
     *) echo "Usage: manage init | add IDENTIFIANT | remove IDENTIFIANT | staff IDENTIFIANT [--revoke] | purge" >&2; exit 2 ;;

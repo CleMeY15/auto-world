@@ -25,7 +25,7 @@ async function main() {
   const request = async (name) => {
     await member.goto("/acces/demande");
     await member.getByLabel("Identifiant").fill(name);
-    await member.getByLabel("Adresse e-mail").fill(name + "@example.test");
+    await member.getByLabel("Adresse e‑mail").fill(name + "@example.test");
     await member.getByLabel("Mot de passe").fill(password);
     await member.getByLabel("Motif (facultatif)").fill("Je souhaite comparer les annonces.");
     await member.getByRole("checkbox").check();
