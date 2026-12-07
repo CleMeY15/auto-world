@@ -17,14 +17,14 @@ Le pilote travaille depuis la racine du checkout revu, après accord du proprié
 ```bash
 (
 set -euo pipefail
-pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" psql -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="${POSTGRES_PASSWORD:?mot de passe administrateur absent du conteneur}" exec psql "$@"' sh -Xw -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
 (( ${#pgadmin[@]} )) || exit 1
 "${pgadmin[@]}" <<'SQL'
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SELECT version(), session_user, current_database(), pg_conf_load_time();
 SELECT name,setting,unit,pending_restart FROM pg_settings WHERE name IN
  ('log_statement','log_min_duration_statement','log_min_duration_sample','log_transaction_sample_rate',
-  'log_min_error_statement','password_encryption','shared_preload_libraries') ORDER BY name;
+  'log_min_error_statement','password_encryption','shared_preload_libraries','hash_mem_multiplier') ORDER BY name;
 SELECT datname, datallowconn, ARRAY(SELECT privilege_type FROM
  aclexplode(coalesce(datacl,acldefault('d',datdba))) WHERE grantee=0 ORDER BY 1) AS public_acl
  FROM pg_database ORDER BY datname;
@@ -36,8 +36,11 @@ SELECT a.datname,a.usename,r.rolsuper,a.client_addr,a.state,t.ssl
  ORDER BY a.datname,a.usename;
 SELECT rule_number,file_name,line_number,type,database,user_name,address,netmask,auth_method,error
  FROM pg_hba_file_rules ORDER BY rule_number NULLS FIRST;
-SELECT reltuples AS offres_estimees, pg_total_relation_size('aw_leparking.observation') AS observation_octets
- FROM pg_class WHERE oid='aw_leparking.catalog_current'::regclass;
+SELECT reltuples AS offres_estimees, n_live_tup, last_analyze, last_autoanalyze, n_mod_since_analyze,
+ greatest(reltuples::bigint,n_live_tup) AS offres_retenues,
+ pg_total_relation_size('aw_leparking.observation') AS observation_octets
+ FROM pg_class JOIN pg_stat_all_tables ON relid=oid
+ WHERE oid='aw_leparking.catalog_current'::regclass;
 DO $$ BEGIN
  IF current_setting('server_version_num')::int / 10000 <> 17 OR NOT (current_setting('log_statement') = 'none'
      AND current_setting('log_min_duration_statement') = '-1'
@@ -47,53 +50,35 @@ DO $$ BEGIN
  OR current_database() <> 'autoworld' OR session_user <> 'aw_bootstrap'
  OR NOT (SELECT rolsuper FROM pg_roles WHERE rolname=session_user)
  OR EXISTS (SELECT FROM pg_roles WHERE rolname='aw_inventory_measure')
- OR NOT EXISTS (SELECT FROM pg_stat_activity WHERE usename='af_rust_export_reader'
-   AND datname=current_database() AND client_addr IS NOT NULL)
- OR EXISTS (SELECT FROM pg_stat_activity a JOIN pg_stat_ssl t USING(pid)
-   LEFT JOIN pg_stat_gssapi g USING(pid) WHERE a.usename='af_rust_export_reader'
-   AND a.datname=current_database() AND a.client_addr IS NOT NULL AND (t.ssl OR g.encrypted))
  OR EXISTS (SELECT FROM pg_hba_file_rules WHERE error IS NOT NULL)
- OR (SELECT reltuples NOT BETWEEN 0 AND 505000 FROM pg_class WHERE oid='aw_leparking.catalog_current'::regclass)
+ -- pg_hba_file_rules lit le fichier sur disque : il doit être celui que le serveur a chargé.
+ OR EXISTS (SELECT FROM (SELECT DISTINCT file_name FROM pg_hba_file_rules) f
+   WHERE (pg_stat_file(f.file_name)).modification > pg_conf_load_time())
+ OR NOT EXISTS (SELECT FROM pg_class JOIN pg_stat_all_tables ON relid=oid
+   WHERE oid='aw_leparking.catalog_current'::regclass AND reltuples >= 0
+   AND greatest(reltuples::bigint,n_live_tup) <= 850075)
  OR pg_total_relation_size('aw_leparking.observation') > 3355443200
  THEN RAISE EXCEPTION 'Pré-contrôle refusé : suspendre la mesure'; END IF;
 END $$;
--- Vérifier le trajet TCP sans TLS du profil. Refuser les formes de règles
--- dont la correspondance nécessiterait DNS, un groupe, une expression ou GSS.
+-- Le pont Docker peut présenter une adresse différente de 127.0.0.1.
 DO $$
 DECLARE
- client_ip inet;
- login text;
  rule record;
- method text;
+ covered boolean := false;
 BEGIN
- FOR client_ip IN SELECT DISTINCT client_addr FROM pg_stat_activity
-   WHERE datname=current_database() AND usename='af_rust_export_reader' AND client_addr IS NOT NULL LOOP
-  FOREACH login IN ARRAY ARRAY['af_rust_export_reader','aw_inventory_measure'] LOOP
-   method := NULL;
-   FOR rule IN SELECT * FROM pg_hba_file_rules ORDER BY rule_number LOOP
-    CONTINUE WHEN rule.type IN ('local','hostssl','hostgssenc');
-    IF rule.type NOT IN ('host','hostnossl','hostnogssenc') THEN
-      RAISE EXCEPTION 'Type HBA à examiner, règle %', rule.rule_number;
-    END IF;
-    IF rule.address <> 'all' THEN
-      IF rule.netmask IS NULL THEN RAISE EXCEPTION 'Adresse HBA à examiner, règle %', rule.rule_number; END IF;
-      CONTINUE WHEN family(client_ip) <> family(rule.address::inet);
-      CONTINUE WHEN (client_ip & rule.netmask::inet) <> (rule.address::inet & rule.netmask::inet);
-    END IF;
-    IF EXISTS (SELECT FROM unnest(rule.database || rule.user_name) token
-      WHERE token ~ '^[/+@]' OR token IN ('sameuser','samegroup','samerole')) THEN
-      RAISE EXCEPTION 'Correspondance HBA à examiner, règle %', rule.rule_number;
-    END IF;
-    CONTINUE WHEN NOT (rule.database && ARRAY['all',current_database()::text]);
-    CONTINUE WHEN NOT (rule.user_name && ARRAY['all',login]);
-    method := rule.auth_method;
-    EXIT;
-   END LOOP;
-   IF method IS DISTINCT FROM 'scram-sha-256' THEN
-    RAISE EXCEPTION 'HBA incompatible pour % depuis %, méthode %', login, client_ip, method;
-   END IF;
-  END LOOP;
+ FOR rule IN SELECT * FROM pg_hba_file_rules WHERE type IN ('host','hostnossl','hostnogssenc') LOOP
+  -- Une règle complexe peut correspondre même sans mention littérale de la cible.
+  CONTINUE WHEN NOT EXISTS (SELECT FROM unnest(rule.database) d
+    WHERE d IN ('all',current_database(),'sameuser','samegroup','samerole') OR d ~ '^[/+@]');
+  CONTINUE WHEN NOT EXISTS (SELECT FROM unnest(rule.user_name) u
+    WHERE u IN ('all','aw_inventory_measure') OR u ~ '^[/+@]');
+  IF rule.auth_method IS DISTINCT FROM 'scram-sha-256' THEN
+   RAISE EXCEPTION 'Méthode HBA incompatible, règle %', rule.rule_number;
+  END IF;
+  IF rule.address='all' AND rule.database && ARRAY['all',current_database()::text]
+     AND rule.user_name && ARRAY['all','aw_inventory_measure'] THEN covered := true; END IF;
  END LOOP;
+ IF NOT covered THEN RAISE EXCEPTION 'Couverture SCRAM du pont Docker à qualifier'; END IF;
 END $$;
 ROLLBACK;
 SQL
@@ -105,8 +90,8 @@ Continuer uniquement si **toutes** les conditions suivantes sont remplies.
 - PostgreSQL 17 sur `autoworld`, administrateur `aw_bootstrap` superutilisateur. Pour une installation initiale, rôle dédié absent, aucune session dédiée. Si le rôle existe, identifier l’intervention précédente et terminer son retrait avant un nouveau cycle.
 - Journaux et chiffrement conformes aux tests SQL ci-dessus, aucune extension d’audit, trace cliente ou journal externe susceptible d’enregistrer le vérificateur. En cas de doute, arrêter et demander au propriétaire.
 - ACL de production d’`autoworld` conformes à `infra/postgres-init.sh`. Sur les autres bases ouvertes, aucun CONNECT de PUBLIC, hormis les deux bases visées par D1 avant son application.
-- Repérer une session TCP du lecteur actuel `af_rust_export_reader` sur ce trajet. Reporter son `client_addr` **vu du serveur** et son état TLS. Pour chacun des deux logins, parcourir les règles HBA dans l’ordre avec cette adresse, le type TCP/TLS prévu (le profil ci-dessous utilise TCP sans TLS), la base et les appartenances du login. La **première** règle applicable doit être `scram-sha-256`. Arrêter sur `trust`, `reject`, erreur, absence de session représentative, correspondance ambiguë ou règle incompatible. Confirmer que ces fichiers correspondent à la dernière configuration chargée (`pg_conf_load_time()`, aucun changement depuis). Aucun rechargement dans cette procédure.
-- Statistiques représentatives après le dernier rafraîchissement, au plus 505 000 offres estimées (marge de 1 % sur l’estimation du banc de 500 000) et 3 355 443 200 octets (3,125 Gio) pour `observation` index et TOAST compris. En cas de dépassement ou de statistiques incertaines, suspendre pour requalification. Prévoir cinq minutes hors rafraîchissement horaire et hors pointe du catalogue.
+- Le point d’entrée hôte est connu, mais l’adresse source après passage par le pont Docker peut varier. Le bloc exige SCRAM pour toutes les règles TCP potentiellement applicables au profil sans TLS, quelle que soit leur adresse, même si une règle précédente les masque. Il exige aussi une règle SCRAM explicite couvrant toute adresse pour cette base et ce login. Confirmer que les fichiers correspondent à la configuration chargée depuis `pg_conf_load_time()`. Le contrôle fonctionne quand le lecteur est déconnecté.
+- Vérifier que les statistiques représentent le dernier rafraîchissement. Retenir la plus grande estimation entre `reltuples` et `n_live_tup`. Suspendre au-delà de 850 075 offres estimées ou de 3 355 443 200 octets (3,125 Gio) pour `observation`, index et TOAST compris, ou si les statistiques sont incertaines. Réserver cinq minutes hors rafraîchissement horaire et hors pointe du catalogue.
 
 ### D1. Décision distincte du propriétaire avant installation
 
@@ -117,7 +102,7 @@ Vérifier que les deux droits proviennent bien de PUBLIC avant la première appl
 ```bash
 (
 set -euo pipefail
-pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" psql -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="${POSTGRES_PASSWORD:?mot de passe administrateur absent du conteneur}" exec psql "$@"' sh -Xw -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
 (( ${#pgadmin[@]} )) || exit 1
 "${pgadmin[@]}" <<'SQL'
 BEGIN;
@@ -139,7 +124,7 @@ Les droits portent sur les seules colonnes lues de neuf relations. Le serveur fi
 ```bash
 (
 set -euo pipefail
-pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" psql -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="${POSTGRES_PASSWORD:?mot de passe administrateur absent du conteneur}" exec psql "$@"' sh -Xw -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
 (( ${#pgadmin[@]} )) || exit 1
 expiry=$("${pgadmin[@]}" -Atc "SELECT to_char((now() + interval '24 hours') AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') || ' UTC'")
 "${pgadmin[@]}" -v valid_until="$expiry" < scripts/ops/inventory-measure/role.sql
@@ -153,7 +138,7 @@ Générer dans le gestionnaire un secret aléatoire ASCII correspondant à `^[A-
 ```bash
 (
 set -euo pipefail
-pgadmin=(docker exec -it "${PG_CONTAINER:-autofind-prod-postgres-1}" psql -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+pgadmin=(docker exec -it "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="${POSTGRES_PASSWORD:?mot de passe administrateur absent du conteneur}" exec psql "$@"' sh -Xw -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
 (( ${#pgadmin[@]} )) || exit 1
 "${pgadmin[@]}" -c "DO \$\$ BEGIN IF NOT (current_setting('log_statement') = 'none'
      AND current_setting('log_min_duration_statement') = '-1'
@@ -279,15 +264,16 @@ Retirer les ACL et le rôle. Une session ouverte ou une dépendance imprévue an
 ```bash
 (
 set -euo pipefail
-pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" psql -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="${POSTGRES_PASSWORD:?mot de passe administrateur absent du conteneur}" exec psql "$@"' sh -Xw -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
 (( ${#pgadmin[@]} )) || exit 1
+role_oid=$("${pgadmin[@]}" -Atc "SELECT oid FROM pg_authid WHERE rolname='aw_inventory_measure'")
 "${pgadmin[@]}" < scripts/ops/inventory-measure/revoke.sql
-"${pgadmin[@]}" <<'SQL'
-DO $$ BEGIN
- IF EXISTS (SELECT FROM pg_roles WHERE rolname='aw_inventory_measure')
- OR EXISTS (SELECT FROM pg_stat_activity WHERE usename='aw_inventory_measure')
- THEN RAISE EXCEPTION 'Rôle ou session encore présent'; END IF;
-END $$;
+"${pgadmin[@]}" -v role_oid="${role_oid:-0}" <<'SQL'
+SELECT EXISTS (SELECT FROM pg_authid WHERE rolname='aw_inventory_measure')
+ OR EXISTS (SELECT FROM pg_stat_activity WHERE usesysid=:'role_oid'::oid) AS residual \gset
+\if :residual
+ DO $$ BEGIN RAISE EXCEPTION 'Rôle ou session encore présent'; END $$;
+\endif
 \echo role_and_sessions_removed
 SQL
 )
@@ -300,7 +286,7 @@ Sur décision du propriétaire, après retrait du rôle et seulement pour restau
 ```bash
 (
 set -euo pipefail
-pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" psql -X -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
+pgadmin=(docker exec -i "${PG_CONTAINER:-autofind-prod-postgres-1}" sh -c 'PGPASSWORD="${POSTGRES_PASSWORD:?mot de passe administrateur absent du conteneur}" exec psql "$@"' sh -Xw -v ON_ERROR_STOP=1 -U aw_bootstrap -d autoworld)
 (( ${#pgadmin[@]} )) || exit 1
 "${pgadmin[@]}" <<'SQL'
 BEGIN;
@@ -316,13 +302,15 @@ SQL
 
 ## Coût et portée
 
-Avec **1 CPU et 768 Mio** pour PostgreSQL 17.12, sur 500 000 offres et 1,5 million d’observations, la mesure complète optimisée a pris **21,56 à 32,11 s** selon la lecture concurrente, dont au plus **6,17 s** pour le plus long FETCH. Deux fichiers temporaires ont totalisé **48,13 Mo**. Sur le même jeu, l’ancien SQL a dépassé le délai de 15 s. En relevant ce seul délai sur le témoin jetable, le passage a pris 184,52 s, avec un FETCH de 47,37 s et 71,82 Mo temporaires. Tous les agrégats sont identiques. [Banc, sondes et limites](../validation/TASK-0204.md#revue-2-et-corrections).
+Le banc à une photo par observation a traité 850 000 offres avec le rôle dédié et 655 Mio d’observations. Les deux passages ont pris 25,69 et 28,18 s, dont 4,99 et 4,91 s pour le premier FETCH. Chacun a écrit 351 587 961 octets temporaires. Le plafond de 850 075 correspond à la plus grande estimation observée sur ces 850 000 offres. Le banc à seize photos ci-dessous justifie le plafond distinct en octets. Le cumul des deux plafonds reste non mesuré. [Qualification du pré-contrôle](../validation/TASK-0204.md#pré-contrôle-du-7-décembre-2026).
+
+Sur le banc antérieur avec **1 CPU et 768 Mio** pour PostgreSQL 17.12, sur 500 000 offres et 1,5 million d’observations, la mesure complète optimisée a pris **21,56 à 32,11 s** selon la lecture concurrente, dont au plus **6,17 s** pour le plus long FETCH. Deux fichiers temporaires ont totalisé **48,13 Mo**. Sur le même jeu, l’ancien SQL a dépassé le délai de 15 s. En relevant ce seul délai sur le témoin jetable, le passage a pris 184,52 s, avec un FETCH de 47,37 s et 71,82 Mo temporaires. Tous les agrégats sont identiques. [Banc, sondes et limites](../validation/TASK-0204.md#revue-2-et-corrections).
 
 La mesure partage le CPU, la mémoire et les E/S du catalogue. Le p95 d’une page indexée de 40 offres est passé de 0,86 à 6,05 ms pendant le passage optimisé. Sur une sonde qui compte les offres par prix, le p95 est passé de 190,78 à 205,89 ms. Sur le banc indépendant de revue avec l’ancien plan, le passage complet durait 130 à 224 s, le plus long FETCH 3 à 7,6 s et les fichiers temporaires totalisaient 133 Mo. Le p95 de sa sonde catalogue passait de 207 à 300 ms. L’extrapolation vers 650 000 offres risquait alors de dépasser la transaction de cinq minutes. Les distributions et les caches peuvent modifier le plan et les délais. Respecter les seuils de l’étape 0 et différer la mesure en cas de charge, même sous ces seuils.
 
-Au niveau minimal, deux parcours de `catalog_current` comptent les exclusions et les offres qualifiées. Au niveau complet, la vue de métriques ajoute les maxima de dernière observation de `listing` et de la projection et le compte de `catalog_choices`. L’outil réduit les photos à leur cardinalité avant le rapprochement. Le plan du banc complet, avec `work_mem=32MB` local à la transaction (budget **par opération**), balaie `listing` et `observation` une fois pour l’enrichissement, puis rapproche les offres par hachage. Les présences dans le dernier run demandent en plus la lecture des clés d’observation de ses pages. Le plan mensuel reste lu séparément.
+Au niveau minimal, deux parcours de `catalog_current` comptent les exclusions et les offres qualifiées. Au niveau complet, la vue de métriques ajoute les maxima de dernière observation de `listing` et de la projection et le compte de `catalog_choices`. L’outil réduit les photos à leur cardinalité avant le rapprochement. Le plan du banc complet, avec `work_mem=32MB` local à la transaction (budget **par opération**), balaie `listing` et `observation` une fois pour l’enrichissement, puis rapproche les offres par hachage. Avec `hash_mem_multiplier=2`, chaque hachage dispose d’un budget nominal de 64 Mio. Sur le banc à une photo, le plus gros nœud Hash a utilisé 62 190 Kio et le HashAggregate a culminé à 79 921 Kio (78 Mio). Plusieurs opérations peuvent coexister. Les présences dans le dernier run demandent en plus la lecture des clés d’observation de ses pages. Le plan mensuel reste lu séparément.
 
-Lots de 512, sans worker parallèle pour les requêtes de mesure. Connexion limitée à 3 s, attente de verrou à 1 s, instruction et inactivité transactionnelle à 15 s, transaction entière à 5 minutes. Éviter la période du rafraîchissement horaire. En cas d’échec, conserver le code et laisser le pilote statuer avant toute nouvelle mesure.
+Lots de 512, sans worker parallèle pour les requêtes de mesure. Connexion limitée à 3 s, attente de verrou à 1 s, instruction et inactivité transactionnelle à 15 s, transaction entière à 5 minutes. Exécuter uniquement hors rafraîchissement horaire. En cas d’échec, conserver le code et laisser le pilote statuer avant toute nouvelle mesure.
 
 ## Interprétation
 
