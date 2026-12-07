@@ -2,7 +2,7 @@
 
 ## Brief et ressources
 
-En développement, voie légère, base `c21a94fe`, branche `fix/task-0218-analyser-followups`. Dépendance acceptée en [PR 366](https://github.com/CleMeY15/auto-world/pull/366). Le mandat couvre les trois constats de la [sixième revue](../../docs/validation/TASK-0209.md#sixième-revue-et-décision-du-propriétaire). Développement et preuves par GPT-6.2 Astra, Codex direct VPS, effort élevé. Pilotage selon le brief reçu (modèle effectif du pilote inconnu), revue prévue par Gemini 4 Carbon. Un checkout, un auteur, contrôles en série, port navigateur 32189. Réévaluer le diagnostic après deux échecs identiques.
+Prête pour revue indépendante, voie légère, base `c21a94fe`, branche `fix/task-0218-analyser-followups`. Dépendance acceptée en [PR 366](https://github.com/CleMeY15/auto-world/pull/366). Le mandat couvre les trois constats de la [sixième revue](../../docs/validation/TASK-0209.md#sixième-revue-et-décision-du-propriétaire). Développement et preuves par GPT-6.2 Astra, Codex direct VPS, effort élevé. Pilotage selon le brief reçu (modèle effectif du pilote inconnu), revue prévue par Gemini 4 Carbon. Un checkout, un auteur, contrôles en série, port navigateur 32189. Réévaluer le diagnostic après deux échecs identiques.
 
 ## Acceptation et plan
 
