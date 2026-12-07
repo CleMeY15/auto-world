@@ -324,3 +324,42 @@ test("manual equipment and books never identify a manual gearbox", () => {
   assert.equal(analysis.fields.gearbox?.value, "automatic");
   assert.ok(!analysis.suggestions.some((item) => item.field === "gearbox"));
 });
+
+test("equipment lists and manual noun phrases yield no vehicle suggestions", () => {
+  for (const phrase of [
+    "Bon état général, mécanique, carrosserie et intérieur.", "Révisions faites : freins, mécanique, pneus.",
+    "Très bon état - mécanique - carrosserie", "Climatisation, manuelle", "Manual, workshop, service history",
+    "Owner's manual, manual, spare key", "Sièges en cuir, électrique, chauffants", "Seats: leather, electric, heated",
+    "Windows - electric, mirrors - manual", "Climatisation, automatique, bizone",
+    "Climate control: dual zone, automatic, with rear vents", "Phares, auto, essuie-glaces, auto",
+    "Leather, coupe, sport", "coupé, cabriolet ou break : nous consulter",
+    "manual diesel pump", "manual petrol cap release", "manual estate tailgate", "manual hybrid mode button",
+    "manual electric parking brake", "The manual diesel models are rare", "Not a manual diesel", "no 6-speed manual",
+  ]) {
+    const price = /^(Seats|Windows)/u.test(phrase) ? "Price: 8,000 EUR" : "Prix : 8 000 €";
+    const analysis = analyze(`Fictiva Ondine\n${price}\n${phrase}`);
+    assert.deepEqual(analysis.suggestions, [], phrase);
+    for (const field of ["gearbox", "fuel", "body"]) assert.equal(analysis.fields[field], undefined, phrase);
+  }
+});
+
+test("explicit manual descriptors keep the gearbox", () => {
+  assert.equal(analyze("Fictiva Ondine no 6-speed manual\nPrice: 8,000 EUR").fields.gearbox, undefined);
+  for (const phrase of ["Diesel - manuelle", "hybride, manuelle", "Manual diesel estate", "manual diesel.", "Manual gearbox", "Manual transmission"]) {
+    const analysis = analyze("Fictiva Ondine\n" + phrase);
+    assert.equal(analysis.fields.gearbox?.value ?? analysis.suggestions.find((s) => s.field === "gearbox")?.value, "manual", phrase);
+  }
+});
+
+test("a separately sold object ends the displayed vehicle heading", () => {
+  const analysis = analyze("Fictiva Ondine\nCaractéristiques :\n325 €\nDiesel\nRemorque vendue 450 €");
+  assert.deepEqual(analysis.suggestions.filter((s) => s.field === "price").map((s) =>
+    [s.value.amountMinor, s.evidence[0].heading?.excerpt]), [[32500, "Caractéristiques :"], [45000, undefined]]);
+});
+
+test("repeated dollar prices followed by a cash alternative use distinct evidence", () => {
+  const analysis = analyze("Price: $12,500\nAsking price: $12,500\nOr $11,900 cash");
+  const check = analysis.checks.find((item) => item.id === "price_currency_ambiguous");
+  assert.equal(check?.params.count, 2);
+  assert.deepEqual(check.evidence.map((span) => span.sentence.excerpt), ["Price: $12,500", "Or $11,900 cash"]);
+});

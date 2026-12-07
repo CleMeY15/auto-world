@@ -477,4 +477,60 @@ Asking price £7,200.`,
     text: `Exemplar Pivot pickup truck, 2014, diesel, automatic transmission, 143,000 miles, USD 11,900. Located in Denver, United States.`,
     expected: x({ make: "make_exemplar", model: "model_exemplar_pivot", registration: { year: 2014 }, mileage: [143000, "mi"], price: [1190000, "USD"], fuel: "diesel", gearbox: "automatic", body: "pickup", country: "US" }),
   },
+  {
+    id: "equipment-01", language: "fr", traps: ["equipment_list"],
+    text: `Fictiva Ondine
+Prix : 7 750 €
+Entretien du printemps : freinage, mécanique, sellerie. Carnet disponible.`,
+    expected: x({ make: "make_fictiva", model: "model_fictiva_ondine", price: [775000, "EUR"] }),
+  },
+  {
+    id: "equipment-02", language: "fr", traps: ["equipment_list"],
+    text: `Imaginaut Orbis
+Prix : 6 200 €
+Climatisation - manuelle - deux aérateurs arrière. Habitacle propre.`,
+    expected: x({ make: "make_imaginaut", model: "model_imaginaut_orbis", price: [620000, "EUR"] }),
+  },
+  {
+    id: "equipment-03", language: "fr", traps: ["equipment_list"],
+    text: `Synthetica Lyre
+Prix : 9 100 €
+Sellerie en cuir, électrique, chauffante. Visible le samedi.`,
+    expected: x({ make: "make_synthetica", model: "model_synthetica_lyre", price: [910000, "EUR"] }),
+  },
+  {
+    id: "equipment-04", language: "fr", traps: ["equipment_list"],
+    text: `Exemplar Pivot
+Prix : 8 300 €
+Climatisation, automatique, deux zones. Filtre changé en avril.`,
+    expected: x({ make: "make_exemplar", model: "model_exemplar_pivot", price: [830000, "EUR"] }),
+  },
+  {
+    id: "equipment-05", language: "fr", traps: ["equipment_list"],
+    text: `Fictiva Selva
+Prix : 5 400 €
+Tissu du siège conducteur - coupé - à reprendre sur le bord.`,
+    expected: x({ make: "make_fictiva", model: "model_fictiva_selva", price: [540000, "EUR"] }),
+  },
+  {
+    id: "equipment-06", language: "en", traps: ["equipment_list"],
+    text: `Imaginaut Quill
+Price: 8,100 EUR
+Seat adjustment - electric - both front seats. Interior recently cleaned.`,
+    expected: x({ make: "make_imaginaut", model: "model_imaginaut_quill", price: [810000, "EUR"] }),
+  },
+  {
+    id: "equipment-07", language: "en", traps: ["equipment_list"],
+    text: `Synthetica Brume
+Price: 6,350 EUR
+Books supplied: warranty, manual, service history. Two keys included.`,
+    expected: x({ make: "make_synthetica", model: "model_synthetica_brume", price: [635000, "EUR"] }),
+  },
+  {
+    id: "equipment-08", language: "en", traps: ["equipment_list"],
+    text: `Exemplar Tessel
+Price: 9,850 EUR
+Headlights, auto, height adjustable. Fresh bulbs fitted last week.`,
+    expected: x({ make: "make_exemplar", model: "model_exemplar_tessel", price: [985000, "EUR"] }),
+  },
 ];

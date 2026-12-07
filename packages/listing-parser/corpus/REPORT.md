@@ -17,17 +17,17 @@ Précision déclarée = déclarations exactes / déclarations produites. « — 
 
 Corpus du dépôt et annonces ordinaires : précision déclarée ≥ 0.95 par champ déclaré. Tous les jeux, pièges compris : zéro prix déclaré faux. Budget p95 : 50 ms.
 
-## Corpus du dépôt (64 annonces)
+## Corpus du dépôt (72 annonces)
 
-Suggestions : 3.92 par annonce, 23 hors annotation sur 251.
+Suggestions : 3.49 par annonce, 23 hors annotation sur 251.
 
 | Champ | Annotées | Déclarées exactes | Déclarées fausses | Suggestions correctes en plus | Précision déclarée | Couverture déclarée | Couverture avec suggestions |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| make | 60 | 31 | 0 | 29 | 1.000 | 0.517 | 1.000 |
-| model | 60 | 31 | 0 | 29 | 1.000 | 0.517 | 1.000 |
+| make | 68 | 39 | 0 | 29 | 1.000 | 0.574 | 1.000 |
+| model | 68 | 39 | 0 | 29 | 1.000 | 0.574 | 1.000 |
 | registration | 60 | 36 | 0 | 23 | 1.000 | 0.600 | 0.983 |
 | mileage | 58 | 23 | 0 | 34 | 1.000 | 0.397 | 0.983 |
-| price | 59 | 22 | 0 | 34 | 1.000 | 0.373 | 0.949 |
+| price | 67 | 30 | 0 | 34 | 1.000 | 0.448 | 0.955 |
 | fuel | 60 | 23 | 0 | 37 | 1.000 | 0.383 | 1.000 |
 | gearbox | 42 | 30 | 0 | 11 | 1.000 | 0.714 | 0.976 |
 | powerKw | 23 | 9 | 0 | 14 | 1.000 | 0.391 | 1.000 |
@@ -35,7 +35,7 @@ Suggestions : 3.92 par annonce, 23 hors annotation sur 251.
 | country | 13 | 8 | 0 | 4 | 1.000 | 0.615 | 0.923 |
 | postalCode | 4 | 3 | 0 | 1 | 1.000 | 0.750 | 1.000 |
 
-Latence p95 0.63 ms sur 1280 analyses. Extraits incohérents : 0.
+Latence p95 0.89 ms sur 1440 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -66,21 +66,21 @@ Suggestions : 0.00 par annonce, 0 hors annotation sur 0.
 | country | 0 | 0 | 0 | 0 | — | — | — |
 | postalCode | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 
-Latence p95 0.46 ms sur 40 analyses. Extraits incohérents : 0.
+Latence p95 0.75 ms sur 40 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
-## Corpus du dépôt — pièges (62 annonces)
+## Corpus du dépôt — pièges (70 annonces)
 
-Suggestions : 4.05 par annonce, 23 hors annotation sur 251.
+Suggestions : 3.59 par annonce, 23 hors annotation sur 251.
 
 | Champ | Annotées | Déclarées exactes | Déclarées fausses | Suggestions correctes en plus | Précision déclarée | Couverture déclarée | Couverture avec suggestions |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| make | 58 | 29 | 0 | 29 | 1.000 | 0.500 | 1.000 |
-| model | 58 | 29 | 0 | 29 | 1.000 | 0.500 | 1.000 |
+| make | 66 | 37 | 0 | 29 | 1.000 | 0.561 | 1.000 |
+| model | 66 | 37 | 0 | 29 | 1.000 | 0.561 | 1.000 |
 | registration | 58 | 34 | 0 | 23 | 1.000 | 0.586 | 0.983 |
 | mileage | 56 | 21 | 0 | 34 | 1.000 | 0.375 | 0.982 |
-| price | 57 | 20 | 0 | 34 | 1.000 | 0.351 | 0.947 |
+| price | 65 | 28 | 0 | 34 | 1.000 | 0.431 | 0.954 |
 | fuel | 58 | 21 | 0 | 37 | 1.000 | 0.362 | 1.000 |
 | gearbox | 40 | 28 | 0 | 11 | 1.000 | 0.700 | 0.975 |
 | powerKw | 21 | 7 | 0 | 14 | 1.000 | 0.333 | 1.000 |
@@ -88,7 +88,7 @@ Suggestions : 4.05 par annonce, 23 hors annotation sur 251.
 | country | 13 | 8 | 0 | 4 | 1.000 | 0.615 | 0.923 |
 | postalCode | 2 | 1 | 0 | 1 | 1.000 | 0.500 | 1.000 |
 
-Latence p95 0.54 ms sur 1240 analyses. Extraits incohérents : 0.
+Latence p95 0.69 ms sur 1400 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -119,7 +119,7 @@ Suggestions : 3.60 par annonce, 0 hors annotation sur 18.
 | country | 1 | 1 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | postalCode | 0 | 0 | 0 | 0 | — | — | — |
 
-Latence p95 0.33 ms sur 100 analyses. Extraits incohérents : 0.
+Latence p95 0.38 ms sur 100 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -141,7 +141,7 @@ Suggestions : 3.85 par annonce, 29 hors annotation sur 100.
 | country | 7 | 1 | 0 | 5 | 1.000 | 0.143 | 0.857 |
 | postalCode | 2 | 1 | 0 | 0 | 1.000 | 0.500 | 0.500 |
 
-Latence p95 0.34 ms sur 520 analyses. Extraits incohérents : 0.
+Latence p95 0.38 ms sur 520 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -163,7 +163,7 @@ Suggestions : 4.22 par annonce, 0 hors annotation sur 38.
 | country | 3 | 1 | 0 | 2 | 1.000 | 0.333 | 1.000 |
 | postalCode | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 
-Latence p95 0.29 ms sur 180 analyses. Extraits incohérents : 0.
+Latence p95 0.28 ms sur 180 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -185,7 +185,7 @@ Suggestions : 2.25 par annonce, 20 hors annotation sur 54.
 | country | 0 | 0 | 0 | 0 | — | — | — |
 | postalCode | 0 | 0 | 0 | 0 | — | — | — |
 
-Latence p95 0.18 ms sur 480 analyses. Extraits incohérents : 0.
+Latence p95 0.27 ms sur 480 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -207,7 +207,7 @@ Suggestions : 2.75 par annonce, 0 hors annotation sur 33.
 | country | 3 | 3 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | postalCode | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 
-Latence p95 0.21 ms sur 240 analyses. Extraits incohérents : 0.
+Latence p95 0.27 ms sur 240 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -229,7 +229,7 @@ Suggestions : 2.78 par annonce, 24 hors annotation sur 50.
 | country | 1 | 0 | 0 | 1 | — | 0.000 | 1.000 |
 | postalCode | 0 | 0 | 0 | 0 | — | — | — |
 
-Latence p95 0.25 ms sur 360 analyses. Extraits incohérents : 0.
+Latence p95 0.29 ms sur 360 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -251,7 +251,7 @@ Suggestions : 2.13 par annonce, 0 hors annotation sur 32.
 | country | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | postalCode | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 
-Latence p95 0.26 ms sur 300 analyses. Extraits incohérents : 0.
+Latence p95 0.34 ms sur 300 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -273,7 +273,7 @@ Suggestions : 1.40 par annonce, 19 hors annotation sur 21.
 | country | 0 | 0 | 0 | 0 | — | — | — |
 | postalCode | 0 | 0 | 0 | 0 | — | — | — |
 
-Latence p95 0.28 ms sur 300 analyses. Extraits incohérents : 0.
+Latence p95 0.32 ms sur 300 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -295,7 +295,7 @@ Suggestions : 1.57 par annonce, 0 hors annotation sur 47.
 | country | 6 | 6 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | postalCode | 3 | 3 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 
-Latence p95 0.35 ms sur 600 analyses. Extraits incohérents : 0.
+Latence p95 0.38 ms sur 600 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -317,6 +317,6 @@ Suggestions : 1.10 par annonce, 10 hors annotation sur 11.
 | country | 0 | 0 | 0 | 0 | — | — | — |
 | postalCode | 0 | 0 | 0 | 0 | — | — | — |
 
-Latence p95 0.27 ms sur 200 analyses. Extraits incohérents : 0.
+Latence p95 0.35 ms sur 200 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.

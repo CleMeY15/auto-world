@@ -38,6 +38,9 @@ const CONVERSION = /(?<![\p{L}])(?:une fois|once|nach (?:dem )?umbau|apr[eè]s c
 const CURRENT = /^(?:currently|actuellement|derzeit|aktuell|gegenwärtig)\s*[:=–-]?\s*$/u;
 
 const SEPARATE_ITEM = /vendue?s? à part|verkauf\p{L}* separat|separat\s+verkauft|sold separately/u;
+// A sale statement can introduce any item. Omit the inherited display heading
+// when the relationship is uncertain, without changing price attribution.
+const SALE_STATEMENT = /(?<![\p{L}])(?:vendue?s?|sold|verkauft)(?![\p{L}])/u;
 const VEHICLE_HEADER = /^(?:caract[ée]ristiques(?: du v[ée]hicule)?|fiche technique|fiche du v[ée]hicule|informations(?: du v[ée]hicule)?|d[ée]tails(?: du v[ée]hicule)?|[ée]quipements?|technische daten|fahrzeugdaten|details|ausstattung|specs|specifications|vehicle (?:details|specifications))\s*:$/u;
 
 interface RestrictedLine extends Clause {
@@ -79,6 +82,7 @@ function listingBlocks(folded: string, titleEnd: number) {
     // restricted heading it can instead qualify that heading's first field.
     if (!labeled && !line.endsWith(":") && (hasDisplayBody || !heading)
       && (SCOPE.test(line) || OTHER_BLOCK.test(line))) originalHeading = undefined;
+    if (!labeled && !line.endsWith(":") && SALE_STATEMENT.test(line)) originalHeading = undefined;
     if (heading && labeled && !line.endsWith(":")) hasLabeledBody = true;
     if (originalHeading && line && !line.endsWith(":")) {
       headedLines.push({ start, end, heading: originalHeading });

@@ -127,9 +127,21 @@ export function extractPrice(context: TextContext, declaredCountry?: CountryCode
   }
   const eligible = admitted(context, "price", candidates);
   const decision = context.admit === undefined ? decideAll(context, eligible) : decide(context, eligible);
+  const currencyAmbiguous = decision.status === "none" ? admitted(context, "price", ambiguousCurrency) : [];
+  // A cash alternative can qualify the immediately preceding labelled dollar
+  // amount even though it cannot independently establish a vehicle price.
+  const admittedStarts = new Set(currencyAmbiguous.map((candidate) => candidate.start));
+  for (const [index, candidate] of ambiguousCurrency.entries()) {
+    const previous = ambiguousCurrency[index - 1];
+    if (previous && admittedStarts.has(previous.start) && !admittedStarts.has(candidate.start)
+      && /^[ \t]*\n[ \t]*or[ \t]+$/u.test(folded.slice(previous.end, candidate.start))
+      && /^[ \t]+cash[.!]?[ \t]*(?:\n|$)/u.test(folded.slice(candidate.end))) {
+      currencyAmbiguous.push(candidate);
+    }
+  }
   return {
     decision,
     monthlyOnly: decision.status === "none" && monthly > 0,
-    currencyAmbiguous: decision.status === "none" ? admitted(context, "price", ambiguousCurrency) : [],
+    currencyAmbiguous,
   };
 }
