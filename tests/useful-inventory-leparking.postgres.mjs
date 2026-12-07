@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -110,8 +111,10 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
   const socket = join(privateDir, "socket");
   mkdirSync(socket);
   chmodSync(socket, 0o777); // Container UID can create the socket inside the private parent.
-  const docker = (args, input) => execFileSync("docker", args, { input, encoding: "utf8", timeout: 90000 });
-  const container = docker(["run","-d","--network","none","-e","POSTGRES_HOST_AUTH_METHOD=trust",
+  const password = randomBytes(32).toString("hex");
+  const docker = (args, input) => execFileSync("docker", args, { input, env: { ...process.env, POSTGRES_PASSWORD: password }, encoding: "utf8", timeout: 90000 });
+  const container = docker(["run","-d","--network","none","--memory","768m","--cpus","1",
+    "-e","POSTGRES_PASSWORD","-e","POSTGRES_INITDB_ARGS=--auth-local=scram-sha-256 --auth-host=scram-sha-256",
     "-e","POSTGRES_DB=autoworld","-v",socket+":/var/run/postgresql",image.repository+"@"+image.manifestDigest,
     "postgres","-c","listen_addresses="]).trim();
   t.after(() => {
@@ -119,7 +122,8 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     docker(["rm","-v",container]);
     rmSync(privateDir, { recursive: true, force: true });
   });
-  const psql = (sql, expiry = new Date(Date.now() + 23 * 3600000).toISOString()) => docker(["exec","-i",container,"psql","-Xq","-v","ON_ERROR_STOP=1","-v","valid_until="+expiry,"-U","postgres","-d","autoworld"],sql);
+  const psql = (sql, expiry = new Date(Date.now() + 23 * 3600000).toISOString()) => docker(["exec","-i",container,"sh","-c",
+    'PGPASSWORD="$POSTGRES_PASSWORD" exec psql "$@"',"sh","-Xq","-v","ON_ERROR_STOP=1","-v","valid_until="+expiry,"-U","postgres","-d","autoworld"],sql);
   for (let i=0; ; i++) {
     const logs = spawnSync("docker", ["logs", container], { encoding: "utf8" });
     if (logs.stdout.includes("PostgreSQL init process complete") &&
@@ -128,14 +132,33 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     await delay(200);
   }
   psql("CREATE ROLE aw_bootstrap LOGIN SUPERUSER; CREATE ROLE af_rust_export_reader LOGIN; CREATE ROLE aw_leparking_writer; CREATE ROLE aw_leparking_reader; CREATE ROLE aw_leparking_refresher;");
+  const setPassword = role => psql(`\\getenv fixture_password POSTGRES_PASSWORD\nALTER ROLE ${role} PASSWORD :'fixture_password';`);
+  setPassword("aw_bootstrap");
+  setPassword(reader);
   const migrations = "connectors/leparking/migrations";
   for (const name of readdirSync(migrations).filter(n => n.endsWith(".up.sql")).sort()) psql(readFileSync(join(migrations,name)));
   psql(fixture);
   const runBlock = marker => execFileSync("bash", ["-c", commandBlock(marker)], {
     env: { ...process.env, PG_CONTAINER: container }, encoding: "utf8",
   });
+  await t.test("bloc 0 sur socket SCRAM sans session du lecteur", () => {
+    const unauthenticated = spawnSync("docker", ["exec", container, "psql", "-Xw", "-U", "aw_bootstrap", "-d", "autoworld", "-c", "SELECT 1"], { encoding: "utf8" });
+    assert.notEqual(unauthenticated.status, 0);
+    assert.match(unauthenticated.stderr, /no password supplied/u);
+    psql("ANALYZE aw_leparking.catalog_current");
+    assert.match(runBlock("Pré-contrôle refusé"), /ROLLBACK/u);
+  });
+  await t.test("refuse une règle non SCRAM pour le pont, même après une règle SCRAM", () => {
+    const hba = ["exec", container, "sh", "-ec"];
+    docker([...hba, 'cp -p "$PGDATA/pg_hba.conf" "$PGDATA/pg_hba.fixture"; echo "host autoworld aw_inventory_measure 172.16.0.0/12 reject" >> "$PGDATA/pg_hba.conf"']);
+    try {
+      assert.throws(() => runBlock("Pré-contrôle refusé"), /Méthode HBA incompatible/u);
+    } finally {
+      docker([...hba, 'mv "$PGDATA/pg_hba.fixture" "$PGDATA/pg_hba.conf"']);
+    }
+  });
   const connect = async user => {
-    const db = new Client({ host: socket, port: 5432, database: "autoworld", user });
+    const db = new Client({ password, host: socket, port: 5432, database: "autoworld", user });
     await db.connect();
     // Inspect the resolved relations (including expanded views) of every stock query.
     const query = db.query.bind(db);
@@ -204,6 +227,7 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     assert.throws(() => psql(roleSql, "infinity"), /Expiration attendue/u);
     runBlock(" < scripts/ops/inventory-measure/role.sql");
     runBlock(" < scripts/ops/inventory-measure/role.sql");
+    setPassword(dedicated);
     psql("GRANT SELECT ON aw_acquisition_trial.rust_exports TO aw_inventory_measure");
     assert.throws(() => psql(roleSql), /hors périmètre/u);
     psql("REVOKE SELECT ON aw_acquisition_trial.rust_exports FROM aw_inventory_measure");
@@ -215,7 +239,7 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     psql("REVOKE UPDATE ON aw_leparking.page FROM PUBLIC");
   });
   await t.test("défauts de session, refus d’écriture et de lecture Leboncoin", async () => {
-    const raw = new Client({ host: socket, database: "autoworld", user: dedicated });
+    const raw = new Client({ password, host: socket, database: "autoworld", user: dedicated });
     await raw.connect();
     try {
       assert.throws(() => psql(revokeSql), /session résiduelle/u);
@@ -288,7 +312,7 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     assert.equal(r.sellerSites.small.offers, 1);
     await dedicatedDb.end();
     const serviceFile = join(privateDir, "pg_service.conf");
-    writeFileSync(serviceFile, `[${dedicated}]\nhost=${socket}\nport=5432\ndbname=autoworld\nuser=${dedicated}\nsslmode=disable\n`, { mode: 0o600 });
+    writeFileSync(serviceFile, `[${dedicated}]\nhost=${socket}\nport=5432\ndbname=autoworld\nuser=${dedicated}\npassword=${password}\nsslmode=disable\n`, { mode: 0o600 });
     const cli = spawnSync("/bin/sh", ["-c",
       'PGSERVICEFILE="$CREDENTIALS_DIRECTORY/pg_service.conf" exec "$1" scripts/useful-inventory-leparking.mjs',
       "measure", process.execPath], {
@@ -320,8 +344,8 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     psql("ALTER SEQUENCE aw_leparking.fixture_sequence OWNER TO postgres");
     assert.match(runBlock("role_and_sessions_removed"), /role_and_sessions_removed/u);
     assert.match(runBlock("role_and_sessions_removed"), /déjà retiré/u);
-    const removed = new Client({ host: socket, database: "autoworld", user: dedicated });
-    await assert.rejects(removed.connect(), { code: "28000" });
+    const removed = new Client({ password, host: socket, database: "autoworld", user: dedicated });
+    await assert.rejects(removed.connect(), { code: "28P01" });
     reconcile(await snapshot());
   });
 });
