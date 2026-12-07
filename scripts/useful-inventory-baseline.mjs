@@ -10,11 +10,12 @@ const integer = value => Number.isSafeInteger(value) && value >= 0;
 const country = value => typeof value === "string" && /^[A-Z]{2}$/u.test(value);
 const photoPattern = /^https:\/\/img\.leboncoin\.fr\/api\/v1\/lbcpb1\/images\/(?:(?:[0-9a-f]{2}\/){3}(?:[0-9a-f]{40}\.jpg|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})|gh\/(?:[0-9a-f]{2}\/){2}gh[0-9a-f]{38}\.jpg)(?:\?rule=[A-Za-z0-9_-]{1,100})?$/u;
 function instant(value) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u.test(value)) return null;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u.test(value)) return null;
+  const micros = value.match(/\.\d{3}(\d{1,3})/u)?.[1] ?? "";
   const parsed = Date.parse(value);
   const day = Date.parse(value.slice(0, 10) + "T00:00:00Z");
   return Number.isFinite(parsed) && Number.isFinite(day)
-    && new Date(day).toISOString().slice(0, 10) === value.slice(0, 10) ? parsed : null;
+    && new Date(day).toISOString().slice(0, 10) === value.slice(0, 10) ? BigInt(parsed) * 1000n + BigInt(micros.padEnd(3, "0")) : null;
 }
 function validPhotos(value, row) {
   if (!Array.isArray(value) || value.length > 200 || row.photoReferencesAdmitted !== true) return false;
@@ -74,6 +75,11 @@ export const buyerIntents = [
 function rejectReason(row, intent, at, maxYear) {
   const observed = instant(row.observed_at);
   if (observed === null || observed > at || !["source_capture", "file_export"].includes(row.observed_at_kind)) return "record_date_not_usable";
+  return buyerRejection(row, intent, maxYear);
+}
+
+// Shared after each source has validated observation time and mapped its fields.
+export function buyerRejection(row, intent, maxYear) {
   if (intent.saleCountries.length && !country(row.sale_country)) return "sale_country_unknown";
   if (intent.saleCountries.length && !intent.saleCountries.includes(row.sale_country)) return "sale_country_mismatch";
   if (fieldState(row, fields.price) !== "valid") return "price_missing_or_invalid";
@@ -113,8 +119,8 @@ function ageSummary(rows, at) {
     if (time === null) { result.invalid++; continue; }
     if (time > at) { result.future++; continue; }
     if (!["source_capture", "file_export"].includes(row.observed_at_kind)) { result.unknownKind++; continue; }
-    const days = (at - time) / 86400000;
-    result[row.observed_at_kind][days <= 1 ? "within1Day" : days <= 7 ? "within7Days" : days <= 30 ? "within30Days" : "over30Days"]++;
+    const age = at - time, day = 86_400_000_000n;
+    result[row.observed_at_kind][age <= day ? "within1Day" : age <= 7n * day ? "within7Days" : age <= 30n * day ? "within30Days" : "over30Days"]++;
   }
   return result;
 }
@@ -123,7 +129,7 @@ function ageSummary(rows, at) {
 export function measureInventory({ scope, asOf, records, intents = buyerIntents }) {
   const at = instant(asOf);
   if (scope !== "synthetic" || at === null || !Array.isArray(records) || records.length > 10000) throw new Error("invalid_synthetic_diagnostic_scope");
-  const maxYear = new Date(at).getUTCFullYear() + 1;
+  const maxYear = new Date(asOf).getUTCFullYear() + 1;
   const excluded = {}, lots = new Map(), offers = new Map();
   function exclude(reason, count) {
     excluded[reason] = (excluded[reason] ?? 0) + count;

@@ -45,3 +45,9 @@ Pas de nouvelle UI : états, captures et tests d'interface non applicables à ce
 - Lecture réelle non exécutée par cette tranche ; pas d’export, de collecte ou d’affirmation de couverture réelle. La validation doit le dire et prioriser les lacunes du contrat, non conclure sur l’inventaire hébergé.
 
 Réalisation locale et corrections de revue : [validation](../../docs/validation/TASK-0204.md), seize tests et artefact reproductible. Référence synthétique seulement ; lecture réelle et gates intégrés/source/main non acquis.
+
+## Tranche Le Parking du 7 décembre 2026 — IN_PROGRESS
+
+Responsable développement GPT-6.2 Astra, Codex direct VPS, effort très élevé. Base `main@7071006a`, protocole revu (16 tests), ADR-0045/0046 et migrations 001–007. Autorisation du propriétaire du 7 décembre limitée à une mesure agrégée après revue par le pilote. Ce lot construit et teste uniquement l’outil.
+
+Plan figé : réutiliser les dix intentions, résoudre le droit de publication, parcourir la projection unique dans un instantané en lecture seule, qualifier les observations et les permissions auxiliaires, réconcilier effectifs, exclusions, champs, vendeurs et scénarios. Vérifier les bornes temporelles, l’absence de données individuelles et la fermeture en cas de mauvais rôle ou transaction. Ressources : PostgreSQL 17 jetable isolé par socket, aucun port publié ; lint, types, tests, secrets en série. Revue indépendante et mesure réelle à la charge du pilote. [Exploitation](../../docs/operations/USEFUL_INVENTORY_MEASURE.md).
