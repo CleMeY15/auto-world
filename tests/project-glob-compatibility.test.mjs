@@ -95,8 +95,8 @@ test("glob executes the real audited matcher dependency, with the old graph remo
     const estree = createRequire(entry);
     const glob = createRequire(estree.resolve("glob/raw"));
     assert.equal(glob("glob/package.json").version, "14.0.6");
-    assert.equal(glob("minimatch/package.json").version, "11.0.9");
-    assert.equal(estree("minimatch/package.json").version, "11.0.9");
+    assert.equal(glob("minimatch/package.json").version, "11.0.10");
+    assert.equal(estree("minimatch/package.json").version, "11.0.10");
     assert.match(estree.resolve("glob/raw"), /index\.js$/u);
     const lock = fs.readFileSync(new URL("../pnpm-lock.yaml", import.meta.url), "utf8");
     for (const name of ["picomatch", "tinyglobby", "fdir"]) {
