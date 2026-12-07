@@ -22,9 +22,11 @@ const w = (source: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${source})(?![\\
 // "manual". In particular a generic "electric" or "coupe" list item is insufficient.
 const FUEL_TERM = "diesel|petrol|gasoline|hybrid|electric";
 const BODY_TERM = "estate|station wagon|hatchback|sedan|saloon|suv|minivan|pickup|convertible";
-const MANUAL_ATTRIBUTE = new RegExp(`^(?:(?:${FUEL_TERM})(?: +(?:${BODY_TERM}))?|${BODY_TERM})[.!?]?$`, "u");
-const STARTS_ATTRIBUTE = new RegExp(`^(?:${FUEL_TERM}|${BODY_TERM})\\b`, "u");
-const MANUAL_PREFIX = new RegExp(`\\bmanual(?: +(?:${FUEL_TERM}))? +$`, "u");
+const ATTRIBUTE = `(?:(?:${FUEL_TERM})(?: +(?:${BODY_TERM}))?|${BODY_TERM})`;
+const STARTS_ATTRIBUTE = new RegExp(`^ +${ATTRIBUTE}\\b`, "u");
+const COMPONENT = "(?:pumps?|caps?|release|tailgate|buttons?|(?:parking +)?brake|handbrake|heater|windows?|mirrors?|seats?|sunroof|steering|choke|mode|assist|fensterheber|spiegel|sitze|heckklappe)";
+const ATTRIBUTE_NOUN = new RegExp(`^${ATTRIBUTE} +(?:${COMPONENT}|models +are +rare)\\b`, "u");
+const MANUAL_MODIFIER = new RegExp(`\\bmanual(?: +(?:${FUEL_TERM}))? +$`, "u");
 const LIST_SEPARATOR = /,\s+|\s+[-–—]\s+/u;
 
 function reliableListAttribute(item: string, language: ListingLanguage): boolean {
@@ -42,17 +44,6 @@ function manualInList(context: TextContext, start: number): boolean {
     && items.every((item) => reliableListAttribute(item, context.language) || /^(?:(?:manual|manuelle|manuell|mécanique)[.!?]?|[\d ,.]+\s*(?:km|miles?))$/u.test(item));
 }
 
-// A component or book qualified by "manual diesel ..." describes neither
-// the transmission nor the fuel. Check the complete phrase for both matches.
-function technicalManual(context: TextContext, start: number): boolean {
-  const clause = clauseAt(context.clauses, start);
-  const prefix = context.folded.slice(clause.start, start);
-  const suffix = context.folded.slice(start + "manual".length, clause.end).trim();
-  return (prefix.trim() === "" || start < context.firstLineEnd)
-    && !NEGATION.test(prefix) && !MANUAL_EXCLUSIONS.excludeBefore.test(prefix)
-    && MANUAL_ATTRIBUTE.test(suffix);
-}
-
 function acceptBareKeyword<T>(context: TextContext, match: RegExpExecArray, rule: KeywordRule<T>): boolean {
   const start = match.index;
   const end = start + match[0].length;
@@ -60,8 +51,8 @@ function acceptBareKeyword<T>(context: TextContext, match: RegExpExecArray, rule
   const lineEnd = context.folded.indexOf("\n", end);
   const line = context.folded.slice(lineStart, lineEnd < 0 ? undefined : lineEnd);
   if (line.replace(/[\s.:;,!*•-]+/gu, " ").trim() === match[0]) return true;
-  if (match[0] === "manual" && STARTS_ATTRIBUTE.test(clauseSuffix(context, end).trimStart())) return technicalManual(context, start);
   if (rule.allowInTitle && start < context.firstLineEnd) return true;
+  if (match[0] === "manual" && STARTS_ATTRIBUTE.test(clauseSuffix(context, end))) return true;
   return rule.value === "manual" && manualInList(context, start);
 }
 
@@ -77,8 +68,17 @@ function extractKeywords<T extends string>(context: TextContext, rules: readonly
       if (rule.excludeAfter && rule.excludeAfter.test(clauseSuffix(context, end, 30))) continue;
       const labelMatch = lastMatch(prefix.text, label);
       if (rule.languages && !rule.languages.includes(context.language) && !labelMatch) continue;
-      const manualPrefix = MANUAL_PREFIX.exec(prefix.text);
-      if (manualPrefix && !technicalManual(context, prefix.start + manualPrefix.index)) continue;
+      if (match[0] === "manual") {
+        if (start >= context.firstLineEnd && ATTRIBUTE_NOUN.test(clauseSuffix(context, end, 80).trimStart())) continue;
+      } else {
+        const modifier = MANUAL_MODIFIER.exec(prefix.text);
+        if (modifier) {
+          // Negation and documentation qualifiers scope over the whole phrase.
+          const beforeManual = prefix.text.slice(0, modifier.index);
+          if (NEGATION.test(beforeManual) || MANUAL_EXCLUSIONS.excludeBefore.test(beforeManual)) continue;
+          if (start >= context.firstLineEnd && ATTRIBUTE_NOUN.test(match[0] + clauseSuffix(context, end, 80))) continue;
+        }
+      }
       if (rule.requiresLabel && !labelMatch && !acceptBareKeyword(context, match, rule)) continue;
       candidates.push({
         value: rule.value,
@@ -138,7 +138,7 @@ export function extractFuel(context: TextContext): Decision<FuelType> {
 const GEARBOX_LABEL = /(?<![\p{L}])(boîte|boite|bv|transmission|getriebe|schaltung|gearbox|gear|vitesses)(?![\p{L}])/gu;
 const MANUAL_EXCLUSIONS = {
   excludeBefore: /(?:clim(?:atisation)?|climat|(?:owner|operator|driver)'?s|instruction|workshop|repair|service|user|handbuch|livret|carnet|état|etat)\s*$/u,
-  excludeAfter: /^\s*(?:d'|de |del usuario|du |book|handbook|utilisateur|air|climate|climatisation|(?:windows?|mirrors?|seats?|sunroof|steering|choke|heater)\b)/u,
+  excludeAfter: /^\s*(?:d'|de |del usuario|du |book|handbook|utilisateur|air|climate|climatisation|(?:electric +windows?|diesel +heater|windows?|mirrors?|seats?|sunroof|steering|choke|heater)\b)/u,
 };
 const GEARBOX_RULES: readonly KeywordRule<Gearbox>[] = [
   { value: "automatic", pattern: w("boîte auto(?:matique)?|boite auto(?:matique)?|bva\\d*|transmission automatique|double embrayage|automatikgetriebe|doppelkupplung(?:sgetriebe)?|automatic transmission|automatic gearbox|auto gearbox|dual-clutch|cvt") },

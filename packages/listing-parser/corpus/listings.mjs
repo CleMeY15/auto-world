@@ -533,4 +533,40 @@ Price: 9,850 EUR
 Headlights, auto, height adjustable. Fresh bulbs fitted last week.`,
     expected: x({ make: "make_exemplar", model: "model_exemplar_tessel", price: [985000, "EUR"] }),
   },
+  {
+    id: "manual-title-01", language: "en", traps: [],
+    text: `Fictiva Ondine 1.6 manual diesel 2019
+Price: €8,000`,
+    expected: x({ make: "make_fictiva", model: "model_fictiva_ondine", price: [800000, "EUR"], gearbox: "manual", fuel: "diesel", registration: { year: 2019 } }),
+  },
+  {
+    id: "manual-title-02", language: "en", traps: [],
+    text: `Fictiva Ondine manual diesel 5dr
+Price: €8,000`,
+    expected: x({ make: "make_fictiva", model: "model_fictiva_ondine", price: [800000, "EUR"], gearbox: "manual", fuel: "diesel" }),
+  },
+  {
+    id: "manual-title-03", language: "en", traps: [],
+    text: `Fictiva Ondine 1.5 manual petrol 5 door
+Price: €8,000`,
+    expected: x({ make: "make_fictiva", model: "model_fictiva_ondine", price: [800000, "EUR"], gearbox: "manual", fuel: "petrol" }),
+  },
+  {
+    id: "manual-title-04", language: "en", traps: [],
+    text: `Fictiva Ondine manual estate 2015
+Price: €8,000`,
+    expected: x({ make: "make_fictiva", model: "model_fictiva_ondine", price: [800000, "EUR"], gearbox: "manual", body: "wagon", registration: { year: 2015 } }),
+  },
+  {
+    id: "manual-title-05", language: "en", traps: [],
+    text: `Fictiva Ondine manual diesel estate 2015
+Price: €8,000`,
+    expected: x({ make: "make_fictiva", model: "model_fictiva_ondine", price: [800000, "EUR"], gearbox: "manual", fuel: "diesel", body: "wagon", registration: { year: 2015 } }),
+  },
+  {
+    id: "manual-title-06", language: "en", traps: [],
+    text: `Fictiva Ondine 2.0 TDI manual diesel FSH
+Price: €8,000`,
+    expected: x({ make: "make_fictiva", model: "model_fictiva_ondine", price: [800000, "EUR"], gearbox: "manual", fuel: "diesel" }),
+  },
 ];

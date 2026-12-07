@@ -6,7 +6,7 @@ Le corpus du dépôt et les cinq jeux de revue sont fictifs. GPT-6.2 Astra a ré
 
 D et E reprennent le classement d’Astra. Pour le corpus du dépôt, les annonces sans étiquette de piège sont classées comme réalistes. Le corpus complet reste mesuré. A, B et C ont été ventilés à partir du texte selon la présence de pièges ciblés. Les lignes ordinaires retenues sont listées ci-dessous. Le reste de chaque jeu constitue les pièges.
 
-- Corpus du dépôt : fr-01, de-01
+- Corpus du dépôt : fr-01, de-01, manual-title-01, manual-title-02, manual-title-03, manual-title-04, manual-title-05, manual-title-06
 - Revue Astra A : FR01, DE01, DE06, EN01, EN10
 - Revue Astra B : B1, B2, B3, B4, B5, B6, B7, B8, B9
 - Revue Astra C : F01, F02, F03, F10, D01, D02, D03, D10, E01, E02, E03, E10
@@ -17,25 +17,25 @@ Précision déclarée = déclarations exactes / déclarations produites. « — 
 
 Corpus du dépôt et annonces ordinaires : précision déclarée ≥ 0.95 par champ déclaré. Tous les jeux, pièges compris : zéro prix déclaré faux. Budget p95 : 50 ms.
 
-## Corpus du dépôt (72 annonces)
+## Corpus du dépôt (78 annonces)
 
-Suggestions : 3.49 par annonce, 23 hors annotation sur 251.
+Suggestions : 3.22 par annonce, 23 hors annotation sur 251.
 
 | Champ | Annotées | Déclarées exactes | Déclarées fausses | Suggestions correctes en plus | Précision déclarée | Couverture déclarée | Couverture avec suggestions |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| make | 68 | 39 | 0 | 29 | 1.000 | 0.574 | 1.000 |
-| model | 68 | 39 | 0 | 29 | 1.000 | 0.574 | 1.000 |
-| registration | 60 | 36 | 0 | 23 | 1.000 | 0.600 | 0.983 |
+| make | 74 | 45 | 0 | 29 | 1.000 | 0.608 | 1.000 |
+| model | 74 | 45 | 0 | 29 | 1.000 | 0.608 | 1.000 |
+| registration | 63 | 39 | 0 | 23 | 1.000 | 0.619 | 0.984 |
 | mileage | 58 | 23 | 0 | 34 | 1.000 | 0.397 | 0.983 |
-| price | 67 | 30 | 0 | 34 | 1.000 | 0.448 | 0.955 |
-| fuel | 60 | 23 | 0 | 37 | 1.000 | 0.383 | 1.000 |
-| gearbox | 42 | 30 | 0 | 11 | 1.000 | 0.714 | 0.976 |
+| price | 73 | 36 | 0 | 34 | 1.000 | 0.493 | 0.959 |
+| fuel | 65 | 28 | 0 | 37 | 1.000 | 0.431 | 1.000 |
+| gearbox | 48 | 36 | 0 | 11 | 1.000 | 0.750 | 0.979 |
 | powerKw | 23 | 9 | 0 | 14 | 1.000 | 0.391 | 1.000 |
-| body | 20 | 8 | 0 | 12 | 1.000 | 0.400 | 1.000 |
+| body | 22 | 10 | 0 | 12 | 1.000 | 0.455 | 1.000 |
 | country | 13 | 8 | 0 | 4 | 1.000 | 0.615 | 0.923 |
 | postalCode | 4 | 3 | 0 | 1 | 1.000 | 0.750 | 1.000 |
 
-Latence p95 0.89 ms sur 1440 analyses. Extraits incohérents : 0.
+Latence p95 0.58 ms sur 1560 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -48,25 +48,25 @@ Contrôles historiques absents avec le nouveau seuil de rattachement
 - fr-21 · conflicting_values
 - en-09 · power_units_mismatch
 
-## Corpus du dépôt — réalistes (2 annonces)
+## Corpus du dépôt — réalistes (8 annonces)
 
 Suggestions : 0.00 par annonce, 0 hors annotation sur 0.
 
 | Champ | Annotées | Déclarées exactes | Déclarées fausses | Suggestions correctes en plus | Précision déclarée | Couverture déclarée | Couverture avec suggestions |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| make | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
-| model | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
-| registration | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| make | 8 | 8 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| model | 8 | 8 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| registration | 5 | 5 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | mileage | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
-| price | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
-| fuel | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
-| gearbox | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| price | 8 | 8 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| fuel | 7 | 7 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| gearbox | 8 | 8 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | powerKw | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
-| body | 1 | 1 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| body | 3 | 3 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | country | 0 | 0 | 0 | 0 | — | — | — |
 | postalCode | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 
-Latence p95 0.75 ms sur 40 analyses. Extraits incohérents : 0.
+Latence p95 0.56 ms sur 160 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -88,7 +88,7 @@ Suggestions : 3.59 par annonce, 23 hors annotation sur 251.
 | country | 13 | 8 | 0 | 4 | 1.000 | 0.615 | 0.923 |
 | postalCode | 2 | 1 | 0 | 1 | 1.000 | 0.500 | 1.000 |
 
-Latence p95 0.69 ms sur 1400 analyses. Extraits incohérents : 0.
+Latence p95 0.54 ms sur 1400 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -119,7 +119,7 @@ Suggestions : 3.60 par annonce, 0 hors annotation sur 18.
 | country | 1 | 1 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | postalCode | 0 | 0 | 0 | 0 | — | — | — |
 
-Latence p95 0.38 ms sur 100 analyses. Extraits incohérents : 0.
+Latence p95 0.29 ms sur 100 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -141,7 +141,7 @@ Suggestions : 3.85 par annonce, 29 hors annotation sur 100.
 | country | 7 | 1 | 0 | 5 | 1.000 | 0.143 | 0.857 |
 | postalCode | 2 | 1 | 0 | 0 | 1.000 | 0.500 | 0.500 |
 
-Latence p95 0.38 ms sur 520 analyses. Extraits incohérents : 0.
+Latence p95 0.32 ms sur 520 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -163,7 +163,7 @@ Suggestions : 4.22 par annonce, 0 hors annotation sur 38.
 | country | 3 | 1 | 0 | 2 | 1.000 | 0.333 | 1.000 |
 | postalCode | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 
-Latence p95 0.28 ms sur 180 analyses. Extraits incohérents : 0.
+Latence p95 0.26 ms sur 180 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -185,7 +185,7 @@ Suggestions : 2.25 par annonce, 20 hors annotation sur 54.
 | country | 0 | 0 | 0 | 0 | — | — | — |
 | postalCode | 0 | 0 | 0 | 0 | — | — | — |
 
-Latence p95 0.27 ms sur 480 analyses. Extraits incohérents : 0.
+Latence p95 0.28 ms sur 480 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -207,7 +207,7 @@ Suggestions : 2.75 par annonce, 0 hors annotation sur 33.
 | country | 3 | 3 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | postalCode | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 
-Latence p95 0.27 ms sur 240 analyses. Extraits incohérents : 0.
+Latence p95 0.24 ms sur 240 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -251,7 +251,7 @@ Suggestions : 2.13 par annonce, 0 hors annotation sur 32.
 | country | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | postalCode | 2 | 2 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 
-Latence p95 0.34 ms sur 300 analyses. Extraits incohérents : 0.
+Latence p95 0.29 ms sur 300 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -273,7 +273,7 @@ Suggestions : 1.40 par annonce, 19 hors annotation sur 21.
 | country | 0 | 0 | 0 | 0 | — | — | — |
 | postalCode | 0 | 0 | 0 | 0 | — | — | — |
 
-Latence p95 0.32 ms sur 300 analyses. Extraits incohérents : 0.
+Latence p95 0.27 ms sur 300 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -295,7 +295,7 @@ Suggestions : 1.57 par annonce, 0 hors annotation sur 47.
 | country | 6 | 6 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | postalCode | 3 | 3 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 
-Latence p95 0.38 ms sur 600 analyses. Extraits incohérents : 0.
+Latence p95 0.37 ms sur 600 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.
 
@@ -317,6 +317,6 @@ Suggestions : 1.10 par annonce, 10 hors annotation sur 11.
 | country | 0 | 0 | 0 | 0 | — | — | — |
 | postalCode | 0 | 0 | 0 | 0 | — | — | — |
 
-Latence p95 0.35 ms sur 200 analyses. Extraits incohérents : 0.
+Latence p95 0.30 ms sur 200 analyses. Extraits incohérents : 0.
 
 Aucune déclaration fausse.

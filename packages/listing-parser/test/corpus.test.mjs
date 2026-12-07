@@ -36,7 +36,7 @@ const partitions = evaluateCorpusPartitions({ repetitions: 5 });
 const reviews = evaluateReviews({ repetitions: 5 });
 
 test("declared precision and zero false prices hold separately across the corpus and each review partition", () => {
-  assert.deepEqual(partitions.map((sample) => sample.listings), [2, 70]);
+  assert.deepEqual(partitions.map((sample) => sample.listings), [8, 70]);
   assert.deepEqual(reviews.map((sample) => sample.listings), [5, 26, 9, 24, 12, 18, 15, 15, 30, 10]);
   for (const sample of [report, ...partitions, ...reviews]) {
     assert.ok(passesPrecision(sample), JSON.stringify(sample.errors));

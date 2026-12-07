@@ -325,6 +325,29 @@ test("manual equipment and books never identify a manual gearbox", () => {
   assert.ok(!analysis.suggestions.some((item) => item.field === "gearbox"));
 });
 
+test("manual title attributes remain declared before years, door counts and service notes", () => {
+  for (const [title, fuel, body] of [
+    ["1.6 manual diesel 2019", "diesel"], ["manual diesel 5dr", "diesel"],
+    ["1.5 manual petrol 5 door", "petrol"], ["manual estate 2015", undefined, "wagon"],
+    ["manual diesel estate 2015", "diesel", "wagon"], ["2.0 TDI manual diesel FSH", "diesel"],
+  ]) {
+    const { fields } = analyze(`Fictiva Ondine ${title}\nPrice: €8,000`);
+    assert.deepEqual([fields.gearbox?.value, fields.fuel?.value, fields.body?.value], ["manual", fuel, body], title);
+  }
+});
+
+test("manual descriptions in prose keep each suggested vehicle attribute", () => {
+  for (const [phrase, body] of [
+    ["Manual diesel hatchback with sunroof.", "hatchback"], ["Lovely manual diesel estate, one owner.", "wagon"],
+    ["The car is a manual diesel."], ["1.6 manual diesel"], ["2019 manual diesel estate", "wagon"],
+    ["Manual diesel with full service history"],
+  ]) {
+    const { suggestions } = analyze(`Fictiva Ondine\n${phrase}`);
+    const value = (field) => suggestions.find((item) => item.field === field)?.value;
+    assert.deepEqual([value("gearbox"), value("fuel"), value("body")], ["manual", "diesel", body], phrase);
+  }
+});
+
 test("equipment lists and manual noun phrases yield no vehicle suggestions", () => {
   for (const phrase of [
     "Bon état général, mécanique, carrosserie et intérieur.", "Révisions faites : freins, mécanique, pneus.",
