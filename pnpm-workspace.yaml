@@ -8,8 +8,8 @@ allowUnusedPatches: false
 
 overrides:
   '@typescript-eslint/typescript-estree@8.69.0>tinyglobby': '-'
-  glob@14.0.6>minimatch: 11.0.9
-  minimatch: 11.0.9
+  glob@14.0.6>minimatch: 11.0.10
+  minimatch: 11.0.10
   cross-spawn@7: 7.1.2
 
 packageExtensions:
