@@ -115,11 +115,13 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
   const snapshot = async (instant=at, policy=registry) => {
     await db.query("BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ");
     // Pin only the clock expression in the fixture. The production API cannot backdate a grant.
-    const clocked = { query: (sql, params) => sql.includes("transaction_timestamp()") ?
+    const clocked = { getTransactionStatus: () => db.getTransactionStatus(), query: (sql, params) => sql.includes("transaction_timestamp()") ?
       db.query(sql.replace("transaction_timestamp()", "$1::timestamptz"), [instant]) : db.query(sql, params) };
     try { return await measure(clocked, policy); } finally { await db.query("ROLLBACK"); }
   };
   await t.test("refuse transaction inscriptible, rôle inattendu, registre étranger ou expiré", async () => {
+    await db.query("SET default_transaction_read_only=on; SET default_transaction_isolation='repeatable read'");
+    await assert.rejects(measure(db, registry), /unsafe_transaction/u);
     await db.query("BEGIN READ WRITE ISOLATION LEVEL REPEATABLE READ");
     await assert.rejects(measure(db,registry), /unsafe_transaction/u);
     await db.query("ROLLBACK");

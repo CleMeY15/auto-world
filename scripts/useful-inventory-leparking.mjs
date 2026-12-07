@@ -126,6 +126,7 @@ async function collectionPlan(db, permissions, at) {
 }
 
 async function inspectSnapshot(db) {
+  if (db.getTransactionStatus() !== "T") throw Error("unsafe_transaction");
   const identity = (await db.query(`SELECT current_database() db, current_user role, session_user login,
     current_setting('transaction_read_only') ro, current_setting('transaction_isolation') iso,
     to_char(transaction_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS instant`)).rows[0];
