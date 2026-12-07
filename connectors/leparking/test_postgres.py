@@ -232,6 +232,7 @@ class Database(unittest.TestCase):
                 invoke(["reenrich", "--archive", missing])
             self.assertFalse(Path(missing).exists())
 
+    @patch.dict(os.environ, LEPARKING_MONTHLY_LIMIT="800000")
     def test_migrations_replay_quota(self):
         with (
             closing(
@@ -839,10 +840,11 @@ class Database(unittest.TestCase):
                     with (
                         patch.object(cli, "fetch", side_effect=reply),
                         patch.object(cli.time, "sleep"),
-                        patch.object(
-                            storage,
-                            "LIMIT",
-                            0 if outcome == "quota_exceeded" else 800000,
+                        patch.dict(
+                            os.environ,
+                            LEPARKING_MONTHLY_LIMIT="0"
+                            if outcome == "quota_exceeded"
+                            else "800000",
                         ),
                         patch.dict(os.environ, {"PGSERVICEFILE": str(service)}),
                         patch.object(

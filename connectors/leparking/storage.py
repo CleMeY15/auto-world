@@ -1,3 +1,4 @@
+import os
 from dataclasses import astuple, fields
 
 from psycopg2.extras import execute_values
@@ -5,7 +6,16 @@ from psycopg2.extras import execute_values
 from parser import Listing
 
 SOURCE = "src_leparking_fr"
-LIMIT = 800_000
+
+
+def monthly_limit():
+    raw = os.environ.get("LEPARKING_MONTHLY_LIMIT")
+    limit = int(raw) if raw is not None else None
+    if limit is not None and limit < 0:
+        raise ValueError("invalid_monthly_limit")
+    return limit
+
+
 MONTH = "date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC')::date"
 
 
@@ -43,54 +53,138 @@ def save(db, r, rows, rejected, checkpoint=None):
             )
             existing = {key for (key,) in cur}
             rows = [row for row in rows if row.source_listing_id not in existing]
-        if checkpoint:
-            checkpoint(cur)
         if not rows:
+            if checkpoint:
+                checkpoint(cur)
             return
         ids = [row.source_listing_id for row in rows]
         cur.execute("SELECT pg_advisory_xact_lock(211,1)")
-        cur.execute("SELECT " + MONTH)
-        month = cur.fetchone()[0]
         cur.execute(
-            """SELECT count(*), count(*) FILTER (WHERE source_listing_id=ANY(%s))
-                       FROM monthly_quota WHERE month=%s""",
-            (ids, month),
+            "SELECT " + MONTH + ", to_regclass('aw_leparking.quota_usage') IS NOT NULL"
         )
-        used, overlap = cur.fetchone()
-        if used + len(ids) - overlap > LIMIT:
-            raise QuotaExceeded
+        month, migrated = cur.fetchone()
+        limit = monthly_limit()
+        if limit is not None:
+            if migrated:
+                cur.execute(
+                    """SELECT coalesce((SELECT used FROM quota_usage WHERE month=%s),0),
+                            (SELECT count(*) FROM monthly_quota WHERE month=%s AND source_listing_id=ANY(%s))""",
+                    (month, month, ids),
+                )
+            else:
+                cur.execute(
+                    """SELECT count(*), count(*) FILTER (WHERE source_listing_id=ANY(%s))
+                            FROM monthly_quota WHERE month=%s""",
+                    (ids, month),
+                )
+            used, overlap = cur.fetchone()
+            if overlap < len(ids) and used + len(ids) - overlap > limit:
+                raise QuotaExceeded
         execute_values(
             cur,
             "INSERT INTO monthly_quota VALUES %s ON CONFLICT DO NOTHING",
             [(month, key) for key in ids],
         )
+        columns = ",".join("o." + f.name for f in fields(Listing))
+        latest = "coalesce(l.last_capture_id,l.page_id)" if migrated else "l.page_id"
+        cur.execute(
+            "SELECT (%s::timestamptz,%s::uuid)<(l.last_seen,"
+            + latest
+            + "),l.page_id::text,"
+            + columns
+            + " FROM listing l JOIN observation o USING(page_id,source_id,source_listing_id)"
+            " WHERE l.source_id=%s AND l.source_listing_id=ANY(%s)",
+            (r["observed_at"], r["id"], SOURCE, ids),
+        )
+        current = {}
+        late = []
+        for older, page_id, *values in cur:
+            if older:
+                late.append(values[0])
+            else:
+                current[values[0]] = (page_id, tuple(values))
+        # Replay against the state at capture time, including old unchanged
+        # receipts whose page ID never appeared in observation.
+        if late:
+            cur.execute(
+                "SELECT DISTINCT ON (o.source_listing_id) o.page_id::text,"
+                + columns
+                + " FROM observation o JOIN page p ON p.id=o.page_id"
+                " WHERE o.source_id=%s AND o.source_listing_id=ANY(%s)"
+                " AND (p.observed_at,p.id)<=(%s,%s)"
+                " ORDER BY o.source_listing_id,p.observed_at DESC,p.id DESC",
+                (SOURCE, late, r["observed_at"], r["id"]),
+            )
+            current.update({record[1]: (record[0], record[1:]) for record in cur})
+        changed = []
+        pointers = {}
+        for row in rows:
+            key = row.source_listing_id
+            values = astuple(row)
+            if key in current and current[key][1] == values:
+                pointers[key] = current[key][0]
+            else:
+                changed.append((r["id"], SOURCE, *values))
+                pointers[key] = r["id"]
         execute_values(
             cur,
             "INSERT INTO observation(page_id,source_id,"
             + ",".join(f.name for f in fields(Listing))
             + ") VALUES %s",
-            [(r["id"], SOURCE, *astuple(row)) for row in rows],
+            changed,
+        )
+        extra_column = ",last_capture_id" if migrated else ""
+        incoming_id = "excluded.last_capture_id" if migrated else "excluded.page_id"
+        stored_id = (
+            "coalesce(listing.last_capture_id,listing.page_id)"
+            if migrated
+            else "listing.page_id"
+        )
+        newer = f"(excluded.last_seen,{incoming_id})>(listing.last_seen,{stored_id})"
+        capture_update = (
+            f",last_capture_id=CASE WHEN {newer} THEN excluded.last_capture_id ELSE {stored_id} END"
+            if migrated
+            else ""
         )
         execute_values(
             cur,
-            """INSERT INTO listing VALUES %s
+            f"""INSERT INTO listing(source_id,source_listing_id,page_id,first_seen,last_seen{extra_column}) VALUES %s
             ON CONFLICT(source_id,source_listing_id) DO UPDATE SET
             first_seen=least(listing.first_seen,excluded.first_seen),
             last_seen=greatest(listing.last_seen,excluded.last_seen),
-            page_id=CASE WHEN (excluded.last_seen,excluded.page_id)>(listing.last_seen,listing.page_id)
-                         THEN excluded.page_id ELSE listing.page_id END""",
-            [(SOURCE, key, r["id"], r["observed_at"], r["observed_at"]) for key in ids],
+            page_id=CASE WHEN {newer} THEN excluded.page_id ELSE listing.page_id END{capture_update}""",
+            [
+                (
+                    SOURCE,
+                    key,
+                    pointers[key],
+                    r["observed_at"],
+                    r["observed_at"],
+                    *((r["id"],) if migrated else ()),
+                )
+                for key in ids
+            ],
         )
+        if checkpoint:
+            checkpoint(cur)
 
 
 def status(db):
     with db, db.cursor() as cur:
-        cur.execute("SELECT count(*) FROM monthly_quota WHERE month=" + MONTH)
+        cur.execute("SELECT to_regclass('aw_leparking.quota_usage')")
+        if cur.fetchone()[0]:
+            cur.execute(
+                "SELECT coalesce((SELECT used FROM quota_usage WHERE month="
+                + MONTH
+                + "),0)"
+            )
+        else:
+            cur.execute("SELECT count(*) FROM monthly_quota WHERE month=" + MONTH)
         used = cur.fetchone()[0]
         cur.execute(
             "SELECT id,status,started_at FROM run ORDER BY started_at DESC LIMIT 1"
         )
-        return {"used": used, "limit": LIMIT, "latest": cur.fetchone()}
+        return {"used": used, "limit": monthly_limit(), "latest": cur.fetchone()}
 
 
 def reenrich(db, roots, runs):
@@ -108,7 +202,7 @@ def reenrich(db, roots, runs):
     changed = 0
     with db, db.cursor() as cur:
         cur.execute(
-            """SELECT DISTINCT p.id::text, p.url, p.sha256 FROM page p
+            """SELECT DISTINCT p.id::text, p.url, p.sha256,p.observed_at FROM page p
             JOIN observation o ON o.page_id=p.id
             WHERE (%s::uuid[] IS NULL OR run_id=ANY(%s::uuid[])) ORDER BY 1""",
             (runs, runs),
@@ -116,10 +210,10 @@ def reenrich(db, roots, runs):
         pages = cur.fetchall()
     if not pages:
         raise ValueError("archive_run_missing")
-    for page_id, url, digest in pages:
+    for page_id, url, digest, captured in pages:
         for root in roots:
             try:
-                body = archive.read_body(root, digest)
+                body = archive.read_body(root, digest, captured)
                 break
             except FileNotFoundError:
                 continue

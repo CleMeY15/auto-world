@@ -1,0 +1,705 @@
+"""Resumable world sweep. One coordinator holds the legacy writer session lock."""
+
+import argparse
+import json
+import math
+import os
+import random
+import re
+import shutil
+import signal
+import threading
+import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from uuid import uuid4
+
+import psycopg2
+from psycopg2.extras import Json, RealDictCursor, execute_values
+
+import archive
+import segments
+import storage
+import sweep_plan
+from cli import check_declaration
+from governor import Governor, Halt
+from parser import CHALLENGE, NextPage, parse, reload_fields, result_url
+from refresh_catalog import log
+
+HOURS = 96
+GIB = 1024**3
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def transport(url, form):
+    if url not in (segments.ROOT, segments.INDEX):
+        result_url(url)
+    return send("https://www.leparking.fr/" if form else url, form)
+
+
+def send(endpoint, form):
+    req = Request(
+        endpoint,
+        data=urlencode(form).encode() if form else None,
+        headers={"User-Agent": "AutoWorld/1.0", "Accept": "text/html"},
+    )
+    opener = build_opener(ProxyHandler({}), NoRedirect())
+    try:
+        response = opener.open(req, timeout=30)
+    except HTTPError as exc:
+        response = exc
+    with response:
+        body = response.read(16 * 1024 * 1024 + 1)
+        if len(body) > 16 * 1024 * 1024:
+            raise Halt("oversized_page")
+        return response.status, body, response.headers.get("Retry-After")
+
+
+def retry_seconds(value):
+    if not value:
+        return 0
+    if value.isascii() and value.isdigit():
+        return min(86400, int(value[:10]))
+    try:
+        return max(
+            0, (parsedate_to_datetime(value) - datetime.now(UTC)).total_seconds()
+        )
+    except (ValueError, TypeError, OverflowError):
+        return 0
+
+
+def purge(root, days, now):
+    cutoff = now - timedelta(days=days, hours=1)
+    for path in root.glob("sweep-??????????"):
+        if re.fullmatch(r"sweep-\d{10}", path.name) and path.name < cutoff.strftime(
+            "sweep-%Y%m%d%H"
+        ):
+            shutil.rmtree(path)
+
+
+class Source:
+    def __init__(self, governor, root, run, fetch=transport, delay=time.sleep):
+        self.governor, self.root, self.run = governor, root, run
+        self.fetch, self.delay = fetch, delay
+        self.lock = threading.Lock()
+        self.pages = self.listings = 0
+
+    def refuse(self, reason):
+        self.governor.halt(reason)
+        archive.atomic(
+            self.root / "source-stop.json",
+            json.dumps({"reason": reason, "at": archive.now()}).encode(),
+        )
+
+    def request(self, db, url, form=None):
+        for _ in range(3):
+            self.delay(1.5 + random.uniform(0, 0.5))
+            self.governor.acquire()
+            start = time.monotonic()
+            try:
+                status, body, retry = self.fetch(url, form)
+            except (OSError, URLError) as exc:
+                status, body, retry = 0, b"", None
+                if "CERTIFICATE_VERIFY_FAILED" in str(exc):
+                    self.governor.halt("tls_error")
+                    raise Halt("tls_error") from None
+            elapsed = time.monotonic() - start
+            challenge = CHALLENGE.search(body) is not None
+            success = status == 200 and not challenge
+            stop = None
+            if success:
+                self.governor.success(elapsed)
+            elif status not in (429, 503, 502, 504, 0) or challenge:
+                self.refuse("source_refusal")
+                stop = "source_refusal"
+            else:
+                try:
+                    self.governor.slowdown("repeated_refusal", retry_seconds(retry))
+                except Halt:
+                    self.refuse("repeated_refusal")
+                    stop = "repeated_refusal"
+            captured = datetime.now(UTC)
+            bucket = self.root / captured.strftime("sweep-%Y%m%d%H")
+            bucket.mkdir(mode=0o700, exist_ok=True)
+            record = archive.capture(
+                bucket,
+                self.run,
+                body,
+                url,
+                status,
+                5000,
+                bool(form),
+                observed_at=captured.isoformat(),
+            )
+            with self.lock:
+                self.pages += 1
+            if success:
+                return body, record
+            log(
+                "request_error",
+                http_status=status,
+                backoff_seconds=self.governor.backoff,
+                stopped=stop is not None,
+                rps_limit=self.governor.rate,
+            )
+            storage.save(db, record, [], 0)
+            if stop:
+                raise Halt(stop)
+        self.refuse("repeated_refusal")
+        raise Halt("repeated_refusal")
+
+    def discovery(self, db, url):
+        body, receipt = self.request(db, url)
+        storage.save(db, receipt, [], 0)
+        return body
+
+
+def insert_jobs(cur, cycle, jobs, parent=None):
+    execute_values(
+        cur,
+        """INSERT INTO sweep_segment(cycle,key,spec,priority,expected,parent,due_at)
+        SELECT v.cycle,v.key::uuid,v.spec::jsonb,v.priority,v.expected,v.parent::uuid,
+               coalesce(prev.full_started_at,s.started_at)+interval '96 hours'
+        FROM (VALUES %s) v(cycle,key,spec,priority,expected,parent)
+        JOIN sweep s ON s.id=v.cycle
+        LEFT JOIN sweep_segment prev ON prev.cycle=v.cycle-1 AND prev.key=v.key::uuid
+        ON CONFLICT DO NOTHING""",
+        [
+            (cycle, sweep_plan.key(spec), Json(spec), rank, count, parent)
+            for spec, rank, count in jobs
+        ],
+    )
+
+
+def prepare(db, source, tree, cycle):
+    directory = segments.brand_index(source.discovery(db, segments.INDEX))
+    known = segments.facets(tree, "id_marque")
+    by_label = {label.upper(): (k, n) for k, (label, n) in known.items()}
+    jobs = []
+    for label in sorted(directory.keys() | by_label.keys()):
+        if label in by_label:
+            brand, count = by_label[label]
+            spec = {"brand": brand}
+        else:
+            spec, count = {"url": directory[label], "label": label}, 0
+        jobs.append((spec, -1, count))
+    with db, db.cursor() as cur:
+        insert_jobs(cur, cycle, jobs)
+        cur.execute(
+            "UPDATE sweep SET status='running',site_expected=%s WHERE id=%s",
+            (int(segments.context(tree)["nb_results"]), cycle),
+        )
+
+
+def resolved_brand(db, source, cycle, job):
+    spec = job["spec"]
+    tree = segments.document(source.discovery(db, spec["url"]))
+    try:
+        brand = segments.resolve_brand(tree, spec["label"])
+    except ValueError:
+        with db, db.cursor() as cur:
+            cur.execute(
+                "UPDATE sweep_segment SET state='gap',reason='brand_identity' WHERE cycle=%s AND key=%s",
+                (cycle, job["key"]),
+            )
+        return
+    with db, db.cursor() as cur:
+        insert_jobs(
+            cur,
+            cycle,
+            [({"brand": brand}, -1, int(segments.context(tree)["nb_results"]))],
+        )
+        cur.execute(
+            "UPDATE sweep_segment SET state='alias',resolved_brand=%s WHERE cycle=%s AND key=%s",
+            (brand, cycle, job["key"]),
+        )
+
+
+def page_checkpoint(
+    cycle, key, page, count, ids, organic, seen, head, reason, done, retried
+):
+    def checkpoint(cur):
+        if organic and not head:
+            cur.execute(
+                """UPDATE listing SET sweep_cycle=%s,sweep_key=%s,missed_cycle=NULL,withdrawn_at=NULL
+                          WHERE source_id=%s AND source_listing_id=ANY(%s) AND sweep_cycle IS DISTINCT FROM %s""",
+                (cycle, key, storage.SOURCE, organic, cycle),
+            )
+            distinct = cur.rowcount
+            if distinct < len(organic):
+                cur.execute(
+                    """UPDATE listing SET sweep_key=%s WHERE source_id=%s AND source_listing_id=ANY(%s)
+                            AND sweep_key IS DISTINCT FROM %s""",
+                    (key, storage.SOURCE, organic, key),
+                )
+            if distinct:
+                cur.execute(
+                    "UPDATE sweep SET unique_seen=unique_seen+%s WHERE id=%s",
+                    (distinct, cycle),
+                )
+        if ids:
+            cur.execute(
+                """UPDATE listing SET missed_cycle=NULL,withdrawn_at=NULL WHERE source_id=%s
+                        AND source_listing_id=ANY(%s) AND (missed_cycle IS NOT NULL OR withdrawn_at IS NOT NULL)""",
+                (storage.SOURCE, ids),
+            )
+        if head:
+            cur.execute(
+                "UPDATE sweep_segment SET head_at=now(),state='done' WHERE cycle=%s AND key=%s",
+                (cycle, key),
+            )
+            return
+        if reason and not retried:
+            # One fresh scan with smaller partitions can resolve a moving boundary.
+            cur.execute(
+                """UPDATE sweep_segment SET state='pending',retried=true,cursor_page=1,
+                        seen='{}',measured=NULL,reason=%s WHERE cycle=%s AND key=%s""",
+                (reason, cycle, key),
+            )
+            return
+        state = "gap" if reason else "done" if done else "busy"
+        cur.execute(
+            """UPDATE sweep_segment SET state=%s,measured=coalesce(measured,%s),cursor_page=%s,
+                    seen=%s,reason=%s,full_started_at=coalesce(full_started_at,now()),
+                    head_at=CASE WHEN %s THEN now() ELSE head_at END
+                    WHERE cycle=%s AND key=%s""",
+            (
+                state,
+                count,
+                page if done else page + 1,
+                [] if done else sorted(seen),
+                reason,
+                page == 1,
+                cycle,
+                key,
+            ),
+        )
+
+    return checkpoint
+
+
+def scan(db, source, seed_fields, cycle, job, head, models, existing):
+    spec, key = job["spec"], job["key"]
+    if "url" in spec:
+        return resolved_brand(db, source, cycle, job)
+    model_ids = models.get(spec["brand"])
+    if model_ids is None:
+        with db, db.cursor() as cur:
+            cur.execute(
+                """SELECT t.model_id FROM sweep_segment s JOIN taxonomy_site t
+                        ON upper(t.brand)=s.spec->>'label' WHERE s.cycle=%s AND s.resolved_brand=%s
+                        AND t.model_id ~ '^[0-9]+$'""",
+                (cycle, spec["brand"]),
+            )
+            model_ids = {m for (m,) in cur}
+    seen = set(job["seen"])
+    page = 1 if head else job["cursor_page"]
+    while True:
+        url = (
+            segments.ROOT
+            + "segment-"
+            + key
+            + ".html"
+            + (f"?page={page}" if page > 1 else "")
+        )
+        form = sweep_plan.form_for(seed_fields, spec, page)
+        body, receipt = source.request(db, url, form)
+        try:
+            result = segments.document(body)
+            count = sweep_plan.verify(result, form)
+            children = (
+                []
+                if head or page > 1
+                else sweep_plan.children(
+                    result,
+                    spec,
+                    count,
+                    job["priority"],
+                    model_ids,
+                    max(1, min(sweep_plan.THRESHOLD, count // 2))
+                    if job["retried"]
+                    else sweep_plan.THRESHOLD,
+                    existing.get((spec["brand"], spec.get("country")), ()),
+                )
+            )
+            if children:
+
+                def split(cur, children=children, count=count):
+                    insert_jobs(cur, cycle, children, key)
+                    cur.execute(
+                        "UPDATE sweep_segment SET state='split',full_started_at=now(),measured=%s WHERE cycle=%s AND key=%s",
+                        (count, cycle, key),
+                    )
+
+                storage.save(db, receipt, [], 0, split)
+                return
+            rows, rejected, following = parse(body, url)
+        except ValueError as exc:
+            storage.save(db, receipt, [], 0)
+            if str(exc) != "repeated_page":
+                source.refuse("unexpected_page")
+                raise Halt("unexpected_page") from None
+            rows, rejected, following = [], 0, None
+        ids = [row.source_listing_id for row in rows]
+        organic = [row.source_listing_id for row in rows if not row.sponsored]
+        fresh = set(organic) - seen
+        seen.update(organic)
+        reason = None
+        if not head:
+            if rejected or (page > 1 and not fresh):
+                reason = "unreadable_or_repeated"
+            elif following and (page == 80 or not isinstance(following, NextPage)):
+                reason = "incomplete_pagination"
+            elif not following and len(seen) != count:
+                reason = "count_mismatch"
+        done = head or reason or not following
+
+        checkpoint = page_checkpoint(
+            cycle,
+            key,
+            page,
+            count,
+            ids,
+            organic,
+            seen,
+            head,
+            reason,
+            done,
+            job["retried"],
+        )
+        try:
+            storage.save(db, receipt, rows, rejected, checkpoint)
+        except storage.QuotaExceeded:
+            source.governor.halt("monthly_quota")
+            storage.save(db, receipt, [], rejected)
+            raise Halt("monthly_quota") from None
+        with source.lock:
+            source.listings += len(rows)
+        if done:
+            return
+        page += 1
+
+
+def claim(db, cycle, heads):
+    with db, db.cursor(cursor_factory=RealDictCursor) as cur:
+        for head in [True, False] if heads else [False]:
+            if head:
+                cur.execute(
+                    """SELECT p.* FROM sweep_segment p
+                    WHERE p.cycle IN (%s,%s-1) AND p.state='done'
+                    AND p.head_at < now()-interval '24 hours'
+                    AND (p.cycle=%s OR NOT EXISTS(SELECT FROM sweep_segment n WHERE n.cycle=%s
+                        AND n.key=p.key AND n.state <> 'pending'))
+                    ORDER BY p.head_at LIMIT 1""",
+                    (cycle, cycle, cycle, cycle),
+                )
+            else:
+                cur.execute(
+                    """SELECT * FROM sweep_segment WHERE cycle=%s AND state='pending'
+                            AND due_at <= now()+interval '6 hours' ORDER BY due_at,priority,key LIMIT 1""",
+                    (cycle,),
+                )
+                urgent = cur.fetchone()
+                if urgent:
+                    cur.execute(
+                        "UPDATE sweep_segment SET state='busy' WHERE cycle=%s AND key=%s",
+                        (cycle, urgent["key"]),
+                    )
+                    return urgent, False
+                cur.execute(
+                    """SELECT * FROM sweep_segment WHERE cycle=%s AND state='pending'
+                            ORDER BY priority,key LIMIT 1""",
+                    (cycle,),
+                )
+            job = cur.fetchone()
+            if job:
+                cur.execute(
+                    "UPDATE sweep_segment SET state=%s WHERE cycle=%s AND key=%s",
+                    ("head" if head else "busy", job["cycle"], job["key"]),
+                )
+                return job, head
+    return None
+
+
+def report(db, source, cycle, start, args):
+    with db, db.cursor() as cur:
+        cur.execute(
+            """SELECT count(*) FILTER (WHERE state='done'), count(*) FILTER (WHERE state='gap'),
+            count(*) FILTER (WHERE state IN ('pending','busy','head')),
+            extract(epoch from now()-started_at),pg_database_size(current_database()),site_expected,unique_seen
+            FROM sweep LEFT JOIN sweep_segment ON cycle=id WHERE id=%s GROUP BY id""",
+            (cycle,),
+        )
+        done, gaps, pending, age, size, expected, seen = cur.fetchone()
+    elapsed = max(1, time.monotonic() - start)
+    speed = source.pages * 3600 / elapsed
+    age_hours = float(age) / 3600
+    eta = (
+        max(0, expected - seen) * age_hours / seen
+        if seen and expected is not None
+        else None
+    )
+    log(
+        "cycle_overdue" if float(age) > HOURS * 3600 else "progress",
+        cycle=cycle,
+        complete=done,
+        gaps=gaps,
+        pending=pending,
+        site_expected=expected,
+        unique_seen=seen,
+        percent=round(100 * seen / expected, 2) if expected else None,
+        required_useful_rps=round(
+            max(0, expected - seen) / 22.8 / ((HOURS - age_hours) * 3600), 3
+        )
+        if expected is not None and age_hours < HOURS
+        else None,
+        forecast_late=eta is not None and eta + age_hours > HOURS,
+        elapsed_hours=float(age) / 3600,
+        eta_remaining_hours=eta,
+        pages_hour=round(speed),
+        listings_hour=round(source.listings * 3600 / elapsed),
+        errors=source.governor.errors,
+        rps_limit=source.governor.rate,
+        backoff_seconds=source.governor.backoff,
+    )
+    purge(source.root, args.retention_days, datetime.now(UTC))
+    filesystem = os.statvfs(source.root)
+    low_inodes = filesystem.f_files > 0 and filesystem.f_favail < min(
+        65536, max(4096, filesystem.f_files // 100)
+    )
+    if (
+        low_inodes
+        or size >= args.db_gib * GIB
+        or shutil.disk_usage(source.root).free < args.reserve_gib * GIB
+    ):
+        raise Halt("capacity_limit")
+
+
+def finish_cycle(db, cycle, heartbeat):
+    with db, db.cursor() as cur:
+        cur.execute(
+            """SELECT (SELECT unique_seen<>site_expected FROM sweep WHERE id=%s) OR
+            EXISTS(SELECT FROM sweep_segment WHERE cycle=%s AND state='gap') OR
+            EXISTS(SELECT FROM sweep_segment p LEFT JOIN sweep_segment c ON c.cycle=p.cycle AND c.parent=p.key
+                   WHERE p.cycle=%s AND p.state='split' GROUP BY p.key,p.measured
+                   HAVING coalesce(sum(c.measured),0)<>p.measured) OR
+            (SELECT coalesce(sum(measured),0) FROM sweep_segment WHERE cycle=%s AND parent IS NULL
+             AND spec ? 'brand') <> (SELECT site_expected FROM sweep WHERE id=%s)""",
+            (cycle,) * 5,
+        )
+        partial = cur.fetchone()[0]
+    # Stable segment IDs retain absence evidence even if an unrelated branch was capped.
+    # A fully reconciled world scan also covers historic and repartitioned identities.
+    after = ""
+    while True:
+        heartbeat()
+        with db, db.cursor() as cur:
+            cur.execute(
+                """SELECT max(source_listing_id) FROM (
+                SELECT source_listing_id FROM listing WHERE source_id=%s AND source_listing_id>%s
+                ORDER BY source_listing_id LIMIT 20000) batch""",
+                (storage.SOURCE, after),
+            )
+            end = cur.fetchone()[0]
+            if end is None:
+                break
+            cur.execute(
+                """UPDATE listing l SET withdrawn_at=CASE WHEN missed_cycle=%s-1 THEN now() END,
+                missed_cycle=%s WHERE source_id=%s AND source_listing_id>%s AND source_listing_id<=%s
+                AND withdrawn_at IS NULL AND missed_cycle IS DISTINCT FROM %s
+                AND last_seen < (SELECT started_at FROM sweep WHERE id=%s)
+                AND (%s OR EXISTS(SELECT FROM sweep_segment s WHERE s.cycle=%s AND s.key=l.sweep_key
+                    AND s.state='done'))""",
+                (
+                    cycle,
+                    cycle,
+                    storage.SOURCE,
+                    after,
+                    end,
+                    cycle,
+                    cycle,
+                    not partial,
+                    cycle,
+                ),
+            )
+            after = end
+    with db, db.cursor() as cur:
+        cur.execute(
+            "UPDATE sweep SET status=%s,finished_at=now() WHERE id=%s",
+            ("partial" if partial else "complete", cycle),
+        )
+    return "partial" if partial else "complete"
+
+
+def run_cycle(db, connect, source, args):
+    with db, db.cursor() as cur:
+        cur.execute("SELECT id,status FROM sweep WHERE finished_at IS NULL")
+        current = cur.fetchone()
+        if not current:
+            cur.execute("INSERT INTO sweep DEFAULT VALUES RETURNING id,status")
+            current = cur.fetchone()
+        cycle, status = current
+        cur.execute(
+            """UPDATE sweep_segment SET state=CASE state WHEN 'head' THEN 'done' ELSE 'pending' END
+                    WHERE cycle IN (%s,%s-1) AND state IN ('busy','head')""",
+            (cycle, cycle),
+        )
+    start = time.monotonic()
+    report(db, source, cycle, start, args)
+    tree = segments.document(source.discovery(db, segments.ROOT))
+    if status == "planning":
+        prepare(db, source, tree, cycle)
+    with db, db.cursor() as cur:
+        cur.execute("""SELECT DISTINCT brand_id,country_id,year_min,year_max FROM segment
+                    WHERE month=(SELECT max(month) FROM segment) AND model_id IS NULL
+                    AND year_min IS NOT NULL AND year_max IS NOT NULL""")
+        existing: dict[tuple, list] = {}
+        for brand, country, lo, hi in cur:
+            existing.setdefault((brand, country), []).append((lo, hi))
+        cur.execute(
+            "SELECT brand,model_id FROM taxonomy_site WHERE model_id IS NOT NULL"
+        )
+        by_name: dict[str, set[str]] = {}
+        for label, model in cur:
+            if model.isascii() and model.isdigit():
+                by_name.setdefault(label.upper(), set()).add(model)
+    models = {
+        k: by_name.get(label.upper(), set())
+        for k, (label, _) in segments.facets(tree, "id_marque").items()
+    }
+
+    seed_fields = reload_fields(tree, 1)
+
+    def work(job, head):
+        try:
+            with closing(connect()) as worker:
+                scan(
+                    worker,
+                    source,
+                    seed_fields,
+                    job["cycle"],
+                    job,
+                    head,
+                    models,
+                    existing,
+                )
+        except BaseException:
+            source.governor.halt("worker_failure")
+            raise
+
+    futures: set = set()
+    head_futures: set = set()
+    next_report = start + 60
+
+    def heartbeat():
+        nonlocal next_report
+        if source.governor.halted:
+            raise Halt(source.governor.halted)
+        if time.monotonic() >= next_report:
+            report(db, source, cycle, start, args)
+            next_report = time.monotonic() + 60
+
+    with ThreadPoolExecutor(args.streams) as pool:
+        try:
+            while True:
+                heartbeat()
+                while len(futures) < args.streams:
+                    item = claim(
+                        db, cycle, len(head_futures) < max(1, args.streams // 4)
+                    )
+                    if not item:
+                        break
+                    future = pool.submit(work, *item)
+                    futures.add(future)
+                    if item[1]:
+                        head_futures.add(future)
+                if not futures:
+                    break
+                completed, futures = wait(
+                    futures, timeout=10, return_when=FIRST_COMPLETED
+                )
+                head_futures.difference_update(completed)
+                for future in completed:
+                    future.result()
+        finally:
+            if futures:
+                source.governor.halt("interrupted")
+    report(db, source, cycle, start, args)
+    return finish_cycle(db, cycle, heartbeat)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--service", required=True)
+    parser.add_argument("--archive", required=True, type=Path)
+    parser.add_argument("--rps", default=2.8, type=float)
+    parser.add_argument("--streams", default=8, type=int)
+    parser.add_argument("--retention-days", default=3, type=int)
+    parser.add_argument("--db-gib", default=72, type=int)
+    parser.add_argument("--reserve-gib", default=40, type=int)
+    args = parser.parse_args()
+    if not (
+        math.isfinite(args.rps)
+        and 0 < args.rps <= 10
+        and 1 <= args.streams <= 32
+        and min(args.retention_days, args.db_gib, args.reserve_gib) > 0
+    ):
+        parser.error("invalid_bounds")
+    check_declaration()
+    storage.monthly_limit()
+    root = archive.archive_root(args.archive)
+    if (root / "source-stop.json").exists():
+        raise Halt("source_stop_latched")
+    governor = Governor(args.rps)
+    signal.signal(signal.SIGTERM, lambda *_: governor.halt("shutdown"))
+
+    def connect():
+        return psycopg2.connect(
+            service=args.service,
+            connect_timeout=8,
+            options="-c search_path=aw_leparking,pg_catalog -c statement_timeout=60s",
+        )
+
+    with closing(connect()) as db:
+        with db, db.cursor() as cur:
+            cur.execute("SELECT pg_try_advisory_lock(211,0)")
+            if not cur.fetchone()[0]:
+                raise Halt("collector_busy")
+        while not governor.halted:
+            run = str(uuid4())
+            storage.start(db, run, archive.now())
+            source = Source(governor, root, run)
+            try:
+                outcome = run_cycle(db, connect, source, args)
+            except Halt as exc:
+                storage.finish(db, run, str(exc))
+                raise
+            except BaseException:
+                storage.finish(db, run, "interrupted")
+                raise
+            storage.finish(db, run, outcome)
+            log("cycle_" + outcome)
+            # A source with a small inventory still gets daily head reads.
+            for _ in range(60):
+                if governor.halted:
+                    break
+                time.sleep(1)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:  # noqa: BLE001 - never emit source text or SQL parameters to the journal
+        reason = str(exc) if isinstance(exc, Halt) else type(exc).__name__
+        log("stopped", reason=reason)
+        raise SystemExit(0 if reason == "shutdown" else 2) from None

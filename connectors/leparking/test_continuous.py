@@ -1,0 +1,399 @@
+import json
+import os
+import threading
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
+from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from urllib.parse import parse_qs
+from uuid import uuid4
+
+import psycopg2
+
+import archive
+import check_cycle
+import continuous
+import segments
+import storage
+import sweep_plan
+from governor import Governor, Halt
+from parser import parse
+from test_connector import URL, card, page
+from test_model_split import facet, result
+
+
+def ctx(count):
+    return {
+        "tab_id": "t0",
+        "query": "",
+        "cur_page": 1,
+        "cur_trie": "date",
+        "critere": {},
+        "sliders": {"millesime": {"min": 2020, "max": 2020}},
+        "nb_results": count,
+    }
+
+
+@contextmanager
+def local_site():
+    site = SimpleNamespace(
+        cards=[card()],
+        statuses=[],
+        agents=[],
+        forms=[],
+        wrong_total=0,
+        paginate=False,
+        refuse_second=False,
+    )
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            self.reply()
+
+        def do_POST(self):
+            form = parse_qs(
+                self.rfile.read(int(self.headers["Content-Length"])).decode()
+            )
+            self.reply(json.loads(form["ajax"][0]))
+
+        def reply(self, form=None):
+            site.agents.append(self.headers["User-Agent"])
+            count = len(site.cards)
+            if self.path == "/index":
+                body = b'<a href="modeles/demo.html">Demo</a>'
+            elif form is None:
+                body = result(ctx(count), facet("id_marque", "1", "Demo", count))
+            else:
+                site.forms.append(form)
+                country = form["critere"].get("id_pays")
+                form["nb_results"] = count + (site.wrong_total if country else 0)
+                extra = (
+                    "".join(site.cards)
+                    if country
+                    else facet("id_pays", "33", "FRANCE", count)
+                )
+                if country and site.paginate:
+                    number = form["cur_page"]
+                    extra = (
+                        site.cards[number - 1]
+                        + f'<div class="pagin"><b class="pagin_selected">{number}</b></div>'
+                    )
+                    if number < count:
+                        extra += f'<a rel="next" href="?page={number + 1}">suite</a>'
+                    if number == 2 and site.refuse_second:
+                        site.refuse_second = False
+                        site.statuses = [403]
+                body = result(form, extra)
+            status = site.statuses.pop(0) if site.statuses else 200
+            self.send_response(status)
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+
+    def fetch(url, form):
+        path = "/index" if url == segments.INDEX else "/"
+        return continuous.send(f"http://127.0.0.1:{server.server_port}" + path, form)
+
+    try:
+        yield site, fetch
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+class GovernorTests(unittest.TestCase):
+    def test_spacing_across_workers(self):
+        governor = Governor(100)
+        governor.rate = 100
+
+        def issue(_):
+            governor.acquire()
+            return time.monotonic()
+
+        with ThreadPoolExecutor(4) as pool:
+            issued = sorted(pool.map(issue, range(8)))
+        self.assertGreaterEqual(issued[-1] - issued[0], 0.067)
+
+    def test_ramp_slow_responses_and_global_stop(self):
+        now = [0.0]
+        governor = Governor(3, lambda: now[0])
+        governor.success(0.1)
+        now[0] = 61
+        governor.success(0.1)
+        self.assertEqual(governor.rate, 0.5)
+        governor.success(3)
+        self.assertEqual(governor.rate, 0.25)
+        governor.slowdown("blocked", 30)
+        self.assertEqual(governor.next, 91)
+        governor.slowdown("blocked")
+        self.assertEqual(governor.backoff, 4)
+        with self.assertRaises(Halt):
+            governor.slowdown("blocked")
+        with self.assertRaises(Halt):
+            governor.acquire()
+
+    def test_retention_and_partitions(self):
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            now = datetime.now(UTC)
+            old = root / (now - timedelta(days=4)).strftime("sweep-%Y%m%d%H")
+            new = root / now.strftime("sweep-%Y%m%d%H")
+            for path in (old, new):
+                path.mkdir()
+                archive.capture(path, "demo", b"fixture", "test", 200, 0)
+            continuous.purge(root, 3, now)
+            self.assertFalse(old.exists())
+            self.assertTrue(new.exists())
+        c = ctx(5000)
+        c["sliders"]["prix"] = {"min": "1", "max": "100"}
+        spec = {"brand": "1", "country": "2", "years": [2020, 2020], "model": "3"}
+        jobs = sweep_plan.children(segments.document(result(c)), spec, 5000, 2, set())
+        self.assertEqual([x["prix"] for x, _, _ in jobs], [[1, 50], [51, 100]])
+
+    def test_price_filter_echo_and_historic_years(self):
+        c = ctx(3000)
+        c["sliders"]["prix"] = {"min": "1", "max": "100"}
+        spec = {
+            "brand": "1",
+            "country": "33",
+            "model": "8",
+            "years": [2020, 2020],
+            "prix": [1, 50],
+        }
+        tree = segments.document(result(c))
+        form = sweep_plan.form_for(segments.reload_fields(tree, 1), spec, 2)
+        actual = json.loads(form["ajax"])
+        self.assertEqual(
+            sweep_plan.verify(segments.document(result(actual)), form), 3000
+        )
+        actual["sliders"]["prix"]["cur_max"] = "100"
+        with self.assertRaisesRegex(ValueError, "filter_mismatch"):
+            sweep_plan.verify(segments.document(result(actual)), form)
+        ranges = list(segments.year_windows(2018, 2026, [(2019, 2020), (2023, 2024)]))
+        self.assertEqual(
+            [x for lo, hi in ranges for x in range(lo, hi + 1)], list(range(2018, 2027))
+        )
+        self.assertIn((2023, 2024), ranges)
+
+    def test_stop_marker_precedes_connection(self):
+        with TemporaryDirectory() as d:
+            (Path(d) / "source-stop.json").write_text("{}")
+            with (
+                patch(
+                    "sys.argv", ["continuous.py", "--service", "unused", "--archive", d]
+                ),
+                patch.object(psycopg2, "connect") as connect,
+            ):
+                with self.assertRaisesRegex(Halt, "source_stop_latched"):
+                    continuous.main()
+                connect.assert_not_called()
+
+    def test_refusals_over_http(self):
+        with (
+            TemporaryDirectory() as d,
+            local_site() as (site, fetch),
+            patch.object(storage, "save"),
+        ):
+            governor = Governor(1000)
+            governor.rate = 1000
+            source = continuous.Source(governor, Path(d), "demo", fetch, lambda _: None)
+            site.statuses = [429, 503, 403]
+            with self.assertRaisesRegex(Halt, "source_refusal"):
+                source.request(None, segments.ROOT)
+            self.assertTrue((Path(d) / "source-stop.json").is_file())
+            self.assertEqual(governor.errors, 2)
+            with self.assertRaises(Halt):
+                source.request(None, segments.ROOT)
+            self.assertEqual(site.agents, ["AutoWorld/1.0"] * 3)
+
+
+@unittest.skipUnless(
+    os.environ.get("AW0222_TEST_SOCKET"), "requires disposable migrated 008"
+)
+class WorldSweep(unittest.TestCase):
+    def connect(self):
+        return psycopg2.connect(
+            host=os.environ["AW0222_TEST_SOCKET"],
+            user="aw_leparking_writer",
+            dbname="aw0211_disposable",
+            options="-c search_path=aw_leparking,pg_catalog",
+        )
+
+    def test_cycles_and_refusal_resume(self):
+        with (
+            TemporaryDirectory() as d,
+            closing(self.connect()) as db,
+            local_site() as (site, fetch),
+        ):
+            args = SimpleNamespace(
+                streams=3, db_gib=10, reserve_gib=1, retention_days=3
+            )
+
+            def cycle(expected):
+                run = str(uuid4())
+                storage.start(db, run, archive.now())
+                governor = Governor(1000)
+                governor.rate = 1000
+                source = continuous.Source(
+                    governor, Path(d), run, fetch, lambda _: None
+                )
+                self.assertEqual(
+                    continuous.run_cycle(db, self.connect, source, args), expected
+                )
+
+            def state():
+                with db, db.cursor() as cur:
+                    cur.execute(
+                        """SELECT count(*) FROM observation WHERE source_listing_id='DEMO0001'"""
+                    )
+                    n = cur.fetchone()[0]
+                    cur.execute(
+                        """SELECT last_seen,withdrawn_at IS NOT NULL FROM listing WHERE source_listing_id='DEMO0001'"""
+                    )
+                    return (n, *cur.fetchone())
+
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "SELECT coalesce(sum(used),0) FROM quota_usage WHERE month="
+                    + storage.MONTH
+                )
+                previous_usage = cur.fetchone()[0]
+            site.statuses = [403]
+            with self.assertRaises(Halt):
+                cycle("complete")
+            cycle("complete")
+            one, seen, removed = state()
+            self.assertEqual((one, removed), (1, False))
+            cycle("complete")
+            self.assertEqual(state()[0], 1)
+            self.assertGreater(state()[1], seen)
+            site.cards = [card(price="9 000 €")]
+            cycle("complete")
+            self.assertEqual(state()[0], 2)
+            site.cards = [card("DEMO0002")]
+            site.wrong_total = 1
+            cycle("partial")
+            self.assertFalse(state()[2])
+            site.wrong_total = 0
+            cycle("complete")
+            self.assertFalse(state()[2])
+            cycle("complete")
+            self.assertTrue(state()[2])
+            site.cards = [card(price="9 000 €")]
+            cycle("complete")
+            self.assertEqual((state()[0], state()[2]), (2, False))
+            self.assertTrue(all(f["cur_trie"] == "date" for f in site.forms))
+            with db, db.cursor() as cur:
+                cur.execute("SELECT used FROM quota_usage WHERE month=" + storage.MONTH)
+                self.assertEqual(cur.fetchone()[0], previous_usage + 2)
+                cur.execute("SELECT id FROM sweep ORDER BY id DESC LIMIT 1")
+                last = cur.fetchone()[0]
+                cur.execute(
+                    "UPDATE sweep_segment SET head_at=now()-interval '25 hours' WHERE cycle=%s AND state='done'",
+                    (last,),
+                )
+            job, head = continuous.claim(db, last + 1, True)
+            self.assertTrue(head)
+            self.assertEqual(job["cycle"], last)
+
+            site.cards = [card(price="9 000 €"), card("DEMO0003")]
+            site.paginate = site.refuse_second = True
+            with self.assertRaises(Halt):
+                cycle("complete")
+            with db, db.cursor() as cur:
+                cur.execute("SELECT cursor_page FROM sweep_segment WHERE state='busy'")
+                self.assertEqual(cur.fetchall(), [(2,)])
+            offset = len(site.forms)
+            cycle("complete")
+            self.assertEqual([f["cur_page"] for f in site.forms[offset:]], [2])
+            with patch.dict(os.environ, LEPARKING_MONTHLY_LIMIT="1"):
+                site.paginate = False
+                site.cards = [card("DEMO0004")]
+                with self.assertRaisesRegex(Halt, "monthly_quota"):
+                    cycle("complete")
+
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "UPDATE sweep SET started_at=now()-interval '97 hours' WHERE finished_at IS NULL"
+                )
+            service = Path(d) / "pg_service.conf"
+            service.write_text(
+                "[reader]\nhost="
+                + os.environ["AW0222_TEST_SOCKET"]
+                + "\ndbname=aw0211_disposable\nuser=aw_leparking_reader\n"
+            )
+            with (
+                patch.dict(os.environ, PGSERVICEFILE=str(service)),
+                patch("sys.argv", ["check_cycle.py", "--service", "reader"]),
+            ):
+                self.assertEqual(check_cycle.main(), 3)
+
+    def test_old_unchanged_receipt_and_tie(self):
+        with closing(self.connect()) as db, TemporaryDirectory() as d:
+            run = str(uuid4())
+            storage.start(db, run, archive.now())
+
+            def save(price, day, identity):
+                body = page(card("TIE00001", price))
+                stamp = f"2026-01-{day:02d}T00:00:00Z"
+                r = archive.capture(Path(d), run, body, URL, 200, 1, observed_at=stamp)
+                r["id"] = f"00000000-0222-4000-8000-{identity:012d}"
+                storage.save(db, r, parse(body, URL)[0], 0)
+
+            save("100 €", 1, 1)
+            save("100 €", 2, 4)
+            save("200 €", 3, 6)
+            save("100 €", 2, 4)
+            save("200 €", 4, 9)
+            save("300 €", 4, 8)
+            with db, db.cursor() as cur:
+                cur.execute("""SELECT o.price_eur FROM observation o JOIN listing USING(page_id,source_id,source_listing_id)
+                        WHERE source_listing_id='TIE00001'""")
+                self.assertEqual(cur.fetchall(), [(200,)])
+                cur.execute(
+                    "SELECT count(*) FROM observation WHERE source_listing_id='TIE00001'"
+                )
+                self.assertEqual(cur.fetchone()[0], 3)
+
+    def test_deadlines_and_national_priority(self):
+        with closing(self.connect()) as db:
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "CREATE TEMP TABLE sweep_segment (LIKE aw_leparking.sweep_segment INCLUDING ALL)"
+                )
+                cur.execute("CREATE TEMP TABLE sweep(id bigint,started_at timestamptz)")
+                cycle = 1
+                cur.execute("INSERT INTO sweep VALUES (%s,now())", (cycle,))
+                countries = [*segments.PRIORITY, "CANADA"]
+                continuous.insert_jobs(
+                    cur,
+                    cycle,
+                    [
+                        ({"brand": "1", "country": name}, sweep_plan.priority(name), 40)
+                        for name in reversed(countries)
+                    ],
+                )
+                cur.execute(
+                    "UPDATE sweep_segment SET due_at=now()+ interval '1 minute' WHERE spec->>'country'='CANADA'"
+                )
+                cur.execute(
+                    "UPDATE sweep_segment SET due_at=now()+ interval '2 days' WHERE spec->>'country'<>'CANADA'"
+                )
+            actual = [
+                continuous.claim(db, cycle, False)[0]["spec"]["country"]
+                for _ in countries
+            ]
+            self.assertEqual(actual, ["CANADA", *segments.PRIORITY])

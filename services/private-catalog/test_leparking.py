@@ -2,6 +2,7 @@
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import json
 import multiprocessing
 import os
 import sys
@@ -204,9 +205,18 @@ class GrantTests(TestCase):
                 self.assertEqual(read_rows.call_args.args[1]["page_size"], 10001)
                 self.assertEqual(read_rows.call_args.kwargs["timeout_ms"], 300)
 
+    def test_display_window_respects_publication_grant(self):
+        grant = {"valid_from": "2020-01-01T00:00:00Z", "valid_until": "2100-01-01T00:00:00Z", "seconds": 86400}
+        with patch.object(catalog, "_parking_cache", None), patch.object(catalog.subprocess, "run") as evaluate:
+            evaluate.return_value.stdout = json.dumps(grant)
+            with patch.dict(os.environ, LEPARKING_DISPLAY_DAYS="40"):
+                self.assertEqual(catalog.parking_grant()["seconds"], 86400)
+            with patch.object(catalog, "_parking_cache", None), patch.dict(os.environ, LEPARKING_DISPLAY_DAYS="0"):
+                with self.assertRaises(catalog.CatalogUnavailable):
+                    catalog.parking_grant()
+
     @patch.dict(os.environ, {"AUTOFIND_PRIVATE_CATALOG": "1"})
     def test_real_node_policy_and_cache_deadline(self):
-        import json
         import shutil
         node = shutil.which("node")
         if node is None:
@@ -233,7 +243,7 @@ class GrantTests(TestCase):
                 clock.now.return_value = datetime(2026, 12, 3, 12, tzinfo=timezone.utc)
                 (root / filename).write_text(document)
                 grant = catalog.parking_grant()
-                self.assertEqual(grant["seconds"], 2592000)
+                self.assertEqual(grant["seconds"], 8 * 86400)
                 (root / filename).write_text("{}")
                 self.assertIs(grant, catalog.parking_grant())
                 clock.now.return_value = datetime.fromisoformat(grant["valid_until"])
