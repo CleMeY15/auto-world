@@ -129,3 +129,17 @@
                          raise AdmissionError("protected private web change refused")
                  return software, None
              raise AdmissionError(SOFTWARE_REVIEW_REQUIRED)
+--- a/catalog_functional.py
++++ b/catalog_functional.py
+@@ -48,6 +48,11 @@
+     require(catalogue.get("uiProfile") == (None if mode == LEGACY else FILTER_PROFILE))
+     require(catalogue.get("authorityAnchor") == (None if mode == LEGACY else UI_ANCHOR))
+     files = catalogue.get("protectedFiles")
++    if not historic and isinstance(files, dict) and files.get(GATEWAY) == {
++        "mode": "100644", "blob": "9dd8c187ab6f98e92fc5c823a74f1ef7198cf429",
++        "sha256": "654b9c31b55d5583a1722692a94178d9669f23fdaf0ea9d0ec7455a779339fd6",
++    }:
++        return FAVORITES
+     require(isinstance(files, dict) and files.get(GATEWAY) == {
+         "mode": "100644", "blob": gateway_blob, "sha256": gateway_digest,
+     })

@@ -92,6 +92,7 @@ if "accessRuntimeRevision" in policy:
     raise ValueError("Une révision d’accès a déjà été configurée")
 policy["accessRuntimeRevision"] = {"sha": args.sha, "paths": paths}
 original = {
+    "catalog_functional.py": "a989a182b966ad215d5a03f28f2e52327f6a649c3e3489a63b9a8beb853556e2",
     "admission.py": "6038c0af3b08f5c47475fd9f98d061b7266a4802399936e4c3ff5c0e29494d03",
     "catalog_edge.py": "e26388f9dd7eb8272a4075ffbcd7eccc9b0f2f5e75eb1193dc57f8ab63c58dad",
     "catalog_stack.py": "6a8dee579de59868fa075783c0d05fad200c6836f0159d9e8b2daa055a50acb5",

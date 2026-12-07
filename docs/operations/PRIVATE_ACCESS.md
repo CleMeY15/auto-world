@@ -44,7 +44,7 @@ git show "$SHA:infra/private-web/nginx.conf" > "$B/member.conf"
 echo "77a91a7a7d9698dee07c4e2db2a5c019f35488a5b6d9cabd738def50aa3f001e  $B/member.conf" | sha256sum -c -
 ```
 
-[Diff unifié exact du publisher](private-access/publisher.patch) et [générateur du plan](private-access/stage-host.py). Le générateur applique `patch -p1 --fuzz=0` à des copies dont les quatre empreintes initiales sont vérifiées. Il calcule les `installedFileDigests` de settings.py, accounts.py, manage, du paquet Python, des templates supplémentaires, des unités et du fragment auth depuis les octets à installer. Pour obtenir le diff JSON exact après fusion, exécuter la comparaison ci-dessous. Relire le diff avant installation. La clé `accessRuntimeRevision` autorise les chemins du delta précis avec le même blob et le même mode que sur le SHA accepté. Les descendants passent encore par la décision GitHub du propriétaire et les workflows. Requalifier tout changement ultérieur de ces fichiers.
+[Diff unifié exact du publisher](private-access/publisher.patch) et [générateur du plan](private-access/stage-host.py). Le générateur applique `patch -p1 --fuzz=0` à des copies dont les cinq empreintes initiales sont vérifiées. Il calcule les `installedFileDigests` de settings.py, accounts.py, manage, du paquet Python, des templates supplémentaires, des unités et du fragment auth depuis les octets à installer. Pour obtenir le diff JSON exact après fusion, exécuter la comparaison ci-dessous. Relire le diff avant installation. La clé `accessRuntimeRevision` autorise les chemins du delta précis avec le même blob et le même mode que sur le SHA accepté. Les descendants passent encore par la décision GitHub du propriétaire et les workflows. Requalifier tout changement ultérieur de ces fichiers.
 
 ```bash
 P=/etc/aw-private-publish/policy.json
@@ -67,6 +67,30 @@ python3 -I -B "$TOOLS/rehearse-edge.py" "$F$CODE" "$B/member.conf"
 Ce premier essai utilise le vrai `select(LIVE)`, le futur `member_only` et deux appels à `activate` dans des répertoires temporaires. Il doit réussir **avant tout changement du frontal**. Le modèle nginx **installé** et son pin restent `a38ad1828ed2997b43ae0040abd1189350699404892d9dfa593ca1e40b50bb3a`. Le renderer hôte démarre avec ces octets. Le publisher choisit ensuite le modèle du *produit scellé*, vérifie les renderers, ferme la recette et conserve également la prise en charge du modèle membre précédent `7c834212…`. La comparaison du nouveau SHA-256 est couverte par `test/recette_edge.py`.
 
 La première bascule utilise la construction depuis les sources. Le publisher livre gateway.py, launch.html et access.html par sa transaction. Le pilote installe les compléments d’autorité vérifiés. `catalog_stack.py` compare le paquet, les templates complémentaires et les settings du produit archivé aux fichiers installés avant de démarrer la pile de qualification. Une livraison coordonnée suivant l’ancien format de `catalogue_bundle.py` omet ces compléments et échoue à cette comparaison. Pour automatiser leurs futures mises à jour, étendre le manifeste fermé du bundle et son producteur avec ces chemins, leur mode et leur blob Git, les installer et restaurer dans le participant transactionnel avec gateway.py, puis tester un échec au milieu de l’échange. Conserver les profils des anciens bundles pour leur restauration.
+
+### Vérifier l’admission avant d’interrompre le trafic
+
+La politique lue le 7 décembre refuse **déjà le parent** `origin/main@80258047` au contrôle de périmètre Git, avec `descendant changes qualified acquisition scope`. Le blob protégé de `.gitattributes` est passé de `a14fe6c8` à `b7ac7019` hors de TASK-0220. Le pilote doit obtenir la requalification distincte de cette base et des éventuels autres écarts du parent. Tant que ce contrôle échoue, garder le catalogue en service, libérer les deux verrous et clore la répétition. Toute nouvelle version des cinq scripts examinés exige de rejouer le diff et de mesurer les empreintes correspondantes avant utilisation.
+
+Depuis le checkout root complet avec l’historique des profils, exercer la politique **proposée** sans toucher au miroir privé ni contacter GitHub. Le résultat doit confirmer le contrat favoris avec la nouvelle passerelle. Les contrôles GitHub, les sondes du catalogue et le SHA fusionné seront ensuite vérifiés par le vrai `prepare`.
+
+```bash
+python3 -I -B - "$F" "$SHA" "$(git rev-parse --absolute-git-dir)" <<'PYTHON'
+import json, sys
+from pathlib import Path
+stage, sha, repository = sys.argv[1:]
+code = "/usr/local/libexec/aw-private-publish"
+sys.path[:0] = [stage + code, code]
+from admission import Admission
+from catalog_functional import classify, FAVORITES
+policy = json.loads(Path(stage + "/etc/aw-private-publish/policy.json").read_bytes())
+admission = Admission(policy, Path(repository))
+tree = admission._tree(sha)
+catalog = admission._ui_release(sha, tree, policy["catalogUiDelegation"], policy["catalogRelease"])
+assert classify({"sourceSha": sha, "sourceTree": tree, "catalogFunctionalWebTree": admission._blob(sha, "apps/web"),
+                 "admission": {"sha": sha, "tree": tree, "catalogRelease": catalog}}, sha) == FAVORITES
+PYTHON
+```
 
 ## 2. Retirer le trafic et installer les fichiers prévus
 
