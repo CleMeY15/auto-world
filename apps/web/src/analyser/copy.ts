@@ -202,7 +202,7 @@ export function requestCopy(request: ListingRequest): RequestCopy {
     case "ask_gearbox": return { text: "La boîte de vitesses est-elle manuelle ou automatique ?" };
     case "ask_power": return { text: "Quelle est la puissance du moteur, en kW ou en ch ?" };
     case "ask_location": return { text: "Où le véhicule peut-il être vu ?" };
-    case "confirm_value": return { text: `Pouvez-vous confirmer ${FIELD_NOUNS[request.field ?? "price"]} ? L’annonce mentionne plusieurs valeurs.` };
+    case "confirm_value": return { text: `Pouvez-vous confirmer ${FIELD_NOUNS[request.field ?? "price"]} ?${request.multipleValues ? " L’annonce mentionne plusieurs valeurs." : ""}` };
     case "ask_mileage_history": return { text: "Comment le véhicule a-t-il été utilisé ? Pouvez-vous montrer les relevés de kilométrage (contrôles techniques, factures) ?" };
     case "ask_owners": return { text: "Combien de propriétaires le véhicule a-t-il eus ?" };
     case "registration_certificate": return { text: "Certificat d’immatriculation (carte grise) au nom du vendeur" };
@@ -237,7 +237,7 @@ export function summaryText(analysis: ListingAnalysisV1, ignored: readonly strin
   const pending = analysis.suggestions.filter((suggestion) => !ignored.includes(suggestion.id));
   const pendingFields = new Set(pending.map((suggestion) => suggestion.field));
   const missing = analysis.missing.filter((item) => !pendingFields.has(item.field)).length;
-  const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  const plural = (count: number, one: string, many: string) => `${count} ${count <= 1 ? one : many}`;
   return [
     plural(declared, "information déclarée", "informations déclarées"),
     ...(supplied > 0 ? [plural(supplied, "valeur apportée par vous", "valeurs apportées par vous")] : []),

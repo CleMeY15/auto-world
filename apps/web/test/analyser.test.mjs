@@ -4,7 +4,7 @@ import test from "node:test";
 import { parseAnalyserEvent, recordAnalyserEvent } from "../.test-dist/src/analyser/analytics.js";
 import { analysisOutcome, runAnalysis } from "../.test-dist/src/analyser/analysis.js";
 import { comparisonKey, comparisonRows } from "../.test-dist/src/analyser/comparison.js";
-import { checkMessage, formatFieldValue, questionsText, requestCopy, sourceHost } from "../.test-dist/src/analyser/copy.js";
+import { checkMessage, formatFieldValue, questionsText, requestCopy, sourceHost, summaryText } from "../.test-dist/src/analyser/copy.js";
 import { listingCopilotEnabled } from "../.test-dist/src/analyser/flag.js";
 import {
   BROUGHT_LISTINGS_KEY,
@@ -355,4 +355,19 @@ test("removal distinguishes session-only, unreadable storage and persisted effec
   storage.removeItem = () => assert.fail("corrupt bytes must be preserved");
   assert.equal(await reopened.remove(id), "corrupt");
   assert.equal(reopened.getSnapshot().status, "corrupt");
+});
+
+test("the price question distinguishes distinct amounts from repeated evidence", () => {
+  for (const [body, plural] of [["325 €", false], ["325 €\n325 €", false], ["325 €\n450 €", true],
+    ["12 500 €\n12.500 EUR", false], ["12 500 €\n~~15 000 €~~", false], ["12 500 €\n325 €/mois", false],
+    ["Price: $12,500\nAsking price: $11,900", true], ["Price: $12,500\nAsking price: $12,500", false]]) {
+    const analysis = analysed("Fictiva Ondine\nCaractéristiques :\n" + body);
+    const request = analysis.requests.find((item) => item.id === "confirm_value" && item.field === "price");
+    assert.ok(request);
+    assert.equal(requestCopy(request).text.includes("plusieurs valeurs"), plural);
+  }
+});
+
+test("the summary uses singular French nouns for zero", () => {
+  assert.match(summaryText(analysed("Fictiva Ondine\nPrix : 8 000 €")), /0 point à vérifier\b/u);
 });
