@@ -158,9 +158,9 @@ try {
         await expect(status).toHaveText("1 annonce");
         await page.getByRole("checkbox", { name: "Allemagne (1)" }).check();
         await expect(status).toHaveText("2 annonces");
-        await page.emulateMedia({ colorScheme: width === 390 ? "dark" : "light" });
+        await page.evaluate(theme => { globalThis.document.documentElement.dataset.awTheme = theme; }, width === 390 ? "dark" : "light");
         await capture("pays");
-        await page.emulateMedia({ colorScheme: "light" });
+        await page.evaluate(() => { delete globalThis.document.documentElement.dataset.awTheme; });
         await page.getByRole("button", { name: "Appliquer les filtres" }).click();
         await expect(page.locator("#catalogue-results li")).toHaveCount(2);
         await first.press("Enter");
@@ -306,10 +306,11 @@ try {
         console.log(engine.name(), width, "liste, photo, sans photo, erreur OK");
       }
       const native = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 800 } });
+      native.setDefaultTimeout(10000);
       const nativePage = await native.newPage();
       await nativePage.route("**/*", route => route.request().url().startsWith(base) ? route.continue() : route.abort());
       await nativePage.goto(base + "/catalogue?html=1");
-      await nativePage.addStyleTag({ content: "html { font-size: 200% !important }" });
+      await nativePage.locator("html").evaluate(root => root.style.setProperty("font-size", "200%", "important"));
       await nativePage.locator(".catalogue-filters > summary").click();
       await nativePage.getByRole("checkbox", { name: "France (1)" }).check();
       await nativePage.getByRole("checkbox", { name: "Allemagne (1)" }).check();

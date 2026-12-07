@@ -387,10 +387,13 @@ def parking_statement(listing_id, count, search, filters, grant, presence=False,
         field = "category" if key == "body" else key
         features.append(f"AND {field}_key = %({key})s")
         args[key] = fold_search(value)
-    if country_facet:
-        args["pays"] = sorted(COUNTRIES)
-    if args.get("pays"):
-        features.append("AND country_code = ANY(%(pays)s)")
+    countries = filters.get("pays", [])
+    if countries and not country_facet:
+        if len(countries) == 1:
+            args["country"] = countries[0]
+            features.append("AND country_code = %(country)s")
+        else:
+            features.append("AND country_code = ANY(%(pays)s)")
     brand, model = fold_search(filters["brand"]), fold_search(filters["model"])
     args.update(brand=filters.get("brand_key", brand), model=filters.get("model_key", model))
     patterns = args.pop("search_patterns")
@@ -408,7 +411,8 @@ def parking_statement(listing_id, count, search, filters, grant, presence=False,
         # Count before pagination, across all countries matching the other criteria.
         args["page_size"] = None
         columns, cursor, page_order = "country, count(*) AS total", "TRUE", "GROUP BY country"
-        projection = "SELECT * FROM page ORDER BY total DESC, country"
+        args["allowed_countries"] = sorted(COUNTRIES)
+        projection = "SELECT * FROM page WHERE country = ANY(%(allowed_countries)s) ORDER BY total DESC, country"
     sql = PARKING_QUERY.replace("{features}", " ".join(features)).replace("{search}", search_sql)
     return (sql.replace("{page_columns}", columns).replace("{cursor}", cursor)
             .replace("{order}", page_order).replace("{projection}", projection)), args
