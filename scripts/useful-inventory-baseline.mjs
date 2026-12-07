@@ -16,29 +16,35 @@ function instant(value) {
   return Number.isFinite(parsed) && Number.isFinite(day)
     && new Date(day).toISOString().slice(0, 10) === value.slice(0, 10) ? parsed : null;
 }
+function validPhotos(value, row) {
+  if (!Array.isArray(value) || value.length > 200 || row.photoReferencesAdmitted !== true) return false;
+  for (let index = 0; index < value.length; index++) {
+    if (typeof value[index] !== "string" || !photoPattern.test(value[index])) return false;
+  }
+  return true;
+}
 const fields = {
   price: { read: row => row.price_amount_minor, valid: (value, row) => integer(value) && currencies.has(row.price_currency) },
   currency: { read: row => row.price_currency, valid: value => currencies.has(value) },
-  year: { read: row => row.year, valid: value => integer(value) && value >= 1886 && value <= 9999 },
+  year: { read: row => row.year, valid: (value, row, maxYear) => integer(value) && value >= 1886 && value <= maxYear },
   mileage: { read: row => row.mileage_km, valid: integer },
   saleCountry: { read: row => row.sale_country, valid: country },
   customsOrigin: { read: row => row.customs_origin, valid: country },
   photo: { read: row => Array.isArray(row.images) && row.images.length === 0 ? null : row.images,
-    valid: (value, row) => Array.isArray(value) && value.length <= 200
-      && value.every(url => typeof url === "string" && photoPattern.test(url)) && row.photoReferencesAdmitted === true },
+    valid: validPhotos },
   transportCost: { read: row => row.transport_minor, valid: integer },
   taxCost: { read: row => row.tax_minor, valid: integer },
   complianceCost: { read: row => row.compliance_minor, valid: integer },
   registrationCost: { read: row => row.registration_minor, valid: integer },
 };
-function fieldState(row, field) {
+function fieldState(row, field, maxYear) {
   const value = field.read(row);
-  return value == null ? "missing" : field.valid(value, row) ? "valid" : "invalid";
+  return value == null ? "missing" : field.valid(value, row, maxYear) ? "valid" : "invalid";
 }
-function coverage(rows) {
+function coverage(rows, maxYear) {
   return Object.fromEntries(Object.entries(fields).map(([name, field]) => {
     const counts = { denominator: rows.length, populated: 0, valid: 0, missing: 0, invalid: 0 };
-    for (const row of rows) counts[fieldState(row, field)]++;
+    for (const row of rows) counts[fieldState(row, field, maxYear)]++;
     counts.populated = counts.valid + counts.invalid;
     return [name, counts];
   }));
@@ -65,7 +71,7 @@ export const buyerIntents = [
   { id: "zero-price-boundary", saleCountries: [], maxPrice: 0 },
 ].map(intent => ({ destination: "FR", currency: "EUR", provenance: "authored-synthetic-owner-objectives", ...intent }));
 
-function rejectReason(row, intent, at) {
+function rejectReason(row, intent, at, maxYear) {
   const observed = instant(row.observed_at);
   if (observed === null || observed > at || !["source_capture", "file_export"].includes(row.observed_at_kind)) return "record_date_not_usable";
   if (intent.saleCountries.length && !country(row.sale_country)) return "sale_country_unknown";
@@ -73,25 +79,28 @@ function rejectReason(row, intent, at) {
   if (fieldState(row, fields.price) !== "valid") return "price_missing_or_invalid";
   if (row.price_currency !== intent.currency) return "currency_mismatch_no_conversion";
   if (row.price_amount_minor > intent.maxPrice) return "over_budget";
-  if (intent.minYear != null && (fieldState(row, fields.year) !== "valid" || row.year < intent.minYear)) return "year_not_satisfied";
+  if (intent.minYear != null && (fieldState(row, fields.year, maxYear) !== "valid" || row.year < intent.minYear)) return "year_not_satisfied";
   if (intent.maxKm != null && (fieldState(row, fields.mileage) !== "valid" || row.mileage_km > intent.maxKm)) return "mileage_not_satisfied";
   if (intent.brand && intent.brand !== row.brand) return "brand_mismatch";
   if (intent.model && intent.model !== row.model) return "model_mismatch";
   if (intent.fuel && intent.fuel !== row.fuel) return "fuel_not_satisfied";
   return null;
 }
-function exclusion(record, at) {
-  if (!record || typeof record !== "object" || !record.row || typeof record.row !== "object") return "invalid_record";
+function structureExclusion(record) {
+  if (!record || typeof record !== "object" || Array.isArray(record)
+    || !record.row || typeof record.row !== "object" || Array.isArray(record.row)) return "invalid_record";
+  if (typeof record.source !== "string" || !record.source || typeof record.lot !== "string" || !record.lot
+    || typeof record.row.source_listing_id !== "string" || !/^[1-9][0-9]{0,19}$/u.test(record.row.source_listing_id)) return "invalid_identity";
+  return null;
+}
+function lotExclusion(record, at) {
   if (!permitted.has(record.legalStatus) || record.admitted !== true) return "not_admitted";
   if (record.revoked !== false) return "revoked_or_unknown";
-  if (record.withdrawn !== false) return "withdrawn_or_unknown";
   const from = instant(record.validFrom), until = instant(record.validUntil), retention = instant(record.retainUntil);
   if (from === null || until === null || retention === null) return "invalid_validity";
   if (from > at) return "not_yet_valid";
   if (until <= at) return "expired";
   if (retention <= at) return "retention_expired";
-  if (typeof record.source !== "string" || !record.source || typeof record.lot !== "string" || !record.lot
-    || typeof record.row.source_listing_id !== "string" || !/^[1-9][0-9]{0,19}$/u.test(record.row.source_listing_id)) return "invalid_identity";
   return null;
 }
 function ageSummary(rows, at) {
@@ -114,31 +123,48 @@ function ageSummary(rows, at) {
 export function measureInventory({ scope, asOf, records, intents = buyerIntents }) {
   const at = instant(asOf);
   if (scope !== "synthetic" || at === null || !Array.isArray(records) || records.length > 10000) throw new Error("invalid_synthetic_diagnostic_scope");
-  const excluded = {}, admitted = new Map();
-  // Metadata is a set of current, already-resolved declarations, not an event log.
-  // Contradictions in a lot's decision or an offer's withdrawal cannot select a winner.
-  const lotDecisions = new Map(), withdrawals = new Map();
-  const lotKey = record => JSON.stringify([record.source, record.lot]);
-  const offerLotKey = record => JSON.stringify([record.source, record.lot, record.row?.source_listing_id]);
-  for (const record of records) {
-    if (!record || typeof record !== "object") continue;
-    const decisions = lotDecisions.get(lotKey(record)) ?? new Set();
-    decisions.add(JSON.stringify([record.legalStatus, record.admitted, record.revoked, record.validFrom, record.validUntil]));
-    lotDecisions.set(lotKey(record), decisions);
-    const states = withdrawals.get(offerLotKey(record)) ?? new Set();
-    states.add(record.withdrawn); withdrawals.set(offerLotKey(record), states);
+  const maxYear = new Date(at).getUTCFullYear() + 1;
+  const excluded = {}, lots = new Map(), offers = new Map();
+  function exclude(reason, count) {
+    excluded[reason] = (excluded[reason] ?? 0) + count;
   }
+  // Resolve current declarations, never precedence by arrival order.
   for (const record of records) {
-    const reason = record && lotDecisions.get(lotKey(record))?.size > 1 ? "conflicting_lot_decision"
-      : record && withdrawals.get(offerLotKey(record))?.size > 1 ? "conflicting_withdrawal" : exclusion(record, at);
-    if (reason) { excluded[reason] = (excluded[reason] ?? 0) + 1; continue; }
-    const key = JSON.stringify([record.source, record.row.source_listing_id]);
-    const group = admitted.get(key) ?? [];
-    group.push(record); admitted.set(key, group);
+    const reason = structureExclusion(record);
+    if (reason) { exclude(reason, 1); continue; }
+    const key = JSON.stringify([record.source, record.lot]);
+    const lot = lots.get(key) ?? { records: [], decisions: new Set() };
+    lot.records.push(record);
+    lot.decisions.add(JSON.stringify([record.legalStatus, record.admitted, record.revoked,
+      record.validFrom, record.validUntil, record.territory]));
+    lots.set(key, lot);
   }
-  let additionalRowsForOffer = 0, exactRepeatRows = 0, conflictingOffers = 0;
+  for (const lot of lots.values()) {
+    if (lot.decisions.size > 1 || typeof lot.records[0].territory !== "string" || !lot.records[0].territory.trim()) {
+      exclude("conflicting_lot_decision", lot.records.length);
+      continue;
+    }
+    for (const record of lot.records) {
+      const reason = lotExclusion(record, at);
+      if (reason) { exclude(reason, 1); continue; }
+      const key = JSON.stringify([record.source, record.row.source_listing_id]);
+      const group = offers.get(key) ?? [];
+      group.push(record);
+      offers.set(key, group);
+    }
+  }
+  let admittedSourceOffers = 0, additionalRowsForOffer = 0, exactRepeatRows = 0, conflictingOffers = 0;
   const qualified = [];
-  for (const group of admitted.values()) {
+  for (const group of offers.values()) {
+    if (group.some(record => record.withdrawn !== group[0].withdrawn)) {
+      exclude("conflicting_withdrawal", group.length);
+      continue;
+    }
+    if (group[0].withdrawn !== false) {
+      exclude("withdrawn_or_unknown", group.length);
+      continue;
+    }
+    admittedSourceOffers++;
     additionalRowsForOffer += group.length - 1;
     const variants = [];
     for (const record of group) {
@@ -153,7 +179,7 @@ export function measureInventory({ scope, asOf, records, intents = buyerIntents 
   for (const record of qualified) {
     const dimensions = { source: record.source, lots: record.lots,
       saleCountry: country(record.row.sale_country) ? record.row.sale_country : "unknown",
-      segment: record.row.brand || "unknown" };
+      segment: typeof record.row.brand === "string" && record.row.brand.trim() ? record.row.brand : "unknown" };
     const key = JSON.stringify(dimensions);
     const group = segments.get(key) ?? { dimensions, rows: [] };
     group.rows.push(record.row); segments.set(key, group);
@@ -161,15 +187,15 @@ export function measureInventory({ scope, asOf, records, intents = buyerIntents 
   return {
     scope, asOf, limitation: "Synthetic fixtures only; not production admission, stock coverage or vehicle resolution.",
     counts: { inputRecords: records.length, excludedRecords: Object.values(excluded).reduce((a, b) => a + b, 0),
-      excluded, admittedSourceOffers: admitted.size, additionalRowsForOffer, exactRepeatRows, conflictingOffers, qualifiedSourceOffers: rows.length,
+      excluded, admittedSourceOffers, additionalRowsForOffer, exactRepeatRows, conflictingOffers, qualifiedSourceOffers: rows.length,
       uniqueVehicles: "unmeasured" },
-    fields: coverage(rows), selectedRecordAge: ageSummary(rows, at),
+    fields: coverage(rows, maxYear), selectedRecordAge: ageSummary(rows, at),
     firstSeen: "unmeasured", indexedAt: "unmeasured", currentRealStock: "unmeasured",
-    segments: [...segments.values()].map(({ dimensions, rows }) => ({ ...dimensions, offers: rows.length, fields: coverage(rows), selectedRecordAge: ageSummary(rows, at) })),
+    segments: [...segments.values()].map(({ dimensions, rows }) => ({ ...dimensions, offers: rows.length, fields: coverage(rows, maxYear), selectedRecordAge: ageSummary(rows, at) })),
     intents: intents.map(intent => {
       const rejected = {}; let candidateOffers = 0;
       for (const row of rows) {
-        const reason = rejectReason(row, intent, at);
+        const reason = rejectReason(row, intent, at, maxYear);
         if (reason) rejected[reason] = (rejected[reason] ?? 0) + 1; else candidateOffers++;
       }
       return { intent, denominator: rows.length, candidateOffers, rejected, distinctVehicles: "unmeasured" };
