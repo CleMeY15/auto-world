@@ -1,6 +1,10 @@
 # Architecture Decision Records
 Create an ADR before introducing a cross-service contract or changing a previously frozen architectural decision. Record context, decision, alternatives, consequences and migration/rollback implications.
 
+## Décisions proposées
+
+- [ADR-0048 — Coût du corridor Allemagne → France](ADR-0048-import-de-fr-cost.md). Proposé pour la revue fiscale de TASK-0219.
+
 ## Accepted decisions
 
 - [ADR-0047 — Clore TASK-0005/0005A et remplacer l'admission d'images par une hygiène proportionnée](ADR-0047-close-image-admission.md). Décision du propriétaire du 3 décembre 2026 ; remplace ADR-0007 et la qualification différée des images d'ADR-0027/0028.
