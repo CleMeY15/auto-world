@@ -1,5 +1,6 @@
 import { validScope } from "../../../catalogue/favorites.ts";
 import { privateCatalogEnabled } from "../../../catalogue/mode.ts";
+import { queryFields } from "../../../catalogue/window.ts";
 import { pageWindow, parkingPreview } from "../../../catalogue/reader.ts";
 
 export async function GET(request: Request) {
@@ -9,10 +10,10 @@ export async function GET(request: Request) {
   }
   const query = new URL(request.url).searchParams;
   const models = query.get("facet") === "models";
+  if (query.getAll("facet").length > 1 || query.getAll("source").length > 1) return new Response(null, { status: 400, headers });
   if (models) query.delete("facet");
-  const window = pageWindow({ ...Object.fromEntries(query), source: "leparking" });
-  if (!window || window.after || (models && (!window.brand || query.size !== 1))
-    || new Set(query.keys()).size !== query.size) return new Response(null, { status: 400, headers });
+  const window = pageWindow({ ...queryFields(query), source: "leparking" });
+  if (!window || window.after || (models && (!window.brand || query.size !== 1))) return new Response(null, { status: 400, headers });
   try {
     return Response.json(await parkingPreview(window, models, request.signal), { headers });
   } catch {

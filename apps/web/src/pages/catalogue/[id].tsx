@@ -1,4 +1,5 @@
 import type { GetServerSideProps } from "next";
+import { queryFields } from "../../catalogue/window";
 import { parkingId } from "../../catalogue/listing-id";
 import Head from "next/head";
 import { Banner, ChevronLeftIcon } from "@auto-world/design-system";
@@ -34,9 +35,9 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({ params, re
 
   const url = new URL(resolvedUrl, "http://localhost");
   const query = url.searchParams;
-  const criterionKeys = [...query.keys()].filter(key => key !== "parcours");
+  const criterionKeys = [...query.keys()].filter(key => key !== "parcours" && key !== "pays");
   const repeatedCriteria = new Set(criterionKeys).size !== criterionKeys.length;
-  const { parcours, depuis, ...criteria } = Object.fromEntries(query);
+  const { parcours, depuis, ...criteria } = queryFields(query);
   const window = pageWindow(criteria);
   const id = window?.source ? parkingId(params?.id) : params?.id;
   if (!/^\d+$/u.test(String(params?.id)) || !isListingId(id) || repeatedCriteria || (depuis !== undefined && depuis !== "favoris") || !window) {

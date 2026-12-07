@@ -13,6 +13,7 @@ export function resultSearch(criteria: Record<string, string | string[] | undefi
   const query = new URLSearchParams();
   for (const [name, value] of Object.entries(criteria)) {
     if (typeof value === "string") query.set(name, value);
+    else if (Array.isArray(value)) for (const entry of value) query.append(name, entry);
   }
   return query.size ? "?" + query : "";
 }

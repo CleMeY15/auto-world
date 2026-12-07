@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, ChevronLeftIcon, Field, FilterIcon } from "@auto-world/design-system";
 import type { PageWindow } from "../../catalogue/reader";
+import { countryName, type CountryCount } from "../../catalogue/countries";
 import { sortLabels, numericFilterLimits, type FilterOptions, type OptionKey, type FlagKey } from "../../catalogue/filters";
 
 function RangeFields({ label, unit, lowerName, upperName, lower, upper, min, max, lowerLabel, upperLabel }: {
@@ -60,15 +61,16 @@ const brandFormId = "catalogue-choix-marque";
 
 function NativeBrandForm({ criteria }: { criteria: PageWindow }) {
   return <form id={brandFormId} hidden action="/catalogue" method="get" aria-label="Choisir la marque">
+    {criteria.pays?.map(code => <input key={code} type="hidden" name="pays" value={code} />)}
     {Object.entries(criteria).map(([key, value]) => value !== undefined &&
-      !["brand", "model", "after", "trail"].includes(key) && !(key === "limit" && value === 20) &&
+      key !== "pays" && !["brand", "model", "after", "trail"].includes(key) && !(key === "limit" && value === 20) &&
       <input key={key} type="hidden" name={key} value={value} />)}
   </form>;
 }
 
-export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, active }: {
+export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, countries, active }: {
   criteria: PageWindow; brands: readonly string[]; modelsByBrand: Readonly<Record<string, readonly string[]>>;
-  filterOptions: FilterOptions; active: number;
+  countries: readonly CountryCount[]; filterOptions: FilterOptions; active: number;
 }) {
   const appliedBrand = matchingLabel(brands, criteria.brand, criteria.source);
   const [brand, setBrand] = useState(appliedBrand);
@@ -118,7 +120,7 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
     window.addEventListener("online", retry);
     const query = new URLSearchParams();
     for (const [key, value] of new FormData(form.current)) {
-      if (typeof value === "string" && value && !["source", "html", "limit", "sort"].includes(key)) query.set(key, value);
+      if (typeof value === "string" && value && !["source", "html", "limit", "sort"].includes(key)) query.append(key, value);
     }
     const numericInputs = form.current.querySelectorAll<HTMLInputElement>('input[type="number"]');
     const valid = Array.from(numericInputs).every(input => input.validity.valid);
@@ -205,9 +207,21 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
     <details className="catalogue-filters">
       <summary>
         <span className="catalogue-filter-title"><FilterIcon />Filtres {active > 0 && <span>({active})</span>}</span>
-        <span className="catalogue-filter-topics">Énergie, boîte, kilométrage…</span>
+        <span className="catalogue-filter-topics">{criteria.source ? "Pays, énergie, kilométrage…" : "Énergie, boîte, kilométrage…"}</span>
         <ChevronLeftIcon className="catalogue-filter-chevron" />
       </summary>
+      {criteria.source && <fieldset className="catalogue-filter-section catalogue-country">
+        <legend>Pays</legend>
+        <div className="catalogue-filter-options">
+          {[...countries, ...(criteria.pays ?? []).filter(code => !countries.some(c => c.country === code))
+            .map(country => ({ country, total: 0 }))].map(({ country, total }) =>
+            <label key={country} className="catalogue-check-filter">
+              <input type="checkbox" name="pays" value={country} defaultChecked={criteria.pays?.includes(country)} />
+              {countryName(country)} ({total.toLocaleString("fr-FR")})
+            </label>)}
+          {!countries.length && !criteria.pays?.length && <span>Aucun pays renseigné</span>}
+        </div>
+      </fieldset>}
       <div className="catalogue-filter-section">
         <h2>Motorisation et carrosserie</h2>
         <div className="catalogue-filter-fields catalogue-technical-fields">
@@ -271,7 +285,8 @@ export function FilterPanel({ criteria, brands, modelsByBrand, filterOptions, ac
 
 export function SortResults({ criteria }: { criteria: PageWindow }) {
   return <form className="catalogue-sort" action="/catalogue" method="get" aria-label="Ordre des annonces">
-    {Object.entries(criteria).map(([key, value]) => value !== undefined && key !== "after" && key !== "trail" && key !== "sort"
+    {criteria.pays?.map(code => <input key={code} type="hidden" name="pays" value={code} />)}
+    {Object.entries(criteria).map(([key, value]) => value !== undefined && key !== "pays" && key !== "after" && key !== "trail" && key !== "sort"
       && !(key === "limit" && value === 20) && <input key={key} type="hidden" name={key} value={value} />)}
     <label htmlFor="catalogue-sort">Trier par</label>
     <div className="catalogue-sort-choice">

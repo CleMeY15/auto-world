@@ -16,7 +16,7 @@ const rows = ["00000000","00000001","00000002"].map((id, i) => ({
   title: i ? "Renault Zoé" : "Peugeot 208 Allure", brand: i ? "Renault" : "Peugeot", model: i ? "Zoé" : "208",
   version: i ? null : "Allure", fuel: "Électrique", gearbox: "Automatique", price_amount_minor: i ? null : 1890000,
   old_price_minor: 1990000, year: 2022, mileage_km: 24500, sponsored: !i, color: "Bleu",
-  country_name: "France", region: "Occitanie", postal_code: "31000", body: "Citadine", engine: "100 kW",
+  country: ["FR", "DE", null][i], region: i ? null : "Occitanie", postal_code: i ? null : "31000", body: "Citadine", engine: "100 kW",
   first_seen: "2026-12-02T00:00:00Z", published_on: "2026-12-01", seller_site: i ? "<img src=x onerror=alert(1)>" : "Garage <Témoin>", observed_at: "2026-12-03T00:00:00Z",
   images: i === 1 ? [] : ["https://cloud.leparking.fr/synthetique.svg", "https://img.leparking.fr/deux.svg"],
 }));
@@ -45,10 +45,14 @@ const reader = http.createServer((req, res) => {
   }));
   if (failed) return res.writeHead(503).end();
   if (url.pathname === "/internal/leparking/presence") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ present: true }));
-  const selected = rows.filter(row => (!url.searchParams.has("after") || row.source_listing_id > url.searchParams.get("after"))
-    && (!url.searchParams.get("priceMax") || (row.price_amount_minor !== null && row.price_amount_minor <= Number(url.searchParams.get("priceMax")) * 100))
+  const eligible = rows.filter(row => (!url.searchParams.get("priceMax") || (row.price_amount_minor !== null && row.price_amount_minor <= Number(url.searchParams.get("priceMax")) * 100))
     && ["brand","model","body"].every(key => !url.searchParams.get(key) || row[key] === url.searchParams.get(key))
     && (!url.searchParams.has("q") || row.title.includes(url.searchParams.get("q"))));
+  const codes = url.searchParams.getAll("pays");
+  const selected = eligible.filter(row => (!codes.length || codes.includes(row.country))
+    && (!url.searchParams.has("after") || row.source_listing_id > url.searchParams.get("after")));
+  const countries = ["DE", "FR"].map(country => ({ country, total: eligible.filter(row => row.country === country).length }))
+    .filter(entry => entry.total > 0);
   const size = Number(url.searchParams.get("limit"));
   if (url.pathname === "/internal/leparking/models") return res.writeHead(200, { "content-type": "application/json" })
     .end(JSON.stringify({ models: taxonomy[url.searchParams.get("brand")] ?? [] }));
@@ -58,7 +62,7 @@ const reader = http.createServer((req, res) => {
   const body = url.pathname === "/internal/leparking"
     ? { dataset: "autoworld/leparking", brands: Object.keys(taxonomy), modelsByBrand: brand && taxonomy[brand] ? { [brand]: taxonomy[brand] } : {},
       filterOptions: { fuel: ["Électrique"], gearbox: ["Automatique"], body: ["Citadine"], color: ["Bleu"], upholstery: [] },
-      items: selected.slice(0, size), next_cursor: selected.length > size ? selected[size - 1].source_listing_id : null }
+      countries, items: selected.slice(0, size), next_cursor: selected.length > size ? selected[size - 1].source_listing_id : null }
     : rows.find(item => url.pathname === "/internal/leparking/" + item.source_listing_id);
   if (!body) return res.writeHead(404).end();
   res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
@@ -82,7 +86,7 @@ try {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
-      for (const width of [390,1440]) {
+      for (const width of [390,1280]) {
         const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 960 }, locale: "fr-FR" });
         if (engine === chromium) await context.addInitScript(() => {
           globalThis.parkingPaint = { cls: 0, lcp: 0 };
@@ -147,6 +151,28 @@ try {
         const status = page.locator(".catalogue-count [role=status]");
         await expect(status).toBeEmpty();
         await expect(status).toHaveAttribute("aria-atomic", "true");
+        await page.locator(".catalogue-filters > summary").click();
+        const france = page.getByRole("checkbox", { name: "France (1)" });
+        await france.focus();
+        await france.press("Space");
+        await expect(status).toHaveText("1 annonce");
+        await page.getByRole("checkbox", { name: "Allemagne (1)" }).check();
+        await expect(status).toHaveText("2 annonces");
+        await page.emulateMedia({ colorScheme: width === 390 ? "dark" : "light" });
+        await capture("pays");
+        await page.emulateMedia({ colorScheme: "light" });
+        await page.getByRole("button", { name: "Appliquer les filtres" }).click();
+        await expect(page.locator("#catalogue-results li")).toHaveCount(2);
+        await first.press("Enter");
+        await expect(page.locator("dd").filter({ hasText: /^France$/ })).toBeVisible();
+        await page.getByRole("link", { name: /Retour aux (résultats|annonces)/ }).first().click();
+        assert.deepEqual(new URL(page.url()).searchParams.getAll("pays").sort(), ["DE", "FR"]);
+        await page.getByRole("link", { name: "Retirer le filtre France" }).click();
+        await expect(page.locator("#catalogue-results li")).toHaveCount(1);
+        await page.goto(base + "/catalogue?source=leparking&pays=IT");
+        await expect(page.getByText("Aucune annonce pour cette recherche")).toBeVisible();
+        await page.goto(base + "/catalogue");
+        await expect(page.locator("#catalogue-results")).toContainText("Pays non précisé");
         const previewRoute = "**/catalogue/apercu?**";
         let failModels, failCount;
         const modelsResponse = new Promise(resolve => { failModels = resolve; });
@@ -279,6 +305,20 @@ try {
         await context.close();
         console.log(engine.name(), width, "liste, photo, sans photo, erreur OK");
       }
+      const native = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 800 } });
+      const nativePage = await native.newPage();
+      await nativePage.route("**/*", route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+      await nativePage.goto(base + "/catalogue?html=1");
+      await nativePage.addStyleTag({ content: "html { font-size: 200% !important }" });
+      await nativePage.locator(".catalogue-filters > summary").click();
+      await nativePage.getByRole("checkbox", { name: "France (1)" }).check();
+      await nativePage.getByRole("checkbox", { name: "Allemagne (1)" }).check();
+      assert.equal(await nativePage.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth), true);
+      await nativePage.getByRole("button", { name: "Appliquer les filtres" }).click();
+      await expect(nativePage.locator("#catalogue-results li")).toHaveCount(2);
+      const share = new URL(await nativePage.getByRole("link", { name: "Lien de recherche" }).getAttribute("href"), base);
+      assert.deepEqual(share.searchParams.getAll("pays"), ["DE", "FR"]);
+      await native.close();
     } finally { await browser.close(); }
   }
 } catch (error) {

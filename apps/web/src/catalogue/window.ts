@@ -1,3 +1,4 @@
+import { countryCountLimit, isCountry } from "./countries.ts";
 import { isListingId, isParkingId, documentId } from "./listing-id.ts";
 import { sortLabels, type CatalogSort, flagKeys, numericFilterLimits, optionKeys, type FlagKey, type NumericFilter, type OptionKey } from "./filters.ts";
 
@@ -12,6 +13,7 @@ export type PageWindow = {
   readonly sort?: CatalogSort;
   readonly limit: number;
   readonly q?: string;
+  readonly pays?: readonly string[];
   readonly brand?: string;
 } & Readonly<Partial<Record<NumericFilter, number> & Record<FlagKey, 1> & Record<"model" | OptionKey, string>>>;
 
@@ -44,11 +46,23 @@ export function previousWindow(window: PageWindow): PageWindow | null {
   return { ...window, after: previous === "first" ? undefined : previous, trail: window.trail?.slice(0, -1) };
 }
 export const maxQueryLength = 80;
+export function queryFields(params: URLSearchParams) {
+  const fields: Record<string, string | string[]> = Object.create(null);
+  for (const [key, value] of params) {
+    const previous = fields[key];
+    if (previous === undefined) fields[key] = value;
+    else if (typeof previous === "string") fields[key] = [previous, value];
+    else previous.push(value);
+  }
+  return fields;
+}
 export function pageWindow(query: Query): PageWindow | null {
-  const allowed = ["source", "after", "trail", "html", "sort", "limit", "q", "brand", ...textFilters, ...flagKeys, ...numericFilters];
+  const allowed = ["source", "pays", "after", "trail", "html", "sort", "limit", "q", "brand", ...textFilters, ...flagKeys, ...numericFilters];
   if (Object.keys(query).some(key => !allowed.includes(key))) return null;
   if (query.html !== undefined && query.html !== "1") return null;
   if (query.source !== undefined && query.source !== "leparking") return null;
+  const pays = typeof query.pays === "string" ? [query.pays] : query.pays;
+  if (pays && (!query.source || pays.length > countryCountLimit || !pays.every(isCountry) || new Set(pays).size !== pays.length)) return null;
   const after = query.after;
   const limit = query.limit ?? "20";
   const rawQuery = query.q ?? "";
@@ -99,7 +113,7 @@ export function pageWindow(query: Query): PageWindow | null {
     const lower = bounds[min], upper = bounds[max];
     if (lower !== undefined && upper !== undefined && lower > upper) return null;
   }
-  return { after, ...(query.source ? { source: query.source } : {}), ...(query.html ? { html: 1 } : {}), ...(trail ? { trail } : {}), ...(order === "default" ? {} : { sort: order }), limit: Number(limit), ...(q ? { q } : {}), ...(brand ? { brand } : {}), ...labels, ...flags, ...bounds };
+  return { after, ...(pays?.length ? { pays: [...pays].sort() } : {}), ...(query.source ? { source: query.source } : {}), ...(query.html ? { html: 1 } : {}), ...(trail ? { trail } : {}), ...(order === "default" ? {} : { sort: order }), limit: Number(limit), ...(q ? { q } : {}), ...(brand ? { brand } : {}), ...labels, ...flags, ...bounds };
 }
 export function windowQuery(window: PageWindow) {
   const query = new URLSearchParams();
@@ -108,6 +122,7 @@ export function windowQuery(window: PageWindow) {
   if (window.q) query.set("q", window.q);
   if (window.after) query.set("after", window.after);
   if (window.limit !== 20) query.set("limit", String(window.limit));
+  for (const code of window.pays ?? []) query.append("pays", code);
   if (window.brand) query.set("brand", window.brand);
   for (const key of [...textFilters, ...flagKeys, ...numericFilters]) {
     if (window[key] !== undefined) query.set(key, String(window[key]));
