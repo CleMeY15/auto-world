@@ -19,7 +19,7 @@ class Decision(models.Model):
 
 
 class Notice(models.Model):
-    application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name="notices")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="access_notices")
     kind = models.CharField(max_length=10)
     status = models.CharField(max_length=8, default="queued")
 

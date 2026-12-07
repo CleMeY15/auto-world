@@ -19,7 +19,9 @@ input:not([type=hidden],[type=checkbox]), textarea { display: block; width: 100%
 textarea { resize: vertical; }
 .helptext, .meta { color: var(--muted); font-size: .94rem; }
 .errorlist { padding-left: 1.25rem; font-weight: 600; }
-.choice { display: flex; align-items: baseline; gap: .55rem; margin-block: 1rem; }
+.choice input { width: 1.5rem; height: 1.5rem; flex: none; }
+nav [aria-current="page"] { font-weight: 700; text-decoration-thickness: .2em; }
+.choice { min-height: 44px; display: flex; align-items: center; gap: .55rem; margin-block: 1rem; }
 nav, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
 main a { display: inline-flex; align-items: center; min-height: 44px; }
 article { padding-block: 1.25rem; border-top: 1px solid var(--line); }

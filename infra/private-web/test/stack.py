@@ -37,6 +37,12 @@ def wait_for(path, child):
     raise RuntimeError("Service did not start")
 
 
+# Rate-limit zones and database fixtures must be independent across engines.
+if sys.argv[1:] == ["access"]:
+    for browser_engine in ("chromium", "webkit"):
+        subprocess.run([sys.executable, __file__, "access", browser_engine], check=True)
+    sys.exit(0)
+
 with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.ExitStack() as cleanup:
     tmp = Path(directory)
     tls_port, http_port = port(), port()
@@ -52,9 +58,10 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
            "AUTO_WORLD_DEMO": "1", "AUTO_WORLD_WEB_BACKEND": "offline",
            "NEXT_PUBLIC_PRIVATE_WEB": "1", "NEXT_TELEMETRY_DISABLED": "1"}
 
-    access_suite = sys.argv[1:] == ["access"]
+    access_suite = sys.argv[1:2] == ["access"] and sys.argv[2:] in (["chromium"], ["webkit"])
     if access_suite:
-        env.update(AW_ACCESS_OPEN="1", AW_ACCESS_CONTACT="contact@example.test")
+        env.update(AW_ACCESS_OPEN="1", AW_ACCESS_CONTROLLER="AutoFindex (recette)",
+                  AW_ACCESS_LEGAL_BASIS="Intérêt légitime à gérer les accès de recette", AW_ACCESS_CONTACT="contact@example.test")
         with (tmp / "test_settings.py").open("a") as out:
             out.write("EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'\n"
                       "ACCESS_ADMIN_EMAIL = 'admin@example.test'\n")
@@ -129,7 +136,7 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
                       "-ksS", "-o", "/dev/null", "-w", "%{http_code}", url + "/demo"],
                      capture_output=True, text=True)
         assert status.stdout == "401", (address, status.stdout)
-    for engine in ["chromium", "webkit"]:
+    for engine in (sys.argv[2:] if access_suite else ["chromium", "webkit"]):
         # Each engine gets an independent account/session; no credentials on the command line.
         run(["node", "test/access-browser.cjs" if access_suite else "test/browser.cjs", engine])
     stop(auth)

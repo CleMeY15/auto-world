@@ -20,12 +20,18 @@ with tempfile.TemporaryDirectory() as directory:
     run("-m", "django", "shell", "-c",
         "from django.contrib.auth.models import User; User.objects.create_user('legacy')")
     env["DJANGO_SETTINGS_MODULE"] = "settings"
+    run("-m", "django", "migrate", "access_requests", "0002", "--noinput", "--verbosity", "0")
+    run("-m", "django", "shell", "-c",
+        "from django.db import connection; from django.db.migrations.executor import MigrationExecutor; "
+        "apps=MigrationExecutor(connection).loader.project_state([('access_requests','0002_legacy_delete')]).apps; "
+        "user=apps.get_model('auth','User').objects.get(username='legacy'); "
+        "app=apps.get_model('access_requests','Application').objects.create(user=user); "
+        "apps.get_model('access_requests','Notice').objects.create(application=app, kind='approved')")
     run("-m", "django", "migrate", "--noinput", "--verbosity", "0")
     run("-m", "django", "migrate", "--check")
     run("-m", "django", "makemigrations", "--check", "--dry-run")
     run("-m", "django", "shell", "-c",
-        "from access_requests.models import *; app=Application.objects.create(user=User.objects.get(username='legacy')); "
-        "Notice.objects.create(application=app, kind='pending')")
+        "from access_requests.models import Notice; assert Notice.objects.get().user.username == 'legacy'")
     try:
         run("accounts.py", "staff", "legacy", stdin=subprocess.DEVNULL, capture_output=True)
     except subprocess.CalledProcessError as error:

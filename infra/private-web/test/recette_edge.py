@@ -1,5 +1,6 @@
 """Exercise both private transports over a loopback TLS edge using a temporary Django session."""
 import contextlib
+import hashlib
 from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler
 import os
@@ -165,6 +166,10 @@ class Edge(unittest.TestCase):
                           "csrfmiddlewaretoken": form.fields["csrfmiddlewaretoken"], "next": target + "#saved"})
         self.request("/acces/connexion", 302, method="POST", headers=["Origin: " + ORIGIN], data=data)
         self.assertIn("location: " + target + "#saved", self.headers)
+
+    def test_reviewed_member_template_digest(self):
+        self.assertEqual(hashlib.sha256((HERE / "nginx.conf").read_bytes()).hexdigest(),
+                         "77a91a7a7d9698dee07c4e2db2a5c019f35488a5b6d9cabd738def50aa3f001e")
 
     def test_authenticated_recette_and_both_flag_mismatches(self):
         with self.start_auth(True):

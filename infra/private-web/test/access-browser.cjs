@@ -16,7 +16,7 @@ async function main() {
   const member = await visitor.newPage();
   const staff = await admin.newPage();
   const button = (page, name) => page.getByRole("button", { name, exact: true });
-  const mail = (recipient, fragment) => execFileSync("python3", ["test/mail_probe.py", recipient, fragment]);
+  const mail = (...args) => execFileSync("python3", ["test/mail_probe.py", ...args]);
   const login = async (page, name) => {
     await page.getByLabel("Identifiant").fill(name);
     await page.getByLabel("Mot de passe").fill(password);
@@ -42,7 +42,7 @@ async function main() {
         await page.emulateMedia({ colorScheme: scheme });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         const audit = await new AxeBuilder({ page }).analyze();
-        assert.deepEqual(audit.violations.map(v => v.id), []);
+        assert.deepEqual(audit.violations.map(v => [v.id, v.nodes.map(n => n.target)]), []);
         if (process.env.PRIVATE_WEB_EVIDENCE) {
           mkdirSync(process.env.PRIVATE_WEB_EVIDENCE, { recursive: true });
           await page.screenshot({path: path.join(process.env.PRIVATE_WEB_EVIDENCE, [name, engine, width, scheme].join("-") + ".png"), fullPage: true});
@@ -61,14 +61,37 @@ async function main() {
     await member.keyboard.press("Tab");
     await expect(member.getByLabel("Identifiant")).toBeFocused();
     const name = "camille-" + engine;
+    await member.goto("/acces/demande");
+    await member.locator("form").evaluate(form => { form.noValidate = true; form.requestSubmit(); });
+    await expect(member.getByRole("alert")).toBeFocused();
+    await inspect(member, "erreurs");
     await request(name);
+    await inspect(member, "reception");
     await member.goto("/acces/connexion");
     await login(member, name);
-    await expect(member.getByRole("alert")).toContainText("en attente");
+    await expect(member.getByRole("alert")).toContainText("Identifiant ou mot de passe incorrect");
+    await inspect(member, "connexion-inactive");
     await staff.goto("/admin/acces");
     await login(staff, "invite");
     await inspect(staff, "administration");
     await button(staff, "Approuver").click();
+    await inspect(staff, "confirmation");
+    const stale = await admin.newPage();
+    await stale.goto("/admin/acces");
+    await button(staff, "Confirmer").click();
+    await button(stale, "Approuver").click();
+    await expect(stale.getByRole("heading")).toHaveText("Demande déjà traitée");
+    await inspect(stale, "conflit");
+    await stale.close();
+    mail("fail");
+    await staff.reload();
+    await staff.getByText("Historique des décisions").click();
+    await expect(staff.getByText(/· Approuvé/)).toBeVisible();
+    await inspect(staff, "historique");
+    await expect(staff.getByText(/E‑mail non envoyé/)).toBeVisible();
+    await inspect(staff, "courrier-echoue");
+    await button(staff, "Renvoyer les e‑mails non envoyés").click();
+    await inspect(staff, "renvoi");
     mail(name + "@example.test", "https://autofind.tech/acces/connexion");
     await member.goto("/acces/connexion");
     await login(member, name);
@@ -87,16 +110,23 @@ async function main() {
     mail(refused + "@example.test", "refusée");
     await member.goto("/acces/connexion");
     await login(member, refused);
-    await expect(member.getByRole("alert")).toContainText("refusé");
-    if (engine === "webkit") {
-      let status;
-      for (let attempt = 0; attempt < 12 && status !== 429; attempt++) {
-        const response = await visitor.request.post("/acces/demande", {headers: {Origin: base}});
-        status = response.status();
-        assert.ok(status === 403 || status === 429);
-      }
-      assert.equal(status, 429);
+    await expect(member.getByRole("alert")).toContainText("Identifiant ou mot de passe incorrect");
+    mail("age");
+    await staff.getByRole("button", {name: "Supprimer le compte"}).first().click();
+    await expect(staff.getByRole("heading")).toHaveText("Confirmer votre identité");
+    await inspect(staff, "session-ancienne");
+    // Trigger the real nginx response through a top-level form navigation.
+    await member.goto("/acces/demande");
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const response = await visitor.request.post("/acces/demande", {headers: {Origin: base}});
+      if (response.status() === 429) break;
+      assert.equal(response.status(), 403);
     }
+    const limited = member.waitForResponse(r => r.url().endsWith("/acces/demande") && r.status() === 429);
+    await member.locator("form").evaluate(form => form.submit());
+    await limited;
+    await expect(member.getByRole("heading")).toHaveText("Réessayez plus tard");
+    await inspect(member, "limite-429");
     console.log("PASS", engine, "demande, tri administratif, courriers, accès Next, révocation, refus, axe et clavier");
   } finally {
     await browser.close();

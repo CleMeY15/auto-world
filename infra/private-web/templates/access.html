@@ -35,7 +35,7 @@ input { width: 100%; min-height: 48px; padding: .6rem .85rem; font: inherit; col
 {% else %}
 {% if signed_out %}<p class="notice" role="status">Vous êtes déconnecté.</p><script src="/acces/clear.js"></script>{% endif %}
 <h1>Connexion</h1><p>Retrouvez les annonces dans votre espace privé AutoFindex.</p>
-{% if form.errors %}<p class="notice" role="alert">{% if form.non_field_errors.as_data.0.code == 'access_state' %}{{ form.non_field_errors.0 }}{% else %}Identifiant ou mot de passe incorrect.{% endif %}</p>{% endif %}
+{% if form.errors %}<p class="notice" role="alert">Identifiant ou mot de passe incorrect.</p>{% endif %}
 <form method="post" action="/acces/connexion">{% csrf_token %}
 <input type="hidden" name="next" value="{{ next|default:'/demo' }}">
 <label for="username">Identifiant</label><input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="150" value="{{ form.username.value|default:'' }}">

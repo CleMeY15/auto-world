@@ -4,6 +4,7 @@ Create an ADR before introducing a cross-service contract or changing a previous
 ## Décisions proposées
 
 - [ADR-0048 — Coût du corridor Allemagne → France](ADR-0048-import-de-fr-cost.md). Proposé pour la revue fiscale de TASK-0219.
+- [ADR-0049 — Demandes d’accès nominatives](ADR-0049-access-requests.md)
 
 ## Accepted decisions
 

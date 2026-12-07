@@ -51,12 +51,6 @@ def page_target(value):
 class PrivateLogin(LoginView):
     template_name = "access.html"
 
-    def get_form_class(self):
-        if getattr(settings, "ACCESS_OPEN", False):
-            from access_requests.forms import AccessLogin
-            return AccessLogin
-        return super().get_form_class()
-
     def form_valid(self, form):
         response = super().form_valid(form)
         self.request.session["authenticated_at"] = time()

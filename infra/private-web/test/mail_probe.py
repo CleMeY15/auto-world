@@ -7,7 +7,17 @@ from django.core import mail
 from django.core.management import call_command
 
 assert settings.EMAIL_BACKEND == "django.core.mail.backends.locmem.EmailBackend"
-call_command("send_access_mail")
-message, = mail.outbox
-assert message.to == [sys.argv[1]]
-assert sys.argv[2] in message.body
+if sys.argv[1:] == ["fail"]:
+    from unittest.mock import patch
+    with patch("access_requests.management.commands.send_access_mail.send_mail", side_effect=TimeoutError):
+        call_command("send_access_mail")
+elif sys.argv[1:] == ["age"]:
+    from django.contrib.sessions.backends.db import SessionStore
+    from django.contrib.sessions.models import Session
+    for row in Session.objects.all():
+        session = SessionStore(row.session_key)
+        session["authenticated_at"] = 0
+        session.save()
+else:
+    call_command("send_access_mail")
+    assert any(message.to == [sys.argv[1]] and sys.argv[2] in message.body for message in mail.outbox)

@@ -8,7 +8,8 @@ django.setup()
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import MinimumLengthValidator, CommonPasswordValidator
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
+from access_requests.forms import validate_username
 
 parser = argparse.ArgumentParser()
 parser.add_argument("action", choices=["add", "remove", "staff"])
@@ -38,7 +39,11 @@ try:
     MinimumLengthValidator(14).validate(password, user)
     CommonPasswordValidator().validate(password, user)
     user.set_password(password)
-    user.full_clean()
-    user.save(force_insert=True)
+    validate_username(user.username)
+    with transaction.atomic():
+        if User.objects.filter(username__iexact=user.username).exists():
+            raise ValidationError("Identifiant indisponible.")
+        user.full_clean()
+        user.save(force_insert=True)
 except (IntegrityError, ValidationError):
     sys.exit("Identifiant indisponible ou mot de passe refusé (14 caractères minimum).")

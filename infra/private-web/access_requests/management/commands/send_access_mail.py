@@ -15,6 +15,8 @@ class Command(BaseCommand):
         if not getattr(settings, "ACCESS_ADMIN_EMAIL", None):
             raise CommandError("Credential de messagerie manquant.")
         messages = {
+            "received": ("Demande reçue", "Votre demande d’accès a été reçue et sera examinée."),
+            "duplicate": ("Demande d’accès", "Une demande d’accès a été faite avec votre adresse."),
             "pending": ("Nouvelle demande d’accès", "Une demande est à examiner sur https://autofind.tech/admin/acces."),
             "approved": ("Accès approuvé", "Votre accès est approuvé. Connectez-vous sur https://autofind.tech/acces/connexion."),
             "refused": ("Demande d’accès refusée", "Votre demande d’accès à AutoFindex a été refusée."),
@@ -31,16 +33,20 @@ class Command(BaseCommand):
             for pk in ids:
                 if not Notice.objects.filter(pk=pk, status="queued").update(status="sending"):
                     continue
-                notice = Notice.objects.select_related("application__user").filter(pk=pk).first()
+                notice = Notice.objects.select_related("user").filter(pk=pk).first()
                 if not notice:
                     continue
-                recipient = settings.ACCESS_ADMIN_EMAIL if notice.kind == "pending" else notice.application.user.email
+                recipient = settings.ACCESS_ADMIN_EMAIL if notice.kind == "pending" else notice.user.email
                 subject, body = messages[notice.kind]
+                if notice.kind != "pending":
+                    body += " Si vous n’êtes pas à l’origine de cette demande, ignorez ce message."
                 try:
                     sent = send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [recipient])
                 except (OSError, smtplib.SMTPException):
                     sent = 0
                 Notice.objects.filter(pk=pk).update(status="sent" if sent else "failed")
+                if sent and notice.kind == "duplicate":
+                    notice.delete()
                 if sent:
                     delivered += 1
                 else:

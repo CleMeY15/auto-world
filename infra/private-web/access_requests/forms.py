@@ -1,17 +1,22 @@
 from django import forms
 from django.conf import settings
-from django.contrib.auth.forms import AuthenticationForm, UsernameField
-from django.contrib.auth.models import User
+from django.core.validators import RegexValidator
 from django.contrib.auth.password_validation import CommonPasswordValidator, MinimumLengthValidator
 from django.core.exceptions import ValidationError
 
 
 def access_context(request):
-    return {"access_open": settings.ACCESS_OPEN, "contact": settings.ACCESS_CONTACT}
+    return {"access_open": settings.ACCESS_OPEN, "contact": settings.ACCESS_CONTACT,
+            "retention_days": settings.ACCESS_RETENTION_DAYS, "controller": settings.ACCESS_CONTROLLER,
+            "legal_basis": settings.ACCESS_LEGAL_BASIS}
+
+
+validate_username = RegexValidator(r"\A[A-Za-z0-9._-]+\Z",
+                                   "Utilisez des lettres sans accent, des chiffres, un point, un tiret ou un tiret bas.")
 
 
 class RequestForm(forms.Form):
-    username = UsernameField(label="Identifiant", max_length=150, validators=User.username.field.validators)
+    username = forms.CharField(label="Identifiant", max_length=150, validators=[validate_username])
     email = forms.EmailField(label="Adresse e-mail", max_length=254,
                             widget=forms.EmailInput(attrs={"autocomplete": "email"}))
     password = forms.CharField(label="Mot de passe", max_length=256, strip=False,
@@ -27,22 +32,3 @@ class RequestForm(forms.Form):
         if len(value) > 254:
             raise ValidationError("Adresse trop longue.")
         return value
-
-
-class AccessLogin(AuthenticationForm):
-    def clean(self):
-        # ModelBackend deliberately excludes inactive users. Verify the secret before
-        # explaining their state, without admitting them to an authenticated session.
-        username = self.cleaned_data.get("username")
-        password = self.cleaned_data.get("password")
-        if username and password:
-            account = User.objects.filter(username=username, is_active=False).first()
-            if account:
-                if account.check_password(password):
-                    app = getattr(account, "application", None)
-                    message = {"pending": "Votre demande est en attente d’approbation.",
-                               "refused": "Votre accès a été refusé."}.get(app.state if app else "")
-                    if message:
-                        raise ValidationError(message, code="access_state")
-                raise self.get_invalid_login_error()
-        return super().clean()

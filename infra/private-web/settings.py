@@ -45,11 +45,20 @@ if DJANGO_VERSION >= (5, 2):
 elif ACCESS_OPEN:
     raise ImproperlyConfigured("L’ouverture des demandes nécessite Django 5.2.")
 ACCESS_CONTACT = os.environ.get("AW_ACCESS_CONTACT", "")
+ACCESS_RETENTION_DAYS = int(os.environ.get("AW_ACCESS_RETENTION_DAYS", "30"))
+ACCESS_PENDING_LIMIT = int(os.environ.get("AW_ACCESS_PENDING_LIMIT", "200"))
+ACCESS_ADMIN_HOURLY_LIMIT = int(os.environ.get("AW_ACCESS_ADMIN_HOURLY_LIMIT", "20"))
+if min(ACCESS_RETENTION_DAYS, ACCESS_PENDING_LIMIT, ACCESS_ADMIN_HOURLY_LIMIT) < 1:
+    raise ImproperlyConfigured("Les limites d’accès doivent être positives.")
+ACCESS_CONTROLLER = os.environ.get("AW_ACCESS_CONTROLLER", "")
+ACCESS_LEGAL_BASIS = os.environ.get("AW_ACCESS_LEGAL_BASIS", "")
 ACCESS_NOTIFY_ADMIN = os.environ.get("AW_ACCESS_NOTIFY_ADMIN", "1") == "1"
 TEMPLATES[0]["OPTIONS"] = {"context_processors": ["access_requests.forms.access_context"]}
 if ACCESS_OPEN:
     from django.core.validators import validate_email
     validate_email(ACCESS_CONTACT)
+    if not ACCESS_CONTROLLER.strip() or not ACCESS_LEGAL_BASIS.strip():
+        raise ImproperlyConfigured("Renseigner AW_ACCESS_CONTROLLER et AW_ACCESS_LEGAL_BASIS avant ouverture.")
 
 # Only the network-enabled mail worker receives SMTP credentials.
 smtp_file = Path(os.environ.get("CREDENTIALS_DIRECTORY", "/nonexistent")) / "smtp.json"
