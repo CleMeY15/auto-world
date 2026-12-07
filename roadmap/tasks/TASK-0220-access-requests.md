@@ -9,3 +9,5 @@ Développement dans un worktree unique par GPT-6.2 Astra, Codex direct VPS, xhig
 3. Vérifier les états vides, erreurs et confirmations, clavier, contraste, Chromium/WebKit, mobile/bureau et clair/sombre. Exécuter lint, types, tests, build, suites Python, secrets et audit en série. Lier [validation](../../docs/validation/TASK-0220.md) et [activation/rollback](../../docs/operations/PRIVATE_ACCESS.md).
 
 Acceptation attendue : identité inactive avant approbation, réponse neutre aux doublons, notification de chaque décision, accès membre ordinaire après approbation, révocation de toutes les sessions, historique et effacement. Aucun déploiement dans ce lot.
+
+Revue 1 du 7 décembre prise en compte sur la PR #397. Les corrections, les captures et les conditions d’admission du publisher avant maintenance sont consignées dans [la validation](../../docs/validation/TASK-0220.md#revue-1-et-corrections). Nouvelle revue et décision de mise en service attendues.
