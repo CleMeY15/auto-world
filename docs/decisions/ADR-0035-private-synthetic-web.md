@@ -11,3 +11,7 @@
 - L'accès Internet du frontal exige maintenance de l'OS, TLS, nginx, Django, Gunicorn, Node et Next, contrôle des dépendances, revue et essais externes propres. Aucun conteneur applicatif n’est admis par ce mécanisme. TASK-0005 et TASK-0005A conservent leurs constats ; leur qualification différée est close par [ADR-0047](ADR-0047-close-image-admission.md) depuis le 3 décembre 2026 ; production, publication ouverte, données réelles et exploitation du runtime conteneurisé restent soumises aux décisions existantes.
 
 Mécanismes de référence : [sessions Django en base](https://docs.djangoproject.com/en/5.2/topics/http/sessions/), [authentification Django](https://docs.djangoproject.com/en/5.2/topics/auth/default/), [contrôle par sous-requête nginx](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html). Le choix évite abonnement et VPN côté navigateur. L’accès HTTP Basic ne fournit pas le parcours de fermeture de session demandé.
+
+## Amendement du 7 décembre 2026
+
+Le propriétaire autorise le document exact `/analyser` pour les membres authentifiés du catalogue autofind.tech. Le texte collé, la fiche et la comparaison sont traités dans le navigateur selon TASK-0209. La vérification de session couvre le document et ses chunks Next existants.

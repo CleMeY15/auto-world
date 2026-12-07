@@ -1,3 +1,5 @@
+import { AnalyserLink } from "../analyser-link";
+import { listingCopilotEnabled } from "../../analyser/flag";
 import { ParkingLink } from "./parking-link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
@@ -93,6 +95,7 @@ async function Publications({ window, search }: { window: PageWindow; search: st
       {window.after ? <Pagination window={window} next={null} empty />
         : filtered ? <a className="site-nav" href={windowPath({ source: window.source, html: window.html, limit: window.limit, sort: window.sort })}>Voir toutes les annonces</a>
         : <a className="site-nav" href={windowPath(window)}>Actualiser le catalogue</a>}
+      {filtered && !window.after && listingCopilotEnabled() && <p>Vous avez trouvé une annonce ailleurs ? <AnalyserLink /></p>}
     </section>}
   </>;
 }
@@ -117,6 +120,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     <header className="catalogue-intro">
       <h1>Annonces automobiles</h1>
       <p>Source des annonces · {window.source ? "Le Parking" : "Leboncoin"}</p>
+      {listingCopilotEnabled() && <AnalyserLink />}
       {showLeboncoin && <Suspense fallback={null}><SourceLink parking={Boolean(window.source)} /></Suspense>}
     </header>
     <FavoriteNotice />
