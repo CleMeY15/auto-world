@@ -1,0 +1,28 @@
+{% extends "access_base.html" %}
+{% block title %}Administration des accès{% endblock %}
+{% block width %}{% endblock %}
+{% block content %}
+<h1>Administration des accès</h1>
+<nav aria-label="Demandes et comptes"><a href="?etat=pending" {% if state == 'pending' %}aria-current="page"{% endif %}>En attente</a><a href="?etat=tous" {% if state != 'pending' %}aria-current="page"{% endif %}>Tous les comptes</a><a href="/acces/deconnexion">Déconnexion</a></nav>
+{% if message %}<p role="status" class="status">{{ message }}</p>{% endif %}
+{% for account in accounts %}
+<article aria-labelledby="account-{{ account.pk }}">
+<h2 id="account-{{ account.pk }}">{{ account.username }}</h2>
+<p>{{ account.email }}</p>
+{% with app=account.application %}
+<p class="meta">{% if app %}Demande du {{ app.created|date:"d/m/Y à H:i T" }} ·
+{% if app.state == 'pending' %}En attente{% elif app.state == 'approved' %}Accès approuvé{% elif app.state == 'refused' %}Demande refusée{% else %}Accès révoqué{% endif %}{% else %}Compte créé en terminal{% endif %}</p>
+{% if app.reason %}<p>{{ app.reason }}</p>{% endif %}
+<form method="post" class="actions">{% csrf_token %}<input type="hidden" name="account" value="{{ account.pk }}">
+{% if app.state == 'pending' %}<button class="cta" name="action" value="approve">Approuver</button><button class="login" name="action" value="refuse">Refuser</button>{% elif app.state == 'approved' %}<button class="login" name="action" value="revoke">Révoquer</button>{% endif %}
+<button class="login" name="action" value="delete">Supprimer le compte</button></form>
+{% for notice in app.notices.all %}
+<p class="meta">{% if notice.kind == 'pending' %}Avis à l’administrateur{% else %}Décision au membre{% endif %} · {% if notice.status == 'sent' %}E-mail envoyé{% elif notice.status == 'failed' %}E-mail non envoyé{% else %}Envoi en attente{% endif %}</p>
+{% if notice.status == 'failed' %}<form method="post">{% csrf_token %}<input type="hidden" name="account" value="{{ account.pk }}"><button class="login" name="action" value="resend">Renvoyer les e-mails non envoyés</button></form>{% endif %}
+{% endfor %}
+{% endwith %}
+{% if account.access_history.all %}<details><summary>Historique des décisions</summary><ul>{% for decision in account.access_history.all %}<li>{{ decision.created|date:"d/m/Y à H:i T" }} · {{ decision.actor }} · {{ decision.action }}{% if decision.reason %} · {{ decision.reason }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+</article>
+{% empty %}<p>Aucune demande à afficher.</p>{% endfor %}
+{% if accounts.has_other_pages %}<nav aria-label="Pages">{% if accounts.has_previous %}<a href="?etat={{ state }}&amp;page={{ accounts.previous_page_number }}">Précédente</a>{% endif %}<span>Page {{ accounts.number }} sur {{ accounts.paginator.num_pages }}</span>{% if accounts.has_next %}<a href="?etat={{ state }}&amp;page={{ accounts.next_page_number }}">Suivante</a>{% endif %}</nav>{% endif %}
+{% endblock %}

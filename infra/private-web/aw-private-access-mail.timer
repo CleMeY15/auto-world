@@ -1,0 +1,7 @@
+[Unit]
+Description=Relever les notifications d’accès à envoyer
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1min
+[Install]
+WantedBy=timers.target

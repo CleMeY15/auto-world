@@ -52,6 +52,13 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
            "AUTO_WORLD_DEMO": "1", "AUTO_WORLD_WEB_BACKEND": "offline",
            "NEXT_PUBLIC_PRIVATE_WEB": "1", "NEXT_TELEMETRY_DISABLED": "1"}
 
+    access_suite = sys.argv[1:] == ["access"]
+    if access_suite:
+        env.update(AW_ACCESS_OPEN="1", AW_ACCESS_CONTACT="contact@example.test")
+        with (tmp / "test_settings.py").open("a") as out:
+            out.write("EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'\n"
+                      "ACCESS_ADMIN_EMAIL = 'admin@example.test'\n")
+
     def run(args, **kwargs):
         return subprocess.run(args, env=env, cwd=HERE, check=True, **kwargs)
 
@@ -70,6 +77,13 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
     account.expect(pexpect.EOF)
     account.close()
     assert account.exitstatus == 0
+    if access_suite:
+        for arguments in [["staff", "invite", "--revoke"], ["staff", "invite"]]:
+            staff = pexpect.spawn(sys.executable, ["accounts.py", *arguments], env=env, cwd=str(HERE))
+            staff.expect(pexpect.EOF)
+            staff.close()
+            assert staff.exitstatus == 0
+        run([sys.executable, "-m", "django", "migrate", "--check"])
     run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
          "-subj", "/CN=localhost", "-keyout", str(tmp / "privkey"), "-out", str(tmp / "cert")],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -117,7 +131,7 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
         assert status.stdout == "401", (address, status.stdout)
     for engine in ["chromium", "webkit"]:
         # Each engine gets an independent account/session; no credentials on the command line.
-        run(["node", "test/browser.cjs", engine])
+        run(["node", "test/access-browser.cjs" if access_suite else "test/browser.cjs", engine])
     stop(auth)
     closed = run(["curl", "-ksS", "-o", "/dev/null", "-w", "%{http_code}", url + "/demo"],
                  capture_output=True, text=True)

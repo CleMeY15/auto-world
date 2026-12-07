@@ -1,8 +1,10 @@
 import os
 from pathlib import Path
 import re
+from time import time
 from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.auth.views import LoginView
 from django.utils.crypto import salted_hmac
@@ -49,8 +51,21 @@ def page_target(value):
 class PrivateLogin(LoginView):
     template_name = "access.html"
 
+    def get_form_class(self):
+        if getattr(settings, "ACCESS_OPEN", False):
+            from access_requests.forms import AccessLogin
+            return AccessLogin
+        return super().get_form_class()
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        self.request.session["authenticated_at"] = time()
+        return response
+
     def get_redirect_url(self):
         target = super().get_redirect_url()
+        if target == "/admin/acces" and getattr(settings, "ACCESS_OPEN", False):
+            return target
         if page_target(target):
             if catalog_enabled() and target in {"/", "/demo"}:
                 return "/catalogue"
@@ -131,5 +146,8 @@ urlpatterns = [
     path("acces/deconnexion", leave),
     path("acces/fragment.js", fragment),
     path("acces/clear.js", clear_storage),
-    re_path(r"^.*$", enter),
 ]
+if "access_requests" in settings.INSTALLED_APPS:
+    from access_requests.views import administer, apply
+    urlpatterns += [path("acces/demande", apply), path("admin/acces", administer)]
+urlpatterns.append(re_path(r"^.*$", enter))

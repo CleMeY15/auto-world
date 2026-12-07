@@ -33,3 +33,36 @@ CSRF_FAILURE_VIEW = "gateway.csrf_error"
 LOGGING = {"version": 1, "disable_existing_loggers": False,
            "handlers": {"discard": {"class": "logging.NullHandler"}},
            "loggers": {"django": {"handlers": ["discard"], "propagate": False}}}
+
+INSTALLED_APPS += ["access_requests"]
+DATABASES["default"]["OPTIONS"] = {"transaction_mode": "IMMEDIATE", "timeout": 10}
+ACCESS_OPEN = os.environ.get("AW_ACCESS_OPEN") == "1"
+ACCESS_CONTACT = os.environ.get("AW_ACCESS_CONTACT", "")
+ACCESS_NOTIFY_ADMIN = os.environ.get("AW_ACCESS_NOTIFY_ADMIN", "1") == "1"
+TEMPLATES[0]["OPTIONS"] = {"context_processors": ["access_requests.forms.access_context"]}
+if ACCESS_OPEN:
+    from django.core.validators import validate_email
+    validate_email(ACCESS_CONTACT)
+
+# Only the network-enabled mail worker receives SMTP credentials.
+smtp_file = Path(os.environ.get("CREDENTIALS_DIRECTORY", "/nonexistent")) / "smtp.json"
+if smtp_file.is_file():
+    import json
+    from django.core.exceptions import ImproperlyConfigured
+    from django.core.validators import validate_email
+    smtp = json.loads(smtp_file.read_text())
+    EMAIL_HOST = smtp["host"]
+    EMAIL_PORT = int(smtp["port"])
+    if smtp["tls"] not in ("starttls", "implicit"):
+        raise ImproperlyConfigured("Mode TLS SMTP invalide.")
+    EMAIL_USE_TLS = smtp["tls"] == "starttls"
+    EMAIL_USE_SSL = smtp["tls"] == "implicit"
+    EMAIL_HOST_USER = smtp["username"]
+    EMAIL_HOST_PASSWORD = smtp["password"]
+    DEFAULT_FROM_EMAIL = smtp["from"]
+    ACCESS_ADMIN_EMAIL = smtp["admin"]
+    validate_email(DEFAULT_FROM_EMAIL)
+    validate_email(ACCESS_ADMIN_EMAIL)
+    EMAIL_TIMEOUT = 5
+DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
+TIME_ZONE = "Europe/Paris"

@@ -37,7 +37,8 @@ Utiliser un shell root **uniquement pour la préparation hôte**, sans exécuter
 ```sh
 install -d -m 0755 /opt/aw-private-web/templates /opt/aw-private-web/bin
 install -m 0644 infra/private-web/*.py infra/private-web/product.cjs infra/private-web/nginx.conf /opt/aw-private-web/
-install -m 0644 infra/private-web/templates/access.html infra/private-web/templates/launch.html infra/private-web/templates/brand.css /opt/aw-private-web/templates/
+cp -R infra/private-web/access_requests /opt/aw-private-web/
+install -m 0644 infra/private-web/templates/*.html infra/private-web/templates/brand.css /opt/aw-private-web/templates/
 install -d -m 0755 /opt/aw-private-web/launch
 install -m 0644 infra/private-web/launch/launch.js infra/private-web/launch/launch.webp infra/private-web/launch/wordmark.webp /opt/aw-private-web/launch/
 install -m 0755 infra/private-web/manage infra/private-web/preflight.sh infra/private-web/render-edge /opt/aw-private-web/
@@ -82,3 +83,5 @@ Confirmer la libération des ports avec ss et le retrait externe IPv4/IPv6. Les 
 Le retrait supprime le compte. Dès la requête suivante, son cookie en cours ne donne plus accès aux pages, API, rapports ou assets. Recréer le même identifiant ne réactive pas ses anciennes sessions. Une personne peut fermer sa session depuis le lien de pied de page ; la confirmation précise la perte des listes locales à cet appareil. La durée maximale est de quatre heures. La révocation bloque les lectures futures ; une copie déjà téléchargée peut rester en possession du destinataire.
 
 Surveiller le journal des trois unités et les compteurs de statut/durée (`journalctl -t aw_private_edge`), 429/5xx, certificat et disponibilité du catalogue. Le journal d’accès exclut URL, paramètres, compte, IP et cookies. Purger périodiquement les sessions expirées avec manage purge ; borner la rétention des journaux et sauvegardes contenant les identifiants. Les essais réels sur appareil et la recette externe appartiennent au parent.
+
+Pour préparer les demandes et décisions administratives, suivre [la procédure dédiée](PRIVATE_ACCESS.md).

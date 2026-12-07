@@ -1,0 +1,9 @@
+{% extends "access_base.html" %}
+{% block title %}Confirmer la décision{% endblock %}
+{% block content %}
+<h1>{{ label }} le compte de {{ target.username }} ?</h1>
+<p>{% if action == 'delete' %}Le compte, la demande et son historique seront effacés définitivement.{% elif action == 'revoke' %}Toutes les sessions de ce compte perdront leur accès immédiatement.{% else %}La personne sera informée du refus par e-mail.{% endif %}</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="account" value="{{ target.pk }}"><input type="hidden" name="action" value="{{ action }}"><input type="hidden" name="confirm" value="yes">
+{% if action == 'refuse' %}<div class="field"><label for="reason">Motif du refus (facultatif, interne)</label><textarea id="reason" name="reason" maxlength="400" rows="2"></textarea></div>{% endif %}
+<div class="actions"><button class="cta">Confirmer</button><a href="/admin/acces">Annuler</a></div></form>
+{% endblock %}

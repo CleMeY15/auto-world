@@ -1,0 +1,18 @@
+[Unit]
+Description=Effacement des refus expirés
+[Service]
+Type=oneshot
+User=aw-private-auth
+Group=aw-private-auth
+WorkingDirectory=/opt/aw-private-web
+Environment=DJANGO_SETTINGS_MODULE=settings
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m django purge_access
+StateDirectory=aw-private-auth
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateNetwork=true
+NoNewPrivileges=true

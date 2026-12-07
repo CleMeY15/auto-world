@@ -1,0 +1,23 @@
+{% extends "access_base.html" %}
+{% block title %}Demander un accès{% endblock %}
+{% block content %}
+{% if received %}
+<h1>Demande reçue</h1>
+<p>Si votre demande est nouvelle, vous recevrez la décision par e-mail.</p>
+{% elif limited %}
+<h1>Réessayez plus tard</h1><p>Le nombre de demandes depuis cette connexion est limité. Réessayez dans une heure.</p>
+{% else %}
+<h1>Demander un accès</h1>
+<p>Le propriétaire examine votre demande avant de vous ouvrir le catalogue.</p>
+<form method="post">{% csrf_token %}
+<div hidden><label>Site web<input name="website" tabindex="-1" autocomplete="off"></label></div>
+{% for field in form %}{% if field.name != 'informed' %}
+<div class="field">{{ field.label_tag }}{{ field }}
+{% if field.help_text %}<div class="helptext" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}{{ field.errors }}</div>
+{% endif %}{% endfor %}
+<p class="meta">Vos coordonnées servent à examiner votre demande et à vous informer par e-mail. Nous les conservons pendant son examen puis, si elle est acceptée, pendant la vie du compte. En cas de refus, elles sont effacées après 30 jours. Pour demander leur suppression, écrivez à {{ contact }}.</p>
+<label class="choice">{{ form.informed }}<span>{{ form.informed.label }}</span></label>{{ form.informed.errors }}
+<button class="cta">Envoyer la demande</button></form>
+{% endif %}
+<p><a href="/acces/connexion">Retour à la connexion</a></p>
+{% endblock %}

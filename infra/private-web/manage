@@ -26,13 +26,22 @@ except FileExistsError:
 '
         as_auth python3 -m django migrate --noinput
         ;;
+    staff)
+        case "$#" in
+            2) ;;
+            3) test "$3" = --revoke ;;
+            *) exit 2 ;;
+        esac
+        as_auth python3 accounts.py "$@"
+        ;;
     add|remove)
         test "$#" -eq 2
         as_auth python3 accounts.py "$1" "$2"
         ;;
     purge)
         test "$#" -eq 1
+        as_auth python3 -m django purge_access
         as_auth python3 -m django clearsessions
         ;;
-    *) echo "Usage: manage init | add IDENTIFIANT | remove IDENTIFIANT | purge" >&2; exit 2 ;;
+    *) echo "Usage: manage init | add IDENTIFIANT | remove IDENTIFIANT | staff IDENTIFIANT [--revoke] | purge" >&2; exit 2 ;;
 esac
