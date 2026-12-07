@@ -26,8 +26,8 @@ async function fill(page: Page, values: Record<string, string>) {
   }
 }
 const calc = (page: Page) => page.getByRole("button", { name: "Calculer les frais" }).click();
-const result = (page: Page) => page.getByRole("region", { name: "Votre estimation" });
-const post = (page: Page, label: string) => result(page).locator("summary").filter({ hasText: label });
+const result = (page: Page) => page.getByRole("region", { name: /Votre estimation|Situation hors périmètre/u });
+const post = (page: Page, label: string) => result(page).locator("summary").filter({ hasText: new RegExp("^" + label, "u") });
 const cases: [string, Record<string,string>, string, string, string?][] = [
   ["01", {}, "TVA française", "0,00 €", "228,76 €"],
   ["05", {deliveryKm:"6000"}, "TVA française", "Non calculé", "228,76 €"],
@@ -67,7 +67,7 @@ test("dossier exact, devis exclu, partage, erreur et calcul hors ligne", async (
   const requests: string[] = [];
   page.on("request", r => requests.push(r.url()));
   await calc(page);
-  await expect(result(page)).toContainText("Total des frais à avancer · 228,76 €");
+  await expect(result(page).getByText("Total des frais à avancer").locator("..")).toContainText("228,76 €");
   await page.locator("#expense-transport").selectOption("quote");
   await page.locator("#transport-amount").fill("150,55");
   await page.locator("#transport-date").fill(dec);
@@ -184,7 +184,7 @@ test("revue 1 · hiérarchie imprimée", async ({ page }) => {
   await page.emulateMedia({media:"print"});
   const size = (selector: string) => page.locator(selector).evaluate(el => parseFloat(getComputedStyle(el).fontSize));
   expect(await size("h1")).toBeGreaterThan(await size("#import-result-title"));
-  const revision = result(page).getByText(/Évaluation du/u);
+  const revision = result(page).getByText(/Barème vérifié le/u);
   await expect(revision).toBeVisible();
   expect(await revision.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeLessThan(await size(".import-page"));
 });
@@ -203,7 +203,7 @@ test("revue 1 · explications du calcul en français", async ({ page }) => {
 
 test("revue 1 · états visuels du dossier et résultat intégral", async ({ page, context, browserName }, info) => {
   test.setTimeout(120000);
-  const dir = path.join(process.env.AW_IMPORT_SCREENSHOTS ?? info.outputDir, "revue-1");
+  const dir = path.join(process.env.AW_IMPORT_SCREENSHOTS ?? info.outputDir, "revue-2");
   await mkdir(dir, {recursive:true});
   async function capture(state: string, anchor: string, whole = false) {
     for (const width of [390,1280]) {
@@ -239,17 +239,12 @@ test("revue 1 · états visuels du dossier et résultat intégral", async ({ pag
   await power.fill("5");
   await calc(page);
   for (const label of ["TVA française", "Contrôle technique", "Envoi du WW", "Remboursement familial"]) await post(page,label).click();
+  await page.getByText("Date et version du calcul").click();
   await capture("resultat-integral", "section[aria-labelledby=import-result-title]", true);
   await page.setViewportSize({width:320,height:844});
   const zoom = await page.addStyleTag({content:"html {font-size:200%}"});
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  const titleLines = await page.locator("#import-result-title").evaluate(el => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    range.setStart(el.firstChild!, "Votre ".length);
-    return range.getClientRects().length;
-  });
-  expect(titleLines).toBe(1);
+  await checkTitleWords(page);
   await result(page).screenshot({path:path.join(dir,browserName+"-320-200pct.png")});
   await zoom.evaluate(el => { el.parentNode?.removeChild(el); });
   await page.setViewportSize({width:794,height:1123});
@@ -259,8 +254,20 @@ test("revue 1 · états visuels du dossier et résultat intégral", async ({ pag
   await page.locator("#import-deliveryKm").fill("25000");
   for (const name of ["plates","transport","ancillary"]) await page.locator("#expense-" + name).selectOption("absent");
   await calc(page);
-  await expect(result(page)).toContainText("Total des frais à avancer · 360,76 €");
+  await expect(result(page).getByText("Total des frais à avancer").locator("..")).toContainText("360,76 €");
   await capture("total-exact", "section[aria-labelledby=import-result-title]", true);
+  await page.setViewportSize({width:794,height:1123});
+  await page.emulateMedia({media:"print",colorScheme:"light"});
+  await page.screenshot({path:path.join(dir,browserName+"-total-impression.png"),fullPage:true});
+  await page.emulateMedia({media:"screen"});
+  await page.locator("#import-vinMatches").selectOption("no");
+  await calc(page);
+  await post(page, "Taxe régionale").first().click();
+  await capture("numero-de-serie", "section[aria-labelledby=import-result-title]", true);
+  await page.locator("#import-title").selectOption("");
+  await calc(page);
+  await post(page, "Malus CO₂").click();
+  await capture("titre-manquant", "section[aria-labelledby=import-result-title]", true);
   await page.locator("#import-corridor").selectOption("excluded");
   await calc(page);
   await capture("hors-perimetre", "#import-result-title");
@@ -268,5 +275,113 @@ test("revue 1 · états visuels du dossier et résultat intégral", async ({ pag
     await page.goto(url);
     await expect(page.locator("#import-corridor")).toBeVisible();
     await capture(state, ".import-estimator");
+  }
+});
+
+test("revue 2 · aucun mot du titre coupé avec une police de repli", async ({ page, browserName }, info) => {
+  await open(page);
+  await page.locator("#import-corridor").selectOption("de-fr-private-m1");
+  await calc(page);
+  await page.setViewportSize({width:320,height:844});
+  await page.addStyleTag({content:'html {font-size:200%} #import-result-title {font-family:"Liberation Mono", monospace;letter-spacing:0.12em}'});
+  await checkTitleWords(page);
+  const dir = path.join(process.env.AW_IMPORT_SCREENSHOTS ?? info.outputDir, "revue-2");
+  await mkdir(dir, {recursive:true});
+  await result(page).screenshot({path:path.join(dir,browserName+"-320-200pct-repli.png")});
+});
+
+async function checkTitleWords(page: Page) {
+  const clipped = await page.locator("#import-result-title").evaluate(title => {
+    const node = title.firstChild!;
+    const range = document.createRange();
+    const box = title.getBoundingClientRect();
+    return Array.from(node.textContent!.matchAll(/[^\s\u00ad-]+/gu)).flatMap(match => {
+      range.setStart(node, match.index);
+      range.setEnd(node, match.index + match[0].length);
+      const rects = Array.from(range.getClientRects());
+      return rects.some(r => r.top !== rects[0]!.top || r.left < box.left - 1 || r.right > box.right + 1) ? [match[0]] : [];
+    });
+  });
+  expect(clipped).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+}
+
+test("revue 2 · retour au même partage puis arrivée sur un autre", async ({ page }) => {
+  await page.goto(sharePath);
+  const km = page.locator("#import-deliveryKm");
+  await km.fill("7300");
+  await page.locator(".import-arrival").evaluate(el => {
+    new MutationObserver(() => { el.dataset.changed = "true"; }).observe(el, {childList:true,characterData:true,subtree:true});
+  });
+  await page.evaluate(() => { location.hash = "demarches"; });
+  await expect(page).toHaveURL(/#demarches$/u);
+  await page.goBack();
+  await expect(page).toHaveURL(/powerCv=5$/u);
+  await expect(km).toHaveValue("7300");
+  await expect(page.locator(".import-arrival")).not.toHaveAttribute("data-changed","true");
+  await page.evaluate(() => { location.hash = location.hash.replace("powerCv=5","powerCv=6"); });
+  await expect(km).toHaveValue("");
+  await expect(page.locator("#import-powerCv")).toHaveValue("6");
+});
+
+test("revue 2 · statut, focus et lecture de la situation exclue", async ({ page }) => {
+  await open(page);
+  await page.locator("#import-corridor").selectOption("excluded");
+  await calc(page);
+  await expect(page.getByRole("status").filter({hasText:"Situation hors périmètre"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Situation hors périmètre"})).toBeFocused();
+  await expect(page.locator("#import-result-title + p")).toContainText("Une voiture déjà immatriculée");
+});
+
+test("revue 2 · présentation du total exact à l’écran et sur papier", async ({ page }) => {
+  await open(page);
+  await fill(page, common);
+  for (const k of ["plates","transport","ancillary"]) await page.locator("#expense-" + k).selectOption("absent");
+  await calc(page);
+  const total = result(page).getByText("Total des frais à avancer",{exact:true}).locator("..").locator("strong");
+  const subtotal = result(page).getByText(/Sous-total des postes connus/u);
+  const size = (el: Element) => parseFloat(getComputedStyle(el).fontSize);
+  expect(await total.evaluate(size)).toBeGreaterThan(await subtotal.evaluate(size));
+  await page.emulateMedia({media:"print"});
+  expect(await total.evaluate(size)).toBeLessThan(await page.locator("h1").evaluate(size));
+});
+
+test("revue 2 · frais absents confirmés", async ({ page }) => {
+  await open(page);
+  await fill(page, common);
+  await page.locator("#expense-transport").selectOption("absent");
+  await calc(page);
+  for (const label of ["Transport","Envoi du WW","Attribution des plaques export"]) {
+    await expect(post(page,label)).toContainText(/Sans frais|Non concerné/u);
+  }
+});
+
+test("revue 2 · alignement et graisses des états sur mobile", async ({ page }) => {
+  await open(page);
+  await page.locator("#import-corridor").selectOption("de-fr-private-m1");
+  await calc(page);
+  for (const label of ["Attribution des plaques export","Transport","Remboursement familial"]) {
+    const row = post(page,label).locator("strong");
+    const measured = await row.evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return {
+        aligned: Array.from(range.getClientRects()).every(r => Math.abs(r.right - el.parentElement!.getBoundingClientRect().right) < 2),
+        weight:getComputedStyle(el).fontWeight, labelWeight:getComputedStyle(el.parentElement!).fontWeight
+      };
+    });
+    expect(measured).toEqual({aligned:true,weight:"700",labelWeight:"600"});
+  }
+});
+
+test("revue 2 · version publique à l’écran et sur papier", async ({ page }) => {
+  await open(page);
+  await page.locator("#import-corridor").selectOption("de-fr-private-m1");
+  await calc(page);
+  await page.getByText("Date et version du calcul").click();
+  for (const media of ["screen","print"] as const) {
+    await page.emulateMedia({media});
+    await expect(result(page)).not.toContainText(/ADR-\d+|de-fr-vp|@\d{4}-|exportPlate|nº [0-9]|\(D3\)/u);
+    await expect(result(page).getByText("Barème vérifié le 7 décembre 2026 · version 1")).toBeVisible();
   }
 });

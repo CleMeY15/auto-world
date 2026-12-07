@@ -1,4 +1,4 @@
-import { regions, type ImportPostKey } from "@auto-world/fiscal-rules";
+import { regions, type ImportFacts, type ImportPostKey } from "@auto-world/fiscal-rules";
 import { energies, formatCivilDate } from "../carte-grise/registration-input.ts";
 
 const yesNo = { yes: "Oui", no: "Non" };
@@ -85,25 +85,25 @@ export const reasons: Record<string, string> = {
   "Arrondi de l’assiette E85 décisif à établir.": "Faites confirmer l’arrondi après l’abattement pour le superéthanol.",
   "Aucun WW.": "Vous n’avez pas demandé de certificat provisoire WW.",
   "Aucune plaque export demandée.": "Vous n’avez pas demandé de plaque export.",
-  "Canal de dépôt à établir ou tarif du courriel inconnu.": "Vérifiez auprès des impôts comment déposer votre demande de quitus dans votre département et si des frais s’appliquent.",
-  "Canal et tarif historiques non établis.": "Vérifiez auprès des impôts la procédure et le tarif à la date de la demande.",
+  "Canal de dépôt à établir ou tarif du courriel inconnu.": "Vérifiez auprès des impôts comment déposer votre demande de quitus dans votre département à la date de la demande et si des frais s’appliquent.",
+  "Canal et tarif historiques non établis.": "Vérifiez auprès des impôts la procédure et les frais à la date de la demande.",
   "Catégories hybrides concurrentes : vérifier la réception.": "Vérifiez la catégorie hybride sur le document d’homologation.",
   "Cellule NEDC historique absente du dossier.": "Faites confirmer le tarif correspondant aux émissions selon le cycle NEDC pour l’année de première immatriculation.",
   "Conditions familiales non remplies.": "Le nombre d’enfants, le nombre de places ou le délai déclaré ne permet pas de demander ce remboursement.",
   "Confirmer le corridor de l’opération.": "Indiquez si votre achat correspond à la situation décrite en début de formulaire.",
   "Convention de fin de mois décisive pour la tranche de décote.": "Faites confirmer la tranche de réduction applicable à la date anniversaire en fin de mois.",
   "Date inconnue.": "Vérifiez les dates de première immatriculation et de délivrance du titre français.",
-  "Dates d’immatriculation et de délivrance à établir.": "Vérifiez la première immatriculation sur le certificat allemand et la date du titre français.",
+  "Dates d’immatriculation et de délivrance à établir.": "Vérifiez la première immatriculation sur le certificat allemand et la date de délivrance prévue ou constatée du titre français.",
   "Dates incompatibles avec la réception WLTP présentée.": "Vérifiez le cycle de mesure des émissions et les dates figurant sur les certificats.",
   "Décision export ou version tarifaire à établir.": "Vérifiez la date d’attribution et le tarif auprès du service allemand qui délivre les plaques export.",
   "Faire rectifier la TVA étrangère avant liquidation.": "Demandez au vendeur de rectifier la TVA étrangère sur la facture.",
   "Liquider les deux taxes avant et après abattements familiaux.": "Vérifiez les montants des deux malus, avant et après la réduction pour enfants à charge.",
   "Mise en service postérieure à la livraison : vérifier les pièces.": "La mise en service indiquée suit la livraison. Vérifiez les deux dates sur vos pièces.",
-  "Obtenir la facture simple hors taxe en euros et rectifier une TVA étrangère ou une mention de marge.": "Demandez au vendeur une facture précisant le montant hors taxe en euros et le régime de TVA.",
+  "Obtenir la facture simple hors taxe en euros et rectifier une TVA étrangère ou une mention de marge.": "Vérifiez le prix hors taxe en euros, le régime de marge et toute TVA étrangère à rectifier sur la facture.",
   "Obtenir la masse en service G.": "Relevez la masse en service à la rubrique G du certificat.",
   "Obtenir la qualification hybride et l’autonomie urbaine homologuée.": "Vérifiez le type d’hybride et l’autonomie électrique urbaine sur le certificat de conformité.",
   "Obtenir le P.6 français ou les émissions homologuées.": "Vérifiez la puissance fiscale française ou les émissions homologuées sur le certificat.",
-  "Obtenir le kilométrage cumulé qualifié à la délivrance et un âge positif.": "Vérifiez le kilométrage total à la délivrance du titre et la date de première immatriculation.",
+  "Obtenir le kilométrage cumulé qualifié à la délivrance et un âge positif.": "Vérifiez le kilométrage total à la délivrance, y compris si le compteur a été remplacé, et la date de première immatriculation.",
   "Obtenir un devis daté en euros ou confirmer l’absence de frais.": "Demandez un devis daté en euros ou vérifiez si vos pièces confirment l’absence de frais.",
   "Obtenir voie de conformité, annexe et date de présentation.": "Vérifiez la procédure de conformité et, en cas de réception individuelle, l’annexe applicable et la date de présentation.",
   "Opération exclue du corridor Allemagne–France.": "Cette opération ne correspond pas à un premier titre français après un achat en Allemagne.",
@@ -113,19 +113,19 @@ export const reasons: Record<string, string> = {
   "Puissance électrique de propulsion à établir.": "Relevez la puissance électrique de propulsion sur le certificat de conformité.",
   "Qualifier la première modification et l’origine du zéro pour cette taxe.": "Vérifiez la première transformation du véhicule et le motif d’une éventuelle exonération antérieure.",
   "Qualifier la séquence de titres et la délivrance.": "Vérifiez le type de certificat français et sa date de délivrance.",
-  "Qualifier la séquence des titres permanents.": "Vérifiez si le véhicule a déjà eu un titre français définitif.",
+  "Qualifier la séquence des titres permanents.": "Indiquez le type de titre français demandé.",
   "Rapprocher le VIN des pièces techniques.": "Vérifiez que le numéro de série est identique sur le certificat et les pièces techniques.",
   "Réimportation après un titre français, hors corridor d’achat.": "Le véhicule a déjà eu un titre français avant sa réimportation.",
-  "Source à revérifier après douze mois.": "Faites confirmer le tarif actuel auprès de l’administration.",
+  "Source à revérifier après douze mois.": "Faites confirmer les règles en vigueur auprès de l’administration.",
   "Titre français ultérieur, hors corridor d’achat.": "Le véhicule a déjà eu un titre français définitif.",
   "Titre ultérieur hors corridor d’achat.": "Le véhicule a déjà eu un titre français définitif.",
   "Version de liquidation antérieure non couverte.": "Faites confirmer le barème en vigueur à la date du titre.",
   "Vérifier enfants, sièges et délai du foyer.": "Vérifiez le nombre d’enfants à charge, le nombre de places et la date du précédent remboursement.",
-  "Vérifier la pièce de conformité au dépôt.": "Vérifiez que le justificatif de conformité correspond au véhicule à la date du dépôt.",
+  "Vérifier la pièce de conformité au dépôt.": "Vérifiez la date de dépôt et la concordance du numéro de série entre le véhicule et le justificatif de conformité.",
   "Vérifier le compteur, la borne d’âge et le quantième des six mois.": "Vérifiez le kilométrage à la livraison et la date exacte des six mois de mise en service.",
   "Énergie homologuée nécessaire.": "Relevez la source d’énergie à la rubrique P.3 du certificat.",
-  "Établir la circulation intracommunautaire ordinaire.": "Vérifiez le statut douanier du véhicule sur les documents de vente et de circulation.",
-  "Établir la livraison, le régime du vendeur, le trajet UE, le transport et la qualification du véhicule.": "Vérifiez la date de livraison, le régime de TVA du vendeur, les conditions de transport et les caractéristiques du véhicule.",
+  "Établir la circulation intracommunautaire ordinaire.": "Vérifiez la date de livraison et le statut douanier du véhicule.",
+  "Établir la livraison, le régime du vendeur, le trajet UE, le transport et la qualification du véhicule.": "Vérifiez la date de livraison, le régime de TVA du vendeur, les conditions de transport dans l’Union européenne et les caractéristiques du véhicule.",
   "Établir la réception et le cycle homologué.": "Relevez l’homologation et le cycle de mesure des émissions sur le certificat de conformité.",
   "Établir le droit personnel ou l’accessibilité.": "Vérifiez votre justificatif d’exonération et la mention d’accessibilité du véhicule.",
   "Établir le titre français antérieur.": "Vérifiez si un titre français a déjà été délivré.",
@@ -169,7 +169,8 @@ export const copy = {
   subtotal: "Sous-total des postes connus",
   unknown: "Non calculé",
   askEstimate: "Non calculé · Estimation à demander",
-  outOfScope: "Hors périmètre",
+  outsideHeading: "Situation hors périmètre",
+  total: "Total des frais à avancer",
   estimate: "Votre estimation",
   shareLink: "Lien à copier",
   openForm: "Renseigner mon achat",
@@ -215,9 +216,31 @@ export function formulaLabel(formula: string) {
     .replace(/(\d+)\.(\d+)/gu, "$1,$2");
 }
 
-export function reasonLabel(reason: string, post: string) {
+export function publicationLabel(publication: string) {
+  const version = /@(\d{4}-\d{2}-\d{2})\.(\d+)$/u.exec(publication);
+  return version ? "Barème vérifié le " + importDate(version[1]!) + " · version " + version[2] : "Version à confirmer.";
+}
+
+export function reasonLabel(reason: string, post: ImportPostKey | "refund", facts: ImportFacts) {
   const missing = /^Version absente pour \S+ au (\d{4}-\d{2}-\d{2})$/u.exec(reason);
-  if (missing) return post + " · Vérifiez le tarif applicable le " + importDate(missing[1]!) + " auprès du service compétent.";
+  if (missing) return "Faites confirmer les règles applicables le " + importDate(missing[1]!) + " auprès du service compétent.";
+  if (reason === "power-unknown" && !(facts.vinMatches && "value" in facts.vinMatches && facts.vinMatches.value)) {
+    return reasons["Rapprocher le VIN des pièces techniques."]!;
+  }
+  if (reason === "Y1/Y5 du WW non établis (D3), ou séquence inconnue." && !facts.ww) {
+    return "Indiquez si un certificat provisoire WW a été délivré.";
+  }
+  if (reason === "Obtenir le P.6 français ou les émissions homologuées.") {
+    return facts.reception && "value" in facts.reception && facts.reception.value === "non-eu"
+      ? "Relevez la puissance fiscale française en P.6."
+      : "Relevez les émissions de CO₂ homologuées sur le certificat de conformité.";
+  }
+  if (post === "wwY4" && reason === "Qualifier la séquence de titres et la délivrance.") {
+    return "Indiquez si un WW taxable a été délivré et, dans ce cas, à quelle date.";
+  }
+  if (post === "ct" && reason.startsWith("Obtenir un devis")) {
+    return "Vérifiez la date du dépôt, le procès-verbal et la contre-visite éventuelle ou demandez un devis daté en euros.";
+  }
   return reasons[reason] ?? "Vérifiez les justificatifs de ce poste auprès du service compétent.";
 }
 

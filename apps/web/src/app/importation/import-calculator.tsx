@@ -22,14 +22,12 @@ export function OfficialStepsLink() {
 
 export function ImportCalculator() {
   const hash = useSyncExternalStore(subscribe, () => location.hash.startsWith(linkPrefix) ? location.hash : "", () => "");
-  const [arrival, setArrival] = useState({ seen: "", link: "", sequence: 0 });
-  if (arrival.seen !== hash) {
-    setArrival(hash ? { seen: hash, link: hash, sequence: arrival.sequence + 1 } : { ...arrival, seen: "" });
-  }
+  const [sharedLink, setSharedLink] = useState("");
+  if (hash && hash !== sharedLink) setSharedLink(hash);
   return <section className="import-estimator">
     <h2 id="import-calculator-title">{copy.heading}</h2>
-    <p role="status" className="import-arrival">{hash && (readFragment(hash) ? copy.shared : copy.invalidLink)}</p>
-    <Calculator key={arrival.sequence} hash={arrival.link} />
+    <p role="status" className="import-arrival">{sharedLink && <span key={sharedLink}>{readFragment(sharedLink) ? copy.shared : copy.invalidLink}</span>}</p>
+    <Calculator key={sharedLink} hash={sharedLink} />
   </section>;
 }
 
@@ -102,7 +100,7 @@ function Calculator({ hash }: { hash: string }) {
     const estimate = estimateImportDeFr(importFacts(input, costs, today), today);
     setResult(estimate);
     const exact = estimate.totalAdditionalCents;
-    setMessage(input.corridor === "excluded" ? "" : exact !== undefined ? "Total des frais à avancer · " + money(exact)
+    setMessage(input.corridor === "excluded" ? copy.outsideHeading : exact !== undefined ? "Total des frais à avancer · " + money(exact)
       : "Estimation partielle · " + (estimate.included.length ? "Sous-total " + money(estimate.subtotalCents!) : "Aucun poste calculé."));
     requestAnimationFrame(() => document.getElementById("import-result-title")?.focus());
   }
