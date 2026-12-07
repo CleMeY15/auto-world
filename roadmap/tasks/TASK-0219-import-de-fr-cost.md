@@ -49,3 +49,5 @@ Moteur et tests livrés pour revue sur `3ebd5c83` : 24/24 golden, 122/122 tests 
 Base `80258047` (moteur intégré par PR 393). Développement web confié à GPT-6.2 Astra, Codex direct VPS, effort très élevé. Adapter la saisie au contrat ADR-0048, présenter les postes et leurs preuves dans le dossier, puis vérifier les cas DEFR à travers le formulaire. Calcul local, données synthétiques, aucune dépendance nouvelle. Contrôles de la voie complète et recette Chromium/WebKit consignés dans la [validation](../../docs/validation/TASK-0219.md#étape-b--lot-2). Revue indépendante sur la tête livrée à organiser par le pilote.
 
 Code du lot 2 figé à `4ea9f063`. Recette locale réussie sur les huit gates, avec six références DEFR rejouées sur les deux navigateurs et 16 captures inspectées. La révision documentaire de livraison ajoute ces preuves. Statut du lot : prêt pour revue indépendante, acceptation ouverte.
+
+Après la revue 2, la révision applicative est `a7290f89`. Le pilote conserve le dernier tour de revue de la PR 395. [Corrections, contrôles et captures](../../docs/validation/TASK-0219.md#étape-b--lot-2-revue-2-et-corrections).
