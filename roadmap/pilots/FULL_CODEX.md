@@ -114,3 +114,5 @@ Révision documentaire hors cohorte des six tâches : [roadmap et benchmark](../
 7 décembre 2026. [TASK-0220](../tasks/TASK-0220-access-requests.md), voie complète identité, Codex direct VPS / GPT-6.2 Astra / xhigh. Développement isolé, revue attribuée au pilote, coût et temps humain inconnus.
 
 8 décembre 2026. TASK-0220, revue 2 de Claude Opus 5.5 en repli, corrections par GPT-6.2 Astra, Codex direct VPS, xhigh. [Candidat et contrôles](../../docs/validation/TASK-0220.md#revue-2-et-corrections). Dernière revue à attribuer.
+
+8 décembre 2026. TASK-0220, R2-B1 et intégration de `origin/main@f356b8dc`. Développement Claude Opus 5.5 via Claude Code, effort élevé, en repli de GPT-6.2 Astra (quota épuisé). [Empreintes et banc](../../docs/validation/TASK-0220.md#revue-2--r2-b1-et-intégration-de-main). Le dernier tour de revue revient à un relecteur hors famille Claude. Coût et temps humain inconnus.

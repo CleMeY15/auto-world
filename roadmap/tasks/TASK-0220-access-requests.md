@@ -12,4 +12,6 @@ Acceptation attendue : identité inactive avant approbation, réponse neutre aux
 
 Revue 1 du 7 décembre prise en compte sur la PR #397. Les corrections, les captures et les conditions d’admission du publisher avant maintenance sont consignées dans [la validation](../../docs/validation/TASK-0220.md#revue-1-et-corrections). Nouvelle revue et décision de mise en service attendues.
 
-Revue 2 du 8 décembre corrigée par GPT-6.2 Astra, Codex direct VPS, xhigh. Le pilote dispose des [preuves de confirmation, de quotas et de rendu](../../docs/validation/TASK-0220.md#revue-2-et-corrections) pour le dernier tour. R2-B1 dépend des empreintes post-#402.
+Revue 2 du 8 décembre corrigée par GPT-6.2 Astra, Codex direct VPS, xhigh. Le pilote dispose des [preuves de confirmation, de quotas et de rendu](../../docs/validation/TASK-0220.md#revue-2-et-corrections) pour le dernier tour.
+
+R2-B1 corrigé le 8 décembre par Claude Opus 5.5 (Claude Code, effort élevé), en repli d’Astra pour cause de quota. Main est intégré jusqu’à `f356b8dc`. Le diff du publisher et le générateur visent exactement le publisher installé après #402, et un banc sans root les rejoue. [Empreintes et contrôles](../../docs/validation/TASK-0220.md#revue-2--r2-b1-et-intégration-de-main). Dernier tour de revue (3/3) à attribuer hors famille Claude.
