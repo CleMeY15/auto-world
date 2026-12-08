@@ -11,9 +11,9 @@ RestartPreventExitStatus=2
 TimeoutStopSec=90s
 Environment=PGSERVICEFILE=%h/.config/aw-leparking/pg_service.conf
 Environment=PGPASSFILE=%h/.config/aw-leparking/pgpass
-Environment=LEPARKING_RPS=2.8 LEPARKING_STREAMS=8 LEPARKING_ARCHIVE_DAYS=3 LEPARKING_DB_GIB=72 LEPARKING_RESERVE_GIB=40
+Environment=LEPARKING_RPS=2.0 LEPARKING_HEAD_RPS=0.2 LEPARKING_STREAMS=8 LEPARKING_ARCHIVE_DAYS=3 LEPARKING_DB_GIB=72 LEPARKING_RESERVE_GIB=40
 EnvironmentFile=-%h/.config/aw-leparking/continuous.env
-ExecStart=%h/.local/share/aw-leparking/venv/bin/python %h/.local/share/aw-leparking/continuous/continuous.py --service aw_leparking_writer --archive %h/.local/share/aw-leparking/sweep-archive --rps ${LEPARKING_RPS} --streams ${LEPARKING_STREAMS} --retention-days ${LEPARKING_ARCHIVE_DAYS} --db-gib ${LEPARKING_DB_GIB} --reserve-gib ${LEPARKING_RESERVE_GIB}
+ExecStart=%h/.local/share/aw-leparking/venv/bin/python %h/.local/share/aw-leparking/continuous/continuous.py --service aw_leparking_writer --archive %h/.local/share/aw-leparking/sweep-archive --rps ${LEPARKING_RPS} --head-rps ${LEPARKING_HEAD_RPS} --streams ${LEPARKING_STREAMS} --retention-days ${LEPARKING_ARCHIVE_DAYS} --db-gib ${LEPARKING_DB_GIB} --reserve-gib ${LEPARKING_RESERVE_GIB}
 NoNewPrivileges=yes
 UMask=0077
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

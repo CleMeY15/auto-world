@@ -9,8 +9,10 @@ SOURCE = "src_leparking_fr"
 
 
 def monthly_limit():
-    raw = os.environ.get("LEPARKING_MONTHLY_LIMIT")
-    limit = int(raw) if raw is not None else None
+    # An empty value (for instance `LEPARKING_MONTHLY_LIMIT=` in an
+    # EnvironmentFile) means no monthly cap, like an absent variable.
+    raw = os.environ.get("LEPARKING_MONTHLY_LIMIT", "").strip()
+    limit = int(raw) if raw else None
     if limit is not None and limit < 0:
         raise ValueError("invalid_monthly_limit")
     return limit

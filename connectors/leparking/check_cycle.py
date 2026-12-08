@@ -39,9 +39,11 @@ def main():
         ) as db,
         db.cursor() as cur,
     ):
+        # A pass starts 96 h after the previous start: allow one hour of start
+        # slack, and 24 h of drift between two pass durations for coverage.
         cur.execute("""SELECT last_result,latest_start,
-            (now()-latest_start>interval '96 hours' OR coalesce(last_late,false)),
-            now()-coalesce(last_covered_finish,first_start)>interval '96 hours'
+            (now()-latest_start>interval '97 hours' OR coalesce(last_late,false)),
+            now()-coalesce(last_covered_finish,first_start)>interval '120 hours'
             FROM aw_leparking.sweep_health""")
         result, start, overdue, stale = cur.fetchone()
     if not start or overdue or result == "partial" or stale:

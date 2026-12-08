@@ -1,5 +1,8 @@
+\set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL search_path=aw_leparking,pg_catalog;
+-- Fail fast instead of queueing every reader behind a waiting exclusive lock.
+SET LOCAL lock_timeout='10s';
 -- Keep monthly_quota and its full history. Initialize once while excluding writers.
 LOCK TABLE monthly_quota IN SHARE ROW EXCLUSIVE MODE;
 CREATE TABLE quota_usage(month date PRIMARY KEY, used bigint NOT NULL);

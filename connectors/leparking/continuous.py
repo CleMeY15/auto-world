@@ -1,6 +1,7 @@
 """Resumable world sweep. One coordinator holds the legacy writer session lock."""
 
 import argparse
+import http.client
 import json
 import math
 import os
@@ -35,6 +36,15 @@ from refresh_catalog import log
 HOURS = 96
 DEFAULT_ACTIVE_LIMIT = 2_000_000
 GIB = 1024**3
+# Owner decision of 7 December 2026: about 2 to 2.5 requests/s at most.
+DEFAULT_RPS = 2.0
+MAX_RPS = 2.5
+DEFAULT_HEAD_RPS = 0.2
+MAX_HEAD_RPS = 0.5
+IDLE_STEP = 300
+# A challenge marker only counts outside a recognised result list: listing
+# titles may legitimately contain words such as "Challenge".
+RESULTS = re.compile(rb"""id=["']?resultats["'\s>]""")
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -110,13 +120,19 @@ class Source:
             start = time.monotonic()
             try:
                 status, body, retry = self.fetch(url, form)
-            except (OSError, URLError) as exc:
+            except Halt as exc:
+                # Oversized responses stop every stream, not only this worker.
+                self.governor.halt(str(exc))
+                raise
+            except (OSError, URLError, http.client.HTTPException) as exc:
                 status, body, retry = 0, b"", None
                 if "CERTIFICATE_VERIFY_FAILED" in str(exc):
                     self.governor.halt("tls_error")
                     raise Halt("tls_error") from None
             elapsed = time.monotonic() - start
-            challenge = CHALLENGE.search(body) is not None
+            challenge = (
+                RESULTS.search(body) is None and CHALLENGE.search(body) is not None
+            )
             success = status == 200 and not challenge
             stop = None
             if success:
@@ -325,7 +341,7 @@ def scan(db, source, seed_fields, cycle, job, head, models, existing):
     if "url" in spec:
         return resolved_brand(db, source, cycle, job)
     model_ids = models.get(spec["brand"])
-    if model_ids is None:
+    if model_ids is None and not head:
         with db, db.cursor() as cur:
             cur.execute(
                 """SELECT t.model_id FROM sweep_segment s JOIN taxonomy_site t
@@ -446,7 +462,14 @@ def scan(db, source, seed_fields, cycle, job, head, models, existing):
                 admitted = []
                 for row in rows:
                     if row.source_listing_id not in active:
-                        if head or row.sponsored or added >= source.free_slots:
+                        # A head read on a leaf inside the scope admits new
+                        # organic listings while slots remain. The boundary
+                        # leaf keeps the frozen cut of its cycle.
+                        if (
+                            (head and job["boundary"])
+                            or row.sponsored
+                            or added >= source.free_slots
+                        ):
                             continue
                         active.add(row.source_listing_id)
                         added += 1
@@ -479,6 +502,22 @@ def scan(db, source, seed_fields, cycle, job, head, models, existing):
         if done:
             return
         page += 1
+
+
+def claim_head(cur, cycle):
+    """Daily page-one read of a finished leaf of the given cycle."""
+    cur.execute(
+        """SELECT * FROM sweep_segment WHERE cycle=%s AND state='done'
+        AND head_at < now()-interval '24 hours' ORDER BY head_at LIMIT 1""",
+        (cycle,),
+    )
+    job = cur.fetchone()
+    if job:
+        cur.execute(
+            "UPDATE sweep_segment SET state='head' WHERE cycle=%s AND key=%s",
+            (cycle, job["key"]),
+        )
+    return job
 
 
 def claim_scope(db, cycle, heads):
@@ -521,17 +560,8 @@ def claim_scope(db, cycle, heads):
         else:
             remaining = sweep["boundary_remaining"]
         if heads:
-            cur.execute(
-                """SELECT * FROM sweep_segment WHERE cycle=%s AND state='done'
-                AND head_at < now()-interval '24 hours' ORDER BY head_at LIMIT 1""",
-                (cycle,),
-            )
-            job = cur.fetchone()
+            job = claim_head(cur, cycle)
             if job:
-                cur.execute(
-                    "UPDATE sweep_segment SET state='head' WHERE cycle=%s AND key=%s",
-                    (cycle, job["key"]),
-                )
                 return job, True
         # Full national partitions run in parallel. Only the single partition
         # straddling the cut uses one worker, in stable key order on every visit.
@@ -661,6 +691,10 @@ def report(db, source, cycle, start, args):
         rps_limit=source.governor.rate,
         backoff_seconds=source.governor.backoff,
     )
+    check_capacity(source, args, size)
+
+
+def check_capacity(source, args, size):
     purge(source.root, args.retention_days, datetime.now(UTC))
     filesystem = os.statvfs(source.root)
     low_inodes = filesystem.f_files > 0 and filesystem.f_favail < min(
@@ -703,15 +737,47 @@ def expire(db, source):
             source.free_slots += removed
 
 
+def close_stale(cur, limit):
+    """Close an open cycle planned under another active limit."""
+    cur.execute(
+        """WITH closed AS (UPDATE sweep SET finished_at=now(),status='partial',
+            deferred_count=(SELECT count(*) FROM sweep_deferred WHERE cycle=id)
+            WHERE finished_at IS NULL AND active_limit IS DISTINCT FROM %s RETURNING id)
+            DELETE FROM sweep_deferred WHERE cycle IN (SELECT id FROM closed)""",
+        (limit,),
+    )
+
+
+def count_slots(db, source, args):
+    expire(db, source)
+    if args.active_limit is not None:
+        with db, db.cursor() as cur:
+            cur.execute("SELECT count(*) FROM listing WHERE withdrawn_at IS NULL")
+            source.free_slots = args.active_limit - cur.fetchone()[0]
+            if source.free_slots < 0:
+                raise Halt("active_limit_below_stock")
+
+
+def cycle_due(db, limit):
+    """None to start or resume a pass now, else (earliest next start, last cycle).
+
+    Full passes start at least HOURS after the start of the previous one, so
+    the whole scope is read about every four days whatever the pass duration.
+    """
+    with db, db.cursor() as cur:
+        close_stale(cur, limit)
+        cur.execute(
+            "SELECT bool_or(finished_at IS NULL),max(started_at),max(id) FROM sweep"
+        )
+        running, started, last = cur.fetchone()
+    if running or started is None:
+        return None
+    return started + timedelta(hours=HOURS), last
+
+
 def run_cycle(db, connect, source, args):
     with db, db.cursor() as cur:
-        cur.execute(
-            """WITH closed AS (UPDATE sweep SET finished_at=now(),status='partial',
-                deferred_count=(SELECT count(*) FROM sweep_deferred WHERE cycle=id)
-                WHERE finished_at IS NULL AND active_limit IS DISTINCT FROM %s RETURNING id)
-                DELETE FROM sweep_deferred WHERE cycle IN (SELECT id FROM closed)""",
-            (args.active_limit,),
-        )
+        close_stale(cur, args.active_limit)
         cur.execute("SELECT id,status FROM sweep WHERE finished_at IS NULL")
         current = cur.fetchone()
         if not current:
@@ -726,13 +792,7 @@ def run_cycle(db, connect, source, args):
                     WHERE cycle IN (%s,%s-1) AND state IN ('busy','head')""",
             (cycle, cycle),
         )
-    expire(db, source)
-    if args.active_limit is not None:
-        with db, db.cursor() as cur:
-            cur.execute("SELECT count(*) FROM listing WHERE withdrawn_at IS NULL")
-            source.free_slots = args.active_limit - cur.fetchone()[0]
-            if source.free_slots < 0:
-                raise Halt("active_limit_below_stock")
+    count_slots(db, source, args)
     start = time.monotonic()
     report(db, source, cycle, start, args)
     tree = segments.document(source.discovery(db, segments.ROOT))
@@ -823,6 +883,94 @@ def run_cycle(db, connect, source, args):
     return finish_cycle(db, cycle)
 
 
+def await_cycle(db, source, args, due, cycle, now, pause):
+    """Between two full passes, only daily head reads run, at a low rate."""
+    governor = source.governor
+    with db, db.cursor() as cur:
+        cur.execute(
+            "UPDATE sweep_segment SET state='done' WHERE cycle=%s AND state='head'",
+            (cycle,),
+        )
+    count_slots(db, source, args)
+    governor.cap(args.head_rps)
+    seed_fields = None
+    heads = 0
+    next_report = now()
+    try:
+        while not governor.halted and now() < due:
+            if now() >= next_report:
+                expire(db, source)
+                with db, db.cursor() as cur:
+                    cur.execute("SELECT pg_database_size(current_database())")
+                    size = cur.fetchone()[0]
+                log(
+                    "waiting",
+                    cycle=cycle,
+                    next_cycle_hours=round((due - now()).total_seconds() / 3600, 2),
+                    heads=heads,
+                    available_slots=source.free_slots,
+                    rps_limit=governor.rate,
+                )
+                check_capacity(source, args, size)
+                next_report = now() + timedelta(seconds=IDLE_STEP)
+            with db, db.cursor(cursor_factory=RealDictCursor) as cur:
+                job = claim_head(cur, cycle)
+            if job is None:
+                pause(
+                    max(
+                        0.0,
+                        min(
+                            (due - now()).total_seconds(),
+                            (next_report - now()).total_seconds(),
+                        ),
+                    )
+                )
+                continue
+            if seed_fields is None:
+                tree = segments.document(source.discovery(db, segments.ROOT))
+                seed_fields = reload_fields(tree, 1)
+            scan(db, source, seed_fields, cycle, job, True, {}, {})
+            heads += 1
+    finally:
+        governor.cap(args.rps)
+    if governor.halted:
+        raise Halt(governor.halted)
+    return heads
+
+
+def serve(
+    db,
+    connect,
+    governor,
+    root,
+    args,
+    fetch=transport,
+    delay=time.sleep,
+    now=lambda: datetime.now(UTC),
+    pause=None,
+):
+    pause = pause or governor.pause
+    while not governor.halted:
+        run = str(uuid4())
+        storage.start(db, run, archive.now())
+        source = Source(governor, root, run, fetch, delay)
+        try:
+            gate = cycle_due(db, args.active_limit)
+            if gate and now() < gate[0]:
+                await_cycle(db, source, args, gate[0], gate[1], now, pause)
+                outcome = "waiting"
+            else:
+                outcome = run_cycle(db, connect, source, args)
+                log("cycle_" + outcome)
+        except Halt as exc:
+            storage.finish(db, run, str(exc))
+            raise
+        except BaseException:
+            storage.finish(db, run, "interrupted")
+            raise
+        storage.finish(db, run, outcome)
+
+
 def active_limit(value):
     if value == "unlimited":
         return None
@@ -832,11 +980,12 @@ def active_limit(value):
     return limit
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--service", required=True)
     parser.add_argument("--archive", required=True, type=Path)
-    parser.add_argument("--rps", default=2.8, type=float)
+    parser.add_argument("--rps", default=DEFAULT_RPS, type=float)
+    parser.add_argument("--head-rps", default=DEFAULT_HEAD_RPS, type=float)
     parser.add_argument("--streams", default=8, type=int)
     parser.add_argument("--retention-days", default=3, type=int)
     parser.add_argument("--db-gib", default=72, type=int)
@@ -846,14 +995,21 @@ def main():
         type=active_limit,
         default=os.environ.get("LEPARKING_ACTIVE_LIMIT", str(DEFAULT_ACTIVE_LIMIT)),
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not (
         math.isfinite(args.rps)
-        and 0 < args.rps <= 10
+        and math.isfinite(args.head_rps)
+        and 0 < args.rps <= MAX_RPS
+        and 0 < args.head_rps <= min(args.rps, MAX_HEAD_RPS)
         and 1 <= args.streams <= 32
         and min(args.retention_days, args.db_gib, args.reserve_gib) > 0
     ):
         parser.error("invalid_bounds")
+    return args
+
+
+def main():
+    args = parse_args()
     check_declaration()
     storage.monthly_limit()
     root = archive.archive_root(args.archive)
@@ -875,25 +1031,7 @@ def main():
             cur.execute("SELECT pg_try_advisory_lock(211,0)")
             if not cur.fetchone()[0]:
                 raise Halt("collector_busy")
-        while not governor.halted:
-            run = str(uuid4())
-            storage.start(db, run, archive.now())
-            source = Source(governor, root, run)
-            try:
-                outcome = run_cycle(db, connect, source, args)
-            except Halt as exc:
-                storage.finish(db, run, str(exc))
-                raise
-            except BaseException:
-                storage.finish(db, run, "interrupted")
-                raise
-            storage.finish(db, run, outcome)
-            log("cycle_" + outcome)
-            # A source with a small inventory still gets daily head reads.
-            for _ in range(60):
-                if governor.halted:
-                    break
-                time.sleep(1)
+        serve(db, connect, governor, root, args)
 
 
 if __name__ == "__main__":

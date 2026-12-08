@@ -1,5 +1,7 @@
+import http.client
 import json
 import os
+import signal
 import threading
 import time
 import unittest
@@ -50,6 +52,7 @@ def local_site():
         wrong_total=0,
         paginate=False,
         refuse_second=False,
+        huge=False,
     )
 
     class Handler(BaseHTTPRequestHandler):
@@ -93,6 +96,8 @@ def local_site():
                         site.refuse_second = False
                         site.statuses = [403]
                 body = result(form, extra)
+            if site.huge:
+                body = b" " * (16 * 1024 * 1024 + 1)
             status = site.statuses.pop(0) if site.statuses else 200
             self.send_response(status)
             self.end_headers()
@@ -220,6 +225,103 @@ class GovernorTests(unittest.TestCase):
             self.assertEqual(site.agents, ["AutoWorld/1.0"] * 3)
 
 
+class RatesAndTransport(unittest.TestCase):
+    """Review 1 (Neon) of PR #398: rate ceilings and transport edge cases."""
+
+    def test_rate_bounds_follow_owner_decision(self):
+        base = ["--service", "unused", "--archive", "/nonexistent"]
+        args = continuous.parse_args(base)
+        self.assertEqual((args.rps, args.head_rps), (2.0, 0.2))
+        self.assertEqual(continuous.parse_args([*base, "--rps", "2.5"]).rps, 2.5)
+        for extra in (
+            ["--rps", "2.6"],
+            ["--rps", "2.8"],
+            ["--rps", "nan"],
+            ["--head-rps", "0.6"],
+            ["--rps", "0.1", "--head-rps", "0.2"],
+        ):
+            with (
+                self.subTest(extra=extra),
+                patch("sys.stderr"),
+                self.assertRaises(SystemExit),
+            ):
+                continuous.parse_args([*base, *extra])
+        unit = (
+            Path(__file__).parent / "systemd/aw-leparking-continuous.service"
+        ).read_text()
+        values = dict(
+            item.split("=", 1)
+            for line in unit.splitlines()
+            if line.startswith("Environment=LEPARKING_")
+            for item in line.removeprefix("Environment=").split()
+        )
+        self.assertLessEqual(float(values["LEPARKING_RPS"]), 2.0)
+        self.assertIn("--head-rps ${LEPARKING_HEAD_RPS}", unit)
+
+    def test_cap_and_pause_interrupted_by_signal(self):
+        governor = Governor(2.0)
+        governor.rate = 2.0
+        governor.cap(0.2)
+        self.assertEqual((governor.maximum, governor.rate), (0.2, 0.2))
+        governor.cap(2.0)
+        self.assertEqual((governor.maximum, governor.rate), (2.0, 0.2))
+        previous = signal.signal(signal.SIGALRM, lambda *_: governor.halt("shutdown"))
+        try:
+            signal.setitimer(signal.ITIMER_REAL, 0.2)
+            begin = time.monotonic()
+            governor.pause(60)
+            self.assertLess(time.monotonic() - begin, 10)
+            self.assertEqual(governor.halted, "shutdown")
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, previous)
+
+    def test_transport_edge_cases(self):
+        body = page(card().replace("Modèle fictif", "208 Challenge, access denied"))
+        replies = [http.client.IncompleteRead(b""), (200, body, None)]
+
+        def fetch(url, form):
+            reply = replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        with TemporaryDirectory() as d, patch.object(storage, "save"):
+            governor = Governor(1000)
+            governor.rate = 1000
+            source = continuous.Source(governor, Path(d), "demo", fetch, lambda _: None)
+            # A truncated read is transient; a result list naming a
+            # "Challenge" edition is not a bot challenge.
+            self.assertEqual(source.request(None, segments.ROOT)[0], body)
+            self.assertEqual((governor.errors, governor.halted), (1, None))
+            replies.append((200, b"<html>Just a moment...</html>", None))
+            with self.assertRaisesRegex(Halt, "source_refusal"):
+                source.request(None, segments.ROOT)
+
+        with (
+            TemporaryDirectory() as d,
+            local_site() as (site, fetch),
+            patch.object(storage, "save"),
+        ):
+            site.huge = True
+            governor = Governor(1000)
+            governor.rate = 1000
+            source = continuous.Source(governor, Path(d), "demo", fetch, lambda _: None)
+            with self.assertRaisesRegex(Halt, "oversized_page"):
+                source.request(None, segments.ROOT)
+            self.assertEqual(governor.halted, "oversized_page")
+
+    def test_empty_monthly_limit_is_absent(self):
+        for raw, expected in (("", None), ("  ", None), ("5", 5)):
+            with patch.dict(os.environ, LEPARKING_MONTHLY_LIMIT=raw):
+                self.assertEqual(storage.monthly_limit(), expected)
+        with (
+            patch.dict(os.environ, LEPARKING_MONTHLY_LIMIT="-1"),
+            self.assertRaises(ValueError),
+        ):
+            storage.monthly_limit()
+
+
 @unittest.skipUnless(
     os.environ.get("AW0222_TEST_SOCKET"), "requires disposable migrated 009"
 )
@@ -341,7 +443,7 @@ class WorldSweep(unittest.TestCase):
 
             with db, db.cursor() as cur:
                 cur.execute(
-                    "UPDATE sweep SET started_at=now()-interval '97 hours' WHERE finished_at IS NULL"
+                    "UPDATE sweep SET started_at=now()-interval '98 hours' WHERE finished_at IS NULL"
                 )
             service = Path(d) / "pg_service.conf"
             service.write_text(
@@ -550,3 +652,155 @@ class WorldSweep(unittest.TestCase):
                 for _ in countries
             ]
             self.assertEqual(actual, ["CANADA", *segments.PRIORITY])
+
+    def test_head_reads_admit_inside_scope(self):
+        with (
+            closing(self.connect()) as db,
+            TemporaryDirectory() as d,
+            local_site() as (site, fetch),
+        ):
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "UPDATE listing SET first_seen=least(first_seen,now()-interval '10 days'),last_seen=now()-interval '9 days'"
+                )
+            args = SimpleNamespace(
+                active_limit=10, streams=2, db_gib=10, reserve_gib=1, retention_days=3
+            )
+            run = str(uuid4())
+            storage.start(db, run, archive.now())
+            governor = Governor(1000)
+            governor.rate = 1000
+            source = continuous.Source(governor, Path(d), run, fetch, lambda _: None)
+            site.cards = [card("HEADOLD1")]
+            self.assertEqual(
+                continuous.run_cycle(db, self.connect, source, args), "complete"
+            )
+            self.assertEqual(source.free_slots, 9)
+            tree = segments.document(source.discovery(db, segments.ROOT))
+            seed = continuous.reload_fields(tree, 1)
+
+            def head(new, boundary=False):
+                site.cards.insert(0, card(new))
+                with db, db.cursor() as cur:
+                    cur.execute("SELECT max(id) FROM sweep")
+                    cycle = cur.fetchone()[0]
+                    cur.execute(
+                        """UPDATE sweep_segment SET head_at=now()-interval '25 hours',boundary=%s
+                        WHERE cycle=%s AND state='done' AND spec ? 'country'""",
+                        (boundary, cycle),
+                    )
+                job, is_head = continuous.claim(db, cycle + 1, True)
+                self.assertTrue(is_head)
+                continuous.scan(db, source, seed, job["cycle"], job, True, {}, {})
+                with db, db.cursor() as cur:
+                    cur.execute(
+                        """SELECT withdrawn_at IS NULL,sweep_cycle,
+                        (SELECT unique_seen FROM sweep WHERE id=%s)
+                        FROM listing WHERE source_listing_id=%s""",
+                        (cycle, new),
+                    )
+                    return cur.fetchone()
+
+            # A new organic card at the top of a leaf inside the scope takes a
+            # free slot. It counts for the next pass, not for this one.
+            self.assertEqual(head("HEADNEW1"), (True, None, 1))
+            self.assertEqual(source.free_slots, 8)
+            # The boundary leaf keeps its frozen cut, and a full stock admits
+            # nothing even inside the scope.
+            self.assertIsNone(head("HEADNEW2", boundary=True))
+            source.free_slots = 0
+            self.assertIsNone(head("HEADNEW3"))
+            self.assertEqual(source.free_slots, 0)
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "SELECT count(*) FROM observation WHERE source_listing_id IN ('HEADNEW2','HEADNEW3')"
+                )
+                self.assertEqual(cur.fetchone()[0], 0)
+
+    def test_waits_four_days_between_passes(self):
+        with (
+            closing(self.connect()) as db,
+            TemporaryDirectory() as d,
+            local_site() as (site, fetch),
+        ):
+            with db, db.cursor() as cur:
+                cur.execute(
+                    """UPDATE sweep SET started_at=started_at-interval '200 hours',
+                    finished_at=coalesce(finished_at,now())-interval '200 hours',
+                    status=CASE status WHEN 'complete' THEN status ELSE 'partial' END"""
+                )
+                cur.execute("SELECT coalesce(max(id),0) FROM sweep")
+                base = cur.fetchone()[0]
+            site.cards = [card("WAIT0001")]
+            args = SimpleNamespace(
+                active_limit=None,
+                rps=2.5,
+                head_rps=2.0,
+                streams=2,
+                db_gib=10,
+                reserve_gib=1,
+                retention_days=3,
+            )
+            governor = Governor(args.rps)
+            governor.rate = args.rps
+            clock = [datetime.now(UTC)]
+            start = clock[0]
+            calls = []
+            aged: list[bool] = []
+
+            def observed(url, form):
+                calls.append((clock[0], governor.maximum))
+                return fetch(url, form)
+
+            def pause(seconds):
+                with db, db.cursor() as cur:
+                    cur.execute("SELECT count(*) FROM sweep WHERE id>%s", (base,))
+                    passes = cur.fetchone()[0]
+                    if not aged:
+                        aged.append(True)
+                        cur.execute(
+                            "UPDATE sweep_segment SET head_at=now()-interval '25 hours' WHERE cycle=%s AND state='done'",
+                            (base + 1,),
+                        )
+                if passes >= 2:
+                    governor.halt("shutdown")
+                    return
+                self.assertGreater(seconds, 0)
+                self.assertLessEqual(seconds, continuous.IDLE_STEP)
+                clock[0] += timedelta(seconds=seconds)
+
+            with self.assertRaisesRegex(Halt, "shutdown"):
+                continuous.serve(
+                    db,
+                    self.connect,
+                    governor,
+                    Path(d),
+                    args,
+                    observed,
+                    lambda _: None,
+                    lambda: clock[0],
+                    pause,
+                )
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "SELECT id,started_at+interval '96 hours',status FROM sweep WHERE id>%s ORDER BY id",
+                    (base,),
+                )
+                (first, due, status), (second, _, _) = cur.fetchall()
+                cur.execute(
+                    "SELECT count(*) FROM run WHERE status='waiting' AND started_at>=%s",
+                    (start - timedelta(minutes=5),),
+                )
+                waits = cur.fetchone()[0]
+            self.assertEqual((status, second), ("complete", first + 1))
+            self.assertGreaterEqual(waits, 1)
+            heads = [at for at, ceiling in calls if ceiling == args.head_rps]
+            full = [at for at, ceiling in calls if ceiling == args.rps]
+            # One root discovery and one page-one read, at the low ceiling,
+            # strictly between the two passes.
+            self.assertEqual(len(heads), 2)
+            self.assertTrue(all(start < at < due for at in heads))
+            self.assertTrue(full)
+            self.assertTrue(all(at == start or at >= due for at in full))
+            self.assertTrue(any(at >= due for at in full))
+            self.assertEqual(len(full) + len(heads), len(calls))

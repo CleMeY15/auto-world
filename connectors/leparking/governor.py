@@ -23,6 +23,18 @@ class Governor:
         self.latency = None
         self.halted = None
 
+    def cap(self, maximum):
+        """Change the ceiling; a raised ceiling is reached by the usual ramp."""
+        with self.condition:
+            self.maximum = maximum
+            self.rate = min(self.rate, maximum)
+
+    def pause(self, seconds):
+        """Sleep that a halt (for instance SIGTERM) interrupts at once."""
+        with self.condition:
+            if not self.halted and seconds > 0:
+                self.condition.wait(seconds)
+
     def halt(self, reason):
         with self.condition:
             self.halted = self.halted or reason
