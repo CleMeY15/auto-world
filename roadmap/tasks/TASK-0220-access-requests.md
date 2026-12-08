@@ -11,3 +11,5 @@ Développement dans un worktree unique par GPT-6.2 Astra, Codex direct VPS, xhig
 Acceptation attendue : identité inactive avant approbation, réponse neutre aux doublons, notification de chaque décision, accès membre ordinaire après approbation, révocation de toutes les sessions, historique et effacement. Aucun déploiement dans ce lot.
 
 Revue 1 du 7 décembre prise en compte sur la PR #397. Les corrections, les captures et les conditions d’admission du publisher avant maintenance sont consignées dans [la validation](../../docs/validation/TASK-0220.md#revue-1-et-corrections). Nouvelle revue et décision de mise en service attendues.
+
+Revue 2 du 8 décembre corrigée par GPT-6.2 Astra, Codex direct VPS, xhigh. Le pilote dispose des [preuves de confirmation, de quotas et de rendu](../../docs/validation/TASK-0220.md#revue-2-et-corrections) pour le dernier tour. R2-B1 dépend des empreintes post-#402.
