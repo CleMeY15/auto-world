@@ -2,7 +2,7 @@
 BEGIN;
 DO $$ BEGIN
  IF to_regclass('aw_leparking.sweep') IS NOT NULL THEN
-   RAISE EXCEPTION 'apply 008.down.sql before 007.down.sql';
+   RAISE EXCEPTION 'apply 009.down.sql before 007.down.sql';
  END IF;
  IF to_regclass('aw_leparking.taxonomy_site') IS NOT NULL THEN
    DROP VIEW aw_leparking.taxonomy;

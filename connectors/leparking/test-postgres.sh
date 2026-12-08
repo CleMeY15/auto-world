@@ -9,7 +9,7 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -m 0777 "$tmp/socket"
-container=$(docker run -d --network none --label autoworld.task=TASK-0211 \
+container=$(docker run -d --memory 768m --cpus 1 --network none --label autoworld.task=TASK-0211 \
   -e POSTGRES_DB=aw0211_disposable -e POSTGRES_HOST_AUTH_METHOD=trust \
   -v "$tmp/socket:/var/run/postgresql" "${PG_TEST_IMAGE:-postgres:17}" \
   -c listen_addresses='')
@@ -90,6 +90,17 @@ SELECT 1 / ((count(*)=2 AND array_agg(source ORDER BY model_key)=ARRAY['site','l
 SELECT 1 / (count(*)=1)::int FROM taxonomy WHERE brand_key='mv agusta' AND brand_display='MV Agusta'
  AND brand_slug IS NULL AND model_id IS NULL AND source='listing' AND model='F3';
 SQL
+psql_test < migrations/008.up.sql
+psql_test < migrations/008.up.sql
+psql_test -c "SELECT 1 / indisvalid::int FROM pg_index WHERE indexrelid = 'aw_leparking.current_country'::regclass"
+if psql_test < migrations/004.down.sql >"$tmp/rollback.log" 2>&1; then exit 1; fi
+grep -F 'apply 008.down.sql before 004.down.sql' "$tmp/rollback.log"
+rm "$tmp/rollback.log"
+signature() {
+  psql_test -Atc "SELECT attnum,attname,atttypid,atttypmod,attcollation FROM pg_attribute WHERE attrelid='aw_leparking.catalogue'::regclass AND attnum>0 AND NOT attisdropped ORDER BY attnum"
+}
+before=$(signature)
+country_index=$(psql_test -Atc "SELECT 'aw_leparking.current_country'::regclass::oid")
 psql_test <<'SQL'
 SET search_path=aw_leparking;
 GRANT SELECT, INSERT ON run,page,observation,listing,monthly_quota TO aw_leparking_writer;
@@ -97,13 +108,18 @@ GRANT SELECT ON segment TO aw_leparking_writer;
 GRANT UPDATE(status) ON run TO aw_leparking_writer;
 GRANT UPDATE(first_seen,last_seen,page_id) ON listing TO aw_leparking_writer;
 SQL
-psql_test < migrations/008.up.sql
+psql_test < migrations/009.up.sql
+[[ $(signature) == "$before" ]]
+psql_test -c "REFRESH MATERIALIZED VIEW CONCURRENTLY aw_leparking.catalog_current"
+[[ $(psql_test -Atc "SELECT indexrelid FROM pg_index WHERE indexrelid='aw_leparking.current_country'::regclass AND indisvalid") == "$country_index" ]]
 if psql_test < migrations/007.down.sql >"$tmp/rollback.log" 2>&1; then exit 1; fi
-grep -F 'apply 008.down.sql before 007.down.sql' "$tmp/rollback.log"
+grep -F 'apply 009.down.sql before 007.down.sql' "$tmp/rollback.log"
 rm "$tmp/rollback.log"
 AW0222_TEST_SOCKET="$tmp/socket" python -m unittest -v test_continuous.WorldSweep
-psql_test < migrations/008.down.sql
+psql_test < migrations/009.down.sql
 psql_test -c "SELECT 1 / (count(*)=3)::int FROM aw_leparking.monthly_quota WHERE source_listing_id LIKE 'DEMO%'"
+psql_test < migrations/008.down.sql
+psql_test -c "SELECT 1 / (to_regclass('aw_leparking.current_country') IS NULL)::int"
 psql_test < migrations/007.down.sql
 psql_test < migrations/007.down.sql
 psql_test < migrations/006.down.sql
@@ -111,3 +127,6 @@ psql_test < migrations/006.down.sql
 psql_test -c "SELECT 1 / (to_regclass('aw_leparking.taxonomy') IS NULL AND to_regprocedure('aw_leparking.clear_taxonomy(text[])') IS NULL)::int"
 psql_test < migrations/005.down.sql
 psql_test < migrations/004.down.sql
+psql_test < migrations/003.down.sql
+psql_test < migrations/002.down.sql
+psql_test < migrations/001.down.sql

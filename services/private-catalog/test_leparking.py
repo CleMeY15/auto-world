@@ -25,7 +25,7 @@ def apply_migration(cur, path):
     socket = cur.connection.info.host
     subprocess.run(["docker", "run", "--rm", "-i", "--network", "none", "--pull", "never",
                     "-e", "PGOPTIONS=-c lock_timeout=3s", "-v", f"{socket}:/socket", os.environ["AUTOFIND_TEST_POSTGRES_IMAGE"],
-                    "psql", "-Xq", "-h", "/socket", "-U", "postgres", "-d", "autoworld"],
+                    "psql", "-v", "ON_ERROR_STOP=1", "-Xq", "-h", "/socket", "-U", "postgres", "-d", "autoworld"],
                    input=path.read_bytes(), check=True)
 
 
@@ -70,10 +70,13 @@ class ParkingTests(fixtures.NativeMigrationTests):
             cur.execute("SELECT FROM pg_roles WHERE rolname=%s", (role,))
             if cur.fetchone() is None:
                 cur.execute("CREATE ROLE " + role)
-        for migration in ["006.up.sql", "007.up.sql"]:
+        for migration in ["006.up.sql", "007.up.sql", "008.up.sql", "008.down.sql", "008.up.sql", "008.up.sql", "009.up.sql"]:
             apply_migration(cur, catalog.ROOT / "connectors/leparking/migrations" / migration)
         cur.execute("""INSERT INTO taxonomy_site(brand,brand_display,model,brand_slug)
           VALUES ('Citroen','Citroën','C3','citroen'), ('TEST BRAND','Test/Brand','4×4','test-brand')""")
+        cur.execute("""UPDATE observation SET region='  Île-de-France  ' WHERE source_listing_id='AAAAAAAA';
+            UPDATE observation SET country_code='DE',region=' - ' WHERE source_listing_id='BBBBBBBB';
+            UPDATE observation SET country_code='ZZ',country_name='France' WHERE source_listing_id='CCCCCCCC'""")
         refresh(cur)
         cur.execute("DROP INDEX aw_leparking.current_fuel")
         with self.assertRaises(psycopg2.errors.UniqueViolation):
@@ -103,10 +106,24 @@ class ParkingTests(fixtures.NativeMigrationTests):
                     return payload
                 query = "sort=price-desc&limit=1&q=electrique&yearMin=2020&kmMax=50000&hasPhotos=1&fuel=%C3%89lectrique"
                 first = page(query)
+                self.assertEqual(first["countries"], [{"country": "DE", "total": 1}, {"country": "FR", "total": 1}])
+                for criteria in ("pays=fr", "pays=ZZ", "pays=DE&pays=DE", "pays=", "pays=XX%27%20OR%201=1",
+                                 "&".join(["pays=FR"] * 250)):
+                    self.assertEqual(catalog.read(catalog.PARKING, criteria)[0], "400 Bad Request")
+                for code, region in [("FR", "Île-de-France"), ("DE", None)]:
+                    result = page("pays=" + code + "&brand=Citroen&model=C3&priceMax=20000")
+                    self.assertEqual(len(result["items"]), 1)
+                    self.assertEqual(result["countries"], first["countries"])
+                    listing = result["items"][0]
+                    self.assertEqual((listing["country"], listing["region"]), (code, region))
+                    self.assertEqual(catalog.read(catalog.PARKING + "/" + listing["source_listing_id"], "")[1], listing)
+                self.assertIsNone(page("brand=Donkervoort")["items"][0]["country"])
+                self.assertEqual(page("brand=Donkervoort")["countries"], [])
+                self.assertEqual(page("pays=IT")["items"], [])
                 self.assertEqual(first["modelsByBrand"], {})
                 self.assertEqual(first["brands"], ["Citroën", "Donkervoort", "Test/Brand"])
                 self.assertEqual(catalog.read(catalog.PARKING + "/models", "brand=Test%2FBrand")[1], {"models": ["4×4"]})
-                for criteria in ("brand=Test%2FBrand", query.replace("limit=1&", ""), "brand=Citro%C3%ABn&model=c3"):
+                for criteria in ("pays=FR&pays=DE", "pays=IT", "pays=DE&priceMax=19500", "brand=Test%2FBrand", query.replace("limit=1&", ""), "brand=Citro%C3%ABn&model=c3"):
                     self.assertEqual(catalog.read(catalog.PARKING + "/count", criteria)[1],
                                      {"count": len(page(criteria)["items"]), "capped": False})
                 self.assertEqual(first["filterOptions"]["body"], ["Citadine"])
@@ -139,13 +156,13 @@ class GrantTests(TestCase):
                         dict(source="site", brand_display=invalid, brand_key="bad", model="Valid", model_key="valid")]
                 with patch.object(catalog, "_taxonomy_cache", None), patch.object(
                         catalog, "parking_grant", return_value={}), patch.object(catalog, "parking_rows", return_value=[]), patch.object(
-                        catalog, "query_rows", side_effect=[rows, [], []]) as query, self.assertLogs(catalog.LOG) as logs:
+                        catalog, "query_rows", side_effect=[rows, [], [], [], []]) as query, self.assertLogs(catalog.LOG) as logs:
                     for _ in range(2):
                         status, payload = catalog.read(catalog.PARKING, "brand=Renault")
                         self.assertEqual(status, "200 OK")
                         self.assertEqual(payload["brands"], ["Renault"])
                         self.assertEqual(payload["modelsByBrand"], {"Renault": []})
-                    self.assertEqual(query.call_count, 3)
+                    self.assertEqual(query.call_count, 5)
                     self.assertEqual([r.getMessage() for r in logs.records], ["parking_taxonomy_rejected rows=2"])
 
     def test_brand_limit(self):

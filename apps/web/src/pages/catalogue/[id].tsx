@@ -1,11 +1,12 @@
 import type { GetServerSideProps } from "next";
+import { queryFields } from "../../catalogue/window";
 import { parkingId } from "../../catalogue/listing-id";
 import Head from "next/head";
 import { Banner, ChevronLeftIcon } from "@auto-world/design-system";
 import { privateCatalogEnabled } from "../../catalogue/mode";
 import { validScope } from "../../catalogue/favorites";
 import { fetchDetail, isListingId, pageWindow, windowPath, type Publication } from "../../catalogue/reader";
-import { resultHref, resultPageIds } from "../../catalogue/result-page";
+import { countryRedirect, resultHref, resultPageIds } from "../../catalogue/result-page";
 import { CatalogueFrame } from "../../app/catalogue/frame";
 import { PublicationDetail } from "../../app/catalogue/[id]/publication";
 import CatalogNotFound from "../../app/catalogue/not-found";
@@ -34,9 +35,12 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({ params, re
 
   const url = new URL(resolvedUrl, "http://localhost");
   const query = url.searchParams;
-  const criterionKeys = [...query.keys()].filter(key => key !== "parcours");
+  const fields = queryFields(query);
+  const canonical = countryRedirect(url.pathname, fields);
+  if (canonical) return { redirect: { destination: canonical, permanent: true } };
+  const criterionKeys = [...query.keys()].filter(key => key !== "parcours" && key !== "pays");
   const repeatedCriteria = new Set(criterionKeys).size !== criterionKeys.length;
-  const { parcours, depuis, ...criteria } = Object.fromEntries(query);
+  const { parcours, depuis, ...criteria } = fields;
   const window = pageWindow(criteria);
   const id = window?.source ? parkingId(params?.id) : params?.id;
   if (!/^\d+$/u.test(String(params?.id)) || !isListingId(id) || repeatedCriteria || (depuis !== undefined && depuis !== "favoris") || !window) {
