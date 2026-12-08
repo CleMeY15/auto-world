@@ -468,7 +468,7 @@ class WorldSweep(unittest.TestCase):
                 )
                 self.assertEqual(
                     [f["cur_page"] for f in site.forms if f["critere"].get("id_pays")],
-                    [1, 2],
+                    [1, 2] if site.paginate else [1],
                 )
                 with db, db.cursor() as cur:
                     cur.execute(
@@ -478,9 +478,17 @@ class WorldSweep(unittest.TestCase):
 
             sweep("complete")
             sweep("complete")
+            site.paginate = False
+            sweep("complete")
             site.cards[0] = card("SCOPE004")
-            sweep("partial")
+            sweep("complete")
             with db, db.cursor() as cur:
+                cur.execute(
+                    "SELECT unique_seen,deferred_count FROM sweep ORDER BY id DESC LIMIT 1"
+                )
+                self.assertEqual(cur.fetchone(), (1, 1))
+                cur.execute("SELECT count(*) FROM sweep_deferred")
+                self.assertEqual(cur.fetchone()[0], 0)
                 cur.execute(
                     "SELECT count(*) FROM observation WHERE source_listing_id IN ('SCOPE003','SCOPE004')"
                 )

@@ -344,7 +344,7 @@ def parking_grant():
             days = int(os.environ.get("LEPARKING_DISPLAY_DAYS", "8"))
             if days < 1 or type(grant["seconds"]) is not int:
                 raise ValueError
-            grant["seconds"] = min(grant["seconds"], days * 86400)
+            grant["seconds"] = min(grant["seconds"], days * 86400, 8 * 86400)
         now = datetime.now(timezone.utc)
         if not (datetime.fromisoformat(grant["valid_from"]) <= now < datetime.fromisoformat(grant["valid_until"])
                 and type(grant["seconds"]) is int and grant["seconds"] > 0):

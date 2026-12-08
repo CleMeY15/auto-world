@@ -236,6 +236,8 @@ class GrantTests(TestCase):
             with patch.object(catalog, "_parking_cache", None), patch.dict(os.environ, clear=True):
                 evaluate.return_value.stdout = json.dumps(dict(grant, seconds=30 * 86400))
                 self.assertEqual(catalog.parking_grant()["seconds"], 8 * 86400)
+            with patch.object(catalog, "_parking_cache", None), patch.dict(os.environ, LEPARKING_DISPLAY_DAYS="40"):
+                self.assertEqual(catalog.parking_grant()["seconds"], 8 * 86400)
             evaluate.return_value.stdout = json.dumps(grant)
             with patch.dict(os.environ, LEPARKING_DISPLAY_DAYS="40"):
                 self.assertEqual(catalog.parking_grant()["seconds"], 86400)

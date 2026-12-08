@@ -258,7 +258,7 @@ La décision du 7 décembre, le calcul du débit et la sémantique des retraits 
 ### Mise en service par le pilote après accord
 
 1. Vérifier la révision relue, la sauvegarde restaurable, le rôle écrivain et les services libpq. Relever les tailles de la base, des deux projections, du WAL et les octets/inodes disponibles sur les volumes PostgreSQL et archive. Comparer à [l'étude de capacité et à ses points de décision](../../docs/operations/LEPARKING_CAPACITE.md). Vérifier la fenêtre approuvée de huit jours.
-2. Arrêter l'ancienne boucle avec `systemctl --user disable --now aw-leparking-collect.service`, vérifier son état inactif et suspendre les autres écritures administratives. Les migrations 001 à 007 doivent être installées. Sur la base approuvée, appliquer une fois, depuis le répertoire du connecteur :
+2. Si l’ancienne boucle transitoire tourne, attendre la fin du lot et exécuter `systemctl --user stop aw-leparking-collect.service` pendant la pause, selon [la procédure de la base](../../docs/operations/CATALOG_DATABASE.md). Vérifier son état inactif et suspendre les autres écritures administratives. Les migrations 001 à 007 doivent être installées. Sur la base approuvée, appliquer une fois, depuis le répertoire du connecteur :
    ```sh
    psql 'service=aw_migration' -X -v ON_ERROR_STOP=1 -f migrations/008.up.sql
    psql 'service=aw_migration' -X -v ON_ERROR_STOP=1 -f migrations/009.up.sql
@@ -281,11 +281,11 @@ La décision du 7 décembre, le calcul du débit et la sémantique des retraits 
 
 ### Suivi, arrêt et reprise
 
-Le journal agrégé publie par minute les pages et cartes par heure (têtes et sondes comprises pour les requêtes), débit autorisé, erreurs temporaires, backoff, annonces distinctes balayées, feuilles finies/incomplètes, temps écoulé et ETA. L'ETA utilise la progression distincte depuis le début du cycle. Elle reste inconnue avant les premières admissions et peut augmenter à la découverte d'une grosse partition. Le minuteur horaire contrôle également l’expiration après 192 heures lorsque le collecteur est à l’arrêt. Il prend le même verrou avec le service écrivain pour ce seul marquage, puis lit la santé avec le rôle lecteur. Il publie une alerte dans le journal utilisateur et sort avec le code 3 pour un cycle en retard, une couverture ancienne, une absence de cycle ou une dernière clôture partielle. Le code 5 indique des métriques indisponibles. Brancher la même surveillance des échecs systemd que pour aw-leparking-catalog-refresh. Les journaux n'incluent ni HTML, ni URL d'annonce, ni texte de carte.
+Le journal agrégé publie par minute les pages et cartes par heure (têtes et sondes comprises pour les requêtes), débit autorisé, erreurs temporaires, backoff, annonces distinctes balayées, feuilles finies/incomplètes, temps écoulé et ETA. L'ETA utilise la progression distincte depuis le début du cycle (admissions et identités différées faute de place). Elle reste inconnue avant les premières admissions et peut augmenter à la découverte d'une grosse partition. Le minuteur horaire contrôle également l’expiration après 192 heures lorsque le collecteur est à l’arrêt. Il prend le même verrou avec le service écrivain pour ce seul marquage, puis lit la santé avec le rôle lecteur. Il publie une alerte dans le journal utilisateur et sort avec le code 3 pour un cycle en retard, une couverture ancienne, une absence de cycle ou une dernière clôture partielle. Le code 5 indique des métriques indisponibles. Brancher la même surveillance des échecs systemd que pour aw-leparking-catalog-refresh. Les journaux n'incluent ni HTML, ni URL d'annonce, ni texte de carte.
 
 ```sql
 SELECT * FROM aw_leparking.sweep_health;
-SELECT id, started_at, finished_at, status, unique_seen, site_expected FROM aw_leparking.sweep ORDER BY id DESC LIMIT 3;
+SELECT id, started_at, finished_at, status, unique_seen, deferred_count, active_limit, site_expected FROM aw_leparking.sweep ORDER BY id DESC LIMIT 3;
 SELECT state,reason,count(*) FROM aw_leparking.sweep_segment
  WHERE cycle=(SELECT max(id) FROM aw_leparking.sweep) GROUP BY state,reason;
 ```
@@ -302,7 +302,7 @@ python -c 'from datetime import datetime,UTC; from pathlib import Path; import a
 
 Exécuter `systemctl --user disable --now aw-leparking-continuous.service aw-leparking-cycle-check.timer` puis `systemctl --user stop aw-leparking-cycle-check.service` et attendre la fin des écritures. Sauvegarder les états de cycle si leur historique doit rester consultable. Exécuter `psql 'service=aw_migration' -X -v ON_ERROR_STOP=1 -f migrations/009.down.sql` avec le propriétaire du schéma, puis restaurer la release précédente du lecteur et du collecteur. Le down conserve listings, observations, pages et toutes les identités mensuelles ; il retire les curseurs et les marques de retrait propres à 009. Pour revenir au filtre pays de #396, conserver 008. Pour retirer également les schémas antérieurs, respecter 009.down → 008.down (autocommit) → 007.down. Un rafraîchissement des projections par le rôle dédié republie la vue restaurée, soumise à la fenêtre du lecteur précédent. Le code historique rétablit sa limite de 800 000. Ne relancer la collecte historique qu'au débit et au périmètre choisis par le pilote. Les anciens reçus expirés ne sont récupérables que sur sauvegarde.
 
-Pour diagnostiquer une clôture partielle avec toutes les feuilles apparemment terminées, comparer `unique_seen` à `least(site_expected,active_limit)`, puis les sondes d'un parent aux comptes de ses enfants :
+Pour diagnostiquer une clôture partielle avec toutes les feuilles apparemment terminées, comparer `unique_seen + deferred_count` à `least(site_expected,active_limit)`, puis les sondes d'un parent aux comptes de ses enfants :
 
 ```sql
 SELECT p.key,p.measured,sum(CASE WHEN c.state='outside' THEN c.expected ELSE c.measured END) AS enfants

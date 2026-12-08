@@ -228,7 +228,19 @@ def resolved_brand(db, source, cycle, job):
 
 
 def page_checkpoint(
-    cycle, key, page, count, ids, organic, seen, head, reason, done, retried, boundary
+    cycle,
+    key,
+    page,
+    count,
+    ids,
+    organic,
+    seen,
+    head,
+    reason,
+    done,
+    retried,
+    boundary,
+    deferred,
 ):
     def checkpoint(cur):
         if organic and not head:
@@ -248,6 +260,19 @@ def page_checkpoint(
                 cur.execute(
                     "UPDATE sweep SET unique_seen=unique_seen+%s WHERE id=%s",
                     (distinct, cycle),
+                )
+        if not head:
+            if deferred:
+                cur.execute(
+                    """INSERT INTO sweep_deferred SELECT %s,id FROM unnest(%s::text[]) id
+                    WHERE NOT EXISTS (SELECT FROM listing WHERE source_id=%s AND source_listing_id=id
+                    AND sweep_cycle=%s) ON CONFLICT DO NOTHING""",
+                    (cycle, deferred, storage.SOURCE, cycle),
+                )
+            if organic:
+                cur.execute(
+                    "DELETE FROM sweep_deferred WHERE cycle=%s AND source_listing_id=ANY(%s)",
+                    (cycle, organic),
                 )
         if ids:
             cur.execute(
@@ -440,6 +465,7 @@ def scan(db, source, seed_fields, cycle, job, head, models, existing):
                 done,
                 job["retried"],
                 allowance is not None,
+                sorted(set(organic) - {r.source_listing_id for r in admitted}),
             )
             try:
                 storage.save(db, receipt, admitted, rejected, checkpoint)
@@ -587,11 +613,15 @@ def report(db, source, cycle, start, args):
         cur.execute(
             """SELECT count(*) FILTER (WHERE state='done'), count(*) FILTER (WHERE state='gap'),
             count(*) FILTER (WHERE state IN ('pending','busy','head')),
-            extract(epoch from now()-started_at),pg_database_size(current_database()),site_expected,unique_seen
+            extract(epoch from now()-started_at),pg_database_size(current_database()),site_expected,unique_seen,
+            (SELECT count(*) FROM sweep_deferred WHERE cycle=id)
             FROM sweep LEFT JOIN sweep_segment ON cycle=id WHERE id=%s GROUP BY id""",
             (cycle,),
         )
-        done, gaps, pending, age, size, site_expected, seen = cur.fetchone()
+        done, gaps, pending, age, size, site_expected, admitted, deferred = (
+            cur.fetchone()
+        )
+    seen = admitted + deferred
     expected = site_expected
     if expected is not None and args.active_limit is not None:
         expected = min(expected, args.active_limit)
@@ -613,7 +643,9 @@ def report(db, source, cycle, start, args):
         scope_expected=expected,
         active_limit=args.active_limit,
         available_slots=source.free_slots,
-        unique_seen=seen,
+        unique_seen=admitted,
+        deferred_count=deferred,
+        scope_seen=seen,
         percent=round(100 * seen / expected, 2) if expected else None,
         required_useful_rps=round(
             max(0, expected - seen) / 22.8 / ((HOURS - age_hours) * 3600), 3
@@ -645,7 +677,7 @@ def report(db, source, cycle, start, args):
 def finish_cycle(db, cycle):
     with db, db.cursor() as cur:
         cur.execute(
-            """SELECT (SELECT unique_seen<>least(active_limit,site_expected) FROM sweep WHERE id=%s) OR
+            """SELECT (SELECT unique_seen+(SELECT count(*) FROM sweep_deferred WHERE cycle=id)<>least(active_limit,site_expected) FROM sweep WHERE id=%s) OR
             EXISTS(SELECT FROM sweep_segment WHERE cycle=%s AND state='gap') OR
             EXISTS(SELECT FROM sweep_segment p LEFT JOIN sweep_segment c ON c.cycle=p.cycle AND c.parent=p.key
                    WHERE p.cycle=%s AND p.state='split' AND NOT p.boundary GROUP BY p.key,p.measured
@@ -655,11 +687,12 @@ def finish_cycle(db, cycle):
             (cycle,) * 5,
         )
         partial = cur.fetchone()[0]
-    with db, db.cursor() as cur:
         cur.execute(
-            "UPDATE sweep SET status=%s,finished_at=now() WHERE id=%s",
+            """UPDATE sweep SET status=%s,finished_at=now(),deferred_count=
+            (SELECT count(*) FROM sweep_deferred WHERE cycle=id) WHERE id=%s""",
             ("partial" if partial else "complete", cycle),
         )
+        cur.execute("DELETE FROM sweep_deferred WHERE cycle=%s", (cycle,))
     return "partial" if partial else "complete"
 
 
@@ -673,7 +706,10 @@ def expire(db, source):
 def run_cycle(db, connect, source, args):
     with db, db.cursor() as cur:
         cur.execute(
-            "UPDATE sweep SET finished_at=now(),status='partial' WHERE finished_at IS NULL AND active_limit IS DISTINCT FROM %s",
+            """WITH closed AS (UPDATE sweep SET finished_at=now(),status='partial',
+                deferred_count=(SELECT count(*) FROM sweep_deferred WHERE cycle=id)
+                WHERE finished_at IS NULL AND active_limit IS DISTINCT FROM %s RETURNING id)
+                DELETE FROM sweep_deferred WHERE cycle IN (SELECT id FROM closed)""",
             (args.active_limit,),
         )
         cur.execute("SELECT id,status FROM sweep WHERE finished_at IS NULL")

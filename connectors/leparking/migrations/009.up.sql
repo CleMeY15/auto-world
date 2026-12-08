@@ -19,10 +19,17 @@ CREATE TABLE sweep (
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz,
  active_limit int CHECK(active_limit>0), scope_ready boolean NOT NULL DEFAULT false, boundary_remaining int,
- unique_seen bigint NOT NULL DEFAULT 0, site_expected int, status text NOT NULL DEFAULT 'planning',
+ deferred_count bigint NOT NULL DEFAULT 0, unique_seen bigint NOT NULL DEFAULT 0, site_expected int, status text NOT NULL DEFAULT 'planning',
  CHECK(status IN ('planning','running','complete','partial'))
 );
 CREATE UNIQUE INDEX sweep_open ON sweep ((true)) WHERE finished_at IS NULL;
+-- Only organic identities read inside the selected scope while the stock is
+-- full. Reconcile them with admissions, then discard the keys at cycle close.
+CREATE TABLE sweep_deferred (
+ cycle bigint NOT NULL REFERENCES sweep, source_listing_id text NOT NULL,
+ PRIMARY KEY(cycle,source_listing_id)
+);
+GRANT SELECT,INSERT,DELETE ON sweep_deferred TO aw_leparking_writer;
 CREATE TABLE sweep_segment (
  cycle bigint NOT NULL REFERENCES sweep, key uuid NOT NULL, parent uuid, resolved_brand text, spec jsonb NOT NULL,
  boundary boolean NOT NULL DEFAULT false, priority int NOT NULL, expected int NOT NULL, measured int, state text NOT NULL DEFAULT 'pending',
