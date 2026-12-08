@@ -110,6 +110,8 @@
 .import-estimator section summary strong { margin-inline-start: auto; text-align: end; font-weight: 700; -webkit-text-stroke: .02em currentColor; }
 .import-estimator h4 { border: 0; font-size: 1.05rem; }
 @media screen and (max-width: 22rem) {
+  .import-estimator section { -webkit-hyphens: auto; hyphens: auto; }
+  .import-estimator section :is(h4, details > div > p, summary > span) { font-size: var(--aw-font-size-small); }
   .import-estimator section details > div { padding-inline-start: 0; }
   .import-estimator section summary:has(> span) { list-style-position: outside; margin-inline-start: 1.2em; }
   .import-estimator section summary > span { inline-size: 100%; }

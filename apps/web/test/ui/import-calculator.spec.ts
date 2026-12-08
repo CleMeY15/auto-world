@@ -312,7 +312,20 @@ async function checkResultWords(page: Page) {
         range.setStart(node, match.index);
         range.setEnd(node, match.index + match[0].length);
         const rects = Array.from(range.getClientRects()).filter(rect => rect.width && rect.height);
-        if (rects.some(r => r.top !== rects[0]!.top || r.left < box.left - 1 || r.right > box.right + 1)) failures.push(match[0]);
+        const outside = rects.some(r => r.left < box.left - 1 || r.right > box.right + 1);
+        const multiline = rects.some(r => r.top !== rects[0]!.top);
+        if (outside) failures.push(match[0]);
+        else if (multiline) {
+          // Une césure du dictionnaire disparaît si on désactive uniquement la césure.
+          const parent = node.parentElement!;
+          const previous = parent.getAttribute("style");
+          parent.style.setProperty("-webkit-hyphens", "none", "important");
+          parent.style.setProperty("hyphens", "none", "important");
+          const lines = Array.from(range.getClientRects()).filter(r => r.width && r.height);
+          if (lines.some(r => r.top !== lines[0]!.top)) failures.push(match[0]);
+          if (previous === null) parent.removeAttribute("style");
+          else parent.setAttribute("style", previous);
+        }
       }
     }
     return failures;
