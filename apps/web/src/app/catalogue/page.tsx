@@ -1,13 +1,15 @@
+import { AnalyserLink } from "../analyser-link";
+import { listingCopilotEnabled } from "../../analyser/flag";
 import { ParkingLink } from "./parking-link";
 import { Suspense } from "react";
-import { notFound, redirect } from "next/navigation";
+import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { Banner, Button, CloseIcon, SearchIcon, Skeleton } from "@auto-world/design-system";
 import { leboncoinCatalogueEnabled, privateCatalogEnabled } from "../../catalogue/mode";
 import { parkingPresent, fetchList, maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, type PageWindow } from "../../catalogue/reader";
 import { activeCriteria } from "./criteria";
 import { formatKm, formatPrice } from "./format";
 import { FavoriteButton, FavoriteNotice } from "./favorites";
-import { resultSearch } from "../../catalogue/result-page";
+import { countryRedirect, resultSearch } from "../../catalogue/result-page";
 import { RestoreResultFocus } from "./result-link";
 import { ListingCard } from "./list-photos";
 import { FilterPanel, SortResults } from "./filters";
@@ -51,18 +53,18 @@ async function Publications({ window, search }: { window: PageWindow; search: st
         {window.html && <input type="hidden" name="html" value="1" />}
         {window.sort && <input type="hidden" name="sort" value={window.sort} />}
         {window.limit !== 20 && <input type="hidden" name="limit" value={window.limit} />}
-        {active.map(({ key }) => <input key={key} type="hidden" name={key} value={window[key]} />)}
+        {active.map(({ key, value }) => <input key={key + String(value)} type="hidden" name={key} value={value} />)}
         <Button type="submit">Rechercher</Button>
       </form>
       <FilterPanel criteria={window} brands={page.brands} modelsByBrand={page.modelsByBrand}
-        filterOptions={page.filterOptions} active={active.length} />
+        countries={page.countries} filterOptions={page.filterOptions} active={active.length} />
     </div>
     {filtered && <nav className="catalogue-applied" aria-label="Critères appliqués">
       {window.q && <a href={windowPath({ ...window, q: undefined, after: undefined })} aria-label="Effacer la recherche">
         « {window.q} » <CloseIcon />
       </a>}
-      {active.map(({key,label}) => <a key={key} aria-label={"Retirer le filtre " + label}
-        href={windowPath({ ...window, [key]: undefined, ...(key === "brand" ? { model: undefined } : {}), after: undefined })}>{label}<CloseIcon /></a>)}
+      {active.map(({key,label,value}) => <a key={key + String(value)} aria-label={"Retirer le filtre " + label}
+        href={windowPath({ ...window, [key]: key === "pays" ? window.pays?.filter(code => code !== value) : undefined, ...(key === "brand" ? { model: undefined } : {}), after: undefined })}>{label}<CloseIcon /></a>)}
       {active.length > 0 && <a className="catalogue-clear" href={noFilters}>Effacer les filtres</a>}
     </nav>}
     <SearchShare key={sharePath} path={sharePath} />
@@ -93,6 +95,7 @@ async function Publications({ window, search }: { window: PageWindow; search: st
       {window.after ? <Pagination window={window} next={null} empty />
         : filtered ? <a className="site-nav" href={windowPath({ source: window.source, html: window.html, limit: window.limit, sort: window.sort })}>Voir toutes les annonces</a>
         : <a className="site-nav" href={windowPath(window)}>Actualiser le catalogue</a>}
+      {filtered && !window.after && listingCopilotEnabled() && <p>Vous avez trouvé une annonce ailleurs ? <AnalyserLink /></p>}
     </section>}
   </>;
 }
@@ -107,6 +110,8 @@ async function SourceLink({ parking }: { parking: boolean }) {
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (!privateCatalogEnabled()) notFound();
   const criteria = await searchParams;
+  const canonical = countryRedirect("/catalogue", criteria);
+  if (canonical) permanentRedirect(canonical);
   const showLeboncoin = leboncoinCatalogueEnabled();
   if (!showLeboncoin && criteria.source !== undefined && criteria.source !== "leparking") redirect("/catalogue");
   if (!showLeboncoin && criteria.after !== undefined &&
@@ -117,6 +122,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     <header className="catalogue-intro">
       <h1>Annonces automobiles</h1>
       <p>Source des annonces · {window.source ? "Le Parking" : "Leboncoin"}</p>
+      {listingCopilotEnabled() && <AnalyserLink />}
       {showLeboncoin && <Suspense fallback={null}><SourceLink parking={Boolean(window.source)} /></Suspense>}
     </header>
     <FavoriteNotice />

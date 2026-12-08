@@ -1,0 +1,156 @@
+--- a/catalog_functional.py
++++ b/catalog_functional.py
+@@ -8,7 +8,11 @@
+ FILTERS = "filtered-catalogue"
+ FAVORITES = "session-favorites"
+ PREVIEW = "parking-preview"
+-FAVORITE_MODES = (FAVORITES, PREVIEW)
++ANALYSER = "member-analyser"
++PREVIEW_MODES = (PREVIEW, ANALYSER)
++FAVORITE_MODES = (FAVORITES, *PREVIEW_MODES)
++ANALYSER_GATEWAY_BLOB = "4877a86d9a508fcec3ab4f8ae7e4fbef2b75300c"
++ANALYSER_GATEWAY_SHA256 = "db4ca9e7e1308cb92d183a45ef9066b25c41ecfdd4598f3df2e5e6366f82defb"
+ FILTER_MODES = (FILTERS, *FAVORITE_MODES)
+ PREVIEW_GATEWAY_BLOB = "221a7e1395c426b237a84fb43c4cc39dddf21eee"
+ PREVIEW_GATEWAY_SHA256 = "3aa69bc748a0e56c4e8ab0de7feaf59795efdbb28f2f947b2f5e5ded368762be"
+@@ -57,6 +61,8 @@
+     gateway = files.get(GATEWAY)
+     if not historic and isinstance(gateway, dict) and gateway.get("blob") == PREVIEW_GATEWAY_BLOB:
+         mode, gateway_blob, gateway_digest = PREVIEW, PREVIEW_GATEWAY_BLOB, PREVIEW_GATEWAY_SHA256
++    if not historic and isinstance(gateway, dict) and gateway.get("blob") == ANALYSER_GATEWAY_BLOB:
++        mode, gateway_blob, gateway_digest = ANALYSER, ANALYSER_GATEWAY_BLOB, ANALYSER_GATEWAY_SHA256
+     require(gateway == {
+         "mode": "100644", "blob": gateway_blob, "sha256": gateway_digest,
+     })
+--- a/catalog_browser.cjs
++++ b/catalog_browser.cjs
+@@ -194,9 +194,9 @@
+ }
+ 
+ async function verifyCatalogue(page, sha, modern, functionalContract, parkingSample) {
+-  assert(["basic-catalogue", "filtered-catalogue", "session-favorites", "parking-preview"].includes(functionalContract));
++  assert(["basic-catalogue", "filtered-catalogue", "session-favorites", "parking-preview", "member-analyser"].includes(functionalContract));
+   assert.equal(modern, functionalContract !== "basic-catalogue");
+-  const withSequence = ["session-favorites", "parking-preview"].includes(functionalContract);
++  const withSequence = ["session-favorites", "parking-preview", "member-analyser"].includes(functionalContract);
+   assert(/^[a-f0-9]{40}$/.test(sha));
+   const manual = !modern && manualReleases.has(sha);
+   const toggle = page.getByRole("button",{name:"Afficher les photos de Leboncoin"});
+@@ -255,7 +255,7 @@
+     phase = "brand-filter";
+     await page.locator(".catalogue-filters > summary").click();
+     await page.getByRole("combobox", {name:"Marque"}).selectOption(brand);
+-    if (functionalContract === "parking-preview") {
++    if (["parking-preview", "member-analyser"].includes(functionalContract)) {
+       // The sampled listing matches both the current ID search and the selected brand.
+       await page.locator(".catalogue-count [role=status]").filter({hasText: /^[1-9][0-9\s]*\+? annonces?$/u}).waitFor();
+     }
+--- a/probe_filters.py
++++ b/probe_filters.py
+@@ -168,6 +168,15 @@
+                 json.dumps(reference, sort_keys=True), "réponse HTTPS différente du lecteur")
+ 
+ 
++def check_analyser(site_get):
++    route = "/analyser"
++    require(site_get(route, False)[0] == 401, "refus anonyme de l’analyse")
++    status, _, body = site_get(route, True)
++    require(status == 200 and b"<textarea" in body and b"Analyser une annonce" in body,
++            "formulaire d’analyse membre absent")
++    require(site_get(route + "/fiche", True)[0] == 403, "frontière de l’analyse")
++
++
+ def main():
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument("--product", type=Path, required=True)
+@@ -196,9 +205,12 @@
+ 
+     sample = accept(reader_get, site_get, with_sequence=contract in catalog_functional.FAVORITE_MODES)
+     receipt = {"brandFilter": True, "excludedBrand": True, "preservedNavigation": True}
+-    if contract == catalog_functional.PREVIEW:
++    if contract in catalog_functional.PREVIEW_MODES:
+         check_preview(reader_get, site_get, sample)
+         receipt["parkingPreview"] = True
++    if contract == catalog_functional.ANALYSER:
++        check_analyser(site_get)
++        receipt["memberAnalyser"] = True
+     if sample:
+         receipt["parkingSample"] = sample
+     print(json.dumps(receipt))
+--- a/catalog_check.py
++++ b/catalog_check.py
+@@ -184,8 +184,11 @@
+             result = json.loads(filters.stdout)
+             extra = {"parkingSample"} if dataset == "autoworld/leparking" else set()
+             flags = FILTER_FLAGS
+-            if catalog_functional.product(root) == catalog_functional.PREVIEW:
++            contract = catalog_functional.product(root)
++            if contract in catalog_functional.PREVIEW_MODES:
+                 flags += ("parkingPreview",)
++            if contract == catalog_functional.ANALYSER:
++                flags += ("memberAnalyser",)
+             require(set(result) == set(flags) | extra and true_flags(result,flags), "filter probe receipt")
+             return {"accepted": True, "dataset": dataset, **result}
+     return {"accepted": True, "dataset": dataset}
+@@ -256,8 +259,10 @@
+         require(re.fullmatch("[a-z0-9]{32}",session), "login receipt")
+         probe = invoke("probe",mode,sha,secret)
+         flags = ("accepted", *FILTER_FLAGS) if modern else ("accepted",)
+-        if contract == catalog_functional.PREVIEW:
++        if contract in catalog_functional.PREVIEW_MODES:
+             flags += ("parkingPreview",)
++        if contract == catalog_functional.ANALYSER:
++            flags += ("memberAnalyser",)
+         dataset = probe.get("dataset")
+         parking = dataset == "autoworld/leparking"
+         require(dataset in {"autoworld/leboncoin", "autoworld/leparking"} and (not parking or modern), "dataset")
+@@ -282,7 +287,7 @@
+             signal.signal(signal.SIGTERM,prior)
+     require(invoke("revocation",mode,sha,{"session":session}) == {"revoked": True}, "revoke receipt")
+     return {"pass": True, "status":"CATALOG_ACCEPTED", "mode":mode, "sha":sha, "buildId":build,
+-            **{k:probe[k] for k in (*FILTER_FLAGS, "parkingPreview") if k in probe}, **browser, "dataset":dataset, "anonymousDenied":True,"temporaryAccountRemoved":True,
++            **{k:probe[k] for k in (*FILTER_FLAGS, "parkingPreview", "memberAnalyser") if k in probe}, **browser, "dataset":dataset, "anonymousDenied":True,"temporaryAccountRemoved":True,
+             "revocation":401}
+ 
+ def main():
+--- a/publisher.py
++++ b/publisher.py
+@@ -758,7 +758,9 @@
+             raise PublishError('catalogue receipt and installation disagree')
+         if contract in catalog_functional.FAVORITE_MODES and result.get('sessionFavorite') is not True:
+             raise PublishError('catalogue session favorite check did not pass')
+-        if contract == catalog_functional.PREVIEW and result.get('parkingPreview') is not True:
++        if contract == catalog_functional.ANALYSER and result.get('memberAnalyser') is not True:
++            raise PublishError('member analyser check did not pass')
++        if contract in catalog_functional.PREVIEW_MODES and result.get('parkingPreview') is not True:
+             raise PublishError('catalogue preview check did not pass')
+         if versioned:
+             fields = ('brandFilter','excludedBrand','preservedNavigation','interactiveFilters',
+--- a/policy.json
++++ b/policy.json
+@@ -1800,10 +1800,10 @@
+     "browser-supplement.cjs": "cc7ab47abd71df618717261d5815d37c133001e1269913417c44c79a1c4af38c",
+     "build.py": "1b15f0309edf7489c475ba15842e4f0d995681a675a1b17bd4e5f4cde8e3bc99",
+     "bundle_release.py": "f3eae82d6f521be6909a53347eb4c178fa9435c00b54d7830d0fea7d3da4764e",
+-    "catalog_browser.cjs": "fe64617619c1e34b67388c42d25df727d5f5c9701a25e3a1267b60b21d4195d0",
+-    "catalog_check.py": "c33833079bae085035d52d0f616266d4a08a4af6a6aa2b6f9219c146d88c0597",
++    "catalog_browser.cjs": "de3a36660ee1d3865a610bb44d9d63861f4989fbd3934a7a3d803a1570feadee",
++    "catalog_check.py": "96073554089b8704c0277b739c6b6311b6b46567d6d4af441c580fcb43108a37",
+     "catalog_edge.py": "5160d6e8a984d7433ea2ef738b422975efab1da6e2d9683918381b51c5f61608",
+-    "catalog_functional.py": "dc807f6014fc321b65e1f26b6fa045061b5c1f54073bda337f5f31482c8ec7b8",
++    "catalog_functional.py": "aa7e6f9e10474ef19e2141a2feb130f0fb073e49b624bd7aa9147c049948513c",
+     "catalog_participant.py": "af57220404ebb6f7cc633030375728f4841e3be7dbf692dc860e2d24e12d65c5",
+     "catalog_stack.py": "6a8dee579de59868fa075783c0d05fad200c6836f0159d9e8b2daa055a50acb5",
+     "catalogue_bundle.py": "8d9a6a5b129bccfd361cd5f8da69aa794fb9087d1b130ba0d12ba9aeca6716a9",
+@@ -1812,9 +1812,9 @@
+     "install.py": "732fca1dfa99c7296ed51597558e0ece948ce70e0c6eee388e8da4bccfcda5b9",
+     "livecheck.py": "369d70e2daf5ffc38440fbc785967013c90f903e5f38951ea4473441cf82b044",
+     "prepare_only.py": "a0d0a403ad106ecef9be3f3c12753c2a5e56f2ac4f0898eb4313855b0fff9319",
+-    "probe_filters.py": "312dff212396f31036fd15320db11b604068b4f4f58fec3ec60d69e1488fbd84",
++    "probe_filters.py": "5f4e793dd70fd1d42818289341e8c6c6573f9f05b24a2f37a4c472c2af5bc6ba",
+     "public_front.py": "d01a2eee08645d51382c0970780994ef37ab6cbf13d5258e69b38ee9a750a0bc",
+-    "publisher.py": "290f697f03e59500c38016d88a8feedfe6a8e6f7bc277af49c51f2ab911eb933",
++    "publisher.py": "579c07172e6cbbe52c18e211ffbb2b97606e2ade11cc9358aa44292fd9fbff66",
+     "restore_bundle.py": "088e11ba8fc5661d8816860ef640a88e146fbf06b04316a5e4b9b789b6c2b07f",
+     "rollback.py": "fbe1d95ed1cfe642b97f7717fa9b6f14814e1a039e01833485461dcb7db76089",
+     "stage.py": "de4fdbfaccd37d87b287f4d246d22220c73b8bad3d4b5c1c980c8555451e157d",

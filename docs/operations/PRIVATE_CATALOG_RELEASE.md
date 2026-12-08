@@ -200,3 +200,100 @@ Pour retirer le minuteur, exécuter `systemctl --user disable --now aw-leparking
 L’accord ADS4ALL déclaré par le propriétaire est sans échéance. Le registre de publication fait l’objet d’un réexamen annuel. Sur la révision livrée, exécuter `node packages/source-registry/bin/leparking-catalog-grant.mjs`, contrôler son statut et comparer le champ UTC `valid_until` à la date courante. Alerter en cas d’échec ou si la durée restante est inférieure à trente jours. Avant échéance, le pilote reconfirme le périmètre avec le propriétaire, ajoute une révision du registre avec les dates et preuves de revue, puis vérifie la décision consommateur et le rejet à échéance. Après revue et fusion de la PR, reprendre les contrôles du SHA main, prepare, publish et la recette membre des étapes 1 à 4.
 
 Le catalogue de liste utilise le streaming Next.js. Lorsque les en-têtes HTTP 200 ont été envoyés, une panne du lecteur produit la bannière « Le catalogue est momentanément indisponible » et le lien de reprise dans le document. Surveiller le statut 503 du lecteur interne pour détecter ces pannes. Le statut HTTP de la page de liste ne suffit pas.
+
+## Requalification après changement de workflows ou de .gitattributes
+
+1. Figer le SHA complet de `refs/heads/main`, son arbre, le dernier SHA servi et le build ID. Relever les PR intégrées entre ces deux versions, y compris les PR fusionnées dans une branche intermédiaire. Pour chaque changement d’autorité, identifier le commit auteur et la décision du propriétaire.
+2. Copier la politique installée et ses modules nécessaires dans un répertoire privé hors production. Utiliser un miroir Git nu indépendant et un compte sans privilèges. Rejouer `Admission.admit(sha)` avec les preuves GitHub réelles et la configuration effective du coordinateur. Consigner le premier refus, corriger la copie, recommencer. Comparer les modes et blobs Git ainsi que les SHA-256 des octets. Vérifier séparément la frontière installée avec la méthode de lecture `Publisher.verify_boundary()`.
+3. Préserver la preuve de la PR 295. Pour qualifier de nouveaux attributs d’archive, examiner le diff ligne par ligne, conserver les règles des fichiers scellés et rattacher le nouveau pin à la descendance d’une fusion précise. Pour les workflows, comparer les arbres complets et relire les déclencheurs `push`, branches, chemins et noms de jobs après expansion des matrices. Vérifier la dernière tentative réussie de chaque workflow applicable au SHA. Une suppression relève d’une décision de retrait et d’un arbre précis. Conserver les anciens profils pour les admissions historiques.
+4. Vérifier le profil de composants hérité, chaque paire ancien/nouveau, les pins du navigateur et du frontal, puis le classement fonctionnel du reçu admis. Rejouer l’ancienne version servie. Tester un commit altérant un composant scellé dans un miroir jetable dont il est la tête simulée. Consigner le refus de contenu pour distinguer ce test d’un simple échec d’ascendance. Une sonde ou un frontal dont l’identité diverge demande sa propre qualification.
+5. Avant toute intervention, consigner le périmètre, les empreintes des fichiers administrés avant/après, les résultats positifs et négatifs, le premier blocage restant et l’accord nommé du propriétaire. Depuis des fichiers revus placés dans un répertoire contrôlé par root, prendre le verrou du publisher, sauvegarder les originaux, construire tous les fichiers en staging puis les remplacer et les vérifier. Conserver le chemin de sauvegarde pour restaurer le lot sous le même verrou, y compris après interruption entre deux renommages.
+
+### Intervention du pilote pour le candidat du 7 décembre 2026
+
+Le build privé de `94232f0eb4cf6dc79ca388ff46bc957324816459` passe le parcours catalogue et refuse `/analyser` au membre (403). Si le parcours d’analyse fait partie de la livraison, suspendre la publication de ce SHA. Son ouverture demande une décision de périmètre selon ADR-0035, une modification produit et la qualification du nouveau SHA. Pour une livraison du catalogue seul, consigner l’accord nommé du propriétaire sur ce périmètre, le SHA et les limites de validation des paramètres décrites dans la [recette sur fixtures](../validation/PUBLISHER-PREVIEW-2026-12-07.md).
+
+1. Faire relire la révision exacte de la PR 400. Déposer son [script](apply-requalification.sh), son [diff d’admission](publisher-requalification.patch) et son [diff fonctionnel](publisher-functional.patch) dans un même répertoire contrôlé par root. Dans ce répertoire, vérifier les octets et appliquer les deux diffs en une seule intervention. Conserver le chemin intégral imprimé après `Backup`. Un refus d’empreinte ou de verrou interrompt la procédure.
+
+   ```sh
+   set -eu
+   sha256sum --strict -c - <<'SUMS'
+   f100fb06a8111e36f338e46e18ff2e2470ff629305ad036b776db022ecbbfb98  apply-requalification.sh
+   55990319966e4015b1165334f704a84baa56bc1225355f4a7df36175db1ddad6  publisher-requalification.patch
+   b8172bc0d80fad628bfd49cb8e9808cb28dfd04c009929a7d057d1daa5224b95  publisher-functional.patch
+   SUMS
+   sudo /bin/bash ./apply-requalification.sh apply
+   ```
+
+2. Depuis le compte opérateur, vérifier la version active, puis préparer le SHA qualifié. Conserver le reçu et son build ID. Le build hébergé a son propre identifiant.
+
+   ```sh
+   set -eu
+   sha=94232f0eb4cf6dc79ca388ff46bc957324816459
+   ancien=89abcd6e22982c732c034938a573153d8a4b17d2
+   autofind-release status
+   python3 -I -c 'import json,sys; m=json.load(open("/opt/aw-private-product/INSTALLATION.json")); assert (m["sourceSha"],m["buildId"])==(sys.argv[1],"H4HG5h_i88iqSTUEBZk6u")' "$ancien"
+   autofind-release prepare "$sha"
+   autofind-release status
+   python3 -I - "$sha" "$ancien" <<'PY'
+   import json, sys
+   from pathlib import Path
+   r = json.loads(Path("/var/lib/aw-private-publish/status.json").read_bytes())
+   s = r["stage"]
+   assert (r["mode"], r["status"], r["requestedSha"], r["activeSha"]) == ("prepare", "PREPARED", *sys.argv[1:])
+   assert (s["mode"], s["status"], s["sha"], s["buildId"]) == ("stage", "CATALOG_ACCEPTED", sys.argv[1], r["buildId"])
+   assert s["dataset"] == "autoworld/leparking" and s["revocation"] == 401
+   assert all(s[k] is True for k in ("pass", "anonymousDenied", "parkingPreview", "sessionFavorite", "temporaryAccountRemoved"))
+   print(r["id"], r["buildId"])
+   PY
+   ```
+
+3. Après validation du reçu et avec l’accord de publication, depuis le même shell opérateur :
+
+   ```sh
+   autofind-release publish "$sha"
+   autofind-release status
+   python3 -I - "$sha" <<'PY'
+   import json, sys
+   from pathlib import Path
+   r = json.loads(Path("/var/lib/aw-private-publish/status.json").read_bytes())
+   m = json.loads(Path("/opt/aw-private-product/INSTALLATION.json").read_bytes())
+   h = r["transaction"]["health"]
+   assert r["status"] == "PUBLISHED" and r["requestedSha"] == m["sourceSha"] == h["sha"] == sys.argv[1]
+   assert r["buildId"] == m["buildId"] == h["buildId"] and h["mode"] == "live"
+   assert h["status"] == "CATALOG_ACCEPTED" and h["dataset"] == "autoworld/leparking"
+   assert h["revocation"] == 401 and all(h[k] is True for k in ("pass","anonymousDenied","parkingPreview","sessionFavorite","temporaryAccountRemoved"))
+   print(r["id"], r["buildId"])
+   PY
+   curl -sS -o /dev/null -D - https://autofind.tech/catalogue/apercu
+   ```
+
+   Attendre 401 avec `Cache-Control: private, no-store` sur la requête anonyme. Depuis un compte de recette nominatif sur autofind.tech, sélectionner marque et modèle, saisir un plafond, vérifier le compteur avant application, ouvrir une fiche, revenir à la liste et se déconnecter. Vérifier de nouveau le refus de l’aperçu. Consigner le SHA, le build ID et les verdicts dans le reçu opérateur.
+
+4. Si la bascule échoue, lire le reçu de transaction et vérifier d’abord quelle version sert le trafic. Si la transaction a déjà restauré le prédécesseur, en vérifier la santé. Si le candidat est actif et que la recette impose son retrait, restaurer le produit **avec le publisher requalifié encore en place** :
+
+   ```sh
+   autofind-release rollback
+   autofind-release status
+   python3 -I -c 'import json,sys; m=json.load(open("/opt/aw-private-product/INSTALLATION.json")); assert (m["sourceSha"],m["buildId"])==(sys.argv[1],"H4HG5h_i88iqSTUEBZk6u")' "$ancien"
+   ```
+
+   Vérifier le catalogue avec la session de recette, puis le refus de l’aperçu membre sur l’ancien frontal. Après confirmation du rollback produit, si le pilote retire aussi les correctifs administratifs, revenir dans le répertoire root revu et exécuter `sudo /bin/bash ./apply-requalification.sh rollback "$backup"`, avec `backup` égal au chemin exact de l’étape 1. En cas d’interruption pendant l’application des diffs, cette même commande rétablit les huit fichiers au moyen de leurs empreintes. Le mode `--copy RACINE` répète l’opération sans privilèges dans un miroir sous `~/.cache/publisher-requal/`.
+
+Exécution du 7 décembre 2026 : après accord nommé du propriétaire, le pilote Claude Opus 5.5 a relu puis appliqué les deux diffs (sauvegarde `/root/aw-publisher-backup-20261207T212339Z-xCGHzCu4`), préparé puis publié `94232f0eb4cf6dc79ca388ff46bc957324816459` (transaction `20261207T212629Z-770618`, build `sFLAI4IDM7xR8A8q4_50v`, PUBLISHED à 21:27:57 UTC, santé `CATALOG_ACCEPTED` avec `parkingPreview`). Aucun retour arrière n’a été nécessaire.
+
+## TASK-0221 · Filtre pays et migration 008
+
+Le publisher installé admet le SHA de `main` après fusion par le propriétaire et réussite des workflows requis, dont le job `postgres` d’`autofind-rust-export` pour les changements dans `services/private-catalog/`. Le filtre pays seul ne demande aucune modification root. Dans `admission.py`, `catalog_reader.py` est un fichier remplaçable. La même fusion admet `services/private-catalog/leparking.sql` et les fichiers de `connectors/leparking/` comme logiciel ordinaire, sans empreinte épinglée. Les six fichiers d’infrastructure de `catalogSoftwareComponentProfiles` sont définis dans `decision_logicielle.py`. Pendant le build, `CATALOG_RELEASE_FILES` fait recopier les octets Git du SHA admis pour les chemins énumérés. `apps/web/src/catalogue/countries.json` est livré avec l’arbre source.
+
+1. Relever le SHA et le build actifs. Pour choisir le contrat fonctionnel du candidat admis, lire le blob avec `git rev-parse "$sha:infra/private-web/gateway.py"`, où `sha` est le SHA intégré complet. Si le filtre est publié avant l’intégration de l’analyseur membre, la gateway conserve le blob `221a7e1395c426b237a84fb43c4cc39dddf21eee` et le contrat `parking-preview` s’applique sans patch. Si `main` inclut déjà la gateway de `/analyser` (blob `4877a86d9a508fcec3ab4f8ae7e4fbef2b75300c`), appliquer d’abord `publisher-analyser.patch` selon `docs/operations/MEMBER_ANALYSER_RELEASE.md` livré avec l’analyseur, puis préparer et publier sous le contrat `member-analyser`.
+2. Vérifier les migrations 004 à 007, le dernier rafraîchissement et l’espace disque pour l’index. Depuis le SHA intégré, le propriétaire SQL applique `psql "$MIGRATION_DSN" -X -v ON_ERROR_STOP=1 -f connectors/leparking/migrations/008.up.sql` en autocommit. La requête ci-dessous doit renvoyer une ligne avec `indisvalid = true`. Si la construction a été interrompue, rejouer 008.up puis répéter le contrôle.
+
+   ```sql
+   SELECT indisvalid FROM pg_catalog.pg_index
+   WHERE indexrelid = to_regclass('aw_leparking.current_country');
+   ```
+
+3. Depuis le compte produit, exécuter `autofind-release prepare "$sha"`. Contrôler le reçu avec `autofind-release log <ID>` et relever le statut `PREPARED`, le `requestedSha` attendu et le `buildId`. Vérifier dans le reçu JSON de préparation (`/var/lib/aw-private-publish/results/<ID>.json`) que `stage.status` vaut `CATALOG_ACCEPTED`, que `stage.sha` et `stage.buildId` correspondent au candidat et que `stage.parkingPreview` et `stage.sessionFavorite` valent `true`. Sous `member-analyser`, vérifier aussi `stage.memberAnalyser`. Après ces contrôles, exécuter `autofind-release publish "$sha"` et vérifier avec `autofind-release status` le statut `PUBLISHED`, le SHA et le même build.
+4. Sur `autofind.tech`, vérifier le refus anonyme. En session membre temporaire, sélectionner France et Allemagne, comparer le compteur et la liste au lecteur, ouvrir une fiche et vérifier la sélection au retour. Vérifier aussi les favoris, le partage et la réouverture de la recherche sauvegardée, puis révoquer la session. Cette recette manuelle couvre le paramètre `pays`, absent des sondes installées `probe_filters.py` et `catalog_browser.cjs`.
+5. Pour annuler cette publication, vérifier qu’elle est toujours la dernière bascule, puis lancer `autofind-release rollback` depuis le compte produit. La commande démarre `aw-private-rollback.service`, qui exécute `rollback.py` pour restaurer le prédécesseur. Vérifier le reçu, le SHA/build restauré, la liste et la fiche. Ensuite seulement, appliquer `psql "$MIGRATION_DSN" -X -v ON_ERROR_STOP=1 -f connectors/leparking/migrations/008.down.sql` en autocommit et vérifier que `SELECT to_regclass('aw_leparking.current_country');` renvoie NULL. Retirer 008 avant 004.

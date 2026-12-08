@@ -28,3 +28,13 @@ test("short labels and canonical bounded rows survive storage round trip", () =>
   }
   assert.throws(() => read("{"));
 });
+
+test("country selections round trip as repeated ISO codes in a member search", () => {
+  const criteria = "source=leparking&pays=DE&pays=FR&brand=Renault&priceMax=15000";
+  assert.equal(parse("brand=Renault&pays=FR&source=leparking&priceMax=15000&pays=DE").criteria, criteria);
+  assert.equal(parse(criteria).criteria, criteria);
+  for (const invalid of ["pays=fr", "pays=ZZ", "pays=", "pays=DE&pays=DE", "pays=FR%27"]) {
+    assert.equal(parse("source=leparking&" + invalid), null);
+  }
+  assert.equal(parse("pays=FR"), null);
+});

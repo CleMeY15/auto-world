@@ -40,6 +40,8 @@ def page_target(value):
     if "\\" in value or any(ord(c) < 32 or ord(c) == 127 for c in value):
         return False
     pathname = urlsplit(value).path
+    if pathname == "/analyser":
+        return catalog_enabled()
     if pathname == "/recette/demo":
         return recette_enabled()
     if pathname == "/demo/mise-plafond":

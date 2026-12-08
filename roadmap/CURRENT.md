@@ -3,6 +3,8 @@
 Leboncoin masqué le 3 décembre 2026. Le catalogue membre ouvre directement Le Parking. Pour réactiver Leboncoin, définir le drapeau d’environnement `LEBONCOIN_CATALOGUE_ENABLED=1` pour le web et le lecteur privé, puis redémarrer les deux services. Les données restent en base.
 
 
+7 décembre 2026 · [TASK-0221](tasks/TASK-0221-country-filter.md), filtre pays Le Parking, corrections de la revue 1 dans la PR 396 (favoris, recherche enregistrée, facette de 40 pays et procédure de 008). [Preuves et passation](../docs/validation/TASK-0221.md).
+
 ## Reprise par l'équipe T3 — 2 décembre 2026
 
 Pilotage : Claude Opus 5.5. Lire d'abord la [révision de roadmap](../ROADMAP.md#révision-du-2-décembre-2026--reprise-par-léquipe-t3), l'[audit](../docs/audit/AUDIT-2026-12-02.md) et [ADR-0043](../docs/decisions/ADR-0043-leboncoin-stop-condition.md). Tout ce qui suit cette section est historique.
@@ -13,7 +15,7 @@ Pilotage : Claude Opus 5.5. Lire d'abord la [révision de roadmap](../ROADMAP.md
 | Référentiel Le Parking | [TASK-0216](tasks/TASK-0216-leparking-taxonomy.md) en revue dans la PR 379 pour les filtres AutoFind.tech | GPT-6.2 Astra (Codex direct VPS) |
 | Infrastructure (0005/0005A) | Closes le 3 décembre ([ADR-0047](../docs/decisions/ADR-0047-close-image-admission.md)) : chaîne d'admission retirée, scan Trivy officiel hebdomadaire, images à jour. Base réelle déplacée le 4 décembre vers le projet dédié `autofind-prod` en PostgreSQL 17.12 ([trace](../docs/validation/TASK-0217-cutover.md), [exploitation](../docs/operations/CATALOG_DATABASE.md)). [TASK-0217](tasks/TASK-0217-real-data-runtime-protection.md) DONE : sauvegarde quotidienne et restauration vérifiée chaque semaine, en service depuis le 4 décembre. Reste la copie hors du VPS, destination à choisir par le propriétaire | Pilote Claude Opus 5.5 ; développement GPT-6.2 Astra |
 | Voie Leboncoin | Laissée en l'état par décision du propriétaire du 2 décembre ; l'équipe T3 ne la modifie pas et ne la développe pas | Propriétaire |
-| Analyse d'annonce (M1) | [TASK-0209](tasks/TASK-0209-listing-copilot.md) acceptée par le propriétaire et intégrée (PR 366), avec un risque résiduel documenté sur le prix. Suivi : intitulé perdu sur certaines suggestions, question « plusieurs valeurs » erronée, « manual » seul | Développement GPT-6.2 Astra (TEAM.md) |
+| Analyse d'annonce (M1) | [TASK-0209](tasks/TASK-0209-listing-copilot.md) acceptée par le propriétaire et intégrée (PR 366), avec un risque résiduel documenté sur le prix. Ouverture membre en revue via [TASK-0223](tasks/TASK-0223-member-analyser.md). Suivi : intitulé perdu sur certaines suggestions, question « plusieurs valeurs » erronée, « manual » seul | Développement GPT-6.2 Astra (TEAM.md) |
 | Coût réel (M2) | [TASK-0210](tasks/TASK-0210-registration-cost-engine.md) acceptée et intégrée (PR 367 et 368) : carte grise d'une voiture d'occasion déjà immatriculée en France métropolitaine. Suite : corridor Allemagne → France (import UE) | Développement GPT-6.2 Astra, revue Gemini 4 Carbon (TEAM.md) |
 | Nom du produit | **AutoFindex**, décision du propriétaire du 2 décembre. Unifier Auto World, AutoFind et AutoFindex dans l'interface, les métadonnées et la documentation, en conservant les identifiants techniques (paquets `@auto-world/*`, dépôt, domaine) | Développement, tâche à ouvrir |
 | Recette J0 (0199/0200) | Verdict d'utilisabilité sur téléphone | Propriétaire |
