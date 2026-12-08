@@ -1,0 +1,321 @@
+--- a/admission.py
++++ b/admission.py
+@@ -135 +135,5 @@
++ADR47_TREE = "3108466846f6b88eefa99405f8978ef267d6e065"
++ADR47_PROFILE_SHA256 = "fb174184b65e4fc17d9b832329a562a89b2571e97baf5c6536f7a967a432ce9d"
++
++
+ class AdmissionError(RuntimeError):
+@@ -326,3 +330,7 @@
+                     raise AdmissionError("catalogue CI obligation refused")
+-            if not historical.keys() <= paths:
++            if profile["tree"] == ADR47_TREE:
++                encoded = json.dumps(profile, sort_keys=True, separators=(",", ":")).encode()
++                if hashlib.sha256(encoded).hexdigest() != ADR47_PROFILE_SHA256:
++                    raise AdmissionError("ADR-0047 workflow obligations differ")
++            elif not historical.keys() <= paths:
+                 raise AdmissionError("catalogue CI workflow missing")
+@@ -343,3 +351,9 @@
+                                 binary=True).split(b"\0")
+-            if any(b".github/workflows/" + item not in paths
++            if tree == ADR47_TREE:
++                # The retired workflows are absent. Every remaining entry must
++                # correspond to one exact push rule, including the Trivy matrix.
++                entries = self._git("ls-tree", "-z", "--name-only", tree, binary=True).split(b"\0")
++                if paths != {b".github/workflows/" + item for item in entries if item}:
++                    raise AdmissionError("ADR-0047 workflow inventory differs")
++            elif any(b".github/workflows/" + item not in paths
+                    for item in changed if item):
+@@ -767,3 +781,17 @@
+                      "connectors/leboncoin-spike/rust-export/test_catalog_publication.py"}}
+-        software, proof = self._review_software_scope(base, sha, tree, self._diff_paths(base, sha), frozen)
++        scope_pins = frozen
++        # ADR-0047 retired scanner attributes. Keep proving the original PR 295
++        # above; only its reviewed successor may supply descendant archive rules.
++        if self._strict_ancestor("e79bc52d699a79b3e6eff252e9305555881e983b", sha):
++            path = ".gitattributes"
++            pin = self.policy.get("catalogAttributesRelease")
++            if not isinstance(pin, dict) or set(pin) != {"blob", "mode", "sha256"} or pin["mode"] != "100644":
++                raise AdmissionError("qualified archive attributes policy refused")
++            entry = self._git("ls-tree", "-z", "--full-tree", sha, "--", path, binary=True)
++            if (entry != f"100644 blob {pin['blob']}\t{path}\0".encode()
++                    or self._front_sha256(sha, path) != pin["sha256"]):
++                raise AdmissionError("qualified archive attributes changed")
++            frozen[path] = pin
++            scope_pins = {p: v for p, v in frozen.items() if p != path}
++        software, proof = self._review_software_scope(base, sha, tree, self._diff_paths(base, sha), scope_pins)
+         components, _ = self._qualified_software_components(base, sha, tree)
+--- a/policy.json
++++ b/policy.json
+@@ -11,2 +11,7 @@
+   "api_origin": "https://api.github.com",
++  "catalogAttributesRelease": {
++    "blob": "b7ac7019df9fe70aa0c814e29bde29cfec29e908",
++    "mode": "100644",
++    "sha256": "3beadb0afc02abf002421e235b4bad139e2ec979044568631ac61ca15ce03ada"
++  },
+   "catalogAutoAdmission": {
+@@ -1151,2 +1156,258 @@
+       ]
++    },
++    {
++      "tree": "3108466846f6b88eefa99405f8978ef267d6e065",
++      "workflows": [
++        {
++          "always": false,
++          "blob": "f195176746913466f12f92c70357f1a1b43a5264",
++          "jobs": [
++            "postgres"
++          ],
++          "path": ".github/workflows/autofind-rust-export.yml",
++          "path_globs": [],
++          "path_prefixes": [
++            "connectors/leboncoin-spike/rust-export/",
++            "services/private-catalog/",
++            "infra/private-web/"
++          ],
++          "paths": [
++            ".github/workflows/autofind-rust-export.yml"
++          ]
++        },
++        {
++          "always": true,
++          "blob": "a312099142240ff5abec320b27004cf36aed66a5",
++          "jobs": [
++            "checks",
++            "chromium",
++            "webkit",
++            "quality"
++          ],
++          "path": ".github/workflows/ci.yml",
++          "path_globs": [],
++          "path_prefixes": [],
++          "paths": []
++        },
++        {
++          "always": false,
++          "blob": "951fd4e63fff3b4f0d1a99defb6fa3da251f9465",
++          "jobs": [
++            "data-integration"
++          ],
++          "path": ".github/workflows/data-integration-diagnostic.yml",
++          "path_globs": [
++            "infra/*.sh",
++            "tests/data-infra-*.test.mjs"
++          ],
++          "path_prefixes": [
++            "infra/migrations/",
++            "scripts/data-infra/"
++          ],
++          "paths": [
++            ".github/workflows/data-integration-diagnostic.yml",
++            "infra/compose.json",
++            "infra/images.json",
++            "package.json",
++            "pnpm-lock.yaml"
++          ]
++        },
++        {
++          "always": false,
++          "blob": "9c390e8b10dd64d072fd04dc07b81db0eacf8724",
++          "jobs": [
++            "inventory",
++            "scan (awsCli, amazon/aws-cli@sha256:a78e90514d530c381797ce712a684c3213a0ef12b984837891041aa35766f...",
++            "scan (opensearch, opensearchproject/opensearch@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875...",
++            "scan (postgres, postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9)",
++            "scan (redis, redis@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed)",
++            "scan (object-store, chrislusf/seaweedfs@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf0..."
++          ],
++          "path": ".github/workflows/image-audit.yml",
++          "path_globs": [],
++          "path_prefixes": [
++            "scripts/image-audit/"
++          ],
++          "paths": [
++            "infra/compose.json",
++            "infra/catalog-db/compose.json",
++            "infra/images.json",
++            "infra/trivyignore",
++            ".github/workflows/image-audit.yml"
++          ]
++        },
++        {
++          "always": false,
++          "blob": "0695beff9b9fd415956151d16fe94c9e1638b7f5",
++          "jobs": [
++            "private-catalog-browser"
++          ],
++          "path": ".github/workflows/private-catalog-browser.yml",
++          "path_globs": [],
++          "path_prefixes": [
++            "apps/web/",
++            "packages/demo-search-contract/",
++            "packages/design-system/",
++            "packages/vehicle-schema/",
++            "packages/vehicle-taxonomy/",
++            "patches/"
++          ],
++          "paths": [
++            ".github/workflows/private-catalog-browser.yml",
++            "scripts/ci/playwright-apt-mirror.py",
++            "connectors/leboncoin-spike/rust-export/vehicle_labels_v2.json",
++            "infra/private-web/launch/launch.webp",
++            ".npmrc",
++            ".nvmrc",
++            "package.json",
++            "pnpm-lock.yaml",
++            "pnpm-workspace.yaml",
++            "tsconfig.base.json"
++          ]
++        },
++        {
++          "always": false,
++          "blob": "5f9248d09b1fdea0b7f6e8776252784985f3b95e",
++          "jobs": [
++            "prototype-application"
++          ],
++          "path": ".github/workflows/prototype-application.yml",
++          "path_globs": [],
++          "path_prefixes": [
++            "services/search/",
++            "services/api/",
++            "services/ingestion/",
++            "scripts/prototype-application/",
++            "scripts/prototype-shared/",
++            "scripts/prototype-search/",
++            "scripts/prototype-postgres/",
++            "connectors/_sdk/",
++            "connectors/synthetic/",
++            "packages/demo-search-contract/",
++            "packages/vehicle-schema/",
++            "packages/vehicle-taxonomy/",
++            "packages/source-registry/",
++            "scripts/data-infra/"
++          ],
++          "paths": [
++            ".github/workflows/prototype-application.yml",
++            "tests/prototype-application-workflow.test.mjs",
++            "tests/prototype-application-http.test.mjs",
++            "tests/prototype-application-evidence.test.mjs",
++            "tests/prototype-application-runtime.test.mjs",
++            "tests/prototype-application-snapshot.test.mjs",
++            "infra/compose.json",
++            "infra/images.json",
++            "infra/postgres-init.sh",
++            "package.json",
++            "pnpm-lock.yaml"
++          ]
++        },
++        {
++          "always": false,
++          "blob": "014c05278432a26be4a574359f92dac6e42ea590",
++          "jobs": [
++            "prototype-postgres"
++          ],
++          "path": ".github/workflows/prototype-postgres.yml",
++          "path_globs": [
++            "tests/prototype-postgres-*.test.mjs"
++          ],
++          "path_prefixes": [
++            "services/ingestion/",
++            "scripts/prototype-postgres/",
++            "connectors/_sdk/",
++            "connectors/synthetic/",
++            "packages/vehicle-schema/",
++            "packages/source-registry/",
++            "scripts/data-infra/"
++          ],
++          "paths": [
++            ".github/workflows/prototype-postgres.yml",
++            "infra/compose.json",
++            "infra/images.json",
++            "infra/postgres-init.sh",
++            "package.json",
++            "pnpm-lock.yaml"
++          ]
++        },
++        {
++          "always": false,
++          "blob": "92c0e04b277f03fc45bb158a7d5f70aac310e250",
++          "jobs": [
++            "prototype-search"
++          ],
++          "path": ".github/workflows/prototype-search.yml",
++          "path_globs": [],
++          "path_prefixes": [
++            "services/search/",
++            "services/api/",
++            "services/ingestion/",
++            "scripts/prototype-search/",
++            "scripts/prototype-shared/",
++            "scripts/prototype-postgres/",
++            "connectors/_sdk/",
++            "connectors/synthetic/",
++            "packages/demo-search-contract/",
++            "packages/vehicle-schema/",
++            "scripts/data-infra/"
++          ],
++          "paths": [
++            ".github/workflows/prototype-search.yml",
++            "tests/prototype-search-workflow.test.mjs",
++            "infra/compose.json",
++            "infra/images.json",
++            "infra/postgres-init.sh",
++            "package.json",
++            "pnpm-lock.yaml"
++          ]
++        },
++        {
++          "always": false,
++          "blob": "3c5256692c8bd36d4da7d9ebf88c9913d127c63a",
++          "jobs": [
++            "prototype-web"
++          ],
++          "path": ".github/workflows/prototype-web.yml",
++          "path_globs": [],
++          "path_prefixes": [
++            "apps/web/",
++            "services/search/",
++            "services/api/",
++            "services/ingestion/",
++            "scripts/prototype-web/",
++            "scripts/prototype-application/",
++            "scripts/prototype-shared/",
++            "scripts/prototype-search/",
++            "scripts/prototype-postgres/",
++            "scripts/data-infra/",
++            "connectors/_sdk/",
++            "connectors/synthetic/",
++            "packages/"
++          ],
++          "paths": [
++            ".github/workflows/prototype-web.yml",
++            "scripts/ci/playwright-apt-mirror.py",
++            "tests/playwright-apt-mirror.test.mjs",
++            "infra/compose.json",
++            "infra/images.json",
++            "infra/postgres-init.sh",
++            "tests/prototype-web-workflow.test.mjs",
++            "package.json",
++            "pnpm-lock.yaml"
++          ]
++        },
++        {
++          "always": true,
++          "blob": "00ee0758a2a2ba554ee40d92c25ba18f87038915",
++          "jobs": [
++            "tooling (ubuntu-24.04)",
++            "tooling (windows-2025)"
++          ],
++          "path": ".github/workflows/tooling-compatibility.yml",
++          "path_globs": [],
++          "path_prefixes": [],
++          "paths": []
++        }
++      ]
+     }
+@@ -1537,3 +1798,3 @@
+   "publisherDigests": {
+-    "admission.py": "6038c0af3b08f5c47475fd9f98d061b7266a4802399936e4c3ff5c0e29494d03",
++    "admission.py": "1d93b2d23720b62f9d4e3b1c747a39b41079e8e2c05138c1cc809f985ce5a7d8",
+     "browser-supplement.cjs": "cc7ab47abd71df618717261d5815d37c133001e1269913417c44c79a1c4af38c",
