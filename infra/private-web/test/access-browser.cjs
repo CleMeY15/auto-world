@@ -1,4 +1,6 @@
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
+const { domainToASCII } = require("node:url");
 const { execFileSync } = require("node:child_process");
 const { mkdirSync } = require("node:fs");
 const path = require("node:path");
@@ -22,7 +24,7 @@ async function main() {
     await page.getByLabel("Mot de passe").fill(password);
     await button(page, "Se connecter").click();
   };
-  const address = name => name + "@" + require("node:url").domainToASCII("privé.example.test");
+  const address = name => name + "@" + domainToASCII("privé.example.test");
   const request = async (name, { capture = false, expire = false } = {}) => {
     await member.goto("/acces/demande");
     await member.getByLabel("Identifiant").fill(name);
@@ -48,6 +50,7 @@ async function main() {
     if (capture) await inspect(member, "adresse-confirmee");
     mail("admin@example.test", "/admin/acces");
   };
+  const captured = new Map();
   const inspect = async (page, name) => {
     const timing = await page.evaluate(() => performance.getEntriesByType("navigation")[0].domContentLoadedEventEnd);
     assert.ok(timing > 0 && timing < 2000, name + " DOM ready outside 2 s local budget");
@@ -60,7 +63,12 @@ async function main() {
         assert.deepEqual(audit.violations.map(v => [v.id, v.nodes.map(n => n.target)]), []);
         if (process.env.PRIVATE_WEB_EVIDENCE) {
           mkdirSync(process.env.PRIVATE_WEB_EVIDENCE, { recursive: true });
-          await page.screenshot({path: path.join(process.env.PRIVATE_WEB_EVIDENCE, [name, engine, width, scheme].join("-") + ".png"), fullPage: true});
+          const filename = [name, engine, width, scheme].join("-") + ".png";
+          const png = await page.screenshot({path: path.join(process.env.PRIVATE_WEB_EVIDENCE, filename), fullPage: true});
+          const digest = createHash("sha256").update(png).digest("hex");
+          const key = [width, scheme, digest].join("-");
+          assert.ok(!captured.has(key), filename + " reproduit l’état " + captured.get(key));
+          captured.set(key, name);
         }
       }
     }

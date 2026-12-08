@@ -217,6 +217,21 @@ class AccessTests(TestCase):
         call_command("send_access_mail")
         self.assertEqual(sum(m.to == ["admin@example.test"] and "plafond" in m.body for m in mail.outbox), 1)
 
+    @override_settings(ACCESS_PENDING_LIMIT=2)
+    def test_full_queue_preserves_confirmation_until_space_available(self):
+        self.confirmed(username="first", email="first@example.test")
+        self.apply(username="second", email="second@example.test")
+        second = self.confirmation_url()
+        self.apply(username="third", email="third@example.test")
+        third = self.confirmation_url()
+        payload = {"password": self.password}
+        self.assertContains(self.client.post(second, payload), "Adresse e-mail confirmée")
+        self.assertEqual(self.client.post(third, payload).status_code, 503)
+        self.assertEqual(Application.objects.filter(state="pending").count(), 2)
+        User.objects.get(username="first").delete()
+        self.assertContains(self.client.post(third, payload), "Adresse e-mail confirmée")
+        self.assertEqual(Notice.objects.filter(kind="capacity").count(), 1)
+
     def test_confirmation_requires_both_mailbox_and_password(self):
         self.apply()
         self.sign_in()
@@ -258,9 +273,14 @@ class AccessTests(TestCase):
 
     def test_legacy_lossy_idna_never_redirects_mail(self):
         holder = User.objects.create_user("Lou", email="lou@faß.example")
-        Notice.objects.create(user=holder, kind="dup_name")
+        self.apply(username="Other", email="lou@xn--fa-hia.example")
+        self.assertFalse(Application.objects.exists())
+        self.sign_in()
+        listing = self.client.get("/admin/acces?etat=tous")
+        self.assertNotContains(listing, "fass.example")
+        self.assertContains(listing, r"fa\xdf.example")
         call_command("send_access_mail")
-        self.assertEqual(Notice.objects.get().status, "failed")
+        self.assertEqual(Notice.objects.get(user=holder, kind="dup_email").status, "failed")
         self.assertFalse(mail.outbox)
 
     def test_strip_controls_before_username_validation(self):

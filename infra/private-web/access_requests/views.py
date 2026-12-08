@@ -6,6 +6,7 @@ from hashlib import sha256
 
 from django.conf import settings
 from django.core import signing
+from django.core.exceptions import ValidationError
 from django.contrib.auth.models import User
 from django.contrib.sessions.models import Session
 from django.db.models import Q
@@ -16,7 +17,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
-from .forms import RequestForm, ascii_email, clean_text
+from .forms import RequestForm, clean_text, delivery_address
 from .models import Application, Decision, Notice, allowed, expired_unverified
 
 
@@ -27,7 +28,11 @@ def record_application(data):
         expired_unverified().delete()
         local, domain = user.email.rsplit("@", 1)
         try:
-            unicode_email = local + "@" + domain.encode().decode("idna")
+            # Earlier requests stored Unicode. Decode A-labels even when Python's
+            # IDNA2003 codec would fold a character such as ß to a different domain.
+            labels = [label[4:].encode("ascii").decode("punycode") if label.startswith("xn--") else label
+                      for label in domain.split(".")]
+            unicode_email = local + "@" + ".".join(labels)
         except UnicodeError:
             unicode_email = user.email
         holders = User.objects.filter(Q(username__iexact=user.username) | Q(email__iexact=user.email)
@@ -123,8 +128,8 @@ TRANSITIONS = {"approve": ("pending", "approved"), "refuse": ("pending", "refuse
 
 def display_identity(user):
     try:
-        user.display_email = ascii_email(user.email).encode("ascii", "backslashreplace").decode()
-    except (ValueError, UnicodeError):
+        user.display_email = delivery_address(user.email) if user.email else ""
+    except ValidationError:
         user.display_email = user.email.encode("ascii", "backslashreplace").decode()
     user.international = (not user.email.isascii() or any(
         label.startswith("xn--") for label in user.display_email.rpartition("@")[2].lower().split(".")))
