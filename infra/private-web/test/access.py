@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import tempfile
+import re
 from datetime import timedelta
 import sys
 from unittest.mock import patch
@@ -37,6 +38,18 @@ class AccessTests(TestCase):
     def apply(self, **fields):
         return self.client.post("/acces/demande", self.form | fields, HTTP_X_REAL_IP="192.0.2.1")
 
+    def confirmation_url(self):
+        call_command("send_access_mail")
+        match = re.search(r"https://autofind.tech(/acces/confirmer\?token=\S+)", mail.outbox[-1].body)
+        self.assertIsNotNone(match, "Le courriel doit contenir le lien de confirmation")
+        return match.group(1)
+
+    def confirmed(self, **fields):
+        self.apply(**fields)
+        link = self.confirmation_url()
+        self.assertContains(self.client.post(link, {"password": self.password}), "Adresse e-mail confirmée")
+        return link
+
     def sign_in(self, name="Pilote", password=None):
         return self.client.post("/acces/connexion", dict(username=name, password=password or self.password))
 
@@ -50,7 +63,7 @@ class AccessTests(TestCase):
         self.assertEqual(self.apply(username="Bot", website="filled").url, receipt)
         self.assertEqual(Application.objects.count(), 1)
         self.assertEqual(User.objects.get(username="Lou").email, "lou@example.test")
-        self.assertEqual(Notice.objects.count(), 4)
+        self.assertEqual(Notice.objects.count(), 3)
 
     def test_collision_notice_only_goes_to_holder(self):
         User.objects.create_user("Titulaire", email="titulaire@example.test", password=os.urandom(20).hex())
@@ -59,6 +72,9 @@ class AccessTests(TestCase):
             self.assertContains(self.sign_in(fields.get("username", "Lou")), "Identifiant ou mot de passe incorrect")
         self.assertFalse(Application.objects.exists())
         call_command("send_access_mail")
+        self.assertIn("votre adresse e-mail", mail.outbox[0].body)
+        self.assertIn("votre identifiant", mail.outbox[1].body)
+        self.assertTrue(all("/acces/confirmer" not in msg.body for msg in mail.outbox))
         self.assertEqual([msg.to for msg in mail.outbox], [["titulaire@example.test"]] * 3)
 
     def test_login_work_is_identical_for_absent_inactive_and_active_accounts(self):
@@ -81,19 +97,19 @@ class AccessTests(TestCase):
         self.assertFalse(Bucket.objects.exists())
 
     def test_approval_confirmation(self):
-        self.apply()
+        self.confirmed()
         self.sign_in()
         self.assertContains(self.action("approve"), "Confirmer")
         self.assertEqual(Application.objects.get().state, "pending")
 
     def test_validation(self):
         for data in [dict(password="short"), dict(password="1" * 15), dict(username="a b"), dict(username="Аlice"),
-                     dict(reason="x" * 401), dict(informed=""), dict(email="broken")]:
+                     dict(email="ſ@example.org"), dict(reason="x" * 401), dict(informed=""), dict(email="broken")]:
             self.assertContains(self.apply(**data), "errorlist")
         self.assertFalse(Application.objects.exists())
 
     def test_auth_state_and_rights(self):
-        self.apply()
+        self.confirmed()
         self.assertContains(self.sign_in("Lou", "wrong"), "Identifiant ou mot de passe incorrect")
         self.assertContains(self.sign_in("Lou"), "Identifiant ou mot de passe incorrect")
         self.assertEqual(self.action("approve").status_code, 403)
@@ -109,7 +125,7 @@ class AccessTests(TestCase):
         self.assertContains(self.sign_in("Lou", "wrong"), "Identifiant ou mot de passe incorrect")
 
     def test_csrf_and_recent_login(self):
-        self.apply()
+        self.confirmed()
         strict = Client(enforce_csrf_checks=True)
         self.assertEqual(strict.post("/acces/demande", self.form).status_code, 403)
         strict.force_login(self.staff)
@@ -119,7 +135,7 @@ class AccessTests(TestCase):
         self.assertEqual(Application.objects.get().state, "pending")
 
     def test_two_sessions_and_account_erasure(self):
-        self.apply()
+        self.confirmed()
         self.sign_in()
         self.action("approve", confirm="yes")
         members = [Client(), Client()]
@@ -139,7 +155,7 @@ class AccessTests(TestCase):
         self.assertFalse(Notice.objects.exists())
 
     def test_privacy_and_retention(self):
-        self.apply()
+        self.confirmed()
         self.sign_in()
         self.action("refuse", confirm="yes")
         call_command("purge_access")
@@ -152,14 +168,14 @@ class AccessTests(TestCase):
         self.assertTrue(User.objects.filter(pk=self.staff.pk).exists())
 
     def test_mail_failure_and_resend(self):
-        self.apply()
+        self.confirmed()
         call_command("send_access_mail")
         self.assertEqual(mail.outbox[1].to, ["admin@example.test"])
         self.sign_in()
         self.action("approve", confirm="yes")
         with patch("access_requests.management.commands.send_access_mail.send_mail", side_effect=TimeoutError):
             call_command("send_access_mail")
-        self.assertContains(self.client.get("/admin/acces?etat=tous"), "E‑mail non envoyé")
+        self.assertContains(self.client.get("/admin/acces?etat=tous"), "E-mail non envoyé")
         self.assertTrue(User.objects.get(username="Lou").is_active)
         self.action("resend")
         call_command("send_access_mail")
@@ -170,7 +186,7 @@ class AccessTests(TestCase):
 
     @override_settings(ACCESS_NOTIFY_ADMIN=False)
     def test_mail_optional_and_refusal(self):
-        self.apply()
+        self.confirmed()
         self.assertFalse(Notice.objects.filter(kind="pending").exists())
         self.sign_in()
         self.action("refuse", confirm="yes", reason="interne")
@@ -190,10 +206,120 @@ class AccessTests(TestCase):
 
     @override_settings(ACCESS_PENDING_LIMIT=2, ACCESS_ADMIN_HOURLY_LIMIT=1)
     def test_global_limits(self):
-        for i in range(3):
-            self.assertEqual(self.apply(username=f"lou{i}", email=f"lou{i}@example.test").status_code, 302)
+        for i in range(2):
+            self.confirmed(username=f"lou{i}", email=f"lou{i}@example.test")
+        self.apply(username="extra", email="extra@example.test")
         self.assertEqual(Application.objects.count(), 2)
         self.assertEqual(Notice.objects.filter(kind="pending").count(), 1)
+        self.assertEqual(Notice.objects.filter(kind="capacity").count(), 1)
+        Application.objects.first().user.delete()
+        self.confirmed(username="again", email="again@example.test")
+        call_command("send_access_mail")
+        self.assertEqual(sum(m.to == ["admin@example.test"] and "plafond" in m.body for m in mail.outbox), 1)
+
+    def test_confirmation_requires_both_mailbox_and_password(self):
+        self.apply()
+        self.sign_in()
+        self.assertEqual(self.action("approve", confirm="yes").status_code, 409)
+        self.assertFalse(Notice.objects.filter(kind="pending").exists())
+        link = self.confirmation_url()
+        self.assertContains(self.client.get(link), "Confirmer votre adresse")
+        self.assertContains(self.client.post(link, {"password": "erreur"}), "Mot de passe incorrect")
+        self.assertEqual(Application.objects.get().state, "unverified")
+        self.assertContains(self.client.post(link, {"password": self.password}), "Adresse e-mail confirmée")
+        self.assertEqual(Notice.objects.filter(kind="pending").count(), 1)
+
+    def test_consumed_link(self):
+        link = self.confirmed()
+        self.assertEqual(self.client.post(link, {"password": self.password}).status_code, 410)
+        self.assertEqual(Notice.objects.filter(kind="pending").count(), 1)
+
+    def test_expired_signature_and_tampering(self):
+        from time import time
+        self.apply()
+        link = self.confirmation_url()
+        self.assertEqual(self.client.get(link + "x").status_code, 410)
+        with patch("django.core.signing.time.time", return_value=time() + 86401):
+            self.assertEqual(self.client.get(link).status_code, 410)
+        self.assertEqual(Application.objects.get().state, "unverified")
+
+    def test_expiry_release_and_purge(self):
+        self.apply()
+        first_id = Application.objects.get().user_id
+        link = self.confirmation_url()
+        Application.objects.update(created=now() - timedelta(hours=24))
+        self.assertEqual(self.client.post(link, {"password": self.password}).status_code, 410)
+        self.apply()
+        self.assertNotEqual(Application.objects.get().user_id, first_id)
+        self.assertEqual(self.client.get(link).status_code, 410)
+        Application.objects.update(created=now() - timedelta(hours=24))
+        call_command("purge_access")
+        self.assertFalse(Application.objects.exists())
+
+    def test_legacy_lossy_idna_never_redirects_mail(self):
+        holder = User.objects.create_user("Lou", email="lou@faß.example")
+        Notice.objects.create(user=holder, kind="dup_name")
+        call_command("send_access_mail")
+        self.assertEqual(Notice.objects.get().status, "failed")
+        self.assertFalse(mail.outbox)
+
+    def test_strip_controls_before_username_validation(self):
+        self.apply(username="L\u2069o\u202du", reason="Mon\u202a motif\u202e\x01")
+        self.assertEqual(User.objects.get(username="Lou").application.reason, "Mon motif")
+
+    def test_idna_legacy_display(self):
+        holder = User.objects.create_user("Lou", email="jean@gооgle.com", is_active=False)
+        Application.objects.create(user=holder, reason="Domaine international", state="pending")
+        self.sign_in()
+        for response in (self.client.get("/admin/acces"), self.action("approve")):
+            self.assertContains(response, "jean@" + "gооgle.com".encode("idna").decode())
+            self.assertContains(response, "Domaine internationalisé")
+            self.assertContains(response, "Domaine international")
+            self.assertNotContains(response, "gооgle.com")
+
+    def test_idna_and_controls(self):
+        self.confirmed(username="L\u202eou", email="jean@gооgle.com", reason="Mon\u2066 motif\x07")
+        self.sign_in()
+        for response in (self.client.get("/admin/acces"), self.action("approve")):
+            self.assertContains(response, "jean@" + "gооgle.com".encode("idna").decode())
+            self.assertContains(response, "Domaine internationalisé")
+            self.assertContains(response, "Mon motif")
+            self.assertNotContains(response, "gооgle.com")
+
+    def test_subnet_quota(self):
+        def trap(ip):
+            return self.client.post("/acces/demande", {"website": "trap"}, HTTP_X_REAL_IP=ip).status_code
+        for i in range(12):
+            self.assertEqual(trap(f"2001:db8:0:1::{i+1}"), 302)
+            self.assertEqual(trap("192.0.2.1"), 302)
+        self.assertEqual(trap("2001:db8:0:1:abcd::2"), 429)
+        self.assertEqual(trap("2001:db8:0:2::1"), 302)
+        self.assertEqual(trap("192.0.2.1"), 429)
+        self.assertEqual(trap("192.0.2.2"), 302)
+
+    @override_settings(ACCESS_MAIL_HOURLY_LIMIT=1)
+    def test_delivery_cap_and_deferral(self):
+        self.apply()
+        self.apply(username="Dubois", email="dubois@example.test")
+        link = self.confirmation_url()
+        self.client.post(link, {"password": self.password})
+        call_command("send_access_mail")
+        self.assertEqual([m.to for m in mail.outbox], [["lou@example.test"], ["admin@example.test"]])
+        Bucket.objects.update(expires=now())
+        call_command("send_access_mail")
+        self.assertEqual(mail.outbox[-1].to, ["dubois@example.test"])
+
+    def test_access_page_csp(self):
+        self.assertContains(self.client.get("/acces/demande"), "Content-Security-Policy")
+
+    def test_neutral_login_hint(self):
+        self.assertContains(self.client.get("/acces/connexion"), "Si votre demande est en attente d’approbation")
+
+    @override_settings(ACCESS_RELAY="Relais de recette", ACCESS_TRANSFERS="Transfert de recette")
+    def test_disclosures(self):
+        response = self.client.get("/acces/demande")
+        for value in ("Relais de recette", "Transfert de recette", "adresse IP", "24 heures", "Adresse e-mail"):
+            self.assertContains(response, value)
 
     @override_settings(ACCESS_RETENTION_DAYS=7)
     def test_expired_pending_and_revoked(self):
@@ -212,7 +338,7 @@ class AccessTests(TestCase):
             self.assertIn("BEFORE DELETE ON auth_user", cursor.fetchone()[0])
 
     def test_terminal_rollback_delete(self):
-        self.apply()
+        self.confirmed()
         self.sign_in()
         self.action("approve", confirm="yes")
         with connection.cursor() as cursor:
@@ -251,7 +377,11 @@ class AccessRaces(TransactionTestCase):
         form = dict(username="Lou", email="lou@example.test", password=password, informed="on")
         self.assertEqual(race([Client(), Client()], "/acces/demande", [form, form]), [302, 302])
         self.assertEqual(Application.objects.count(), 1)
-        self.assertEqual(Notice.objects.count(), 3)
+        self.assertEqual(Notice.objects.count(), 2)
+        with override_settings(ACCESS_ADMIN_EMAIL="admin@example.test"):
+            call_command("send_access_mail")
+        link = re.search(r"https://autofind.tech(/acces/confirmer\?token=\S+)", mail.outbox[0].body).group(1)
+        self.assertEqual(race([Client(), Client()], link, [{"password": password}] * 2), [200, 410])
         User.objects.create_user("Pilote", password=password, is_staff=True)
         admins = [Client(), Client()]
         for admin in admins:
@@ -260,7 +390,7 @@ class AccessRaces(TransactionTestCase):
         changes = [dict(account=target, action=action, confirm="yes") for action in ["approve", "refuse"]]
         self.assertEqual(race(admins, "/admin/acces", changes), [302, 409])
         self.assertEqual(Decision.objects.count(), 1)
-        self.assertEqual(Notice.objects.count(), 4)
+        self.assertEqual(Notice.objects.count(), 3)
         app = Application.objects.get()
         self.assertEqual(app.user.is_active, app.state == "approved")
 

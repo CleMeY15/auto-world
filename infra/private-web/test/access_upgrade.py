@@ -26,12 +26,12 @@ with tempfile.TemporaryDirectory() as directory:
         "apps=MigrationExecutor(connection).loader.project_state([('access_requests','0002_legacy_delete')]).apps; "
         "user=apps.get_model('auth','User').objects.get(username='legacy'); "
         "app=apps.get_model('access_requests','Application').objects.create(user=user); "
-        "apps.get_model('access_requests','Notice').objects.create(application=app, kind='approved')")
+        "apps.get_model('access_requests','Notice').objects.create(application=app, kind='pending')")
     run("-m", "django", "migrate", "--noinput", "--verbosity", "0")
     run("-m", "django", "migrate", "--check")
     run("-m", "django", "makemigrations", "--check", "--dry-run")
     run("-m", "django", "shell", "-c",
-        "from access_requests.models import Notice; assert Notice.objects.get().user.username == 'legacy'")
+        "from access_requests.models import Notice; n=Notice.objects.get(); assert n.user.username == 'legacy' and n.kind == 'verify'; assert n.user.application.state == 'unverified'")
     try:
         run("accounts.py", "staff", "legacy", stdin=subprocess.DEVNULL, capture_output=True)
     except subprocess.CalledProcessError as error:

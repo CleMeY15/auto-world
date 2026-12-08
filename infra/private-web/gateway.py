@@ -142,6 +142,6 @@ urlpatterns = [
     path("acces/clear.js", clear_storage),
 ]
 if "access_requests" in settings.INSTALLED_APPS:
-    from access_requests.views import administer, apply
-    urlpatterns += [path("acces/demande", apply), path("admin/acces", administer)]
+    from access_requests.views import administer, apply, verify
+    urlpatterns += [path("acces/demande", apply), path("acces/confirmer", verify), path("admin/acces", administer)]
 urlpatterns.append(re_path(r"^.*$", enter))

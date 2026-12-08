@@ -48,7 +48,10 @@ ACCESS_CONTACT = os.environ.get("AW_ACCESS_CONTACT", "")
 ACCESS_RETENTION_DAYS = int(os.environ.get("AW_ACCESS_RETENTION_DAYS", "30"))
 ACCESS_PENDING_LIMIT = int(os.environ.get("AW_ACCESS_PENDING_LIMIT", "200"))
 ACCESS_ADMIN_HOURLY_LIMIT = int(os.environ.get("AW_ACCESS_ADMIN_HOURLY_LIMIT", "20"))
-if min(ACCESS_RETENTION_DAYS, ACCESS_PENDING_LIMIT, ACCESS_ADMIN_HOURLY_LIMIT) < 1:
+ACCESS_MAIL_HOURLY_LIMIT = int(os.environ.get("AW_ACCESS_MAIL_HOURLY_LIMIT", "40"))
+ACCESS_RELAY = os.environ.get("AW_ACCESS_RELAY", "Relais à préciser par le responsable")
+ACCESS_TRANSFERS = os.environ.get("AW_ACCESS_TRANSFERS", "Informations sur les transferts hors UE disponibles auprès du responsable.")
+if min(ACCESS_MAIL_HOURLY_LIMIT, ACCESS_RETENTION_DAYS, ACCESS_PENDING_LIMIT, ACCESS_ADMIN_HOURLY_LIMIT) < 1:
     raise ImproperlyConfigured("Les limites d’accès doivent être positives.")
 ACCESS_CONTROLLER = os.environ.get("AW_ACCESS_CONTROLLER", "")
 ACCESS_LEGAL_BASIS = os.environ.get("AW_ACCESS_LEGAL_BASIS", "")

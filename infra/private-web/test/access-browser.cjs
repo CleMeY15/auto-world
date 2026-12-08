@@ -22,15 +22,30 @@ async function main() {
     await page.getByLabel("Mot de passe").fill(password);
     await button(page, "Se connecter").click();
   };
-  const request = async (name) => {
+  const address = name => name + "@" + require("node:url").domainToASCII("privé.example.test");
+  const request = async (name, { capture = false, expire = false } = {}) => {
     await member.goto("/acces/demande");
     await member.getByLabel("Identifiant").fill(name);
-    await member.getByLabel("Adresse e‑mail").fill(name + "@example.test");
+    await member.getByLabel("Adresse e-mail").fill(address(name));
     await member.getByLabel("Mot de passe").fill(password);
     await member.getByLabel("Motif (facultatif)").fill("Je souhaite comparer les annonces.");
     await member.getByRole("checkbox").check();
     await button(member, "Envoyer la demande").click();
     await expect(member.getByRole("heading")).toHaveText("Demande reçue");
+    if (capture) await inspect(member, "reception");
+    const link = mail("link", address(name)).toString().trim();
+    if (expire) mail("expire", name);
+    await member.goto(link);
+    if (expire) {
+      await expect(member.getByRole("heading")).toHaveText("Lien expiré ou déjà utilisé");
+      await inspect(member, "lien-expire");
+      return;
+    }
+    if (capture) await inspect(member, "adresse-a-confirmer");
+    await member.getByLabel("Mot de passe").fill(password);
+    await button(member, "Confirmer mon adresse").click();
+    await expect(member.getByRole("heading")).toHaveText("Adresse e-mail confirmée");
+    if (capture) await inspect(member, "adresse-confirmee");
     mail("admin@example.test", "/admin/acces");
   };
   const inspect = async (page, name) => {
@@ -65,8 +80,7 @@ async function main() {
     await member.locator("form").evaluate(form => { form.noValidate = true; form.requestSubmit(); });
     await expect(member.getByRole("alert")).toBeFocused();
     await inspect(member, "erreurs");
-    await request(name);
-    await inspect(member, "reception");
+    await request(name, { capture: true });
     await member.goto("/acces/connexion");
     await login(member, name);
     await expect(member.getByRole("alert")).toContainText("Identifiant ou mot de passe incorrect");
@@ -75,6 +89,7 @@ async function main() {
     await login(staff, "invite");
     await inspect(staff, "administration");
     await button(staff, "Approuver").click();
+    await expect(staff.getByText(/Domaine internationalisé/)).toContainText(address(name));
     await inspect(staff, "confirmation");
     const stale = await admin.newPage();
     await stale.goto("/admin/acces");
@@ -83,16 +98,17 @@ async function main() {
     await expect(stale.getByRole("heading")).toHaveText("Demande déjà traitée");
     await inspect(stale, "conflit");
     await stale.close();
-    mail("fail");
     await staff.reload();
     await staff.getByText("Historique des décisions").click();
     await expect(staff.getByText(/· Approuvé/)).toBeVisible();
     await inspect(staff, "historique");
-    await expect(staff.getByText(/E‑mail non envoyé/)).toBeVisible();
+    mail("fail");
+    await staff.reload();
+    await expect(staff.getByText(/E-mail non envoyé/)).toBeVisible();
     await inspect(staff, "courrier-echoue");
-    await button(staff, "Renvoyer les e‑mails non envoyés").click();
+    await button(staff, "Renvoyer les e-mails non envoyés").click();
     await inspect(staff, "renvoi");
-    mail(name + "@example.test", "https://autofind.tech/acces/connexion");
+    mail(address(name), "https://autofind.tech/acces/connexion");
     await member.goto("/acces/connexion");
     await login(member, name);
     await expect(member).toHaveURL(base + "/demo");
@@ -107,10 +123,11 @@ async function main() {
     await button(staff, "Refuser").click();
     await staff.getByLabel("Motif du refus (facultatif, interne)").fill("Période de test");
     await button(staff, "Confirmer").click();
-    mail(refused + "@example.test", "refusée");
+    mail(address(refused), "refusée");
     await member.goto("/acces/connexion");
     await login(member, refused);
     await expect(member.getByRole("alert")).toContainText("Identifiant ou mot de passe incorrect");
+    await request("expire-" + engine, { expire: true });
     mail("age");
     await staff.getByRole("button", {name: "Supprimer le compte"}).first().click();
     await expect(staff.getByRole("heading")).toHaveText("Confirmer votre identité");

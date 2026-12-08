@@ -41,5 +41,5 @@ input { width: 100%; min-height: 48px; padding: .6rem .85rem; font: inherit; col
 <label for="username">Identifiant</label><input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="150" value="{{ form.username.value|default:'' }}">
 <label for="password">Mot de passe</label><input id="password" name="password" type="password" autocomplete="current-password" required>
 <button class="cta">Se connecter <span class="arrow" aria-hidden="true">↗</span></button></form><script src="/acces/fragment.js" defer></script>
-{% if access_open %}<a class="back" href="/acces/demande">Demander un accès</a>{% endif %}
+{% if access_open %}<p>Si votre demande est en attente d’approbation, vous recevrez un e-mail.</p><a class="back" href="/acces/demande">Demander un accès</a>{% endif %}
 {% endif %}</div></div></main></body></html>

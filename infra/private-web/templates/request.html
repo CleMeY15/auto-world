@@ -1,14 +1,24 @@
 {% extends "access_base.html" %}
-{% block title %}Demander un accès{% endblock %}
+{% block title %}{% if invalid_link %}Lien expiré ou déjà utilisé{% elif verify %}Confirmer votre adresse e-mail{% elif verified %}Adresse e-mail confirmée{% elif full %}File de demandes complète{% elif received %}Demande reçue{% elif limited %}Réessayez plus tard{% else %}Demander un accès{% endif %}{% endblock %}
 {% block content %}
-{% if received %}
+{% if invalid_link %}
+<h1>Lien expiré ou déjà utilisé</h1><p>Si vous avez déjà confirmé votre adresse, le propriétaire examinera votre demande. Sinon, vous pouvez <a href="/acces/demande">faire une nouvelle demande</a>.</p>
+{% elif verify %}
+<h1>Confirmer votre adresse e-mail</h1><p>Saisissez le mot de passe choisi lors de votre demande pour la transmettre au propriétaire.</p>
+{% if wrong_password %}<p role="alert">Mot de passe incorrect.</p>{% endif %}
+<form method="post">{% csrf_token %}<div class="field"><label for="password">Mot de passe</label><input id="password" name="password" type="password" maxlength="256" autocomplete="current-password" required></div><button class="cta">Confirmer mon adresse</button></form>
+{% elif verified %}
+<h1>Adresse e-mail confirmée</h1><p>Le propriétaire examinera votre demande. Vous recevrez sa décision par e-mail.</p>
+{% elif full %}
+<h1>File de demandes complète</h1><p>Réessayez avec ce lien plus tard. Il reste valable pendant 24 heures après votre demande.</p>
+{% elif received %}
 <h1>Demande reçue</h1>
-<p>Si votre demande peut être prise en compte, vous recevrez un e‑mail.</p>
+<p>Si votre demande peut être prise en compte, vous recevrez un e-mail. Pour une nouvelle demande, confirmez votre adresse avec le lien valable 24 heures.</p>
 {% elif limited %}
 <h1>Réessayez plus tard</h1><p>Le nombre de demandes depuis cette connexion est limité. Réessayez dans une heure.</p>
 {% else %}
 <h1>Demander un accès</h1>
-<p>Le propriétaire examine votre demande avant de vous ouvrir le catalogue.</p>
+<p>Confirmez votre adresse e-mail pour transmettre votre demande au propriétaire. Il vous informera de sa décision par e-mail.</p>
 {% if form.errors %}<div class="status" role="alert" tabindex="-1" autofocus><h2>Vérifiez les champs suivants</h2><ul>{% for field in form %}{% if field.errors %}<li><a href="#{{ field.id_for_label }}">{{ field.label }}</a></li>{% endif %}{% endfor %}</ul></div>{% endif %}
 <form method="post">{% csrf_token %}
 <div hidden><label>Site web<input name="website" tabindex="-1" autocomplete="off"></label></div>
@@ -17,7 +27,7 @@
 {% if field.help_text %}<div class="helptext" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}{{ field.errors }}</div>
 {% endif %}{% endfor %}
 <div class="meta"><p>{{ controller }} examine les demandes et gère les accès sur le fondement suivant : {{ legal_basis }}. L’identifiant, l’adresse et le mot de passe sont nécessaires au traitement. Seul le motif est facultatif.</p>
-<p>Les administrateurs habilités examinent les demandes. Le relais de messagerie traite les notifications. En base active, une demande sans décision est effacée après {{ retention_days }} jours. Le compte reste conservé tant que l’accès est actif. Après un refus ou une révocation, il est effacé au bout de {{ retention_days }} jours.</p>
+<p>Les administrateurs habilités examinent les demandes. Relais de messagerie : {{ relay }}. {{ transfers }} L’adresse IP sert aux limites anti-abus (IPv6 regroupée par /64, compteurs applicatifs hachés pendant une heure). Le journal d’accès du frontal conserve le statut et la durée de la requête. Une adresse non confirmée expire après 24 heures, puis la purge horaire efface la demande. En base active, une demande confirmée sans décision est effacée après {{ retention_days }} jours. Le compte reste conservé tant que l’accès est actif. Après un refus ou une révocation, il est effacé au bout de {{ retention_days }} jours.</p>
 <p>Pour exercer vos droits d’accès, de rectification, d’effacement, de limitation ou, selon la base légale, d’opposition ou de portabilité, écrivez à {{ contact }}. Vous pouvez adresser une réclamation à la CNIL.</p></div>
 <label class="choice">{{ form.informed }}<span>{{ form.informed.label }}</span></label>{{ form.informed.errors }}
 <button class="cta">Envoyer la demande</button></form>

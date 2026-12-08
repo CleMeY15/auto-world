@@ -120,7 +120,7 @@ class Edge(unittest.TestCase):
                        {**self.env, "AUTOFIND_PRIVATE_RECETTE": str(int(enabled))}, self.tmp / "auth.sock")
 
     @contextlib.contextmanager
-    def edge(self, enabled):
+    def edge(self, enabled, simulate_peers=False):
         # Preserve the production host, Origin and SNI. Only listeners, sockets, logs and TLS files move.
         env = {**self.env, "AUTOFIND_PRIVATE_RECETTE": str(int(enabled))}
         subprocess.run([HERE / "render-edge", "loopback"], check=True, env=env)
@@ -135,6 +135,9 @@ class Edge(unittest.TestCase):
                for service, name in [("auth", "auth"), ("product", "web"), ("recette", "web")]},
         }.items():
             config = config.replace(before, after)
+        if simulate_peers:
+            # Only this isolated listener trusts the test client's address fixture.
+            config = config.replace("http {", "http {\nset_real_ip_from 127.0.0.1; real_ip_header X-Test-Peer;")
         filename.write_text(config)
         nginx = os.environ.get("PRIVATE_WEB_NGINX") or shutil.which("nginx")
         if not nginx:
@@ -169,7 +172,20 @@ class Edge(unittest.TestCase):
 
     def test_reviewed_member_template_digest(self):
         self.assertEqual(hashlib.sha256((HERE / "nginx.conf").read_bytes()).hexdigest(),
-                         "77a91a7a7d9698dee07c4e2db2a5c019f35488a5b6d9cabd738def50aa3f001e")
+                         "23e949be2b91365f6727f37c36cd08bb72e0d8e3b1f9a000f4589e8b7e8a930b")
+
+    def test_request_limits_for_ipv4_and_ipv6_prefixes(self):
+        def post(peer, expected):
+            self.request("/acces/demande", expected, method="POST",
+                         headers=["Origin: " + ORIGIN, "X-Test-Peer: " + peer], session=False)
+        with self.start_auth(False), self.edge(False, simulate_peers=True):
+            for i in range(7):
+                post(f"2001:db8:a00:12::{i+1}", 403)
+                post("192.0.2.1", 403)
+            post("2001:db8:a00:12:cafe::1", 429)
+            post("2001:db8:a00:13::1", 403)
+            post("192.0.2.1", 429)
+            post("192.0.2.2", 403)
 
     def test_authenticated_recette_and_both_flag_mismatches(self):
         with self.start_auth(True):
