@@ -404,6 +404,11 @@ try {
       await summary.focus();
       await summary.press("Enter");
       await expect(shown).toHaveCount(41);
+      const frenchNames = new Intl.DisplayNames("fr", { type: "region" });
+      const expectedCountries = countryCodes.slice(1, 32).sort((a, b) =>
+        frenchNames.of(a).localeCompare(frenchNames.of(b), "fr"));
+      assert.deepEqual(await group.locator("details input").evaluateAll(inputs => inputs.map(input => input.value)),
+        expectedCountries);
       await group.locator('input[value="AE"]').check();
       await summary.press("Enter");
       await nativePage.getByRole("button", { name: "Appliquer les filtres" }).click();

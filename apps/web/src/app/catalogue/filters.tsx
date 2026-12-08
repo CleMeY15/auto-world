@@ -57,12 +57,15 @@ function CheckFilter({ name, label, selected }: {
   </label>;
 }
 
+const countryCollator = new Intl.Collator("fr");
+
 function CountryFilters({ countries, selected = [] }: {
   countries: readonly CountryCount[]; selected?: readonly string[];
 }) {
   const ranked = [...countries].sort((a, b) => b.total - a.total || a.country.localeCompare(b.country));
   const visible = ranked.slice(0, 8);
-  const more = ranked.slice(8).filter(entry => !selected.includes(entry.country));
+  const more = ranked.slice(8).filter(entry => !selected.includes(entry.country))
+    .sort((a, b) => countryCollator.compare(countryName(a.country), countryName(b.country)));
   for (const country of selected) {
     if (!visible.some(entry => entry.country === country)) {
       visible.push(ranked.find(entry => entry.country === country) ?? { country, total: 0 });
