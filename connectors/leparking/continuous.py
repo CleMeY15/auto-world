@@ -1027,7 +1027,7 @@ def main():
 
     with closing(connect()) as db:
         with db, db.cursor() as cur:
-            cur.execute("SELECT pg_advisory_xact_lock(211,2)")
+            cur.execute("SELECT pg_advisory_xact_lock(211,3)")
             cur.execute("SELECT pg_try_advisory_lock(211,0)")
             if not cur.fetchone()[0]:
                 raise Halt("collector_busy")

@@ -177,9 +177,10 @@ def withdraw_expired(db, *, idle_only=False):
     while True:
         with db, db.cursor() as cur:
             if idle_only:
-                # The startup gate keeps a timer batch from winning the writer
-                # lock just as the continuous service starts.
-                cur.execute("SELECT pg_try_advisory_xact_lock(211,2)")
+                # The startup gate (211,3) keeps a timer batch from winning the
+                # writer lock just as the continuous service starts. It must not
+                # share (211,2), the session lock of refresh_catalog.py.
+                cur.execute("SELECT pg_try_advisory_xact_lock(211,3)")
                 if not cur.fetchone()[0]:
                     return total
                 cur.execute("SELECT pg_try_advisory_xact_lock(211,0)")

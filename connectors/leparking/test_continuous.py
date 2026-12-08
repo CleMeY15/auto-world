@@ -534,7 +534,11 @@ class WorldSweep(unittest.TestCase):
                 )
                 self.assertIsNone(cur.fetchone()[0])
                 cur.execute("SELECT pg_advisory_unlock(211,0)")
+                # A projection refresh holds (211,2) for minutes; it must not
+                # suppress offline expiry nor the collector's startup gate.
+                cur.execute("SELECT pg_advisory_lock(211,2)")
                 check_cycle.expire_when_idle("fixture_writer")
+                cur.execute("SELECT pg_advisory_unlock(211,2)")
                 cur.execute(
                     "SELECT withdrawn_at FROM listing WHERE source_listing_id='EXPIRE01'"
                 )
@@ -735,7 +739,7 @@ class WorldSweep(unittest.TestCase):
             args = SimpleNamespace(
                 active_limit=None,
                 rps=2.5,
-                head_rps=2.0,
+                head_rps=0.2,
                 streams=2,
                 db_gib=10,
                 reserve_gib=1,
