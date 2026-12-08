@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { ProductWordmark } from "../product-wordmark";
+import { ImportCalculator, OfficialStepsLink } from "./import-calculator";
+import { SkipToMain } from "../carte-grise/skip-to-main";
 import { ImportChecklist } from "./checklist";
 import "../guide.css";
 import "./importation.css";
@@ -31,7 +33,7 @@ const resources = [
 export default function ImportDossierPage() {
   return (
     <>
-      <a className="site-skip" href="#main">Aller au contenu</a>
+      <SkipToMain />
       <header className="site-header site-container guide-header">
         <ProductWordmark />
         <a className="site-nav" href="/demo">Recherche</a>
@@ -41,8 +43,9 @@ export default function ImportDossierPage() {
           <p className="import-route">Allemagne <span aria-hidden="true">→</span><span className="import-sr"> vers </span> France</p>
           <h1>Préparer mon dossier <span>d’importation</span></h1>
           <p>Vous êtes un particulier et vous achetez une voiture d’occasion déjà immatriculée en Allemagne. Retrouvez les pièces à demander au vendeur et les démarches pour l’immatriculer en France métropolitaine.</p>
-          <a className="site-nav" href="#demarches">Accéder aux démarches officielles</a>
+          <OfficialStepsLink />
         </header>
+        <ImportCalculator />
         <div className="import-layout">
           <ImportChecklist />
           <aside className="import-resources" aria-labelledby="demarches">
