@@ -3,6 +3,7 @@
   "compilerOptions": {
     "declaration": false,
     "rewriteRelativeImportExtensions": true,
+    "resolveJsonModule": true,
     "sourceMap": false,
     "rootDir": ".",
     "outDir": ".test-dist",
