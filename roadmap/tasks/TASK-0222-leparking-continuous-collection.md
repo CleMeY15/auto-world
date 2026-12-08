@@ -5,7 +5,7 @@
 P1, voie complète, en validation pour revue sur t3/leparking-continuous-collection, base intégrée 460dac0c (#396).
 Le propriétaire a communiqué le 7 décembre l'autorisation ADS4ALL de parcourir tous les pays.
 Cible acheteur : des annonces revues tous les quatre jours, avec prix actualisés et retraits conservés en historique.
-Le pilote assure l'intégration et l'accord de mise en service. Développement OpenAI GPT-6.2 Astra, Codex direct VPS, effort très élevé. Revue indépendante à attribuer par le pilote selon [la charte](../../TEAM.md). Aucun autre modèle exécuté dans ce lot.
+Le pilote assure l'intégration et l'accord de mise en service. Développement initial OpenAI GPT-6.2 Astra, Codex direct VPS, effort très élevé. Revue 1 Gemini 4 Neon via Antigravity sur `b16b3210`. Corrections de la revue 1 développées par Claude Opus 5.5 via Claude Code, effort élevé, en repli d'Astra pendant la limite d'usage Codex (jusqu'au 10 décembre 07:31), selon [la charte](../../TEAM.md). Revue 2 à attribuer par le pilote hors de la famille Claude.
 
 ## Dépendances et plan
 
@@ -19,7 +19,8 @@ Les contrats TASK-0211 à 0216 sont présents dans la base Git : archive, fiches
 
 | Critère | Vérification |
 | --- | --- |
-| Plafond actif réglable (2 M par défaut), France puis Europe, cycle de 96 h sur ce périmètre | Plan, priorités, curseurs, ETA et alerte de retard |
+| Plafond actif réglable (2 M par défaut), France puis Europe, passage complet tous les 96 h sur ce périmètre, 2,0 requêtes/s par défaut et 2,5 au plus | Plan, priorités, curseurs, échéance entre passages sur horloge simulée, ETA et alerte de retard |
+| Nouvelles annonces trouvées en tête de feuille admises dans les places libres, hors feuille frontière | Relecture de tête sur PostgreSQL et HTTP locaux |
 | Réponse identique ou modifiée, absence pendant huit jours écoulés | État SQL après reprise et après segment incomplet |
 | Refus de la source | Plafond global, ralentissement et arrêt journalisé |
 | Croissance bornée de l'archive et estimation de la base | Purge et scénarios dans l'étude de capacité |

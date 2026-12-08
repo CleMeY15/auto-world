@@ -2,7 +2,7 @@
 
 ## Décision pour le pilote
 
-Le propriétaire fixe le premier palier à **2 000 000 annonces actives**, France puis Europe par ordre de priorité. L'accord couvre tous les pays. La mise en service vise un tour du périmètre retenu en 96 h. À 22,8 cartes ordinaires par page, cela représente environ 87 720 pages utiles, 914 pages/h ou 0,254 page/s. Le limiteur partagé démarre à 0,4 requête/s et monte jusqu'à 2,8 avec huit flux. Les sondes, les têtes, les refus et les reprises consomment une partie de ce débit. Mesurer la durée du cycle et la progression distincte sur le palier avant de l'augmenter.
+Le propriétaire fixe le premier palier à **2 000 000 annonces actives**, France puis Europe par ordre de priorité. L'accord couvre tous les pays. Le 7 décembre, il fixe aussi une base entière à jour tous les quatre jours et un débit d'environ 2 à 2,5 requêtes/s au maximum. À 22,8 cartes ordinaires par page, un passage représente environ 87 720 pages utiles. Le limiteur partagé démarre à 0,4 requête/s et monte jusqu'à 2,0 par défaut avec huit flux. Le service refuse un plafond supérieur à 2,5. Un passage dure au moins 12,2 h à 2,0 requêtes/s (9,7 h à 2,5), en pratique 12 à 15 h avec la rampe, la latence et les sondes. Le passage suivant commence au plus tôt 96 h après le début du précédent. Dans l'intervalle, seules les relectures de tête quotidiennes continuent, sur un flux, à 0,2 requête/s au plus par défaut. Mesurer la durée du passage, le nombre de feuilles et la progression distincte avant toute hausse.
 
 ## Disque sur 90 jours
 
@@ -18,7 +18,39 @@ La [mesure TASK-0204 du 7 décembre](https://github.com/CleMeY15/auto-world/blob
 | 20 % | 8,00 Gio | 63,97 Gio |
 | Écriture à chaque visite | 33,95 Gio | 271,59 Gio |
 
-Au premier palier, les hypothèses antérieures de 0,12 Go pour les listings, 1 Go pour la projection et 1,7 Go de corps gzip par passage à 0,8 M donnent environ 0,30 Go, 2,50 Go et 4,25 Go par passage. À cadence uniforme, la rétention de trois jours garde environ 3,19 Go de corps ; si un tour entier est collecté dans la journée, prévoir au moins 4,25 Go pour ce seul tour. Des tours plus rapides et les relectures de tête augmentent le volume. Compter aussi environ 2 M de reçus SQL par trimestre (0,69–1,28 Go à 350–650 octets supposés) et 6 M de clés mensuelles sur trois mois pleins (0,39–0,60 Go à 65–100 octets). Ajouter l'index de rejeu 009, les états, les reçus sur disque, les inodes, le WAL, le bloat, les temporaires de refresh et la sauvegarde. Ces extrapolations excluent la croissance liée aux nouvelles identités et aux remises en circulation. Relever les tailles et les vitesses réelles avant chaque hausse. Le budget de base de 72 Gio et la réserve de 40 Gio peuvent arrêter le cycle.
+Au premier palier, les hypothèses antérieures de 0,12 Go pour les listings, 1 Go pour la projection et 1,7 Go de corps gzip par passage à 0,8 M donnent environ 0,30 Go, 2,50 Go et 4,25 Go par passage. Un passage dure 12 à 15 h : la rétention de trois jours garde donc le passage entier, têtes en plus (section suivante). Compter aussi 2,15 à 2,42 M de reçus SQL par trimestre, têtes comprises (0,75–1,57 Go à 350–650 octets supposés), et 6 M de clés mensuelles sur trois mois pleins (0,39–0,60 Go à 65–100 octets). Ajouter l'index de rejeu 009, les états, les reçus sur disque, les inodes, le WAL, le bloat, les temporaires de refresh et la sauvegarde. Ces extrapolations excluent la croissance liée aux nouvelles identités et aux remises en circulation. Relever les tailles et les vitesses réelles avant chaque hausse. Le budget de base de 72 Gio et la réserve de 40 Gio peuvent arrêter le cycle.
+
+## Requêtes, archive, reçus et WAL
+
+Hypothèses : 22,5 passages en 90 jours (un tous les quatre jours), stock constant de 2 M, 87 720 pages utiles par passage. Les sondes de découpage s'y ajoutent, sans mesure à ce jour. `L` désigne le nombre de feuilles terminées, donc de têtes par jour. Le seuil de découpage de 1 800 cartes impose `L ≥ 1 112` ; la valeur réelle se lit dans `sweep_segment` après le premier passage. Le tableau retient 2 000 à 5 000 feuilles. À 0,2 requête/s, le flux de têtes peut lire jusqu'à 17 280 pages par jour.
+
+| Poste | Par passage | Sur 90 jours |
+| --- | ---: | ---: |
+| Pages utiles | 87 720 | 1,97 M |
+| Têtes (`L` par jour) | 8 000–20 000 entre deux passages | 0,18–0,45 M |
+| Reçus SQL `page` (350–650 octets) | 0,03–0,07 Go avec les têtes | 0,75–1,57 Go pour 2,15–2,42 M lignes |
+| WAL des mises à jour de `listing` (1 474 octets par offre mesurés) | 2,95 Go | 66 Go écrits puis recyclés |
+
+L'ancienne boucle sans échéance enchaînait un passage toutes les 12 à 15 h, soit environ 145 à 170 passages et 12,7 à 14,9 M pages en 90 jours. Elle dépassait donc les hypothèses de cette étude.
+
+**Archive.** Un corps gzip pèse environ 48,4 Ko : 1,7 Go pour 35 088 pages au palier de 0,8 M. Un passage complet produit ainsi 4,25 Go de corps en 12 à 15 h. Avec une rétention de trois jours, il reste entier dans l'archive pendant environ trois jours, plus les têtes : 0,29 à 0,73 Go pour trois jours de têtes. Prévoir un pic de 4,5 à 5,0 Go, puis 0,3 à 0,7 Go avant le passage suivant. Chaque réponse produit un corps, dédupliqué par SHA-256, et un reçu JSON. Le pic atteint environ 0,19 à 0,21 M inodes.
+
+**WAL.** Le banc `benchmark-migration-009.sh` mesure le WAL d'un passage simulé sur la copie synthétique décrite plus bas. Chaque offre reçoit deux mises à jour de `listing` et chaque lot de 23 cartes reçoit un reçu `page`. Résultat : 1 124 Mo pour 800 000 offres en 56,6 s, soit 1 474 octets par offre, avec `checkpoint_timeout=5min`, `max_wal_size=1GB` et `full_page_writes=on`. Au palier de 2 M, cela donne environ 2,95 Go par passage, soit 0,20 à 0,25 Go/h pendant 12 à 15 h. Sur le banc, `listing` passe de 109 à 230 Mio après un passage : l'index de `last_seen` empêche les mises à jour HOT. L'autovacuum doit récupérer ces versions entre deux passages, et le pilote surveille `n_dead_tup` de `listing`. Le WAL d'un passage réel y ajoute les observations nouvelles ou modifiées (taux `t`), les clés mensuelles du premier passage du mois et les rafraîchissements horaires des projections. Ces derniers existent déjà sans cette tâche. Le pic d'écriture se concentre sur les 12 à 15 h du passage. PostgreSQL recycle les segments au-delà de `max_wal_size` sauf archivage ou slot de réplication. Relever `pg_stat_wal` avant et après le premier passage réel.
+
+## Migration 009
+
+Mesure du 8 décembre 2026, banc `PG_TEST_IMAGE=97fb53376be3 bash benchmark-migration-009.sh` : PostgreSQL 17.12 jetable, réseau désactivé, un CPU, 768 Mio. Copie synthétique de 800 000 offres. `observation` y occupe 623 034 368 octets, index compris (594 Mio, contre 618 Mio relevés en production le 7 décembre) ; `listing` 109 Mio.
+
+| Étape de 009.up | Durée | Verrou tenu jusqu'au COMMIT |
+| --- | ---: | --- |
+| Compteur `quota_usage` initialisé depuis 800 000 clés | 85–102 ms | SHARE ROW EXCLUSIVE sur `monthly_quota` |
+| Index `observation_listing_history` (38 Mio) | 1,35–1,45 s | SHARE sur `observation` |
+| Ajout des colonnes de `listing` | < 1 ms | ACCESS EXCLUSIVE sur `listing` |
+| Index `listing_active_age` (5,3 Mio) | 316–357 ms | ACCESS EXCLUSIVE sur `listing` |
+| Vues, droits et COMMIT | < 20 ms | — |
+| Total mural, deux exécutions | 1,88–2,04 s | — |
+
+Sur ce banc, le verrou ACCESS EXCLUSIVE sur `listing` dure moins d'une demi-seconde, de l'ajout des colonnes jusqu'au COMMIT. Le verrou SHARE sur `observation` dure moins de deux secondes. Une session qui retient une table en production peut allonger l'attente, et le cache du banc diffère de la production. `lock_timeout` borne cette attente à 10 s ; un dépassement annule toute la migration.
 
 ## Banc du catalogue
 
