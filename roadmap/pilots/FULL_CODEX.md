@@ -107,4 +107,6 @@ Révision documentaire hors cohorte des six tâches : [roadmap et benchmark](../
 
 30 novembre, suite du développement acheteur : 0205 intégré à c95fe9cd, corrections fenêtre visible/empty/premier pageshow à aa22691b ; revues gpt-6.2-astra/high, reproductions RED et reprises conservées dans la validation. 0204 réalisé à d7a5230b puis corrigé à 40c027d4 après revue gpt-6.2-sol/high ; neuf tests, stock réel non mesuré. Préparation 0208 : analyse identité/migration par contexte gpt-6.2-astra/high en lecture seule ; réalisation prévue gpt-6.2-astra/high. Coordination gpt-6-astra/ultra, coûts et gains unknown ; aucune acceptation globale revendiquée.
 
+7 décembre 2026. [TASK-0223](../../docs/validation/TASK-0223.md), ouverture de l’analyse d’annonce au catalogue membre. Développement GPT-6.2 Astra, effort élevé, sur mandat direct du pilote. Revue indépendante à venir. Coût et temps humain inconnus.
+
 7 décembre 2026. [TASK-0221](../../docs/validation/TASK-0221.md), catalogue réel, voie complète. Implémentation GPT-6.2 Astra / très élevé sur VPS. La revue 1 par Gemini 4 Carbon a identifié deux parcours bloquants, une procédure de publication à compléter et deux suggestions. Les cinq points sont traités dans la PR 396 et attendent une nouvelle revue. Temps humain, consommation et coûts inconnus.
