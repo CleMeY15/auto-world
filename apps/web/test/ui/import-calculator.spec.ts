@@ -203,7 +203,7 @@ test("revue 1 · explications du calcul en français", async ({ page }) => {
 
 test("revue 1 · états visuels du dossier et résultat intégral", async ({ page, context, browserName }, info) => {
   test.setTimeout(120000);
-  const dir = path.join(process.env.AW_IMPORT_SCREENSHOTS ?? info.outputDir, "revue-2");
+  const dir = path.join(process.env.AW_IMPORT_SCREENSHOTS ?? info.outputDir, "revue-3");
   await mkdir(dir, {recursive:true});
   async function capture(state: string, anchor: string, whole = false) {
     for (const width of [390,1280]) {
@@ -244,7 +244,7 @@ test("revue 1 · états visuels du dossier et résultat intégral", async ({ pag
   await page.setViewportSize({width:320,height:844});
   const zoom = await page.addStyleTag({content:"html {font-size:200%}"});
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  await checkTitleWords(page);
+  await checkResultWords(page);
   await result(page).screenshot({path:path.join(dir,browserName+"-320-200pct.png")});
   await zoom.evaluate(el => { el.parentNode?.removeChild(el); });
   await page.setViewportSize({width:794,height:1123});
@@ -278,29 +278,44 @@ test("revue 1 · états visuels du dossier et résultat intégral", async ({ pag
   }
 });
 
-test("revue 2 · aucun mot du titre coupé avec une police de repli", async ({ page, browserName }, info) => {
+test("revue 3 · mots entiers du dossier familial exact à 320 px et 200 %", async ({ page, browserName }, info) => {
   await open(page);
-  await page.locator("#import-corridor").selectOption("de-fr-private-m1");
+  await fill(page, {...common, co2Gkm:"113", massKg:"1609", dependentChildren:"3", seats:"5", familyIntervalEligible:"yes"});
+  for (const name of ["plates","transport","ancillary"]) await page.locator("#expense-" + name).selectOption("absent");
   await calc(page);
+  await expect(result(page).getByText("Total des frais à avancer").locator("..")).toContainText("360,76 €");
   await page.setViewportSize({width:320,height:844});
-  await page.addStyleTag({content:'html {font-size:200%} #import-result-title {font-family:"Liberation Mono", monospace;letter-spacing:0.12em}'});
-  await checkTitleWords(page);
-  const dir = path.join(process.env.AW_IMPORT_SCREENSHOTS ?? info.outputDir, "revue-2");
+  await page.addStyleTag({content:"html {font-size:200%}"});
+  await result(page).locator("details").evaluateAll(items => items.forEach(item => { item.setAttribute("open", ""); }));
+  const dir = path.join(process.env.AW_IMPORT_SCREENSHOTS ?? info.outputDir, "revue-3");
   await mkdir(dir, {recursive:true});
-  await result(page).screenshot({path:path.join(dir,browserName+"-320-200pct-repli.png")});
+  for (const fallback of [false, true]) {
+    if (fallback) await page.addStyleTag({content:`
+      .import-page { --aw-font-family: "Liberation Serif", serif; font-family: var(--aw-font-family); }
+      #import-result-title {font-family:"Liberation Mono", monospace;letter-spacing:0.12em}
+    `});
+    await checkResultWords(page);
+    await post(page, "Remboursement familial").evaluate(el => el.scrollIntoView({block:"start",behavior:"instant"}));
+    await page.screenshot({path:path.join(dir,browserName+"-famille-320-200pct"+(fallback ? "-repli" : "")+".png")});
+  }
 });
 
-async function checkTitleWords(page: Page) {
-  const clipped = await page.locator("#import-result-title").evaluate(title => {
-    const node = title.firstChild!;
+async function checkResultWords(page: Page) {
+  const clipped = await result(page).evaluate(section => {
+    const nodes = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
-    const box = title.getBoundingClientRect();
-    return Array.from(node.textContent!.matchAll(/[^\s\u00ad-]+/gu)).flatMap(match => {
-      range.setStart(node, match.index);
-      range.setEnd(node, match.index + match[0].length);
-      const rects = Array.from(range.getClientRects());
-      return rects.some(r => r.top !== rects[0]!.top || r.left < box.left - 1 || r.right > box.right + 1) ? [match[0]] : [];
-    });
+    const box = section.getBoundingClientRect();
+    const failures: string[] = [];
+    while (nodes.nextNode()) {
+      const node = nodes.currentNode;
+      for (const match of (node.textContent ?? "").matchAll(/[^\s\u00ad/–-]+/gu)) {
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        const rects = Array.from(range.getClientRects()).filter(rect => rect.width && rect.height);
+        if (rects.some(r => r.top !== rects[0]!.top || r.left < box.left - 1 || r.right > box.right + 1)) failures.push(match[0]);
+      }
+    }
+    return failures;
   });
   expect(clipped).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
@@ -360,24 +375,37 @@ test("revue 2 · alignement et graisses des états sur mobile", async ({ page })
   await open(page);
   await page.locator("#import-corridor").selectOption("de-fr-private-m1");
   await calc(page);
-  for (const label of ["Attribution des plaques export","Transport","Remboursement familial"]) {
-    const row = post(page,label).locator("strong");
-    const measured = await row.evaluate(el => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      const canvas = document.createElement("canvas").getContext("2d")!;
-      const width = (node: Element) => {
-        const style = getComputedStyle(node);
-        canvas.font = style.fontWeight + " 20px " + style.fontFamily;
-        return canvas.measureText("Remboursement familial").width;
-      };
-      return {
-        distinct: width(el) > width(el.parentElement!),
-        aligned: Array.from(range.getClientRects()).every(r => Math.abs(r.right - el.parentElement!.getBoundingClientRect().right) < 2),
-        weight:getComputedStyle(el).fontWeight, labelWeight:getComputedStyle(el.parentElement!).fontWeight
-      };
-    });
-    expect(measured).toEqual({aligned:true,distinct:true,weight:"700",labelWeight:"400"});
+  for (const media of ["screen", "print"] as const) {
+    await page.emulateMedia({media});
+    const family = await page.locator(".import-page").evaluate(el => getComputedStyle(el).fontFamily);
+    for (const label of ["Attribution des plaques export","Transport","Remboursement familial"]) {
+      const row = post(page,label).locator("strong");
+      const measured = await row.evaluate(el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const label = el.parentElement!;
+        const canvas = document.createElement("canvas").getContext("2d")!;
+        // Deux graisses peuvent avoir la même chasse. Comparer leur surface encrée.
+        function ink(node: Element) {
+          const style = getComputedStyle(node);
+          canvas.clearRect(0, 0, 300, 150);
+          canvas.font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
+          canvas.fillText("Remboursement", 4, 50);
+          const stroke = parseFloat(style.webkitTextStrokeWidth);
+          if (stroke > 0) {
+            canvas.lineWidth = stroke;
+            canvas.strokeText("Remboursement", 4, 50);
+          }
+          return canvas.getImageData(0, 0, 300, 150).data.reduce((sum, value) => sum + value, 0);
+        }
+        return {
+          distinct: ink(el) > ink(label),
+          aligned: Array.from(range.getClientRects()).every(r => Math.abs(r.right - label.getBoundingClientRect().right) < 2),
+          family:getComputedStyle(el).fontFamily, weight:getComputedStyle(el).fontWeight, labelWeight:getComputedStyle(label).fontWeight
+        };
+      });
+      expect(measured).toEqual({aligned:true,distinct:true,family,weight:"700",labelWeight:"400"});
+    }
   }
 });
 
