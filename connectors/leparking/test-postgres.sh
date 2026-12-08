@@ -9,7 +9,7 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -m 0777 "$tmp/socket"
-container=$(docker run -d --network none --label autoworld.task=TASK-0211 \
+container=$(docker run -d --memory 768m --cpus 1 --network none --label autoworld.task=TASK-0211 \
   -e POSTGRES_DB=aw0211_disposable -e POSTGRES_HOST_AUTH_METHOD=trust \
   -v "$tmp/socket:/var/run/postgresql" "${PG_TEST_IMAGE:-postgres:17}" \
   -c listen_addresses='')
@@ -90,6 +90,14 @@ SELECT 1 / ((count(*)=2 AND array_agg(source ORDER BY model_key)=ARRAY['site','l
 SELECT 1 / (count(*)=1)::int FROM taxonomy WHERE brand_key='mv agusta' AND brand_display='MV Agusta'
  AND brand_slug IS NULL AND model_id IS NULL AND source='listing' AND model='F3';
 SQL
+psql_test < migrations/008.up.sql
+psql_test < migrations/008.up.sql
+psql_test -c "SELECT 1 / indisvalid::int FROM pg_index WHERE indexrelid = 'aw_leparking.current_country'::regclass"
+if psql_test < migrations/004.down.sql >"$tmp/rollback.log" 2>&1; then exit 1; fi
+grep -F 'apply 008.down.sql before 004.down.sql' "$tmp/rollback.log"
+rm "$tmp/rollback.log"
+psql_test < migrations/008.down.sql
+psql_test -c "SELECT 1 / (to_regclass('aw_leparking.current_country') IS NULL)::int"
 psql_test < migrations/007.down.sql
 psql_test < migrations/007.down.sql
 psql_test < migrations/006.down.sql
