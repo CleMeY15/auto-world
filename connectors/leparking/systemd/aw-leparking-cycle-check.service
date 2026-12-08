@@ -6,7 +6,7 @@ Type=oneshot
 TimeoutStartSec=32min
 Environment=PGSERVICEFILE=%h/.config/aw-leparking/pg_service.conf
 Environment=PGPASSFILE=%h/.config/aw-leparking/pgpass
-ExecStart=%h/.local/share/aw-leparking/venv/bin/python %h/.local/share/aw-leparking/continuous/check_cycle.py
+ExecStart=%h/.local/share/aw-leparking/venv/bin/python %h/.local/share/aw-leparking/continuous/check_cycle.py --expire-service aw_leparking_writer
 NoNewPrivileges=yes
 UMask=0077
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

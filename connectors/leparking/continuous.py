@@ -33,6 +33,7 @@ from parser import CHALLENGE, NextPage, parse, reload_fields, result_url
 from refresh_catalog import log
 
 HOURS = 96
+DEFAULT_ACTIVE_LIMIT = 2_000_000
 GIB = 1024**3
 
 
@@ -92,6 +93,7 @@ class Source:
         self.governor, self.root, self.run = governor, root, run
         self.fetch, self.delay = fetch, delay
         self.lock = threading.Lock()
+        self.free_slots: int | None = None
         self.pages = self.listings = 0
 
     def refuse(self, reason):
@@ -164,18 +166,18 @@ class Source:
         return body
 
 
-def insert_jobs(cur, cycle, jobs, parent=None):
+def insert_jobs(cur, cycle, jobs, parent=None, boundary=False):
     execute_values(
         cur,
-        """INSERT INTO sweep_segment(cycle,key,spec,priority,expected,parent,due_at)
-        SELECT v.cycle,v.key::uuid,v.spec::jsonb,v.priority,v.expected,v.parent::uuid,
+        """INSERT INTO sweep_segment(cycle,key,spec,priority,expected,parent,boundary,due_at)
+        SELECT v.cycle,v.key::uuid,v.spec::jsonb,v.priority,v.expected,v.parent::uuid,v.boundary,
                coalesce(prev.full_started_at,s.started_at)+interval '96 hours'
-        FROM (VALUES %s) v(cycle,key,spec,priority,expected,parent)
+        FROM (VALUES %s) v(cycle,key,spec,priority,expected,parent,boundary)
         JOIN sweep s ON s.id=v.cycle
         LEFT JOIN sweep_segment prev ON prev.cycle=v.cycle-1 AND prev.key=v.key::uuid
         ON CONFLICT DO NOTHING""",
         [
-            (cycle, sweep_plan.key(spec), Json(spec), rank, count, parent)
+            (cycle, sweep_plan.key(spec), Json(spec), rank, count, parent, boundary)
             for spec, rank, count in jobs
         ],
     )
@@ -226,12 +228,12 @@ def resolved_brand(db, source, cycle, job):
 
 
 def page_checkpoint(
-    cycle, key, page, count, ids, organic, seen, head, reason, done, retried
+    cycle, key, page, count, ids, organic, seen, head, reason, done, retried, boundary
 ):
     def checkpoint(cur):
         if organic and not head:
             cur.execute(
-                """UPDATE listing SET sweep_cycle=%s,sweep_key=%s,missed_cycle=NULL,withdrawn_at=NULL
+                """UPDATE listing SET sweep_cycle=%s,sweep_key=%s,withdrawn_at=NULL
                           WHERE source_id=%s AND source_listing_id=ANY(%s) AND sweep_cycle IS DISTINCT FROM %s""",
                 (cycle, key, storage.SOURCE, organic, cycle),
             )
@@ -249,8 +251,8 @@ def page_checkpoint(
                 )
         if ids:
             cur.execute(
-                """UPDATE listing SET missed_cycle=NULL,withdrawn_at=NULL WHERE source_id=%s
-                        AND source_listing_id=ANY(%s) AND (missed_cycle IS NOT NULL OR withdrawn_at IS NOT NULL)""",
+                """UPDATE listing SET withdrawn_at=NULL WHERE source_id=%s
+                        AND source_listing_id=ANY(%s) AND withdrawn_at IS NOT NULL""",
                 (storage.SOURCE, ids),
             )
         if head:
@@ -284,6 +286,11 @@ def page_checkpoint(
                 key,
             ),
         )
+        if boundary and done and not reason:
+            cur.execute(
+                "UPDATE sweep SET boundary_remaining=boundary_remaining-%s WHERE id=%s",
+                (len(seen), cycle),
+            )
 
     return checkpoint
 
@@ -302,6 +309,7 @@ def scan(db, source, seed_fields, cycle, job, head, models, existing):
                 (cycle, spec["brand"]),
             )
             model_ids = {m for (m,) in cur}
+    allowance = job.get("allowance")
     seen = set(job["seen"])
     page = 1 if head else job["cursor_page"]
     while True:
@@ -332,10 +340,25 @@ def scan(db, source, seed_fields, cycle, job, head, models, existing):
                     existing.get((spec["brand"], spec.get("country")), ()),
                 )
             )
+            if (
+                job.get("require_country")
+                and count
+                and (
+                    not children
+                    or any("country" not in child for child, _, _ in children)
+                )
+            ):
+                with db, db.cursor() as cur:
+                    cur.execute(
+                        "UPDATE sweep_segment SET state='gap',reason='country_partition' WHERE cycle=%s AND key=%s",
+                        (cycle, key),
+                    )
+                storage.save(db, receipt, [], 0)
+                return
             if children:
 
                 def split(cur, children=children, count=count):
-                    insert_jobs(cur, cycle, children, key)
+                    insert_jobs(cur, cycle, children, key, job["boundary"])
                     cur.execute(
                         "UPDATE sweep_segment SET state='split',full_started_at=now(),measured=%s WHERE cycle=%s AND key=%s",
                         (count, cycle, key),
@@ -350,7 +373,24 @@ def scan(db, source, seed_fields, cycle, job, head, models, existing):
                 source.refuse("unexpected_page")
                 raise Halt("unexpected_page") from None
             rows, rejected, following = [], 0, None
-        ids = [row.source_listing_id for row in rows]
+        # A boundary leaf may end in the middle of a page. Resume from its
+        # persisted ordinary identities, including after a worker interruption.
+        if allowance is not None:
+            prefix = []
+            remaining = allowance - len(seen)
+            page_ids = set()
+            for row in rows:
+                if (
+                    not row.sponsored
+                    and row.source_listing_id not in seen
+                    and row.source_listing_id not in page_ids
+                ):
+                    remaining -= 1
+                    page_ids.add(row.source_listing_id)
+                prefix.append(row)
+                if remaining == 0:
+                    break
+            rows = prefix
         organic = [row.source_listing_id for row in rows if not row.sponsored]
         fresh = set(organic) - seen
         seen.update(organic)
@@ -358,36 +398,147 @@ def scan(db, source, seed_fields, cycle, job, head, models, existing):
         if not head:
             if rejected or (page > 1 and not fresh):
                 reason = "unreadable_or_repeated"
+            elif allowance is not None and len(seen) == allowance:
+                following = None
             elif following and (page == 80 or not isinstance(following, NextPage)):
                 reason = "incomplete_pagination"
             elif not following and len(seen) != count:
                 reason = "count_mismatch"
         done = head or reason or not following
 
-        checkpoint = page_checkpoint(
-            cycle,
-            key,
-            page,
-            count,
-            ids,
-            organic,
-            seen,
-            head,
-            reason,
-            done,
-            job["retried"],
-        )
-        try:
-            storage.save(db, receipt, rows, rejected, checkpoint)
-        except storage.QuotaExceeded:
-            source.governor.halt("monthly_quota")
-            storage.save(db, receipt, [], rejected)
-            raise Halt("monthly_quota") from None
+        # The coordinator owns the writer session lock. Serialize slot admission
+        # with commit, and recount the active stock on every process restart.
         with source.lock:
-            source.listings += len(rows)
+            admitted = rows
+            added = 0
+            if source.free_slots is not None:
+                with db, db.cursor() as cur:
+                    cur.execute(
+                        "SELECT source_listing_id FROM listing WHERE withdrawn_at IS NULL AND source_id=%s AND source_listing_id=ANY(%s)",
+                        (storage.SOURCE, [r.source_listing_id for r in rows]),
+                    )
+                    active = {identity for (identity,) in cur}
+                admitted = []
+                for row in rows:
+                    if row.source_listing_id not in active:
+                        if head or row.sponsored or added >= source.free_slots:
+                            continue
+                        active.add(row.source_listing_id)
+                        added += 1
+                    admitted.append(row)
+
+            checkpoint = page_checkpoint(
+                cycle,
+                key,
+                page,
+                count,
+                [r.source_listing_id for r in admitted],
+                [r.source_listing_id for r in admitted if not r.sponsored],
+                seen,
+                head,
+                reason,
+                done,
+                job["retried"],
+                allowance is not None,
+            )
+            try:
+                storage.save(db, receipt, admitted, rejected, checkpoint)
+            except storage.QuotaExceeded:
+                source.governor.halt("monthly_quota")
+                storage.save(db, receipt, [], rejected)
+                raise Halt("monthly_quota") from None
+            if source.free_slots is not None:
+                source.free_slots -= added
+            source.listings += len(admitted)
         if done:
             return
         page += 1
+
+
+def claim_scope(db, cycle, heads):
+    """Plan all brand totals first, then freeze a deterministic country prefix."""
+    with db, db.cursor(cursor_factory=RealDictCursor) as cur:
+        cur.execute("SELECT * FROM sweep WHERE id=%s FOR UPDATE", (cycle,))
+        sweep = cur.fetchone()
+        limit = sweep["active_limit"]
+        if not sweep["scope_ready"]:
+            cur.execute(
+                "SELECT * FROM sweep_segment WHERE cycle=%s AND priority=-1 AND state IN ('pending','busy') ORDER BY (state='busy'), key LIMIT 1",
+                (cycle,),
+            )
+            job = cur.fetchone()
+            if job:
+                if job["state"] == "busy":
+                    return None
+                cur.execute(
+                    "UPDATE sweep_segment SET state='busy' WHERE cycle=%s AND key=%s",
+                    (cycle, job["key"]),
+                )
+                job["require_country"] = True
+                return job, False
+            cur.execute(
+                """WITH ranked AS (
+                SELECT key,expected,sum(expected) OVER (ORDER BY priority,key) AS running
+                FROM sweep_segment WHERE cycle=%s AND state='pending')
+                UPDATE sweep_segment s SET state=CASE WHEN running- r.expected >= %s THEN 'outside' ELSE 'pending' END,
+                    boundary=running-r.expected < %s AND running > %s
+                FROM ranked r WHERE s.cycle=%s AND s.key=r.key""",
+                (cycle, limit, limit, limit, cycle),
+            )
+            cur.execute(
+                """UPDATE sweep SET scope_ready=true,boundary_remaining=%s-
+                (SELECT coalesce(sum(expected),0) FROM sweep_segment WHERE cycle=%s AND state='pending' AND NOT boundary)
+                WHERE id=%s RETURNING boundary_remaining""",
+                (limit, cycle, cycle),
+            )
+            remaining = cur.fetchone()["boundary_remaining"]
+        else:
+            remaining = sweep["boundary_remaining"]
+        if heads:
+            cur.execute(
+                """SELECT * FROM sweep_segment WHERE cycle=%s AND state='done'
+                AND head_at < now()-interval '24 hours' ORDER BY head_at LIMIT 1""",
+                (cycle,),
+            )
+            job = cur.fetchone()
+            if job:
+                cur.execute(
+                    "UPDATE sweep_segment SET state='head' WHERE cycle=%s AND key=%s",
+                    (cycle, job["key"]),
+                )
+                return job, True
+        # Full national partitions run in parallel. Only the single partition
+        # straddling the cut uses one worker, in stable key order on every visit.
+        cur.execute(
+            """SELECT * FROM sweep_segment WHERE cycle=%s AND state='pending' AND NOT boundary
+                     AND priority=(SELECT min(priority) FROM sweep_segment WHERE cycle=%s
+                        AND NOT boundary AND state IN ('busy','pending'))
+                     ORDER BY due_at,key LIMIT 1""",
+            (cycle, cycle),
+        )
+        job = cur.fetchone()
+        if job is None and remaining > 0:
+            cur.execute(
+                """SELECT * FROM sweep_segment WHERE cycle=%s AND state='pending' AND boundary
+                AND NOT EXISTS(SELECT FROM sweep_segment WHERE cycle=%s AND state='busy')
+                ORDER BY key LIMIT 1""",
+                (cycle, cycle),
+            )
+            job = cur.fetchone()
+            if job:
+                job["allowance"] = remaining
+        if job:
+            cur.execute(
+                "UPDATE sweep_segment SET state='busy' WHERE cycle=%s AND key=%s",
+                (cycle, job["key"]),
+            )
+            return job, False
+        if remaining == 0:
+            cur.execute(
+                "UPDATE sweep_segment SET state='outside' WHERE cycle=%s AND state='pending' AND boundary",
+                (cycle,),
+            )
+        return None
 
 
 def claim(db, cycle, heads):
@@ -440,7 +591,10 @@ def report(db, source, cycle, start, args):
             FROM sweep LEFT JOIN sweep_segment ON cycle=id WHERE id=%s GROUP BY id""",
             (cycle,),
         )
-        done, gaps, pending, age, size, expected, seen = cur.fetchone()
+        done, gaps, pending, age, size, site_expected, seen = cur.fetchone()
+    expected = site_expected
+    if expected is not None and args.active_limit is not None:
+        expected = min(expected, args.active_limit)
     elapsed = max(1, time.monotonic() - start)
     speed = source.pages * 3600 / elapsed
     age_hours = float(age) / 3600
@@ -455,7 +609,10 @@ def report(db, source, cycle, start, args):
         complete=done,
         gaps=gaps,
         pending=pending,
-        site_expected=expected,
+        site_expected=site_expected,
+        scope_expected=expected,
+        active_limit=args.active_limit,
+        available_slots=source.free_slots,
         unique_seen=seen,
         percent=round(100 * seen / expected, 2) if expected else None,
         required_useful_rps=round(
@@ -485,54 +642,19 @@ def report(db, source, cycle, start, args):
         raise Halt("capacity_limit")
 
 
-def finish_cycle(db, cycle, heartbeat):
+def finish_cycle(db, cycle):
     with db, db.cursor() as cur:
         cur.execute(
-            """SELECT (SELECT unique_seen<>site_expected FROM sweep WHERE id=%s) OR
+            """SELECT (SELECT unique_seen<>least(active_limit,site_expected) FROM sweep WHERE id=%s) OR
             EXISTS(SELECT FROM sweep_segment WHERE cycle=%s AND state='gap') OR
             EXISTS(SELECT FROM sweep_segment p LEFT JOIN sweep_segment c ON c.cycle=p.cycle AND c.parent=p.key
-                   WHERE p.cycle=%s AND p.state='split' GROUP BY p.key,p.measured
-                   HAVING coalesce(sum(c.measured),0)<>p.measured) OR
+                   WHERE p.cycle=%s AND p.state='split' AND NOT p.boundary GROUP BY p.key,p.measured
+                   HAVING coalesce(sum(CASE WHEN c.state='outside' THEN c.expected ELSE c.measured END),0)<>p.measured) OR
             (SELECT coalesce(sum(measured),0) FROM sweep_segment WHERE cycle=%s AND parent IS NULL
              AND spec ? 'brand') <> (SELECT site_expected FROM sweep WHERE id=%s)""",
             (cycle,) * 5,
         )
         partial = cur.fetchone()[0]
-    # Stable segment IDs retain absence evidence even if an unrelated branch was capped.
-    # A fully reconciled world scan also covers historic and repartitioned identities.
-    after = ""
-    while True:
-        heartbeat()
-        with db, db.cursor() as cur:
-            cur.execute(
-                """SELECT max(source_listing_id) FROM (
-                SELECT source_listing_id FROM listing WHERE source_id=%s AND source_listing_id>%s
-                ORDER BY source_listing_id LIMIT 20000) batch""",
-                (storage.SOURCE, after),
-            )
-            end = cur.fetchone()[0]
-            if end is None:
-                break
-            cur.execute(
-                """UPDATE listing l SET withdrawn_at=CASE WHEN missed_cycle=%s-1 THEN now() END,
-                missed_cycle=%s WHERE source_id=%s AND source_listing_id>%s AND source_listing_id<=%s
-                AND withdrawn_at IS NULL AND missed_cycle IS DISTINCT FROM %s
-                AND last_seen < (SELECT started_at FROM sweep WHERE id=%s)
-                AND (%s OR EXISTS(SELECT FROM sweep_segment s WHERE s.cycle=%s AND s.key=l.sweep_key
-                    AND s.state='done'))""",
-                (
-                    cycle,
-                    cycle,
-                    storage.SOURCE,
-                    after,
-                    end,
-                    cycle,
-                    cycle,
-                    not partial,
-                    cycle,
-                ),
-            )
-            after = end
     with db, db.cursor() as cur:
         cur.execute(
             "UPDATE sweep SET status=%s,finished_at=now() WHERE id=%s",
@@ -541,12 +663,26 @@ def finish_cycle(db, cycle, heartbeat):
     return "partial" if partial else "complete"
 
 
+def expire(db, source):
+    with source.lock:
+        removed = storage.withdraw_expired(db)
+        if source.free_slots is not None:
+            source.free_slots += removed
+
+
 def run_cycle(db, connect, source, args):
     with db, db.cursor() as cur:
+        cur.execute(
+            "UPDATE sweep SET finished_at=now(),status='partial' WHERE finished_at IS NULL AND active_limit IS DISTINCT FROM %s",
+            (args.active_limit,),
+        )
         cur.execute("SELECT id,status FROM sweep WHERE finished_at IS NULL")
         current = cur.fetchone()
         if not current:
-            cur.execute("INSERT INTO sweep DEFAULT VALUES RETURNING id,status")
+            cur.execute(
+                "INSERT INTO sweep(active_limit) VALUES (%s) RETURNING id,status",
+                (args.active_limit,),
+            )
             current = cur.fetchone()
         cycle, status = current
         cur.execute(
@@ -554,11 +690,23 @@ def run_cycle(db, connect, source, args):
                     WHERE cycle IN (%s,%s-1) AND state IN ('busy','head')""",
             (cycle, cycle),
         )
+    expire(db, source)
+    if args.active_limit is not None:
+        with db, db.cursor() as cur:
+            cur.execute("SELECT count(*) FROM listing WHERE withdrawn_at IS NULL")
+            source.free_slots = args.active_limit - cur.fetchone()[0]
+            if source.free_slots < 0:
+                raise Halt("active_limit_below_stock")
     start = time.monotonic()
     report(db, source, cycle, start, args)
     tree = segments.document(source.discovery(db, segments.ROOT))
     if status == "planning":
         prepare(db, source, tree, cycle)
+    with db, db.cursor() as cur:
+        cur.execute(
+            "SELECT site_expected > active_limit FROM sweep WHERE id=%s", (cycle,)
+        )
+        claim_job = claim_scope if cur.fetchone()[0] else claim
     with db, db.cursor() as cur:
         cur.execute("""SELECT DISTINCT brand_id,country_id,year_min,year_max FROM segment
                     WHERE month=(SELECT max(month) FROM segment) AND model_id IS NULL
@@ -606,6 +754,7 @@ def run_cycle(db, connect, source, args):
         if source.governor.halted:
             raise Halt(source.governor.halted)
         if time.monotonic() >= next_report:
+            expire(db, source)
             report(db, source, cycle, start, args)
             next_report = time.monotonic() + 60
 
@@ -614,7 +763,7 @@ def run_cycle(db, connect, source, args):
             while True:
                 heartbeat()
                 while len(futures) < args.streams:
-                    item = claim(
+                    item = claim_job(
                         db, cycle, len(head_futures) < max(1, args.streams // 4)
                     )
                     if not item:
@@ -635,7 +784,16 @@ def run_cycle(db, connect, source, args):
             if futures:
                 source.governor.halt("interrupted")
     report(db, source, cycle, start, args)
-    return finish_cycle(db, cycle, heartbeat)
+    return finish_cycle(db, cycle)
+
+
+def active_limit(value):
+    if value == "unlimited":
+        return None
+    limit = int(value)
+    if not 0 < limit <= 2_147_483_647:
+        raise ValueError("invalid active limit")
+    return limit
 
 
 def main():
@@ -647,6 +805,11 @@ def main():
     parser.add_argument("--retention-days", default=3, type=int)
     parser.add_argument("--db-gib", default=72, type=int)
     parser.add_argument("--reserve-gib", default=40, type=int)
+    parser.add_argument(
+        "--active-limit",
+        type=active_limit,
+        default=os.environ.get("LEPARKING_ACTIVE_LIMIT", str(DEFAULT_ACTIVE_LIMIT)),
+    )
     args = parser.parse_args()
     if not (
         math.isfinite(args.rps)
@@ -672,6 +835,7 @@ def main():
 
     with closing(connect()) as db:
         with db, db.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(211,2)")
             cur.execute("SELECT pg_try_advisory_lock(211,0)")
             if not cur.fetchone()[0]:
                 raise Halt("collector_busy")

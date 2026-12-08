@@ -1,17 +1,34 @@
-"""Read-only sweep alert, independent of the collector process."""
+"""Sweep health check and optional expiry while the collector is stopped."""
 
 import argparse
 from contextlib import closing
 
 import psycopg2
 
+import storage
 from refresh_catalog import log
+
+
+def expire_when_idle(service):
+    with closing(
+        psycopg2.connect(
+            service=service,
+            connect_timeout=8,
+            options="-c search_path=aw_leparking,pg_catalog -c statement_timeout=60s",
+        )
+    ) as db:
+        log("expiry", withdrawn=storage.withdraw_expired(db, idle_only=True))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--service", default="aw_leparking_reader")
+    parser.add_argument(
+        "--expire-service", help="writer service for hourly offline expiry"
+    )
     args = parser.parse_args()
+    if args.expire_service:
+        expire_when_idle(args.expire_service)
     with (
         closing(
             psycopg2.connect(

@@ -169,6 +169,30 @@ def save(db, r, rows, rejected, checkpoint=None):
             checkpoint(cur)
 
 
+def withdraw_expired(db, *, idle_only=False):
+    """Expire bounded batches under the collector lock, returning slots freed."""
+    total = 0
+    while True:
+        with db, db.cursor() as cur:
+            if idle_only:
+                # The startup gate keeps a timer batch from winning the writer
+                # lock just as the continuous service starts.
+                cur.execute("SELECT pg_try_advisory_xact_lock(211,2)")
+                if not cur.fetchone()[0]:
+                    return total
+                cur.execute("SELECT pg_try_advisory_xact_lock(211,0)")
+                if not cur.fetchone()[0]:
+                    return total
+            cur.execute("""WITH stale AS (SELECT source_id,source_listing_id FROM listing
+                WHERE withdrawn_at IS NULL AND last_seen <= now()-interval '192 hours' LIMIT 20000)
+                UPDATE listing l SET withdrawn_at=now() FROM stale s
+                WHERE (l.source_id,l.source_listing_id)=(s.source_id,s.source_listing_id)""")
+            removed = cur.rowcount
+        total += removed
+        if removed < 20000:
+            return total
+
+
 def status(db):
     with db, db.cursor() as cur:
         cur.execute("SELECT to_regclass('aw_leparking.quota_usage')")

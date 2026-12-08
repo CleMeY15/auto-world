@@ -2,7 +2,7 @@
 
 ## Collecte mondiale Le Parking — 7 décembre 2026
 
-[TASK-0222](roadmap/tasks/TASK-0222-leparking-continuous-collection.md) prépare la collecte continue tous pays. Validation hors production et revue avant activation par le pilote.
+[TASK-0222](roadmap/tasks/TASK-0222-leparking-continuous-collection.md) prépare la collecte continue au palier de deux millions d’annonces actives, France puis Europe. Validation hors production et revue avant activation par le pilote.
 
 ## Révision du 2 décembre 2026 — reprise par l'équipe T3
 

@@ -4,7 +4,7 @@ CREATE OR REPLACE VIEW catalogue AS SELECT o.page_id,o.source_id,o.source_listin
 DROP VIEW sweep_health;
 DROP TABLE sweep_segment,sweep;
 DROP INDEX observation_listing_history;
-ALTER TABLE listing DROP COLUMN last_capture_id,DROP COLUMN sweep_cycle,DROP COLUMN sweep_key,DROP COLUMN missed_cycle,DROP COLUMN withdrawn_at;
+ALTER TABLE listing DROP COLUMN last_capture_id,DROP COLUMN sweep_cycle,DROP COLUMN sweep_key,DROP COLUMN withdrawn_at;
 DROP TRIGGER quota_insert ON monthly_quota;
 DROP FUNCTION account_monthly_insert();
 DROP TABLE quota_usage;

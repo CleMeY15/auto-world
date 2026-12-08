@@ -2,24 +2,23 @@
 
 ## Décision pour le pilote
 
-Commencer à 0,4 requête/s globalement et autoriser une montée jusqu'à **2,8 requêtes/s, huit flux**. À 22,8 cartes par page, 16 M de cartes nécessitent environ 702 000 pages utiles. Pour 700 000 à 800 000 pages en 96 h, il faut 7 292 à 8 333 pages/h, soit 2,03 à 2,32 pages utiles/s. La gigue du limiteur ramène 2,8 à environ 2,69 départs/s (9 692/h). À la borne haute, il reste environ 130 000 départs pour les sondes, les têtes et les reprises. Avec 2,3 s par flux, huit flux produiraient théoriquement 3,48 requêtes/s avant limitation, parsing et écritures. Ces calculs dimensionnent une cible. Seul un cycle réel réconcilié pourra la qualifier. Un refus prime sur l'échéance.
+Le propriétaire fixe le premier palier à **2 000 000 annonces actives**, France puis Europe par ordre de priorité. L'accord couvre tous les pays. La mise en service vise un tour du périmètre retenu en 96 h. À 22,8 cartes ordinaires par page, cela représente environ 87 720 pages utiles, 914 pages/h ou 0,254 page/s. Le limiteur partagé démarre à 0,4 requête/s et monte jusqu'à 2,8 avec huit flux. Les sondes, les têtes, les refus et les reprises consomment une partie de ce débit. Mesurer la durée du cycle et la progression distincte sur le palier avant de l'augmenter.
 
 ## Disque sur 90 jours
 
-Unités décimales (Go). Hypothèses : stock constant de 16 M, données moyennes du propriétaire pour 0,8 M multipliées par 20, 22,5 passages équivalents, premier passage intégral inclus. Le taux de changement est la fraction des annonces dont **au moins une valeur enregistrée** change entre deux lectures ; les changements en tête s'ajoutent. Le turnover et la réapparition de nouvelles identités peuvent augmenter les résultats. Les tailles brutes fournies pour l'archive correspondent à l'ancien chemin qui écrit déjà des gzip. Le calcul suppose des corps différents entre les passages, sans second gain de compression.
+La [mesure TASK-0204 du 7 décembre](https://github.com/CleMeY15/auto-world/blob/aa45d24e44c362c6ee3fad17c029c5c774d1e00b/docs/validation/TASK-0204.md) compte 799 988 offres, dont 779 523 avec photo admise. La collecte s'est arrêtée le 4 décembre sur `quota_exceeded`. La relation `observation` occupait 618 Mio. Le profil de projection prend une photo par annonce équipée. Les essais à seize photos ne dimensionnent pas ce palier.
 
-| Sur 90 jours | Observations | Listing + projection | Archive de corps au pic nominal | Sous-total |
-| --- | ---: | ---: | ---: | ---: |
-| Écriture à chaque visite, archive sans expiration | 279,0 | 22,4 | 765,0 | 1 066,4 |
-| Écriture à chaque visite, ancienne expiration à 30 jours | 279,0 | 22,4 | 255,0 | 556,4 |
-| Changement 0 %, archive 3 jours | 12,4 | 22,4 | 25,5 | 60,3 |
-| Changement 5 %, archive 3 jours | 25,7 | 22,4 | 25,5 | 73,6 |
-| Changement 10 %, archive 3 jours | 39,1 | 22,4 | 25,5 | 87,0 |
-| Changement 20 %, archive 3 jours | 65,7 | 22,4 | 25,5 | 113,6 |
+À densité constante, 618 Mio × 2 000 000 / 799 988 donnent **1,51 Gio** pour une première observation par annonce. Le tableau suppose un stock constant et 22,5 passages en 90 jours, dont le premier intégral. Pour un taux de changement par visite `t`, le multiplicateur est `1 + 21,5 × t`.
 
-Calcul : observation initiale 0,62 × 20 = 12,4 Go ; historique sélectif = 12,4 × (1 + 21,5 × taux). Listing 0,12 × 20 = 2,4 Go, projection 1 × 20 = 20 Go. Archive 1,7 × 20 = 34 Go par passage, soit 8,5 Go/jour. La granularité horaire ajoute moins de deux heures à la durée minimale. L’index 008 par identifiant sur les observations, les UUID de capture et de partition ajoutés à listing, tables de travail, inodes, alignement, bloat, WAL, fichiers temporaires et sauvegardes sont **en plus**.
+| Taux de changement | Observations à 2 M | Observations à 16 M |
+| ---: | ---: | ---: |
+| 0 % | 1,51 Gio | 12,07 Gio |
+| 5 % | 3,13 Gio | 25,05 Gio |
+| 10 % | 4,75 Gio | 38,02 Gio |
+| 20 % | 8,00 Gio | 63,97 Gio |
+| Écriture à chaque visite | 33,95 Gio | 271,59 Gio |
 
-Budgeter aussi 15,8 à 18 M de reçus SQL sur 90 jours (hors sondes et têtes). À 350–650 octets supposés par ligne indexée, cela représente 5,5–11,7 Go. Pour trois mois de quota, 48 M de clés à 65–100 octets supposés représentent 3,1–4,8 Go (jusqu'à quatre mois calendaires entamés). À 0,53–0,60 M pages sur trois jours, le seul bloc de 4 Kio de chaque reçu JSON ajoute environ 2,2–2,5 Go, plus les arrondis des corps et fichiers de découverte. Mesurer ces ordres de grandeur par pg_total_relation_size, du et df -i dès le premier palier. Pour 10 % de changements, le sous-total SQL de 61,5 Go devient **environ 70–78 Go avant bloat et WAL**. À 10 %, environ 50 M d'observations porteraient également le nouvel index de rejeu ; à 40–60 octets supposés par entrée, ajouter 2–3 Go. Les colonnes de suivi sur 16 M de listings ajoutent de l'ordre de 0,8 Go avant alignement. Avec ces deux postes, prévoir **73–82 Go de base** avant bloat et WAL. Les archives représentent environ 28 Go avec les reçus. Une sauvegarde locale simultanée et un refresh peuvent épuiser la réserve de 155 Go. La borne de 72 Gio de base et la réserve de 40 Gio doivent arrêter la collecte avant saturation, quitte à dépasser quatre jours. Une conservation illimitée de l'historique SQL exige un plan au-delà du trimestre.
+Au premier palier, les hypothèses antérieures de 0,12 Go pour les listings, 1 Go pour la projection et 1,7 Go de corps gzip par passage à 0,8 M donnent environ 0,30 Go, 2,50 Go et 4,25 Go par passage. À cadence uniforme, la rétention de trois jours garde environ 3,19 Go de corps ; si un tour entier est collecté dans la journée, prévoir au moins 4,25 Go pour ce seul tour. Des tours plus rapides et les relectures de tête augmentent le volume. Compter aussi environ 2 M de reçus SQL par trimestre (0,69–1,28 Go à 350–650 octets supposés) et 6 M de clés mensuelles sur trois mois pleins (0,39–0,60 Go à 65–100 octets). Ajouter l'index de rejeu 009, les états, les reçus sur disque, les inodes, le WAL, le bloat, les temporaires de refresh et la sauvegarde. Ces extrapolations excluent la croissance liée aux nouvelles identités et aux remises en circulation. Relever les tailles et les vitesses réelles avant chaque hausse. Le budget de base de 72 Gio et la réserve de 40 Gio peuvent arrêter le cycle.
 
 ## Banc du catalogue
 

@@ -221,7 +221,7 @@ class GovernorTests(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    os.environ.get("AW0222_TEST_SOCKET"), "requires disposable migrated 008"
+    os.environ.get("AW0222_TEST_SOCKET"), "requires disposable migrated 009"
 )
 class WorldSweep(unittest.TestCase):
     def connect(self):
@@ -239,7 +239,11 @@ class WorldSweep(unittest.TestCase):
             local_site() as (site, fetch),
         ):
             args = SimpleNamespace(
-                streams=3, db_gib=10, reserve_gib=1, retention_days=3
+                active_limit=continuous.DEFAULT_ACTIVE_LIMIT,
+                streams=3,
+                db_gib=10,
+                reserve_gib=1,
+                retention_days=3,
             )
 
             def cycle(expected):
@@ -290,6 +294,16 @@ class WorldSweep(unittest.TestCase):
             site.wrong_total = 0
             cycle("complete")
             self.assertFalse(state()[2])
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "UPDATE listing SET first_seen=least(first_seen,now()-interval '10 days'),last_seen=now()-interval '7 days 23 hours' WHERE source_listing_id='DEMO0001'"
+                )
+            cycle("complete")
+            self.assertFalse(state()[2])
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "UPDATE listing SET first_seen=least(first_seen,now()-interval '10 days'),last_seen=now()-interval '8 days' WHERE source_listing_id='DEMO0001'"
+                )
             cycle("complete")
             self.assertTrue(state()[2])
             site.cards = [card(price="9 000 €")]
@@ -340,6 +354,137 @@ class WorldSweep(unittest.TestCase):
                 patch("sys.argv", ["check_cycle.py", "--service", "reader"]),
             ):
                 self.assertEqual(check_cycle.main(), 3)
+
+    def test_two_million_country_scope(self):
+        self.assertEqual(continuous.DEFAULT_ACTIVE_LIMIT, 2_000_000)
+        self.assertIsNone(continuous.active_limit("unlimited"))
+        with self.assertRaises(ValueError):
+            continuous.active_limit("0")
+        with closing(self.connect()) as db:
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "CREATE TEMP TABLE sweep (LIKE aw_leparking.sweep INCLUDING ALL)"
+                )
+                cur.execute(
+                    "CREATE TEMP TABLE sweep_segment (LIKE aw_leparking.sweep_segment INCLUDING ALL)"
+                )
+                cur.execute(
+                    "INSERT INTO sweep(active_limit,site_expected) VALUES (%s,16000000) RETURNING id",
+                    (continuous.DEFAULT_ACTIVE_LIMIT,),
+                )
+                cycle = cur.fetchone()[0]
+                continuous.insert_jobs(
+                    cur,
+                    cycle,
+                    [
+                        (
+                            {"country": name, "brand": "1"},
+                            sweep_plan.priority(name),
+                            count,
+                        )
+                        for name, count in [
+                            ("ALLEMAGNE", 13_900_000),
+                            ("BELGIQUE", 200_000),
+                            ("FRANCE", 1_900_000),
+                        ]
+                    ],
+                )
+            france, head = continuous.claim_scope(db, cycle, True)
+            self.assertFalse(head)
+            self.assertEqual(france["spec"]["country"], "FRANCE")
+            self.assertIsNone(continuous.claim_scope(db, cycle, True))
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "UPDATE sweep_segment SET state='done' WHERE key=%s",
+                    (france["key"],),
+                )
+            belgium, _ = continuous.claim_scope(db, cycle, True)
+            self.assertEqual(
+                (belgium["spec"]["country"], belgium["allowance"]),
+                ("BELGIQUE", 100_000),
+            )
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "SELECT state FROM sweep_segment WHERE spec->>'country'='ALLEMAGNE'"
+                )
+                self.assertEqual(cur.fetchone()[0], "outside")
+
+    def test_offline_expiry_respects_collector_lock(self):
+        with closing(self.connect()) as db, TemporaryDirectory() as d:
+            run = str(uuid4())
+            storage.start(db, run, archive.now())
+            body = page(card("EXPIRE01"))
+            receipt = archive.capture(
+                Path(d), run, body, URL, 200, 1, observed_at="2026-01-01T00:00:00Z"
+            )
+            storage.save(db, receipt, parse(body, URL)[0], 0)
+            service = Path(d) / "pg_service.conf"
+            service.write_text(
+                "[fixture_writer]\nhost="
+                + os.environ["AW0222_TEST_SOCKET"]
+                + "\ndbname=aw0211_disposable\nuser=aw_leparking_writer\n"
+            )
+            with patch.dict(os.environ, PGSERVICEFILE=str(service)), db.cursor() as cur:
+                cur.execute("SELECT pg_advisory_lock(211,0)")
+                check_cycle.expire_when_idle("fixture_writer")
+                cur.execute(
+                    "SELECT withdrawn_at FROM listing WHERE source_listing_id='EXPIRE01'"
+                )
+                self.assertIsNone(cur.fetchone()[0])
+                cur.execute("SELECT pg_advisory_unlock(211,0)")
+                check_cycle.expire_when_idle("fixture_writer")
+                cur.execute(
+                    "SELECT withdrawn_at FROM listing WHERE source_listing_id='EXPIRE01'"
+                )
+                self.assertIsNotNone(cur.fetchone()[0])
+
+    def test_scoped_pagination_and_active_admission(self):
+        with (
+            closing(self.connect()) as db,
+            TemporaryDirectory() as d,
+            local_site() as (site, fetch),
+        ):
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "UPDATE listing SET first_seen=least(first_seen,now()-interval '10 days'),last_seen=now()-interval '9 days'"
+                )
+            args = SimpleNamespace(
+                active_limit=2, streams=3, db_gib=10, reserve_gib=1, retention_days=3
+            )
+            site.cards = [card("SCOPE001"), card("SCOPE002"), card("SCOPE003")]
+            site.paginate = True
+
+            def sweep(expected):
+                run = str(uuid4())
+                storage.start(db, run, archive.now())
+                governor = Governor(1000)
+                governor.rate = 1000
+                source = continuous.Source(
+                    governor, Path(d), run, fetch, lambda _: None
+                )
+                site.forms.clear()
+                self.assertEqual(
+                    continuous.run_cycle(db, self.connect, source, args), expected
+                )
+                self.assertEqual(
+                    [f["cur_page"] for f in site.forms if f["critere"].get("id_pays")],
+                    [1, 2],
+                )
+                with db, db.cursor() as cur:
+                    cur.execute(
+                        "SELECT source_listing_id FROM listing WHERE withdrawn_at IS NULL ORDER BY 1"
+                    )
+                    self.assertEqual(cur.fetchall(), [("SCOPE001",), ("SCOPE002",)])
+
+            sweep("complete")
+            sweep("complete")
+            site.cards[0] = card("SCOPE004")
+            sweep("partial")
+            with db, db.cursor() as cur:
+                cur.execute(
+                    "SELECT count(*) FROM observation WHERE source_listing_id IN ('SCOPE003','SCOPE004')"
+                )
+                self.assertEqual(cur.fetchone()[0], 0)
 
     def test_old_unchanged_receipt_and_tie(self):
         with closing(self.connect()) as db, TemporaryDirectory() as d:

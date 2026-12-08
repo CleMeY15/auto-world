@@ -257,12 +257,13 @@ La décision du 7 décembre, le calcul du débit et la sémantique des retraits 
 
 ### Mise en service par le pilote après accord
 
-1. Vérifier la révision relue, la sauvegarde restaurable, le rôle écrivain et les services libpq. Relever les tailles de la base, des deux projections, du WAL et les octets/inodes disponibles sur les volumes PostgreSQL et archive. Comparer à [l'étude de capacité et à ses points de décision](../../docs/operations/LEPARKING_CAPACITE.md). Confirmer la fenêtre d'affichage proposée de huit jours avec le propriétaire.
-2. Arrêter la boucle historique et les écritures administratives sur le quota. Les migrations 001 à 007 doivent être installées. Sur la base approuvée, appliquer une fois, depuis le répertoire du connecteur :
+1. Vérifier la révision relue, la sauvegarde restaurable, le rôle écrivain et les services libpq. Relever les tailles de la base, des deux projections, du WAL et les octets/inodes disponibles sur les volumes PostgreSQL et archive. Comparer à [l'étude de capacité et à ses points de décision](../../docs/operations/LEPARKING_CAPACITE.md). Vérifier la fenêtre approuvée de huit jours.
+2. Arrêter l'ancienne boucle avec `systemctl --user disable --now aw-leparking-collect.service`, vérifier son état inactif et suspendre les autres écritures administratives. Les migrations 001 à 007 doivent être installées. Sur la base approuvée, appliquer une fois, depuis le répertoire du connecteur :
    ```sh
    psql 'service=aw_migration' -X -v ON_ERROR_STOP=1 -f migrations/008.up.sql
+   psql 'service=aw_migration' -X -v ON_ERROR_STOP=1 -f migrations/009.up.sql
    ```
-   Le compteur est initialisé sous verrou avec les enregistrements existants. La migration conserve les 6 033 segments historiques. Le schéma 008 utilise des tables de travail distinctes pour le cycle mondial.
+   008 construit l’index pays en autocommit. 009 exécute ses DDL dans sa propre transaction. Le compteur est initialisé sous verrou avec les enregistrements existants. La migration conserve les 6 033 segments historiques. Le schéma 009 utilise des tables de travail distinctes pour le cycle mondial.
 3. Depuis le répertoire du connecteur d'un **checkout complet figé à la révision approuvée**, préparer le lien de release et les unités utilisateur. Le code localise le registre dans ce checkout. Les fichiers libpq du compte d'exploitation restent privés et le venv existant fournit les dépendances de requirements.txt.
    ```sh
    install -d -m 700 ~/.config/systemd/user ~/.config/aw-leparking ~/.local/share/aw-leparking
@@ -270,7 +271,7 @@ La décision du 7 décembre, le calcul du débit et la sémantique des retraits 
    install -m 644 systemd/aw-leparking-continuous.service systemd/aw-leparking-cycle-check.{timer,service} ~/.config/systemd/user/
    systemctl --user daemon-reload
    ```
-4. Dans `~/.config/aw-leparking/continuous.env` (0600), fixer si nécessaire LEPARKING_RPS (2,8 par défaut, syntaxe fichier `2.8`), LEPARKING_STREAMS (8), LEPARKING_ARCHIVE_DAYS (3), LEPARKING_DB_GIB (72) et LEPARKING_RESERVE_GIB (40). Omettre LEPARKING_MONTHLY_LIMIT pour l'illimité, fixer un entier positif pour le réactiver. Un plafond déjà dépassé bloque les nouvelles identités. Appliquer LEPARKING_DISPLAY_DAYS au processus **lecteur** et redémarrer celui-ci avec la version approuvée. La valeur par défaut est 8 ; le droit de publication borne la durée effective.
+4. Dans `~/.config/aw-leparking/continuous.env` (0600), fixer `LEPARKING_ACTIVE_LIMIT=2000000` (défaut). France, Belgique, Allemagne, Espagne, Italie, Suisse et Luxembourg précèdent les autres pays. Le mode `unlimited` demande une qualification préalable du catalogue à 16 M. Une baisse sous le stock actif arrête le collecteur ; rétablir un palier compatible. Fixer si nécessaire LEPARKING_RPS (2,8 par défaut, syntaxe fichier `2.8`), LEPARKING_STREAMS (8), LEPARKING_ARCHIVE_DAYS (3), LEPARKING_DB_GIB (72) et LEPARKING_RESERVE_GIB (40). Omettre LEPARKING_MONTHLY_LIMIT pour l'illimité, fixer un entier positif pour le réactiver. Un plafond déjà dépassé bloque les nouvelles identités. Publier le **lecteur** avec `LEPARKING_DISPLAY_DAYS=8` (défaut), dans la limite du droit. Suivre la [procédure de publication](../../docs/operations/PRIVATE_CATALOG_RELEASE.md) après fusion par le propriétaire et CI verte sur le SHA de main. Au moment de publier, exécuter `git rev-parse "$sha:infra/private-web/gateway.py"` et appliquer le contrat correspondant au blob : `parking-preview` ou, après #402, `member-analyser` avec son patch publisher. En cas de blob inconnu, faire qualifier le contrat avant publication.
 5. Le pilote démarre puis observe la montée progressive, les refus et le coût PostgreSQL :
    ```sh
    systemctl --user enable --now aw-leparking-cycle-check.timer aw-leparking-continuous.service
@@ -280,7 +281,7 @@ La décision du 7 décembre, le calcul du débit et la sémantique des retraits 
 
 ### Suivi, arrêt et reprise
 
-Le journal agrégé publie par minute les pages et cartes par heure (têtes et sondes comprises pour les requêtes), débit autorisé, erreurs temporaires, backoff, annonces distinctes balayées, feuilles finies/incomplètes, temps écoulé et ETA. L'ETA utilise la progression distincte depuis le début du cycle. Elle reste inconnue avant les premières admissions et peut augmenter à la découverte d'une grosse partition. Le minuteur horaire indépendant publie une alerte dans le journal utilisateur et sort avec le code 3 pour un cycle en retard, une couverture ancienne, une absence de cycle ou une dernière clôture partielle. Le code 5 indique des métriques indisponibles. Brancher la même surveillance des échecs systemd que pour aw-leparking-catalog-refresh. Les journaux n'incluent ni HTML, ni URL d'annonce, ni texte de carte.
+Le journal agrégé publie par minute les pages et cartes par heure (têtes et sondes comprises pour les requêtes), débit autorisé, erreurs temporaires, backoff, annonces distinctes balayées, feuilles finies/incomplètes, temps écoulé et ETA. L'ETA utilise la progression distincte depuis le début du cycle. Elle reste inconnue avant les premières admissions et peut augmenter à la découverte d'une grosse partition. Le minuteur horaire contrôle également l’expiration après 192 heures lorsque le collecteur est à l’arrêt. Il prend le même verrou avec le service écrivain pour ce seul marquage, puis lit la santé avec le rôle lecteur. Il publie une alerte dans le journal utilisateur et sort avec le code 3 pour un cycle en retard, une couverture ancienne, une absence de cycle ou une dernière clôture partielle. Le code 5 indique des métriques indisponibles. Brancher la même surveillance des échecs systemd que pour aw-leparking-catalog-refresh. Les journaux n'incluent ni HTML, ni URL d'annonce, ni texte de carte.
 
 ```sql
 SELECT * FROM aw_leparking.sweep_health;
@@ -299,13 +300,13 @@ python -c 'from datetime import datetime,UTC; from pathlib import Path; import a
 
 ### Retour arrière
 
-Désactiver les deux nouvelles unités et arrêter les écritures. Sauvegarder les états de cycle si leur historique doit rester consultable. Exécuter `psql 'service=aw_migration' -X -v ON_ERROR_STOP=1 -f migrations/008.down.sql` avec le propriétaire du schéma, puis restaurer la release précédente du lecteur et du collecteur. Le down conserve listings, observations, pages et toutes les identités mensuelles ; il retire les curseurs et les marques de retrait propres à 008. Un rafraîchissement des projections par le rôle dédié republie la vue restaurée, soumise à la fenêtre du lecteur précédent. Le code historique rétablit sa limite de 800 000. Ne relancer la collecte historique qu'au débit et au périmètre choisis par le pilote. Les anciens reçus expirés ne sont récupérables que sur sauvegarde.
+Exécuter `systemctl --user disable --now aw-leparking-continuous.service aw-leparking-cycle-check.timer` puis `systemctl --user stop aw-leparking-cycle-check.service` et attendre la fin des écritures. Sauvegarder les états de cycle si leur historique doit rester consultable. Exécuter `psql 'service=aw_migration' -X -v ON_ERROR_STOP=1 -f migrations/009.down.sql` avec le propriétaire du schéma, puis restaurer la release précédente du lecteur et du collecteur. Le down conserve listings, observations, pages et toutes les identités mensuelles ; il retire les curseurs et les marques de retrait propres à 009. Pour revenir au filtre pays de #396, conserver 008. Pour retirer également les schémas antérieurs, respecter 009.down → 008.down (autocommit) → 007.down. Un rafraîchissement des projections par le rôle dédié republie la vue restaurée, soumise à la fenêtre du lecteur précédent. Le code historique rétablit sa limite de 800 000. Ne relancer la collecte historique qu'au débit et au périmètre choisis par le pilote. Les anciens reçus expirés ne sont récupérables que sur sauvegarde.
 
-Pour diagnostiquer une clôture partielle avec toutes les feuilles apparemment terminées, comparer `unique_seen` à `site_expected`, puis les sondes d'un parent aux comptes de ses enfants :
+Pour diagnostiquer une clôture partielle avec toutes les feuilles apparemment terminées, comparer `unique_seen` à `least(site_expected,active_limit)`, puis les sondes d'un parent aux comptes de ses enfants :
 
 ```sql
-SELECT p.key,p.measured,sum(c.measured) AS enfants
+SELECT p.key,p.measured,sum(CASE WHEN c.state='outside' THEN c.expected ELSE c.measured END) AS enfants
 FROM aw_leparking.sweep_segment p LEFT JOIN aw_leparking.sweep_segment c ON (c.cycle,c.parent)=(p.cycle,p.key)
-WHERE p.cycle=(SELECT max(id) FROM aw_leparking.sweep WHERE finished_at IS NOT NULL) AND p.state='split'
-GROUP BY p.key,p.measured HAVING coalesce(sum(c.measured),0)<>p.measured;
+WHERE p.cycle=(SELECT max(id) FROM aw_leparking.sweep WHERE finished_at IS NOT NULL) AND p.state='split' AND NOT p.boundary
+GROUP BY p.key,p.measured HAVING coalesce(sum(CASE WHEN c.state='outside' THEN c.expected ELSE c.measured END),0)<>p.measured;
 ```

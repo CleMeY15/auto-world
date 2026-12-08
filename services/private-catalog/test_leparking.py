@@ -143,6 +143,13 @@ class ParkingTests(fixtures.NativeMigrationTests):
                 self.assertEqual(page("priceMin=30000")["items"], [])
                 self.assertEqual(page("firstOwner=1")["items"], [])
                 self.assertEqual(catalog.read(catalog.PARKING + "/lp-AAAAAAAA", "")[0], "200 OK")
+                grant.update(valid_from=(now - timedelta(days=30)).isoformat(), seconds=8 * 86400)
+                cur.execute("""UPDATE aw_leparking.listing SET first_seen=now()-interval '10 days',
+                    last_seen=now()-CASE source_listing_id WHEN 'AAAAAAAA' THEN interval '191 hours'
+                       ELSE interval '193 hours' END""")
+                refresh(cur)
+                self.assertEqual([r["source_listing_id"] for r in page("")["items"]], ["lp-AAAAAAAA"])
+                self.assertEqual(catalog.read(catalog.PARKING + "/lp-BBBBBBBB", "")[0], "404 Not Found")
                 cur.execute("REVOKE SELECT ON aw_leparking.catalog_current FROM af_rust_export_reader")
                 with self.assertRaises(catalog.CatalogUnavailable):
                     page("")
@@ -225,6 +232,10 @@ class GrantTests(TestCase):
     def test_display_window_respects_publication_grant(self):
         grant = {"valid_from": "2020-01-01T00:00:00Z", "valid_until": "2100-01-01T00:00:00Z", "seconds": 86400}
         with patch.object(catalog, "_parking_cache", None), patch.object(catalog.subprocess, "run") as evaluate:
+            evaluate.return_value.stdout = json.dumps(grant)
+            with patch.object(catalog, "_parking_cache", None), patch.dict(os.environ, clear=True):
+                evaluate.return_value.stdout = json.dumps(dict(grant, seconds=30 * 86400))
+                self.assertEqual(catalog.parking_grant()["seconds"], 8 * 86400)
             evaluate.return_value.stdout = json.dumps(grant)
             with patch.dict(os.environ, LEPARKING_DISPLAY_DAYS="40"):
                 self.assertEqual(catalog.parking_grant()["seconds"], 86400)

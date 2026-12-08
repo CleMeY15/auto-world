@@ -117,6 +117,7 @@ grep -F 'apply 009.down.sql before 007.down.sql' "$tmp/rollback.log"
 rm "$tmp/rollback.log"
 AW0222_TEST_SOCKET="$tmp/socket" python -m unittest -v test_continuous.WorldSweep
 psql_test < migrations/009.down.sql
+[[ $(signature) == "$before" ]]
 psql_test -c "SELECT 1 / (count(*)=3)::int FROM aw_leparking.monthly_quota WHERE source_listing_id LIKE 'DEMO%'"
 psql_test < migrations/008.down.sql
 psql_test -c "SELECT 1 / (to_regclass('aw_leparking.current_country') IS NULL)::int"
