@@ -1,0 +1,6 @@
+{% extends "access_base.html" %}
+{% block title %}{% if conflict %}Demande déjà traitée{% else %}Accès réservé{% endif %}{% endblock %}
+{% block content %}
+{% if conflict %}<h1>Demande déjà traitée</h1><p>Son état a changé depuis l’ouverture de la liste.</p><a href="/admin/acces?etat=tous">Actualiser les comptes</a>
+{% else %}<h1>Accès réservé</h1><p>La gestion des comptes est réservée à l’administrateur.</p><a href="/demo">Revenir au catalogue</a>{% endif %}
+{% endblock %}

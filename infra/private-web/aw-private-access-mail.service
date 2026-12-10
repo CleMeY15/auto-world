@@ -1,0 +1,28 @@
+[Unit]
+Description=Notifications SMTP des demandes d’accès
+[Service]
+Type=oneshot
+User=aw-private-auth
+Group=aw-private-auth
+WorkingDirectory=/opt/aw-private-web
+Environment=DJANGO_SETTINGS_MODULE=settings
+Environment=PYTHONDONTWRITEBYTECODE=1
+LoadCredential=smtp.json:/etc/aw-private-web/smtp.json
+ExecStart=/usr/bin/python3 -m django send_access_mail
+StateDirectory=aw-private-auth
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+MemoryDenyWriteExecute=true
+IPAddressDeny=any

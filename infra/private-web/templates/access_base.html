@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="strict-origin">
+<title>{% block title %}{% endblock %} · AutoFindex</title>
+<style>
+{% include "brand.css" %}
+@media (prefers-color-scheme: light) {
+  :root { color-scheme: light; --night: #faf8f4; --surface: #fff; --paper: #172027; --muted: #465761; --line: #bbc4c7; }
+  :focus-visible { outline-color: #895000; }
+}
+.site-head { background: #0b141b; }
+main { width: min(100% - 2.5rem, 55rem); margin: clamp(2rem,5vw,4rem) auto; padding-bottom: 4rem; overflow-wrap: anywhere; }
+.narrow { max-width: 34rem; }
+h1 { font-size: clamp(2rem,4vw,3rem); letter-spacing: -.045em; margin-bottom: 1.5rem; }
+h2 { font-size: 1.3rem; }
+p, .field { margin: .85rem 0; }
+label { display: block; font-weight: 600; }
+input:not([type=hidden],[type=checkbox]), textarea { display: block; width: 100%; margin-top: .3rem; padding: .6rem .8rem; font: inherit; background: var(--surface); color: var(--paper); border: 1px solid #77858f; border-radius: .4rem; }
+textarea { resize: vertical; }
+.helptext, .meta { color: var(--muted); font-size: .94rem; }
+.errorlist { padding-left: 1.25rem; font-weight: 600; }
+.choice input { width: 1.5rem; height: 1.5rem; flex: none; }
+nav [aria-current="page"] { font-weight: 700; text-decoration-thickness: .2em; }
+.choice { min-height: 44px; display: flex; align-items: center; gap: .55rem; margin-block: 1rem; }
+nav, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
+main a { display: inline-flex; align-items: center; min-height: 44px; }
+article { padding-block: 1.25rem; border-top: 1px solid var(--line); }
+.status { border-left: 3px solid var(--amber); padding: .5rem .85rem; }
+fieldset { padding: 0; margin: 0; border: 0; }
+details { margin-block: .75rem; }
+summary { cursor: pointer; min-height: 44px; padding-block: .6rem; }
+</style></head><body>
+<header class="site-head"><div class="shell"><a class="brand" href="/" aria-label="AutoFindex, accueil"><img src="/acces/launch.webp?variant=wordmark" width="735" height="98" alt="AutoFindex"></a></div></header>
+<main class="{% block width %}narrow{% endblock %}">{% block content %}{% endblock %}</main></body></html>

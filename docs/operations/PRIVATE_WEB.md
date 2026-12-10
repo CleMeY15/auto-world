@@ -25,7 +25,9 @@ La recette principale de cette branche peut être exécutée avant intégration 
 
 La page publique et la connexion servent le globe et le logo AutoFindex depuis le même hôte. Les deux visuels proviennent de la présentation du projet. Le test navigateur vérifie leur décodage, l’accès au catalogue et les six étapes de la feuille de route avec et sans JavaScript. [Présentation AutoFindex](https://autofindex-lancement-terre.paris-clement.chatgpt.site/)
 
-## Staging par l’administrateur
+## Staging initial sur une installation neuve
+
+Sur le VPS avec publisher, suivre exclusivement [la mise à niveau coordonnée](PRIVATE_ACCESS.md).
 
 Utiliser un shell root **uniquement pour la préparation hôte**, sans exécuter de code de build sous root. Partir d'une copie fraîche de la révision revue conservée sous un chemin appartenant à root, parents inclus. Contrôler la provenance avant installation. Les instructions suivantes supposent des destinations neuves ; si elles existent déjà, inventorier leur propriétaire et passer par le retour arrière/mise à jour ciblée. Aucune copie depuis un répertoire de travail modifiable par autrui pour installer une commande root.
 
@@ -37,7 +39,10 @@ Utiliser un shell root **uniquement pour la préparation hôte**, sans exécuter
 ```sh
 install -d -m 0755 /opt/aw-private-web/templates /opt/aw-private-web/bin
 install -m 0644 infra/private-web/*.py infra/private-web/product.cjs infra/private-web/nginx.conf /opt/aw-private-web/
-install -m 0644 infra/private-web/templates/access.html infra/private-web/templates/launch.html infra/private-web/templates/brand.css /opt/aw-private-web/templates/
+(cd infra/private-web
+ find access_requests -type d ! -path '*/__pycache__*' -exec install -d -m 0755 /opt/aw-private-web/{} \;
+ find access_requests -type f -name '*.py' -exec install -m 0644 {} /opt/aw-private-web/{} \;)
+install -m 0644 infra/private-web/templates/*.html infra/private-web/templates/brand.css /opt/aw-private-web/templates/
 install -d -m 0755 /opt/aw-private-web/launch
 install -m 0644 infra/private-web/launch/launch.js infra/private-web/launch/launch.webp infra/private-web/launch/wordmark.webp /opt/aw-private-web/launch/
 install -m 0755 infra/private-web/manage infra/private-web/preflight.sh infra/private-web/render-edge /opt/aw-private-web/
@@ -82,3 +87,5 @@ Confirmer la libération des ports avec ss et le retrait externe IPv4/IPv6. Les 
 Le retrait supprime le compte. Dès la requête suivante, son cookie en cours ne donne plus accès aux pages, API, rapports ou assets. Recréer le même identifiant ne réactive pas ses anciennes sessions. Une personne peut fermer sa session depuis le lien de pied de page ; la confirmation précise la perte des listes locales à cet appareil. La durée maximale est de quatre heures. La révocation bloque les lectures futures ; une copie déjà téléchargée peut rester en possession du destinataire.
 
 Surveiller le journal des trois unités et les compteurs de statut/durée (`journalctl -t aw_private_edge`), 429/5xx, certificat et disponibilité du catalogue. Le journal d’accès exclut URL, paramètres, compte, IP et cookies. Purger périodiquement les sessions expirées avec manage purge ; borner la rétention des journaux et sauvegardes contenant les identifiants. Les essais réels sur appareil et la recette externe appartiennent au parent.
+
+Pour préparer les demandes et décisions administratives, suivre [la procédure dédiée](PRIVATE_ACCESS.md).

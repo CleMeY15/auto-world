@@ -71,7 +71,7 @@ footer .shell { display: flex; align-items: center; flex-wrap: wrap; justify-con
 <div class="shell"><div class="hero-copy">
 <h1 id="hero-title">Le marché auto mondial.<em>Une seule recherche.</em></h1>
 <p>Explorez le catalogue privé d’annonces en France. Notre ambition est de relier les marchés et de retrouver une voiture au fil de ses mises en vente.</p>
-<div class="hero-actions"><a class="cta" href="/acces/connexion">Accéder au catalogue <span class="arrow" aria-hidden="true">↗</span></a><a class="quiet-link" href="#deploiement">Découvrir le projet</a></div>
+<div class="hero-actions">{% if access_open %}<a class="cta" href="/acces/demande">Demander un accès <span class="arrow" aria-hidden="true">↗</span></a>{% else %}<a class="cta" href="/acces/connexion">Accéder au catalogue <span class="arrow" aria-hidden="true">↗</span></a>{% endif %}<a class="quiet-link" href="#deploiement">Découvrir le projet</a></div>
 </div></div></section>
 <section class="mission" aria-label="Le projet AutoFindex"><div class="shell">
 <article><h2>Explorer les annonces</h2><p>Les membres peuvent rechercher une voiture, parcourir ses photos et ouvrir l’annonce chez sa source.</p></article>

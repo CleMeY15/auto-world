@@ -1,0 +1,17 @@
+# ADR-0049 — Demande d’accès nominatif
+
+Décision du propriétaire du 7 décembre 2026. Amendement ciblé à [ADR-0035](ADR-0035-private-synthetic-web.md). Le formulaire public crée une identité inactive. Le propriétaire examine les demandes dans une interface Django réservée au personnel. Il peut approuver, refuser, révoquer ou effacer une identité sur demande. L’approbation donne l’accès membre existant. Le pilote attribue le rôle à Parisclement dans un terminal privé.
+
+Une décision et sa notification sont enregistrées dans la même transaction SQLite. Un processus périodique expédie le courrier SMTP hors requête. Chaque approbation et refus génère un message. La notification administrative de demande est activée par défaut. Le fournisseur sera choisi à l’activation. Les actions exigent une connexion datant de moins de dix minutes afin de limiter l’exposition d’une session administrative laissée ouverte.
+
+La demande et son compte refusés sont effacés après 30 jours. L’interface indique un contact de suppression choisi par le pilote. Le frontal conserve ses contrôles de session pour le produit. L’activation exige revue et accord distincts. [Procédure](../operations/PRIVATE_ACCESS.md).
+
+Après la revue 1, l’état d’une demande est communiqué par e-mail. Une collision d’identifiant ou d’adresse produit la même réponse publique. La révocation est définitive pour l’identité concernée. Les demandes sans décision, refusées et révoquées expirent après le délai affiché, configurable par le pilote (30 jours par défaut).
+
+Après la revue 2, le formulaire enregistre une demande non confirmée. L’adresse de destination utilise un domaine IDNA en ASCII. L’interface de décision montre cette forme, signale les domaines internationalisés et rappelle le motif. Les identifiants sont en ASCII et les champs de texte libre écartent les caractères de contrôle et de formatage.
+
+Le processus de messagerie génère un secret aléatoire de 256 bits et conserve son empreinte SHA-256. Le lien signé ouvre une confirmation explicite avec le mot de passe de la demande. Ce second geste protège contre les aperçus automatiques de liens et contre la validation par inadvertance d’un mot de passe choisi par un tiers. Un seul POST peut transmettre la demande au propriétaire. L’échéance est fixée 24 heures après le dépôt, y compris après un échec de remise. La purge horaire efface l’identité inactive expirée. Un nouveau dépôt peut la libérer dès l’échéance. Une collision avertit uniquement le titulaire, sans lien de confirmation ni prolongation.
+
+Le frontal et l’autorité comptent les IPv4 individuellement et regroupent les IPv6 par /64. Deux plafonds distincts de 200 protègent les demandes non confirmées et les demandes en attente. L’entrée qui remplit la file confirmée génère un avis de saturation, au plus une fois par heure. Le processus d’envoi réserve au plus 40 tentatives par fenêtre d’une heure pour les confirmations et avis de collision réunis. Au-delà, les courriers restent en file et les décisions peuvent être remises. La configuration du processus permet de régler ce plafond avec `AW_ACCESS_MAIL_HOURLY_LIMIT`.
+
+Le responsable renseigne `AW_ACCESS_RELAY` (identité du relais) et `AW_ACCESS_TRANSFERS` (situation des transferts hors UE et garanties éventuelles) dans la configuration de l’autorité. Le formulaire affiche ces valeurs ainsi que l’usage des IP pour les compteurs. Le journal d’accès nginx consigne le statut et le temps de réponse.

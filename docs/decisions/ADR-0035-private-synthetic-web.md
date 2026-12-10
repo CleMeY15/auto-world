@@ -12,6 +12,8 @@
 
 Mécanismes de référence : [sessions Django en base](https://docs.djangoproject.com/en/5.2/topics/http/sessions/), [authentification Django](https://docs.djangoproject.com/en/5.2/topics/auth/default/), [contrôle par sous-requête nginx](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html). Le choix évite abonnement et VPN côté navigateur. L’accès HTTP Basic ne fournit pas le parcours de fermeture de session demandé.
 
+Le propriétaire a amendé le parcours d’attribution des comptes dans [ADR-0049](ADR-0049-access-requests.md).
+
 ## Amendement du 7 décembre 2026
 
 Le propriétaire autorise le document exact `/analyser` pour les membres authentifiés du catalogue autofind.tech. Le texte collé, la fiche et la comparaison sont traités dans le navigateur selon TASK-0209. La vérification de session couvre le document et ses chunks Next existants.
