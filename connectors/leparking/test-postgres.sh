@@ -108,6 +108,7 @@ GRANT SELECT ON segment TO aw_leparking_writer;
 GRANT UPDATE(status) ON run TO aw_leparking_writer;
 GRANT UPDATE(first_seen,last_seen,page_id) ON listing TO aw_leparking_writer;
 SQL
+AW0222_TEST_CONTAINER="$container" python -m unittest -v test_postgres.MigrationLock.test_up
 psql_test < migrations/009.up.sql
 [[ $(signature) == "$before" ]]
 psql_test -c "REFRESH MATERIALIZED VIEW CONCURRENTLY aw_leparking.catalog_current"
@@ -116,6 +117,7 @@ if psql_test < migrations/007.down.sql >"$tmp/rollback.log" 2>&1; then exit 1; f
 grep -F 'apply 009.down.sql before 007.down.sql' "$tmp/rollback.log"
 rm "$tmp/rollback.log"
 AW0222_TEST_SOCKET="$tmp/socket" python -m unittest -v test_continuous.WorldSweep
+AW0222_TEST_CONTAINER="$container" python -m unittest -v test_postgres.MigrationLock.test_down
 psql_test < migrations/009.down.sql
 [[ $(signature) == "$before" ]]
 psql_test -c "SELECT 1 / (count(*)=3)::int FROM aw_leparking.monthly_quota WHERE source_listing_id LIKE 'DEMO%'"

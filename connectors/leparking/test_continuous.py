@@ -2,6 +2,7 @@ import http.client
 import json
 import os
 import signal
+import subprocess
 import threading
 import time
 import unittest
@@ -12,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import parse_qs
 from uuid import uuid4
 
@@ -53,6 +54,7 @@ def local_site():
         paginate=False,
         refuse_second=False,
         huge=False,
+        truncate=False,
     )
 
     class Handler(BaseHTTPRequestHandler):
@@ -100,6 +102,10 @@ def local_site():
                 body = b" " * (16 * 1024 * 1024 + 1)
             status = site.statuses.pop(0) if site.statuses else 200
             self.send_response(status)
+            if site.truncate:
+                site.truncate = False
+                self.send_header("Content-Length", "100")
+                body = b"abc"
             self.end_headers()
             self.wfile.write(body)
 
@@ -275,6 +281,108 @@ class RatesAndTransport(unittest.TestCase):
         finally:
             signal.setitimer(signal.ITIMER_REAL, 0)
             signal.signal(signal.SIGALRM, previous)
+
+    def test_result_page_and_source_stop(self):
+        marker = b"<footer>Just a moment...</footer>"
+        listing = page(card()) + marker
+        fetch = Mock(side_effect=[(200, listing, None), (200, marker, None)])
+        with TemporaryDirectory() as d, patch.object(storage, "save"):
+            governor = Governor(2)
+            source = continuous.Source(governor, Path(d), "demo", fetch, lambda _: None)
+            self.assertEqual(source.request(None, segments.ROOT)[0], listing)
+            stop_file = Path(d) / "source-stop.json"
+            self.assertFalse(stop_file.exists())
+            with self.assertRaisesRegex(Halt, "source_refusal"):
+                source.request(None, segments.ROOT)
+            self.assertEqual(
+                json.loads(stop_file.read_bytes())["reason"], "source_refusal"
+            )
+
+    def test_short_http_body_retries(self):
+        with (
+            TemporaryDirectory() as d,
+            local_site() as (site, fetch),
+            patch.object(storage, "save") as save,
+        ):
+            site.truncate = True
+            governor = Governor(2)
+            source = continuous.Source(governor, Path(d), "demo", fetch, lambda _: None)
+            body, _ = source.request(None, segments.INDEX)
+            self.assertIn(b"modeles/demo", body)
+            self.assertEqual(
+                (len(site.agents), governor.errors, governor.backoff), (2, 1, 2)
+            )
+            save.assert_called_once()
+
+    def test_shutdown_during_request_delay(self):
+        governor = Governor(2)
+        fetch = Mock()
+        timer = threading.Timer(0.1, os.kill, args=(os.getpid(), signal.SIGTERM))
+
+        def jitter(*_):
+            timer.start()
+            return 0.5
+
+        def cycle(db, connect, source, args):
+            source.request(db, segments.ROOT)
+
+        previous = signal.signal(signal.SIGTERM, lambda *_: governor.halt("shutdown"))
+        try:
+            with (
+                TemporaryDirectory() as d,
+                patch.object(storage, "start"),
+                patch.object(storage, "finish"),
+                patch.object(continuous, "cycle_due", return_value=None),
+                patch.object(continuous, "run_cycle", side_effect=cycle),
+                patch.object(continuous.random, "uniform", side_effect=jitter),
+            ):
+                start = time.monotonic()
+                with self.assertRaisesRegex(Halt, "shutdown"):
+                    continuous.serve(
+                        None,
+                        None,
+                        governor,
+                        Path(d),
+                        SimpleNamespace(active_limit=1),
+                        fetch,
+                    )
+                self.assertLess(time.monotonic() - start, 1)
+                fetch.assert_not_called()
+        finally:
+            timer.cancel()
+            if timer.ident is not None:
+                timer.join()
+            signal.signal(signal.SIGTERM, previous)
+
+    def test_invalid_benchmark_sizes(self):
+        with TemporaryDirectory() as d:
+            docker = Path(d) / "docker"
+            docker.write_text("#!/bin/sh\necho unexpected-docker >&2\nexit 99\n")
+            docker.chmod(0o700)
+            for size in (
+                "",
+                "abc",
+                "-1",
+                "0",
+                "1.5",
+                "99999",
+                "2000001",
+                "18446744073709651616",
+            ):
+                with self.subTest(size=size):
+                    result = subprocess.run(
+                        ["bash", "benchmark-migration-009.sh", size],
+                        check=False,
+                        capture_output=True,
+                        env={
+                            **os.environ,
+                            "PATH": d + ":" + os.environ["PATH"],
+                            "PG_TEST_IMAGE": "unused",
+                        },
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(b"100000", result.stderr)
+                    self.assertNotIn(b"unexpected-docker", result.stderr)
 
     def test_transport_edge_cases(self):
         body = page(card().replace("Modèle fictif", "208 Challenge, access denied"))

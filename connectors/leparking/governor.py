@@ -33,7 +33,7 @@ class Governor:
         """Sleep that a halt (for instance SIGTERM) interrupts at once."""
         with self.condition:
             if not self.halted and seconds > 0:
-                self.condition.wait(seconds)
+                self.condition.wait_for(lambda: self.halted, timeout=seconds)
 
     def halt(self, reason):
         with self.condition:

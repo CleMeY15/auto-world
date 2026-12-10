@@ -5,8 +5,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${PG_TEST_IMAGE:?image PostgreSQL 17 locale requise}"
-count=${1:-800000}
-[[ "$count" =~ ^[0-9]+$ ]] && (( count >= 100000 && count <= 2000000 ))
+count=${1-800000}
+if ! [[ "$count" =~ ^[1-9][0-9]{5,6}$ ]] || (( count > 2000000 )); then
+  echo "Taille invalide : entier entre 100000 et 2000000 attendu." >&2
+  exit 2
+fi
 db=$(docker run --label autoworld.task=TASK-0222 --label autoworld.fixture=migration --network none --cpus=1 --memory=768m -d -e POSTGRES_HOST_AUTH_METHOD=trust "$PG_TEST_IMAGE" -c listen_addresses='')
 echo "PostgreSQL jetable : $db, $count offres" >&2
 trap 'docker rm -fv "$db" >/dev/null' EXIT

@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import subprocess
 import sys
 import unittest
 from contextlib import closing, contextmanager
@@ -21,6 +22,58 @@ import segments
 import storage
 from test_connector import URL, card, page
 from test_model_split import facet, result
+
+
+@unittest.skipUnless(os.environ.get("AW0222_TEST_CONTAINER"), "run test-postgres.sh")
+class MigrationLock(unittest.TestCase):
+    def assert_lock_timeout(self, direction):
+        with (
+            closing(
+                psycopg2.connect(
+                    host=os.environ["AW0211_TEST_SOCKET"],
+                    user="postgres",
+                    dbname="aw0211_disposable",
+                )
+            ) as holder,
+            holder.cursor() as cur,
+        ):
+            # Even a reader prevents ALTER TABLE listing until it commits.
+            cur.execute("LOCK TABLE aw_leparking.listing IN ACCESS SHARE MODE")
+            with Path(f"migrations/009.{direction}.sql").open() as migration:
+                result = subprocess.run(
+                    [
+                        "docker",
+                        "exec",
+                        "-i",
+                        "-e",
+                        "PGOPTIONS=-c statement_timeout=15s -c lock_timeout=0",
+                        os.environ["AW0222_TEST_CONTAINER"],
+                        "psql",
+                        "-X",
+                        "-U",
+                        "postgres",
+                        "-d",
+                        "aw0211_disposable",
+                        "-v",
+                        "VERBOSITY=verbose",
+                    ],
+                    stdin=migration,
+                    check=False,
+                    capture_output=True,
+                    timeout=25,
+                )
+            # 55P03 comes from the migration's lock timeout. Without it the
+            # statement timeout fires (57014). psql itself must stop on error.
+            self.assertIn(b"55P03", result.stderr, result.stderr)
+            self.assertEqual(result.returncode, 3, result.stderr)
+            cur.execute("SELECT to_regclass('aw_leparking.sweep') IS NOT NULL")
+            self.assertEqual(cur.fetchone()[0], direction == "down")
+
+    def test_up(self):
+        self.assert_lock_timeout("up")
+
+    def test_down(self):
+        self.assert_lock_timeout("down")
 
 
 @unittest.skipUnless(os.environ.get("AW0211_TEST_SOCKET"), "run test-postgres.sh")

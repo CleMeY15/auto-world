@@ -73,6 +73,10 @@ def send(endpoint, form):
         body = response.read(16 * 1024 * 1024 + 1)
         if len(body) > 16 * 1024 * 1024:
             raise Halt("oversized_page")
+        # A bounded HTTPResponse.read may return early at EOF without raising.
+        # Its remaining length accounts for HTTP framing (including chunking).
+        if response.status == 200 and response.length:
+            raise http.client.IncompleteRead(body, response.length)
         return response.status, body, response.headers.get("Retry-After")
 
 
@@ -99,9 +103,10 @@ def purge(root, days, now):
 
 
 class Source:
-    def __init__(self, governor, root, run, fetch=transport, delay=time.sleep):
+    def __init__(self, governor, root, run, fetch=transport, delay=None):
         self.governor, self.root, self.run = governor, root, run
-        self.fetch, self.delay = fetch, delay
+        self.fetch = fetch
+        self.delay = governor.pause if delay is None else delay
         self.lock = threading.Lock()
         self.free_slots: int | None = None
         self.pages = self.listings = 0
@@ -945,7 +950,7 @@ def serve(
     root,
     args,
     fetch=transport,
-    delay=time.sleep,
+    delay=None,
     now=lambda: datetime.now(UTC),
     pause=None,
 ):
