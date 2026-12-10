@@ -2,6 +2,7 @@
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import json
 import multiprocessing
 import os
 import sys
@@ -24,7 +25,7 @@ def apply_migration(cur, path):
     socket = cur.connection.info.host
     subprocess.run(["docker", "run", "--rm", "-i", "--network", "none", "--pull", "never",
                     "-e", "PGOPTIONS=-c lock_timeout=3s", "-v", f"{socket}:/socket", os.environ["AUTOFIND_TEST_POSTGRES_IMAGE"],
-                    "psql", "-Xq", "-h", "/socket", "-U", "postgres", "-d", "autoworld"],
+                    "psql", "-v", "ON_ERROR_STOP=1", "-Xq", "-h", "/socket", "-U", "postgres", "-d", "autoworld"],
                    input=path.read_bytes(), check=True)
 
 
@@ -69,7 +70,7 @@ class ParkingTests(fixtures.NativeMigrationTests):
             cur.execute("SELECT FROM pg_roles WHERE rolname=%s", (role,))
             if cur.fetchone() is None:
                 cur.execute("CREATE ROLE " + role)
-        for migration in ["006.up.sql", "007.up.sql", "008.up.sql", "008.down.sql", "008.up.sql", "008.up.sql"]:
+        for migration in ["006.up.sql", "007.up.sql", "008.up.sql", "008.down.sql", "008.up.sql", "008.up.sql", "009.up.sql"]:
             apply_migration(cur, catalog.ROOT / "connectors/leparking/migrations" / migration)
         cur.execute("""INSERT INTO taxonomy_site(brand,brand_display,model,brand_slug)
           VALUES ('Citroen','Citroën','C3','citroen'), ('TEST BRAND','Test/Brand','4×4','test-brand')""")
@@ -142,6 +143,13 @@ class ParkingTests(fixtures.NativeMigrationTests):
                 self.assertEqual(page("priceMin=30000")["items"], [])
                 self.assertEqual(page("firstOwner=1")["items"], [])
                 self.assertEqual(catalog.read(catalog.PARKING + "/lp-AAAAAAAA", "")[0], "200 OK")
+                grant.update(valid_from=(now - timedelta(days=30)).isoformat(), seconds=8 * 86400)
+                cur.execute("""UPDATE aw_leparking.listing SET first_seen=now()-interval '10 days',
+                    last_seen=now()-CASE source_listing_id WHEN 'AAAAAAAA' THEN interval '191 hours'
+                       ELSE interval '193 hours' END""")
+                refresh(cur)
+                self.assertEqual([r["source_listing_id"] for r in page("")["items"]], ["lp-AAAAAAAA"])
+                self.assertEqual(catalog.read(catalog.PARKING + "/lp-BBBBBBBB", "")[0], "404 Not Found")
                 cur.execute("REVOKE SELECT ON aw_leparking.catalog_current FROM af_rust_export_reader")
                 with self.assertRaises(catalog.CatalogUnavailable):
                     page("")
@@ -221,9 +229,24 @@ class GrantTests(TestCase):
                 self.assertEqual(read_rows.call_args.args[1]["page_size"], 10001)
                 self.assertEqual(read_rows.call_args.kwargs["timeout_ms"], 300)
 
+    def test_display_window_respects_publication_grant(self):
+        grant = {"valid_from": "2020-01-01T00:00:00Z", "valid_until": "2100-01-01T00:00:00Z", "seconds": 86400}
+        with patch.object(catalog, "_parking_cache", None), patch.object(catalog.subprocess, "run") as evaluate:
+            evaluate.return_value.stdout = json.dumps(grant)
+            with patch.object(catalog, "_parking_cache", None), patch.dict(os.environ, clear=True):
+                evaluate.return_value.stdout = json.dumps(dict(grant, seconds=30 * 86400))
+                self.assertEqual(catalog.parking_grant()["seconds"], 8 * 86400)
+            with patch.object(catalog, "_parking_cache", None), patch.dict(os.environ, LEPARKING_DISPLAY_DAYS="40"):
+                self.assertEqual(catalog.parking_grant()["seconds"], 8 * 86400)
+            evaluate.return_value.stdout = json.dumps(grant)
+            with patch.dict(os.environ, LEPARKING_DISPLAY_DAYS="40"):
+                self.assertEqual(catalog.parking_grant()["seconds"], 86400)
+            with patch.object(catalog, "_parking_cache", None), patch.dict(os.environ, LEPARKING_DISPLAY_DAYS="0"):
+                with self.assertRaises(catalog.CatalogUnavailable):
+                    catalog.parking_grant()
+
     @patch.dict(os.environ, {"AUTOFIND_PRIVATE_CATALOG": "1"})
     def test_real_node_policy_and_cache_deadline(self):
-        import json
         import shutil
         node = shutil.which("node")
         if node is None:
@@ -250,7 +273,7 @@ class GrantTests(TestCase):
                 clock.now.return_value = datetime(2026, 12, 3, 12, tzinfo=timezone.utc)
                 (root / filename).write_text(document)
                 grant = catalog.parking_grant()
-                self.assertEqual(grant["seconds"], 2592000)
+                self.assertEqual(grant["seconds"], 8 * 86400)
                 (root / filename).write_text("{}")
                 self.assertIs(grant, catalog.parking_grant())
                 clock.now.return_value = datetime.fromisoformat(grant["valid_until"])

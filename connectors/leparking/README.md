@@ -1,6 +1,6 @@
 # Collecte privée Le Parking
 
-Depuis ce dossier, utiliser Python 3.11+ dans un environnement virtuel et installer `python -m pip install -r requirements.txt`. La CLI emploie la révision du registre présente dans le même checkout. La déclaration du propriétaire du 2 décembre 2026 attribue à ADS4ALL l’autorisation de collecter et importer au catalogue au plus 800 000 annonces distinctes par mois. Le propriétaire n’a transmis aucune pièce contractuelle. La révision initiale porte le statut juridique `licensed_partner`. L’exécution manuelle du pilote est distincte de l’activation d’un service en production.
+Depuis ce dossier, utiliser Python 3.11+ dans un environnement virtuel et installer `python -m pip install -r requirements.txt`. La CLI emploie la révision du registre présente dans le même checkout. Le propriétaire a communiqué le 7 décembre 2026 l’autorisation ADS4ALL de collecter et de mettre à jour tout le catalogue. Le plafond de 800 000 du pilote du 2 décembre devient optionnel. Le propriétaire n’a transmis aucune pièce contractuelle. La révision initiale porte le statut juridique `licensed_partner`. L’exécution manuelle du pilote est distincte de l’activation d’un service en production.
 
 ## Préparation par le pilote après revue
 
@@ -158,8 +158,7 @@ privés, y compris celles d’un pays interrompu.
 Le tri par défaut couvre France, Belgique, Allemagne, Espagne, Italie, Suisse,
 Luxembourg, puis les pays classés selon le volume de la page générale, toutes
 marques confondues. Pour changer la liste, répéter `--country-priority NOM`
-dans l’ordre souhaité sur `collect-segments`. Le budget d’exécution et le
-quota de 800 000 identifiants distincts par mois s’appliquent à l’admission.
+dans l’ordre souhaité sur `collect-segments`. Le budget d’exécution et, si configuré, le quota mensuel s’appliquent à l’admission.
 
 Interroger avec `psql 'service=aw_leparking_writer'`. La première requête
 compte une lecture de marque et les sondes de pays validées. Les tentatives
@@ -204,6 +203,7 @@ ci-dessus. Le script utilise les services libpq `aw_leparking_refresher` et
 | (211, 0) | Verrou de session du collecteur |
 | (211, 1) | Verrou transactionnel du quota dans `save()` |
 | (211, 2) | Verrou de session du rafraîchissement des projections |
+| (211, 3) | Barrière transactionnelle de démarrage du collecteur continu et de l’expiration hors ligne (TASK-0222). Distincte de (211, 2) : un rafraîchissement en cours ne bloque ni l’un ni l’autre |
 
 ## Référentiel des marques et modèles
 
@@ -251,3 +251,74 @@ et rétablir la version 006 du connecteur avant le prochain chargement.
 Les lignes site restent en place. Pour revenir ensuite à 005, garder
 `taxonomy` suspendue, sauvegarder le référentiel si nécessaire et appliquer
 `migrations/006.down.sql`.
+
+## Collecte continue
+
+La décision du 7 décembre, le calcul du débit et la sémantique des retraits figurent dans [ADR-0050](../../docs/decisions/ADR-0050-leparking-collecte-continue.md). Le nouveau processus partage le verrou de session du pilote historique (211,0). Sa barrière de démarrage, partagée avec l’expiration hors ligne, utilise (211,3). Le processus de rafraîchissement horaire conserve son verrou distinct (211,2) et son rôle dédié.
+
+### Mise en service par le pilote après accord
+
+1. Vérifier la révision relue, la sauvegarde restaurable, le rôle écrivain et les services libpq. Relever les tailles de la base, des deux projections, du WAL et les octets/inodes disponibles sur les volumes PostgreSQL et archive. Comparer à [l'étude de capacité et à ses points de décision](../../docs/operations/LEPARKING_CAPACITE.md). Vérifier la fenêtre approuvée de huit jours.
+2. Suspendre les écrivains et le rafraîchissement selon [la procédure de la base](../../docs/operations/CATALOG_DATABASE.md), étapes 1 à 3. Si l’ancienne boucle transitoire tourne, attendre la fin du lot et exécuter `systemctl --user stop aw-leparking-collect.service` pendant la pause. Arrêter ensuite le minuteur horaire, puis attendre la fin du service déjà lancé : aucune des deux unités ne doit être `activating`, `active` ou `deactivating`. Tant que la collecte est arrêtée depuis plus de 48 h, `aw-leparking-catalog-refresh.service` termine son rafraîchissement puis sort avec le code 4 (`collection_stale`) : l’état `ActiveState=failed`, `Result=exit-code`, `ExecMainStatus=4` est alors attendu, à vérifier avec `journalctl --user -u aw-leparking-catalog-refresh.service -n 5`. De même, l’ancienne boucle arrêtée sur `quota_exceeded` peut afficher `failed` avec `ExecMainStatus=2`. Ce cas remplace ici le critère `Result=success` de la procédure de la base. Le critère bloquant reste l’absence de session dans `pg_stat_activity`.
+   ```sh
+   systemctl --user stop aw-leparking-catalog-refresh.timer
+   systemctl --user show -p ActiveState -p Result -p ExecMainStatus aw-leparking-collect.service aw-leparking-catalog-refresh.service
+   psql 'service=aw_migration' -X -Atc "SELECT usename,state,count(*) FROM pg_stat_activity WHERE usename IN ('aw_leparking_writer','aw_leparking_refresher') GROUP BY 1,2"
+   ```
+   La dernière commande ne doit renvoyer aucune ligne. Sinon, ne pas appliquer 009 : identifier la session et attendre sa fin. Suspendre aussi les autres écritures administratives. Les migrations 001 à 007 doivent être installées. Sur la base approuvée, appliquer une fois, depuis le répertoire du connecteur :
+   ```sh
+   psql 'service=aw_migration' -X -v ON_ERROR_STOP=1 -f migrations/008.up.sql
+   psql 'service=aw_migration' -X -v ON_ERROR_STOP=1 -f migrations/009.up.sql
+   systemctl --user start aw-leparking-catalog-refresh.timer
+   ```
+   008 construit l’index pays en autocommit. 009 exécute ses DDL dans sa propre transaction et s’arrête à la première erreur. Le compteur est initialisé sous verrou avec les enregistrements existants. La migration conserve les 6 033 segments historiques. Le schéma 009 utilise des tables de travail distinctes pour le cycle mondial.
+
+   Verrous de 009, tenus jusqu’au COMMIT : SHARE ROW EXCLUSIVE sur `monthly_quota`, SHARE sur `observation` dès la création de l’index de rejeu (écritures bloquées, lectures permises), ACCESS EXCLUSIVE sur `listing` dès l’ajout des colonnes. Toute lecture de `listing` ou de la vue `catalogue` attend, dont un rafraîchissement horaire. Le lecteur privé interroge les projections matérialisées et n’attend pas. 009 fixe `lock_timeout` à 10 s : si une session retient une table, la migration échoue sans rien appliquer. On la relance après la fin de cette session. Durées mesurées au banc `benchmark-migration-009.sh` dans les conditions décrites dans [l’étude de capacité](../../docs/operations/LEPARKING_CAPACITE.md#migration-009) : 1,9 à 2,0 s au total sur une copie de 800 000 offres, dont 1,4 s pour l’index de `observation` et environ 0,35 s de verrou exclusif sur `listing`.
+3. Depuis le répertoire du connecteur d'un **checkout complet figé à la révision approuvée**, préparer le lien de release et les unités utilisateur. Le code localise le registre dans ce checkout. Les fichiers libpq du compte d'exploitation restent privés et le venv existant fournit les dépendances de requirements.txt.
+   ```sh
+   install -d -m 700 ~/.config/systemd/user ~/.config/aw-leparking ~/.local/share/aw-leparking
+   ln -sfnT "$PWD" ~/.local/share/aw-leparking/continuous
+   install -m 644 systemd/aw-leparking-continuous.service systemd/aw-leparking-cycle-check.{timer,service} ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   ```
+4. **Collecteur.** Le fichier `~/.config/aw-leparking/continuous.env` (0600) est lu par la seule unité `aw-leparking-continuous.service`. Y fixer `LEPARKING_ACTIVE_LIMIT=2000000` (défaut). France, Belgique, Allemagne, Espagne, Italie, Suisse et Luxembourg précèdent les autres pays. Le mode `unlimited` demande une qualification préalable du catalogue à 16 M. Une baisse sous le stock actif arrête le collecteur ; rétablir un palier compatible. Fixer si nécessaire LEPARKING_RPS (2,0 par défaut, 2,5 au plus, syntaxe fichier `2.0`), LEPARKING_HEAD_RPS (0,2 par défaut, au plus 0,5 et au plus LEPARKING_RPS), LEPARKING_STREAMS (8), LEPARKING_ARCHIVE_DAYS (3), LEPARKING_DB_GIB (72) et LEPARKING_RESERVE_GIB (40). Une valeur hors bornes empêche le démarrage. Omettre LEPARKING_MONTHLY_LIMIT ou le laisser vide pour l’illimité ; fixer un entier positif pour le réactiver. Un plafond déjà dépassé bloque les nouvelles identités.
+
+   **Lecteur.** `LEPARKING_DISPLAY_DAYS` n’a aucun effet dans `continuous.env`. Il appartient à l’environnement du lecteur privé `aw-private-catalog.service`, unité système produite par le générateur `/etc/systemd/system-generators/aw-private-unit-generator`. L’unité installée, relue avec `systemctl cat aw-private-catalog.service` le 8 décembre, ne définit pas cette variable : le lecteur publié applique donc le défaut de 8 jours de `catalog_reader.py`. Pour raccourcir la fenêtre, le pilote crée sous root `/etc/systemd/system/aw-private-catalog.service.d/91-leparking-display.conf` avec `[Service]` et `Environment=LEPARKING_DISPLAY_DAYS=<entier ≥ 1>`, comme pour `90-leboncoin.conf`. Il exécute ensuite `systemctl daemon-reload` puis `systemctl restart aw-private-catalog.service`. Au-delà de 8, la fenêtre reste bornée à huit jours et par la durée du droit. Publier le lecteur **après** l’étape 5 : attendre les premières pages admises et un rafraîchissement horaire réussi. Sinon, une fois la collecte arrêtée depuis plus de 192 h, le lecteur à huit jours ne montre plus aucune annonce Le Parking et la sonde de préparation échoue faute d’annonce visible. Suivre la [procédure de publication](../../docs/operations/PRIVATE_CATALOG_RELEASE.md) après fusion par le propriétaire et CI verte sur le SHA de main. Au moment de publier, exécuter `git rev-parse "$sha:infra/private-web/gateway.py"` et appliquer le contrat correspondant au blob : `parking-preview` ou, après #402, `member-analyser` avec son patch publisher. En cas de blob inconnu, faire qualifier le contrat avant publication.
+5. Le pilote démarre puis observe la montée progressive, les refus et le coût PostgreSQL :
+   ```sh
+   systemctl --user enable --now aw-leparking-cycle-check.timer aw-leparking-continuous.service
+   journalctl --user -fu aw-leparking-continuous.service
+   systemctl --user list-timers aw-leparking-cycle-check.timer
+   ```
+
+### Suivi, arrêt et reprise
+
+Un passage complet commence au plus tôt 96 h après le début du précédent. Après la clôture, le collecteur ne lit plus que les têtes quotidiennes du dernier cycle, sur un flux et sous LEPARKING_HEAD_RPS. Il publie toutes les cinq minutes un événement `waiting` : heures restantes, têtes lues, places libres et plafond. Le même contrôle purge l’archive, marque les retraits et vérifie la capacité. Pendant un passage, le journal agrégé publie par minute les pages et cartes par heure (têtes et sondes comprises pour les requêtes), débit autorisé, erreurs temporaires, backoff, annonces distinctes balayées, feuilles finies/incomplètes, temps écoulé et ETA. L'ETA utilise la progression distincte depuis le début du cycle (admissions et identités différées faute de place). Elle reste inconnue avant les premières admissions et peut augmenter à la découverte d'une grosse partition. Le minuteur horaire contrôle également l’expiration après 192 heures lorsque le collecteur est à l’arrêt. Il prend le même verrou avec le service écrivain pour ce seul marquage, puis lit la santé avec le rôle lecteur. Il publie une alerte dans le journal utilisateur et sort avec le code 3 dans quatre cas : aucun passage commencé depuis 97 h (échéance de 96 h et une heure de marge), dernier passage plus long que 96 h, dernière clôture complète datant de plus de 120 h, ou dernière clôture partielle. Le seuil de 120 h tolère 24 h d’écart de durée entre deux passages. L’absence de tout cycle déclenche aussi l’alerte. Le code 5 indique des métriques indisponibles. Brancher la même surveillance des échecs systemd que pour aw-leparking-catalog-refresh. Les journaux n'incluent ni HTML, ni URL d'annonce, ni texte de carte.
+
+```sql
+SELECT * FROM aw_leparking.sweep_health;
+SELECT id, started_at, finished_at, status, unique_seen, deferred_count, active_limit, site_expected FROM aw_leparking.sweep ORDER BY id DESC LIMIT 3;
+SELECT state,reason,count(*) FROM aw_leparking.sweep_segment
+ WHERE cycle=(SELECT max(id) FROM aw_leparking.sweep) GROUP BY state,reason;
+```
+
+Pour suspendre, utiliser `systemctl --user stop aw-leparking-continuous.service`. Le curseur de la dernière page admise et ses observations sont atomiques. Le redémarrage par `systemctl --user start aw-leparking-continuous.service` reprend le cycle ouvert, rend les feuilles en vol disponibles et repart au débit prudent. Les refus permanents arrêtent le service avec le code 2 sans relance automatique. Examiner le statut HTTP du reçu privé, l'échéance Retry-After, le quota et la capacité avant une reprise décidée par le pilote. Après résolution du refus et accord de reprise, archiver puis déplacer le fichier privé `sweep-archive/source-stop.json` hors de la racine. Sa présence interdit tout nouveau départ HTTP, même après redémarrage du VPS. Un arrêt brutal par signal anormal est relancé après cinq minutes. Pour actualiser le référentiel via la commande historique taxonomy, suspendre le service, exécuter la commande, puis reprendre. Le plan du cycle suivant relit l'index public.
+
+L'archive exclusive `sweep-archive/sweep-YYYYMMDDHH/` contient gzip et reçus privés. La purge horaire par âge est contrôlée chaque minute de collecte, avec une granularité d'une heure. Le seuil de réserve vérifie le système de fichiers de cette archive. Une réserve d'inodes de 1 % (entre 4 096 et 65 536) protège également l'écriture des petits reçus. Si le volume PostgreSQL est distinct, surveiller son espace libre, y compris WAL, fichiers temporaires et sauvegardes. Une longue interruption suspend la purge : le pilote peut relancer uniquement le nettoyage hors collecte via le venv, depuis le répertoire du connecteur :
+
+```sh
+python -c 'from datetime import datetime,UTC; from pathlib import Path; import archive,continuous; continuous.purge(archive.archive_root(Path.home()/".local/share/aw-leparking/sweep-archive"),3,datetime.now(UTC))'
+```
+
+### Retour arrière
+
+Exécuter `systemctl --user disable --now aw-leparking-continuous.service aw-leparking-cycle-check.timer` puis `systemctl --user stop aw-leparking-cycle-check.service` et attendre la fin des écritures. Suspendre aussi le rafraîchissement comme à l’étape 2 : `systemctl --user stop aw-leparking-catalog-refresh.timer`, attendre qu’aucune unité ne soit en cours et vérifier qu’aucune session `aw_leparking_writer` ou `aw_leparking_refresher` ne reste dans `pg_stat_activity`. Sauvegarder les états de cycle si leur historique doit rester consultable. Exécuter `psql 'service=aw_migration' -X -v ON_ERROR_STOP=1 -f migrations/009.down.sql` avec le propriétaire du schéma ; comme 009.up, il abandonne sans rien appliquer après 10 s d’attente de verrou. Relancer ensuite `systemctl --user start aw-leparking-catalog-refresh.timer`. Retirer les unités utilisateur installées (`rm ~/.config/systemd/user/aw-leparking-continuous.service ~/.config/systemd/user/aw-leparking-cycle-check.{timer,service}` puis `systemctl --user daemon-reload`) et, s’il a été créé, le drop-in root `/etc/systemd/system/aw-private-catalog.service.d/91-leparking-display.conf` (puis `systemctl daemon-reload` et `systemctl restart aw-private-catalog.service`). Restaurer enfin la release précédente du lecteur et du collecteur. Le down conserve listings, observations, pages et toutes les identités mensuelles ; il retire les curseurs et les marques de retrait propres à 009. Pour revenir au filtre pays de #396, conserver 008. Pour retirer également les schémas antérieurs, respecter 009.down → 008.down (autocommit) → 007.down. Un rafraîchissement des projections par le rôle dédié republie la vue restaurée, soumise à la fenêtre du lecteur précédent. Le code historique rétablit sa limite de 800 000. Ne relancer la collecte historique qu'au débit et au périmètre choisis par le pilote. Les anciens reçus expirés ne sont récupérables que sur sauvegarde.
+
+Pour diagnostiquer une clôture partielle avec toutes les feuilles apparemment terminées, comparer `unique_seen + deferred_count` à `least(site_expected,active_limit)`, puis les sondes d'un parent aux comptes de ses enfants :
+
+```sql
+SELECT p.key,p.measured,sum(CASE WHEN c.state='outside' THEN c.expected ELSE c.measured END) AS enfants
+FROM aw_leparking.sweep_segment p LEFT JOIN aw_leparking.sweep_segment c ON (c.cycle,c.parent)=(p.cycle,p.key)
+WHERE p.cycle=(SELECT max(id) FROM aw_leparking.sweep WHERE finished_at IS NOT NULL) AND p.state='split' AND NOT p.boundary
+GROUP BY p.key,p.measured HAVING coalesce(sum(CASE WHEN c.state='outside' THEN c.expected ELSE c.measured END),0)<>p.measured;
+```
