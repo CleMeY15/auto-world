@@ -46,10 +46,6 @@ CODE=/usr/local/libexec/aw-private-publish
 P=/etc/aw-private-publish/policy.json
 TOOLS=$PWD/docs/operations/private-access
 STATE=/var/lib/aw-private-publish
-OLD=$(python3 -c 'import json; d=json.load(open("/opt/aw-private-product/INSTALLATION.json")); assert "catalogBundle" not in d; print(d["sourceSha"])')
-# Prédécesseur construit depuis les sources sous member-analyser, ancêtre du candidat.
-test "$(git rev-parse "$OLD:infra/private-web/gateway.py")" = 4877a86d9a508fcec3ab4f8ae7e4fbef2b75300c
-git merge-base --is-ancestor "$OLD" "$SHA"
 umask 077
 B=/root/aw-publisher-backup-$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -m 0700 "$B" "$B/before" "$B/publisher"
@@ -57,6 +53,29 @@ F=$B/candidate
 exec 8<"$STATE/operator.lock" 9<"$STATE/private/lock"
 flock -n -x 8
 flock -n -x 9
+test ! -e "$STATE/private/transaction.json"
+```
+
+Sous les verrous, enregistrer l’identité du produit actif dans le dossier privé de la fenêtre.
+
+```bash
+cat > "$B/identite.py" <<'PYTHON'
+import json
+from pathlib import Path
+record = json.loads(Path("/opt/aw-private-product/INSTALLATION.json").read_bytes())
+assert "catalogBundle" not in record
+identity = {key: record[key] for key in ("sourceSha", "buildId")}
+assert all(isinstance(value, str) and value for value in identity.values())
+print(json.dumps(identity, sort_keys=True))
+PYTHON
+python3 -I -B "$B/identite.py" > "$B/predecesseur.json"
+OLD=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["sourceSha"])' "$B/predecesseur.json")
+```
+
+```bash
+# Prédécesseur construit depuis les sources sous member-analyser, ancêtre du candidat.
+test "$(git rev-parse "$OLD:infra/private-web/gateway.py")" = 4877a86d9a508fcec3ab4f8ae7e4fbef2b75300c
+git merge-base --is-ancestor "$OLD" "$SHA"
 # Copie intégrale des modules et de la politique, avec leurs empreintes.
 cp -a "$CODE"/*.py "$CODE"/*.cjs "$B/publisher/"
 cp -a "$P" "$B/policy.json"
@@ -92,7 +111,7 @@ done < "$B/files"
 (cd "$F" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$B/after.sha256"
 ```
 
-Le [banc](../../tests/private-access-activation.py) copie le publisher, la politique et les fichiers d’autorité installés. Il applique `publisher.patch` à blanc avec `--fuzz=0` et refuse tout décalage. Il exécute ensuite `stage-host.py` sur la copie et vérifie chaque empreinte préparée. Il rejoue aussi l’admission de la politique proposée, le contrat fonctionnel, le rendu nginx temporaire, puis une installation suivie d’une restauration de la copie. [Diff unifié exact du publisher](private-access/publisher.patch) et [générateur du plan](private-access/stage-host.py). Le générateur vérifie l’empreinte de la politique et des cinq modules avant le diff, ainsi que celles des modules après. Il contrôle aussi le modèle nginx et la gateway du SHA, et l’inventaire Django recopié par `stage.py` et `catalog_stack.py`. Il calcule les `installedFileDigests` de settings.py, accounts.py, manage, du paquet Python, des templates supplémentaires, des unités et du fragment auth depuis les octets à installer.
+La répétition de restauration utilise Bash et Bubblewrap (`bwrap`) sur Linux pour isoler les copies et simuler les services. Le [banc](../../tests/private-access-activation.py) copie le publisher, la politique et les fichiers d’autorité installés. Il applique `publisher.patch` à blanc avec `--fuzz=0` et refuse tout décalage. Il exécute ensuite `stage-host.py` sur la copie et vérifie chaque empreinte préparée. Il rejoue aussi l’admission de la politique proposée, le contrat fonctionnel, le rendu nginx temporaire, puis une installation suivie d’une restauration de la copie. [Diff unifié exact du publisher](private-access/publisher.patch) et [générateur du plan](private-access/stage-host.py). Le générateur vérifie l’empreinte de la politique et des cinq modules avant le diff, ainsi que celles des modules après. Il contrôle aussi le modèle nginx et la gateway du SHA, et l’inventaire Django recopié par `stage.py` et `catalog_stack.py`. Il calcule les `installedFileDigests` de settings.py, accounts.py, manage, du paquet Python, des templates supplémentaires, des unités et du fragment auth depuis les octets à installer.
 
 Relire le diff JSON. Il ne doit contenir que `accessRuntimeRevision`, les cinq `publisherDigests` du tableau et les `installedFileDigests` des fichiers ajoutés ou remplacés. Le pin de `/opt/aw-private-web/nginx.conf` reste `a38ad1828ed2997b43ae0040abd1189350699404892d9dfa593ca1e40b50bb3a`. La clé `accessRuntimeRevision` autorise les chemins du delta précis avec le même blob et le même mode que sur le SHA accepté. Les descendants passent encore par la décision GitHub du propriétaire et les workflows. Requalifier tout changement ultérieur de ces fichiers.
 
@@ -111,7 +130,7 @@ from pathlib import Path
 stage, sha, repository = sys.argv[1:]
 code = "/usr/local/libexec/aw-private-publish"
 sys.path[:0] = [stage + code, code]
-from admission import Admission, AdmissionError
+from admission import Admission
 from catalog_functional import classify, ANALYSER
 policy = json.loads(Path(stage + "/etc/aw-private-publish/policy.json").read_bytes())
 admission = Admission(policy, Path(repository))
@@ -120,14 +139,30 @@ admission._catalog_workflows(sha)
 catalog = admission._ui_release(sha, tree, policy["catalogUiDelegation"], policy["catalogRelease"])
 assert classify({"sourceSha": sha, "sourceTree": tree, "catalogFunctionalWebTree": admission._blob(sha, "apps/web"),
                  "admission": {"sha": sha, "tree": tree, "catalogRelease": catalog}}, sha) == ANALYSER
-installed = json.loads(Path("/etc/aw-private-publish/policy.json").read_bytes())
+print("Contrat member-analyser sous la politique proposée")
+PYTHON
+```
+
+Exécuter le contrôle négatif dans un nouvel interpréteur, avec le seul répertoire du publisher installé.
+
+```bash
+python3 -I -B - "$CODE" "$P" "$SHA" "$(git rev-parse --absolute-git-dir)" <<'PYTHON'
+import hashlib, json, sys
+from pathlib import Path
+code, policy, sha, repository = sys.argv[1:]
+sys.path.insert(0, code)
+import admission
+assert Path(admission.__file__).resolve() == Path(code, "admission.py").resolve()
+installed = json.loads(Path(policy).read_bytes())
+assert hashlib.sha256(Path(admission.__file__).read_bytes()).hexdigest() == installed["publisherDigests"]["admission.py"]
+checker = admission.Admission(installed, Path(repository))
 try:
-    Admission(installed, Path(repository))._ui_release(sha, tree, installed["catalogUiDelegation"], installed["catalogRelease"])
-except AdmissionError as error:
+    checker._ui_release(sha, checker._tree(sha), installed["catalogUiDelegation"], installed["catalogRelease"])
+except admission.AdmissionError as error:
     assert str(error) == "protected private web change refused", error
 else:
     raise AssertionError("la politique installée admet déjà ce SHA")
-print("Contrat member-analyser sous la politique proposée")
+print("Refus confirmé par le publisher installé")
 PYTHON
 ```
 
@@ -251,14 +286,23 @@ Retirer à nouveau le trafic externe. Mettre `AW_ACCESS_OPEN=0`, désactiver les
 
 Pour la restauration binaire, enlever le rôle nouvellement attribué si le compte ne le possédait pas déjà. L’ordre est imposé : produit d’abord, avec le **publisher modifié encore en place**, puis fichiers et politique. L’ancien `catalog_functional.py` ne reconnaît pas la gateway de cette PR.
 
+Ouvrir un nouveau Bash root et définir `B` au chemin exact de sauvegarde consigné à l’étape 1. Lire `$B/predecesseur.json` pour identifier le SHA et le build à retrouver. Fermer le shell précédent pour libérer ses éventuels verrous.
+
 1. Si le nouveau produit a été publié, exécuter `runuser -u autoworld -- autofind-release rollback`. En présence du journal d’une transaction interrompue, laisser la commande le récupérer, lire le résultat et vérifier le SHA avant toute autre action. Si la préparation seule avait échoué et que OLD est toujours servi, conserver le produit courant. Pour une interruption avant l’installation des fichiers de l’étape 3, il suffit de redémarrer les services arrêtés, puis de rendre le trafic et les verrous après contrôle de santé.
 2. Vérifier le SHA et le build du prédécesseur, puis, sous les deux verrous repris, restaurer les fichiers inventoriés, leurs modes et la politique. Le script contrôle les empreintes antérieures de chaque fichier, l’absence des ajouts et la cohérence des pins du publisher.
 
 ```bash
+set -euo pipefail
+: "${B:?Indiquer le répertoire de sauvegarde de la fenêtre}"
+STATE=/var/lib/aw-private-publish
+exec 8<"$STATE/operator.lock" 9<"$STATE/private/lock"
 flock -n -x 8
 flock -n -x 9
 test ! -e "$STATE/private/transaction.json"
-test "$(python3 -c 'import json; print(json.load(open("/opt/aw-private-product/INSTALLATION.json"))["sourceSha"])')" = "$OLD"
+verifier_predecesseur() {
+  python3 -I -B "$B/identite.py" > "$B/observe.json" && cmp "$B/predecesseur.json" "$B/observe.json"
+}
+verifier_predecesseur
 systemctl stop aw-private-edge@online aw-private-auth
 while IFS= read -r path; do rm -f -- "$path"; done < "$B/absent"
 find /opt/aw-private-web/access_requests -depth -type d -empty -delete 2>/dev/null || true
@@ -287,6 +331,7 @@ PYTHON
 systemctl daemon-reload
 systemctl start aw-private-edge@online
 systemctl is-active aw-private-auth aw-private-edge@online
+verifier_predecesseur
 flock -u 9
 flock -u 8
 ```
