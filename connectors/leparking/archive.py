@@ -42,7 +42,15 @@ def atomic(path, data):
 
 
 def capture(
-    root, run, body, url, status, remaining, via_form=False, transport_error=None
+    root,
+    run,
+    body,
+    url,
+    status,
+    remaining,
+    via_form=False,
+    transport_error=None,
+    observed_at=None,
 ):
     digest = hashlib.sha256(body).hexdigest()
     blob = root / (digest + ".gz")
@@ -58,7 +66,7 @@ def capture(
         "request_url": "https://www.leparking.fr/" if via_form else url,
         "method": "POST" if via_form else "GET",
         "http_status": status,
-        "observed_at": now(),
+        "observed_at": observed_at or now(),
         "remaining": remaining,
     }
     if transport_error:
@@ -67,10 +75,13 @@ def capture(
     return record
 
 
-def read_body(root, digest):
+def read_body(root, digest, captured=None):
     if not re.fullmatch("[a-f0-9]{64}", digest):
         raise ValueError("invalid_digest")
-    compressed = (root / (digest + ".gz")).read_bytes()
+    path = root / (digest + ".gz")
+    if captured is not None and not path.exists():
+        path = root / captured.astimezone(UTC).strftime("sweep-%Y%m%d%H") / path.name
+    compressed = path.read_bytes()
     try:
         body = gzip.decompress(compressed)
     except (OSError, EOFError, zlib.error) as exc:

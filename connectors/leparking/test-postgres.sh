@@ -96,6 +96,31 @@ psql_test -c "SELECT 1 / indisvalid::int FROM pg_index WHERE indexrelid = 'aw_le
 if psql_test < migrations/004.down.sql >"$tmp/rollback.log" 2>&1; then exit 1; fi
 grep -F 'apply 008.down.sql before 004.down.sql' "$tmp/rollback.log"
 rm "$tmp/rollback.log"
+signature() {
+  psql_test -Atc "SELECT attnum,attname,atttypid,atttypmod,attcollation FROM pg_attribute WHERE attrelid='aw_leparking.catalogue'::regclass AND attnum>0 AND NOT attisdropped ORDER BY attnum"
+}
+before=$(signature)
+country_index=$(psql_test -Atc "SELECT 'aw_leparking.current_country'::regclass::oid")
+psql_test <<'SQL'
+SET search_path=aw_leparking;
+GRANT SELECT, INSERT ON run,page,observation,listing,monthly_quota TO aw_leparking_writer;
+GRANT SELECT ON segment TO aw_leparking_writer;
+GRANT UPDATE(status) ON run TO aw_leparking_writer;
+GRANT UPDATE(first_seen,last_seen,page_id) ON listing TO aw_leparking_writer;
+SQL
+AW0222_TEST_CONTAINER="$container" python -m unittest -v test_postgres.MigrationLock.test_up
+psql_test < migrations/009.up.sql
+[[ $(signature) == "$before" ]]
+psql_test -c "REFRESH MATERIALIZED VIEW CONCURRENTLY aw_leparking.catalog_current"
+[[ $(psql_test -Atc "SELECT indexrelid FROM pg_index WHERE indexrelid='aw_leparking.current_country'::regclass AND indisvalid") == "$country_index" ]]
+if psql_test < migrations/007.down.sql >"$tmp/rollback.log" 2>&1; then exit 1; fi
+grep -F 'apply 009.down.sql before 007.down.sql' "$tmp/rollback.log"
+rm "$tmp/rollback.log"
+AW0222_TEST_SOCKET="$tmp/socket" python -m unittest -v test_continuous.WorldSweep
+AW0222_TEST_CONTAINER="$container" python -m unittest -v test_postgres.MigrationLock.test_down
+psql_test < migrations/009.down.sql
+[[ $(signature) == "$before" ]]
+psql_test -c "SELECT 1 / (count(*)=3)::int FROM aw_leparking.monthly_quota WHERE source_listing_id LIKE 'DEMO%'"
 psql_test < migrations/008.down.sql
 psql_test -c "SELECT 1 / (to_regclass('aw_leparking.current_country') IS NULL)::int"
 psql_test < migrations/007.down.sql
@@ -105,3 +130,6 @@ psql_test < migrations/006.down.sql
 psql_test -c "SELECT 1 / (to_regclass('aw_leparking.taxonomy') IS NULL AND to_regprocedure('aw_leparking.clear_taxonomy(text[])') IS NULL)::int"
 psql_test < migrations/005.down.sql
 psql_test < migrations/004.down.sql
+psql_test < migrations/003.down.sql
+psql_test < migrations/002.down.sql
+psql_test < migrations/001.down.sql

@@ -1,6 +1,9 @@
 \set ON_ERROR_STOP on
 BEGIN;
 DO $$ BEGIN
+ IF to_regclass('aw_leparking.sweep') IS NOT NULL THEN
+   RAISE EXCEPTION 'apply 009.down.sql before 007.down.sql';
+ END IF;
  IF to_regclass('aw_leparking.taxonomy_site') IS NOT NULL THEN
    DROP VIEW aw_leparking.taxonomy;
    ALTER TABLE aw_leparking.taxonomy_site RENAME TO taxonomy;
