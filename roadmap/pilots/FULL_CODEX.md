@@ -110,3 +110,9 @@ Révision documentaire hors cohorte des six tâches : [roadmap et benchmark](../
 7 décembre 2026. [TASK-0223](../../docs/validation/TASK-0223.md), ouverture de l’analyse d’annonce au catalogue membre. Développement GPT-6.2 Astra, effort élevé, sur mandat direct du pilote. Revue indépendante à venir. Coût et temps humain inconnus.
 
 7 décembre 2026. [TASK-0221](../../docs/validation/TASK-0221.md), catalogue réel, voie complète. Implémentation GPT-6.2 Astra / très élevé sur VPS. La revue 1 par Gemini 4 Carbon a identifié deux parcours bloquants, une procédure de publication à compléter et deux suggestions. Les cinq points sont traités dans la PR 396 et attendent une nouvelle revue. Temps humain, consommation et coûts inconnus.
+
+7 décembre 2026. [TASK-0220](../tasks/TASK-0220-access-requests.md), voie complète identité, Codex direct VPS / GPT-6.2 Astra / xhigh. Développement isolé, revue attribuée au pilote, coût et temps humain inconnus.
+
+8 décembre 2026. TASK-0220, revue 2 de Claude Opus 5.5 en repli, corrections par GPT-6.2 Astra, Codex direct VPS, xhigh. [Candidat et contrôles](../../docs/validation/TASK-0220.md#revue-2-et-corrections). Dernière revue à attribuer.
+
+8 décembre 2026. TASK-0220, R2-B1 et intégration de `origin/main@f356b8dc`. Développement Claude Opus 5.5 via Claude Code, effort élevé, en repli de GPT-6.2 Astra (quota épuisé). [Empreintes et banc](../../docs/validation/TASK-0220.md#revue-2--r2-b1-et-intégration-de-main). Le dernier tour de revue revient à un relecteur hors famille Claude. Coût et temps humain inconnus.
