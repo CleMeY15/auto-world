@@ -1,11 +1,12 @@
 import { sortLabels } from "../../catalogue/filters";
-import { pageWindow, type PageWindow } from "../../catalogue/window";
+import { countryName } from "../../catalogue/countries";
+import { queryFields, pageWindow, type PageWindow } from "../../catalogue/window";
 import { formatKm } from "./format";
 
 const integer = new Intl.NumberFormat("fr-FR");
 
 export function activeCriteria(window: PageWindow) {
-  return ([
+  const criteria = ([
     ["brand", window.brand],
     ["model", window.model],
     ["fuel", window.fuel],
@@ -27,7 +28,8 @@ export function activeCriteria(window: PageWindow) {
     ["yearMax", window.yearMax !== undefined && "Jusqu’en " + window.yearMax],
     ["kmMin", window.kmMin !== undefined && formatKm(window.kmMin) + " min."],
     ["kmMax", window.kmMax !== undefined && formatKm(window.kmMax) + " max."],
-  ] as const).flatMap(([key, label]) => label ? [{ key, label }] : []);
+  ] as const).flatMap(([key, label]) => label ? [{ key, label, value: window[key] }] : []);
+  return [...criteria, ...(window.pays ?? []).map(code => ({ key: "pays" as const, label: countryName(code), value: code }))];
 }
 
 const fieldNames: Partial<Record<keyof PageWindow, string>> = {
@@ -35,7 +37,7 @@ const fieldNames: Partial<Record<keyof PageWindow, string>> = {
 };
 
 export function savedCriteriaLabel(criteria: string) {
-  const window = pageWindow(Object.fromEntries(new URLSearchParams(criteria)));
+  const window = pageWindow(queryFields(new URLSearchParams(criteria)));
   if (!window) return "";
   const filters = activeCriteria(window).map(({ key, label }) =>
     fieldNames[key] ? fieldNames[key] + " · " + label : label);

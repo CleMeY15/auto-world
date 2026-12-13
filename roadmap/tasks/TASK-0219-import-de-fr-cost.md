@@ -43,3 +43,11 @@ Claude Opus 5.5 a assuré le tour 1 en repli de Gemini 4 Carbon (quota Antigravi
 Base de développement `4c37a118`, branche `feat/task-0219-import-engine`. Propriétaire du lot : GPT-6.2 Astra, Codex direct VPS, effort très élevé. L'étape A acceptée fournit le contrat, les valeurs et les 23 oracles. Le lot ajoute les faits et la publication datée, la liquidation par poste puis les tests de rejeu, de frontières et le cas D1 de 2027. Le consommateur sera le lot UI. Aucun service à lancer pour le moteur. Vehicle Intelligence contrôle les qualifications et unités, architecture la compatibilité des versions, données et exploitation la péremption et les diagnostics sans pièces personnelles. Revue indépendante à organiser par le pilote sur le SHA livré.
 
 Moteur et tests livrés pour revue sur `3ebd5c83` : 24/24 golden, 122/122 tests du package, sept gates locaux réussis. [Preuves, abstentions et retour arrière](../../docs/validation/TASK-0219.md#étape-b--lot-1). La revue indépendante de B et le lot UI restent ouverts.
+
+## Étape B — lot 2
+
+Base `80258047` (moteur intégré par PR 393). Développement web confié à GPT-6.2 Astra, Codex direct VPS, effort très élevé. Adapter la saisie au contrat ADR-0048, présenter les postes et leurs preuves dans le dossier, puis vérifier les cas DEFR à travers le formulaire. Calcul local, données synthétiques, aucune dépendance nouvelle. Contrôles de la voie complète et recette Chromium/WebKit consignés dans la [validation](../../docs/validation/TASK-0219.md#étape-b--lot-2). Revue indépendante sur la tête livrée à organiser par le pilote.
+
+Code du lot 2 figé à `4ea9f063`. Recette locale réussie sur les huit gates, avec six références DEFR rejouées sur les deux navigateurs et 16 captures inspectées. La révision documentaire de livraison ajoute ces preuves. Statut du lot : prêt pour revue indépendante, acceptation ouverte.
+
+Après la revue 2, la révision applicative est `a7290f89`. Le pilote conserve le dernier tour de revue de la PR 395. [Corrections, contrôles et captures](../../docs/validation/TASK-0219.md#étape-b--lot-2-revue-2-et-corrections).

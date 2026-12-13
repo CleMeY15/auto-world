@@ -21,8 +21,13 @@ Antigravity ne lance que des modèles Gemini. Il décompte Claude et GPT dans un
 | Rôle bloqué par un quota | Remplaçant |
 | --- | --- |
 | Développement (Astra, Codex) | Claude Opus 5.5 via Claude Code, puis Gemini 4 Carbon via Antigravity |
-| Revue (Carbon, Antigravity) | Claude Opus 5.5 via Claude Code, ou GPT-6.2 Astra via Codex si l’auteur est Claude |
+| Revue (Carbon, Antigravity) | Gemini 4 Neon via Antigravity, puis Claude Opus 5.5 via Claude Code en dernier recours |
 | Pilotage ou répartition (Opus, Claude Code) | Attendre la réinitialisation du crédit Claude et le signaler au propriétaire |
+
+Pour la revue, le pilote passe d’un niveau au suivant sans demander l’avis du propriétaire dès qu’une délégation échoue sur un quota. Il ne saute un niveau que si le relecteur appartiendrait à la famille de l’auteur :
+
+- si l’auteur est Gemini, il passe directement à Claude Opus 5.5 ;
+- si l’auteur est Claude, il remplace Claude Opus 5.5 par GPT-6.2 Astra via Codex.
 
 Indiquer le fournisseur et le modèle effectifs dans la fiche de tâche et dans la PR.
 

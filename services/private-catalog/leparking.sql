@@ -1,7 +1,7 @@
 WITH eligible AS (
   SELECT source_listing_id COLLATE "C" AS id, title, brand, model, version, year, mileage_km,
          price_eur::bigint * 100 AS price_amount_minor, old_price_eur::bigint * 100 AS old_price_minor,
-         fuel, gearbox, color, category AS body, engine, country_name, coalesce(country_code, country) AS country, region, postal_code,
+         fuel, gearbox, color, category AS body, engine, country_name, country_code AS country, region, postal_code,
          published_on::text, first_seen, seller_type, seller_site, original_url, detail_url, sponsored, last_seen,
          images, has_photos, price_eur
     FROM aw_leparking.catalog_current

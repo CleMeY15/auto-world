@@ -1,5 +1,6 @@
 import { isListingId, isParkingId } from "./listing-id.ts";
 export { isListingId } from "./listing-id.ts";
+import { countryCountLimit, countryName, isCountry, type CountryCount } from "./countries.ts";
 import http from "node:http";
 import { leboncoinCatalogueEnabled, privateCatalogEnabled } from "./mode.ts";
 import { optionKeys, type CatalogSort, type FilterOptions, type OptionKey } from "./filters.ts";
@@ -98,10 +99,12 @@ export function parkingPublication(row: unknown): Publication {
   const photos = row.images.filter((url): url is string => typeof url === "string"
     && /^https:\/\/(?:cloud|img)\.leparking\.fr\/[A-Za-z0-9_./%~-]+$/u.test(url) && !/\.\.|%2e/iu.test(url));
   const detailUrl = parkingDetailUrl(row.detail_url, row.source_listing_id.slice(3));
+  const country = isCountry(row.country) ? countryName(row.country) : "Pays non précisé";
+  const region = label(row.region) === "-" ? null : label(row.region);
   const facts: [string, string][] = [];
   for (const [heading, value] of Object.entries({ Marque: row.brand, Modèle: row.model, Version: row.version,
     Énergie: row.fuel, "Boîte de vitesses": row.gearbox, Couleur: row.color, Catégorie: row.body,
-    Motorisation: row.engine, Pays: row.country_name || row.country, Région: row.region,
+    Motorisation: row.engine, Pays: country, Région: region,
     "Code postal": row.postal_code, "Type de vendeur": row.seller_type,
     "Site du vendeur": row.seller_site })) {
     const text = label(value);
@@ -116,7 +119,7 @@ export function parkingPublication(row: unknown): Publication {
     observedAt: row.observed_at, dateKind: "source_capture", year: row.year,
     km: row.mileage_km, price: row.price_amount_minor, photos, features, doors: null, seats: null,
     firstOwner: null, inspectionValid: null, serviceBook: null,
-    parking: { facts, dates, location: [row.postal_code, row.region, row.country_name || row.country].map(label).filter(Boolean).join(" · "), seller: label(row.seller_site), sponsored: row.sponsored === true, oldPrice: row.old_price_minor, detailUrl } };
+    parking: { facts, dates, location: [row.postal_code, region, country].map(label).filter(Boolean).join(" · "), seller: label(row.seller_site), sponsored: row.sponsored === true, oldPrice: row.old_price_minor, detailUrl } };
 }
 export function readPublication(value: unknown): Publication {
   if (!object(value) || !isListingId(value.source_listing_id)
@@ -204,6 +207,15 @@ export async function fetchList(window: PageWindow) {
     || !Array.isArray(page.brands) || (!window.source && page.brands.length > 256) || !page.brands.every(window.source ? isTaxonomyLabel : isBrandLabel)) {
     throw new Error("catalog_page_invalid");
   }
+  const countries: CountryCount[] = [];
+  if (window.source) {
+    if (!Array.isArray(page.countries) || page.countries.length > countryCountLimit) throw new Error("catalog_countries_invalid");
+    for (const entry of page.countries) {
+      if (!object(entry) || !isCountry(entry.country) || typeof entry.total !== "number" ||
+          !Number.isSafeInteger(entry.total) || entry.total <= 0) throw new Error("catalog_countries_invalid");
+      countries.push({ country: entry.country, total: entry.total });
+    }
+  }
   const brands = page.brands;
   const modelMap = page.modelsByBrand;
   const options = page.filterOptions;
@@ -223,7 +235,7 @@ export async function fetchList(window: PageWindow) {
   if (page.next_cursor !== null && (!last || !validCursor(page.next_cursor, order) || page.next_cursor !== cursorForLastItem(last, order))) {
     throw new Error("catalog_cursor_invalid");
   }
-  return { dataset: page.dataset, items, next: page.next_cursor, brands: page.brands,
+  return { countries, dataset: page.dataset, items, next: page.next_cursor, brands: page.brands,
     modelsByBrand: modelMap as Readonly<Record<string, readonly string[]>>, filterOptions: options as FilterOptions };
 }
 function validChoices(values: unknown, parking: boolean): values is string[] {

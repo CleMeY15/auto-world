@@ -64,6 +64,7 @@ LISTING_ID = re.compile(r"[1-9][0-9]{0,19}")
 PARKING = "/internal/leparking"
 PARKING_ID = re.compile(r"lp-[A-Z0-9]{8}")
 PARKING_QUERY = Path(__file__).with_name("leparking.sql").read_text(encoding="utf-8")
+COUNTRIES = frozenset(json.loads((ROOT / "apps/web/src/catalogue/countries.json").read_text()))
 LOG = logging.getLogger("autofind.private_catalog")
 
 
@@ -352,7 +353,7 @@ def parking_grant():
         raise CatalogUnavailable("leparking_publication_unavailable") from None
 
 
-def parking_statement(listing_id, count, search, filters, grant, presence=False, counting=False):
+def parking_statement(listing_id, count, search, filters, grant, presence=False, counting=False, country_facet=False):
     args = {**filters, **grant, "listing_id": listing_id.removeprefix("lp-"), "page_size": count,
             "after_id": filters["after_id"].removeprefix("lp-"), "search_patterns": search_patterns(search)}
     column = {"default": "", "price": "price_eur", "km": "mileage_km", "year": "year",
@@ -386,6 +387,13 @@ def parking_statement(listing_id, count, search, filters, grant, presence=False,
         field = "category" if key == "body" else key
         features.append(f"AND {field}_key = %({key})s")
         args[key] = fold_search(value)
+    countries = filters.get("pays", [])
+    if countries and not country_facet:
+        if len(countries) == 1:
+            args["country"] = countries[0]
+            features.append("AND country_code = %(country)s")
+        else:
+            features.append("AND country_code = ANY(%(pays)s)")
     brand, model = fold_search(filters["brand"]), fold_search(filters["model"])
     args.update(brand=filters.get("brand_key", brand), model=filters.get("model_key", model))
     patterns = args.pop("search_patterns")
@@ -397,14 +405,26 @@ def parking_statement(listing_id, count, search, filters, grant, presence=False,
     projection = "SELECT TRUE AS present FROM page" if presence else f"SELECT * FROM page {order}"
     if counting:
         projection = "SELECT count(*) AS total FROM page"
-    sql = PARKING_QUERY.replace("{page_columns}", "1" if counting or presence else "*").replace("{features}", " ".join(features)).replace("{search}", search_sql)
-    return sql.replace("{cursor}", cursor).replace("{order}", "" if presence or counting else order).replace("{projection}", projection), args
+    columns = "1" if counting or presence else "*"
+    page_order = "" if presence or counting else order
+    if country_facet:
+        # Count before pagination, across all countries matching the other criteria.
+        args["page_size"] = None
+        columns, cursor, page_order = "country, count(*) AS total", "TRUE", "GROUP BY country"
+        args["allowed_countries"] = sorted(COUNTRIES)
+        projection = "SELECT * FROM page WHERE country = ANY(%(allowed_countries)s) ORDER BY total DESC, country"
+    sql = PARKING_QUERY.replace("{features}", " ".join(features)).replace("{search}", search_sql)
+    return (sql.replace("{page_columns}", columns).replace("{cursor}", cursor)
+            .replace("{order}", page_order).replace("{projection}", projection)), args
 
 
 def parking_rows(listing_id, count, search, filters):
     rows = query_rows(*parking_statement(listing_id, count, search, filters, parking_grant()), timeout_ms=1000)
     for row in rows:
         row["source_listing_id"] = "lp-" + row.pop("id")
+        row["country"] = row["country"] if row["country"] in COUNTRIES else None
+        region = " ".join((row["region"] or "").split())
+        row["region"] = region if region and region != "-" and len(region) <= 100 and region.isprintable() else None
         row["observed_at"] = row.pop("last_seen").astimezone(timezone.utc).isoformat()
         if row["first_seen"] is not None:
             row["first_seen"] = row["first_seen"].astimezone(timezone.utc).isoformat()
@@ -455,6 +475,7 @@ def read_catalog(path, query):
     limit = 20
     search = ""
     params = {}
+    countries = []
     parking = path == PARKING or path.startswith(PARKING + "/")
     if not parking and os.environ.get("LEBONCOIN_CATALOGUE_ENABLED") != "1":
         return "404 Not Found", {"error": "not_found"}
@@ -465,7 +486,12 @@ def read_catalog(path, query):
         return "200 OK", {"present": bool(rows)}
     if path == endpoint or path in (PARKING + "/count", PARKING + "/models"):
         try:
-            pairs = parse_qsl(query, strict_parsing=True, max_num_fields=len(LIST_PARAMS), keep_blank_values=True)
+            pairs = parse_qsl(query, strict_parsing=True, max_num_fields=len(LIST_PARAMS) + (len(COUNTRIES) if parking else 0), keep_blank_values=True)
+            if parking:
+                countries = [value for key, value in pairs if key == "pays"]
+                if len(set(countries)) != len(countries) or any(code not in COUNTRIES for code in countries):
+                    raise ValueError
+                pairs = [(key, value) for key, value in pairs if key != "pays"]
             params = dict(pairs)
             if len(pairs) != len(params) or params.keys() - LIST_PARAMS:
                 raise ValueError
@@ -490,13 +516,14 @@ def read_catalog(path, query):
         return "400 Bad Request", {"error": "invalid_query"}
     if parking:
         try:
+            filters["pays"] = countries
             if filters["brand"]:
                 _, models, keys = parking_taxonomy(parking_grant())
                 brand = fold_search(filters["brand"])
                 filters["brand_key"] = keys.get(brand, brand)
                 filters["model_key"] = models.get(filters["brand_key"], {}).get(filters["model"], fold_search(filters["model"]))
             if path == PARKING + "/models":
-                if params.keys() != {"brand"} or not filters["brand"]:
+                if countries or params.keys() != {"brand"} or not filters["brand"]:
                     raise ValueError
                 return "200 OK", {"models": list(models.get(filters["brand_key"], {}))}
             if path == PARKING + "/count":
@@ -513,7 +540,11 @@ def read_catalog(path, query):
     if listing_id:
         return ("200 OK", rows[0]) if rows else ("404 Not Found", {"error": "not_found"})
     brands, models, options = parking_choices(parking_grant(), filters["brand"]) if parking else (BRANDS, VEHICLE_MODELS, FILTER_OPTIONS)
-    return "200 OK", {"dataset": "autoworld/leparking" if parking else DATASET, "items": rows[:limit], "brands": brands, "modelsByBrand": models,
+    country_options = {}
+    if parking:
+        statement = parking_statement("", None, search, filters, parking_grant(), country_facet=True)
+        country_options["countries"] = query_rows(*statement, timeout_ms=1000)
+    return "200 OK", {**country_options, "dataset": "autoworld/leparking" if parking else DATASET, "items": rows[:limit], "brands": brands, "modelsByBrand": models,
                       "filterOptions": options,
                       "next_cursor": page_cursor(params.get("sort", "default"), rows[limit - 1]) if len(rows) > limit else None}
 

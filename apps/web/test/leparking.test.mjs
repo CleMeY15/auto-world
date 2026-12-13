@@ -80,3 +80,16 @@ test("aborting a member preview aborts the reader HTTP request", async (t) => {
   assert.equal(transportSignal.reason, controller.signal.reason);
   assert.equal((await response).status, 503);
 });
+
+test("locations use the validated ISO code even when a source label disagrees", () => {
+  const row = { source_listing_id: "lp-AAAAAAAA", price_amount_minor: null, old_price_minor: null,
+    year: null, mileage_km: null, observed_at: "2026-12-03", images: [], country_name: "France" };
+  const known = parkingPublication({ ...row, country: "DE", region: "Sarre" }).parking;
+  assert.equal(known.location, "Sarre · Allemagne");
+  assert.deepEqual(known.facts, [["Pays", "Allemagne"], ["Région", "Sarre"]]);
+  for (const country of ["ZZ", "", null]) {
+    const unknown = parkingPublication({ ...row, country, region: " - " }).parking;
+    assert.equal(unknown.location, "Pays non précisé");
+    assert.deepEqual(unknown.facts, [["Pays", "Pays non précisé"]]);
+  }
+});

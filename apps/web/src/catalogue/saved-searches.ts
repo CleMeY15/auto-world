@@ -1,4 +1,4 @@
-import { pageWindow, windowQuery } from "./window.ts";
+import { pageWindow, queryFields, windowQuery } from "./window.ts";
 import { sortLabels } from "./filters.ts";
 
 export const searchPrefix = "autofindex.catalogue.recherches.v1.";
@@ -7,12 +7,7 @@ export const maxNameLength = 40;
 export type SavedSearch = { name: string; criteria: string };
 
 export function appliedSearch(params: URLSearchParams): SavedSearch | null {
-  const query: Record<string, string> = Object.create(null);
-  for (const [key, value] of params) {
-    if (Object.hasOwn(query, key)) return null;
-    query[key] = value;
-  }
-  const window = pageWindow(query);
+  const window = pageWindow(queryFields(params));
   if (!window) return null;
   const criteria = windowQuery({ ...window, limit: 20, after: undefined }).toString();
   if (!criteria) return null;

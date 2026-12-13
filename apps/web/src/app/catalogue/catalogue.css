@@ -41,6 +41,8 @@ html:has(main#catalogue:target) { scroll-behavior: auto; }
 .catalogue-filters[open] > summary .catalogue-filter-chevron, .catalogue-refinements[open] > summary .catalogue-filter-chevron { transform: rotate(90deg); }
 .catalogue-filters[open] .catalogue-filter-title { color: var(--aw-color-action); }
 .catalogue-filter-section { padding-block: 1rem; border-top: 1px solid var(--aw-color-border); }
+.catalogue-country { margin: 0; border: 0; min-width: 0; padding-inline: 0; }
+.catalogue-country legend { padding: .8rem 0 0; font-weight: 600; }
 .catalogue-refinements { border-top: 1px solid var(--aw-color-border); }
 .catalogue-refinements > summary { justify-content: space-between; font-weight: 600; padding-block: 1rem; }
 .catalogue-refinements > .catalogue-filter-fields { margin-block: .2rem 1rem; }

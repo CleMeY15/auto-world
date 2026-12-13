@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Banner, Button, Skeleton } from "@auto-world/design-system";
 import { favoriteIds, selectionKey, type FavoriteRow } from "../../../catalogue/favorites";
 import { listingReference, documentId, isParkingId } from "../../../catalogue/listing-id";
+import { isBrandLabel, isModelLabel } from "../../../catalogue/window";
 import { sessionMatches } from "../../../catalogue/session-receipt";
 import { FavoriteNotice, useFavorites } from "../favorites";
 import { Comparison } from "./comparison";
@@ -17,7 +18,12 @@ function favoriteHref(id: string, query: string) {
     criteria.delete("trail");
   }
   if (parking) criteria.set("source", "leparking");
-  else criteria.delete("source");
+  else {
+    criteria.delete("source");
+    criteria.delete("pays");
+    if (!isBrandLabel(criteria.get("brand"))) criteria.delete("brand");
+    if (!criteria.has("brand") || !isModelLabel(criteria.get("model"))) criteria.delete("model");
+  }
   criteria.set("depuis", "favoris");
   return `/catalogue/${documentId(id)}?${criteria}`;
 }
