@@ -38,10 +38,14 @@ def facets(tree, kind, required=True):
 
 
 def filtered(tree, brand, country=None, years=None, page=1, model=None):
-    fields = reload_fields(tree, page)
+    return filter_fields(reload_fields(tree, page), brand, country, years, page, model)
+
+
+def filter_fields(fields, brand, country, years, page, model):
     if fields is None:
         raise ValueError("missing_reload_form")
     ctx, tabs = (json.loads(fields[k]) for k in ("ajax", "tab"))
+    ctx["cur_page"] = tabs[ctx["tab_id"]]["cur_page"] = page
     criteria = {"id_marque": [str(brand)]}
     if country:
         criteria["id_pays"] = [str(country)]
@@ -96,10 +100,19 @@ def partitions(low, high, threshold, count):
             yield from split(lo, mid)
             yield from split(mid + 1, hi)
 
-    for end in (1999, 2009, 2014, 2017, 2020, 2022, high):
-        if low <= min(end, high):
-            yield from split(low, min(end, high))
-            low = end + 1
+    for lo, hi in year_windows(low, high):
+        yield from split(lo, hi)
+
+
+def year_windows(low, high, existing=()):
+    # Historic bounds guide the new plan. Include any years between old leaves
+    # and both newly exposed ends of the live slider.
+    cuts = {1999, 2009, 2014, 2017, 2020, 2022, high}
+    for lo, hi in existing:
+        cuts.update((lo - 1, hi))
+    for end in sorted(x for x in cuts if low <= x <= high):
+        yield low, end
+        low = end + 1
 
 
 def next_segment_sql():

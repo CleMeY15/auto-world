@@ -1,5 +1,9 @@
 # ROADMAP MASTER — Auto World Search
 
+## Collecte mondiale Le Parking — 7 décembre 2026
+
+[TASK-0222](roadmap/tasks/TASK-0222-leparking-continuous-collection.md) prépare la collecte continue au palier de deux millions d’annonces actives, France puis Europe. Validation hors production et revue avant activation par le pilote.
+
 ## Révision du 2 décembre 2026 — reprise par l'équipe T3
 
 Le propriétaire confie la suite à l'équipe T3 décrite dans [TEAM.md](TEAM.md) : pilotage et développement Claude Opus 5.5, revue GPT-6.2 Astra, rédaction Gemini 4 Neon. L'[audit du 2 décembre](docs/audit/AUDIT-2026-12-02.md) fonde cette révision. La direction produit du 30 novembre ci-dessous reste valable ; cette section change l'ordre et la façon de livrer.

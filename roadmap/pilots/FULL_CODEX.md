@@ -21,6 +21,10 @@ Direction du propriétaire, 18 novembre 2026 : jusqu’à quatre lots produit in
 
 ## Mesures et décision
 
+7 décembre 2026. [TASK-0222 — collecte continue Le Parking](../../docs/validation/TASK-0222.md), hors cohorte initiale. Développement GPT-6.2 Astra, Codex direct VPS, effort très élevé. Revue indépendante attendue. Coût et temps humain inconnus.
+
+8 décembre 2026. TASK-0222, corrections de la revue 1 (Gemini 4 Neon) : développement par Claude Opus 5.5 en repli d'Astra, limite d'usage Codex atteinte. Cette étape sort du mode Codex du pilote. Coût et temps humain inconnus.
+
 29 novembre 2026. [TASK-0201 — démarrage séparé de l’API du profil web](../../docs/validation/TASK-0201.md), CLI de développement et cycle de vie des ressources. Coordination, réalisation et revue indépendante Codex gpt-6.2-astra / ultra. Coûts et temps humain inconnus.
 
 29 novembre 2026. [TASK-0200 — accès de recette privé](../../docs/validation/TASK-0200.md), coordination et mise en œuvre Codex gpt-6.2-astra / ultra. La revue couvre le build, la frontière de session et le chemin du catalogue membre. Coût et temps humain inconnus.
