@@ -23,3 +23,7 @@ Le propriétaire souhaite une décision plus claire, un budget décomposé et un
 Un calcul fiscal immédiat manquerait de données et de règles qualifiées. Des cartes de comparaison copiées côté navigateur contourneraient la relecture des droits. Rendre le HMAC de session stable pour synchroniser exposerait une mauvaise frontière d'identité. Ces trois approches sont écartées. La tranche retenue livre une aide locale utile, avec des limites visibles, avant les lots historique, compte et calcul qualifié.
 
 L'extension du DTO est additive, consommée par le même build web ; pas de migration SQL. Rollback : revenir au build précédent ; aucune donnée persistante créée. Le budget ne porte aucune interprétation fiscale. Les tests doivent couvrir unités exactes, entrées invalides, prix absent, retrait, panne, rotation de session, clavier, texte agrandi et les quatre configurations navigateur/viewport du catalogue. Voir les briefs pour les commandes, ressources et preuves ; cette décision n'est pas une acceptation de production.
+
+## Note du 14 décembre 2026
+
+Pour le catalogue Le Parking ([ADR-0046](ADR-0046-private-catalog-leparking.md)), `sourceUrl` du DTO de comparaison est `string | null` : le lecteur Le Parking peut ne pas fournir de lien source, et l'interface affiche alors « Lien indisponible ». Ce choix est livré par [TASK-0206](../../roadmap/tasks/TASK-0206-direct-comparison.md) (PR 408) et relevé par sa revue.
