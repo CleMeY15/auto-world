@@ -2,10 +2,12 @@
 
 import { createContext, useContext, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BookmarkIcon, Button } from "@auto-world/design-system";
+import { useMemberLibrary } from "./member-library";
+import { isParkingId } from "../../catalogue/listing-id";
 import { sessionMatches } from "../../catalogue/session-receipt";
 import { favoriteIds, favoritesPrefix, maxFavorites, selectionKey } from "../../catalogue/favorites";
 
-type Collection = { ids: string[]; error?: string };
+type Collection = { ids: string[]; error?: string; hasHiddenSource?: boolean };
 const unreadable = "Impossible de lire les favoris de cet onglet.";
 function read(key: string): Collection {
   try {
@@ -22,7 +24,7 @@ function read(key: string): Collection {
 type Snapshot = { collection: Collection | null; message: string; pending: boolean };
 const initial: Snapshot = { collection: null, message: "", pending: false };
 
-function createStore(scope: string | null) {
+function createStore(scope: string | null, parkingOnly: boolean) {
   const key = favoritesPrefix + scope;
   const listeners = new Set<() => void>();
   let snapshot = initial;
@@ -30,6 +32,9 @@ function createStore(scope: string | null) {
   let suspended = false;
   let visibilityEpoch = 0;
   function publish(collection: Collection, message = "") {
+    if (parkingOnly && collection.ids.some(id => !isParkingId(id))) {
+      collection = { ...collection, ids: collection.ids.filter(isParkingId), hasHiddenSource: true };
+    }
     snapshot = { collection, message, pending: writing };
     for (const listener of listeners) listener();
   }
@@ -68,7 +73,7 @@ function createStore(scope: string | null) {
   }
   async function toggle(id: string) {
     const unavailable = "Favoris indisponibles pour cette session.";
-    if (!scope || suspended || document.hidden) return unavailable;
+    if (!scope || suspended || document.hidden || (parkingOnly && !isParkingId(id))) return unavailable;
     if (writing || !snapshot.collection) return "Une modification est en cours.";
     const epoch = visibilityEpoch;
     writing = true;
@@ -113,35 +118,58 @@ function createStore(scope: string | null) {
 
 const Context = createContext<ReturnType<typeof createStore> | null>(null);
 
-export function FavoriteProvider({ scope, children }: { scope: string | null; children: ReactNode }) {
-  const [store] = useState(() => createStore(scope));
+export function FavoriteProvider({ scope, member, parkingOnly, children }: { parkingOnly: boolean; member: boolean; scope: string | null; children: ReactNode }) {
+  const [store] = useState(() => createStore(scope, parkingOnly));
   useEffect(() => {
+    if (member) return;
     const handle = store.onVisibilityChange;
     document.addEventListener("visibilitychange", handle);
     handle();
     return () => document.removeEventListener("visibilitychange", handle);
-  }, [store]);
+  }, [member, store]);
   return <Context.Provider value={store}>{children}</Context.Provider>;
 }
+const idleSubscribe = () => () => {};
 export function useFavorites() {
   const store = useContext(Context);
   if (!store) throw new Error("missing_favorite_provider");
   // Each streamed boundary hydrates against the same empty server snapshot.
-  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, () => initial);
+  const member = useMemberLibrary();
+  const snapshot = useSyncExternalStore(member ? idleSubscribe : store.subscribe, store.getSnapshot, () => initial);
+  if (member) {
+    const ids = member.state?.favorites;
+    const collection: Collection | null = ids ? { ids } : member.pending ? null : { ids: [], error: member.message };
+    return { collection, pending: member.pending, message: member.message, scope: store.scope,
+      toggle(id: string) {
+        const saved = ids?.includes(id);
+        return member.request({ op: saved ? "removeFavorite" : "addFavorite", id },
+          saved ? "Annonce retirée des favoris." : "Annonce ajoutée aux favoris.");
+      } };
+  }
   return { ...snapshot, scope: store.scope, toggle: store.toggle };
 }
 export function FavoriteButton({ id, label }: { id: string; label: string }) {
   const { collection, scope, toggle, pending } = useFavorites();
+  const member = useMemberLibrary();
   const saved = Boolean(collection?.ids.includes(id));
   const [error, setError] = useState<string | null>(null);
   const hint = useId();
+  const disabled = pending || !scope || !collection || Boolean(collection.error);
+  if (member) return <div className="catalogue-favorite-control">
+    <button type="button" className="aw-button aw-button--secondary catalogue-favorite"
+      aria-label={`Favori · ${label}`} aria-pressed={saved} aria-disabled={disabled || !isParkingId(id)}
+      aria-busy={pending} onClick={() => { if (!disabled && isParkingId(id)) void toggle(id); }}>
+      <BookmarkIcon />Favori
+    </button>
+  </div>;
   return <div className="catalogue-favorite-control"><Button variant="secondary" className="catalogue-favorite" aria-label={`Favori · ${label}`}
     aria-busy={pending} disabled={pending || !scope || !collection || Boolean(collection.error)} aria-pressed={saved} aria-describedby={error ? hint : undefined} onClick={async () => setError(await toggle(id))}>
     <BookmarkIcon />Favori
   </Button>{error && <p id={hint}>{error}</p>}</div>;
 }
 export function FavoriteNotice() {
+  const member = useMemberLibrary();
   const { message, collection, scope } = useFavorites();
   return <div role="status" className="catalogue-favorite-notice">{!scope ? "Favoris indisponibles pour cette session."
-    : collection?.error || message}</div>;
+    : collection?.error || message}{member && collection?.error && <Button variant="secondary" onClick={() => void member.request()}>Réessayer</Button>}</div>;
 }

@@ -172,7 +172,7 @@ class Edge(unittest.TestCase):
 
     def test_reviewed_member_template_digest(self):
         self.assertEqual(hashlib.sha256((HERE / "nginx.conf").read_bytes()).hexdigest(),
-                         "23e949be2b91365f6727f37c36cd08bb72e0d8e3b1f9a000f4589e8b7e8a930b")
+                         "9f7a7e109c823c98d57bde4f47d15865ff06b0ad028e16ae2dd665fd54de1567")
 
     def test_request_limits_for_ipv4_and_ipv6_prefixes(self):
         def post(peer, expected):

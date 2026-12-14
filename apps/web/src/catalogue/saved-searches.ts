@@ -6,11 +6,11 @@ export const maxSearches = 8;
 export const maxNameLength = 40;
 export type SavedSearch = { name: string; criteria: string };
 
-export function appliedSearch(params: URLSearchParams): SavedSearch | null {
+export function appliedSearch(params: URLSearchParams, { requireFilter = false } = {}): SavedSearch | null {
   const window = pageWindow(queryFields(params));
   if (!window) return null;
   const criteria = windowQuery({ ...window, limit: 20, after: undefined }).toString();
-  if (!criteria) return null;
+  if (!criteria || (requireFilter && criteria === "source=leparking")) return null;
   const label = [window.brand, window.model, window.q, window.fuel].filter(Boolean).join(" · ")
     || (window.sort ? sortLabels[window.sort] : "Ma recherche");
   const name = label.replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, maxNameLength).toWellFormed().trim();

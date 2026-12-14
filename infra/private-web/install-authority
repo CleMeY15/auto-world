@@ -1,0 +1,15 @@
+#!/bin/sh
+# Stage the authority and its resources under the supplied release directory.
+set -eu
+target=$(realpath -m "${1:?destination required}")
+cd "$(dirname "$0")"
+install -d -m 0755 "$target" "$target/templates" "$target/launch"
+install -m 0644 ./*.py "$target/"
+for package in member_library member_library/migrations access_requests access_requests/migrations \
+               access_requests/management access_requests/management/commands; do
+    install -d -m 0755 "$target/$package"
+    install -m 0644 "$package"/*.py "$target/$package/"
+done
+install -m 0644 member_library/countries.json "$target/member_library/"
+install -m 0644 templates/*.html templates/brand.css "$target/templates/"
+install -m 0644 launch/*.js launch/*.webp "$target/launch/"

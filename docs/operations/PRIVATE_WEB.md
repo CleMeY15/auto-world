@@ -38,13 +38,8 @@ Utiliser un shell root **uniquement pour la préparation hôte**, sans exécuter
 
 ```sh
 install -d -m 0755 /opt/aw-private-web/templates /opt/aw-private-web/bin
-install -m 0644 infra/private-web/*.py infra/private-web/product.cjs infra/private-web/nginx.conf /opt/aw-private-web/
-(cd infra/private-web
- find access_requests -type d ! -path '*/__pycache__*' -exec install -d -m 0755 /opt/aw-private-web/{} \;
- find access_requests -type f -name '*.py' -exec install -m 0644 {} /opt/aw-private-web/{} \;)
-install -m 0644 infra/private-web/templates/*.html infra/private-web/templates/brand.css /opt/aw-private-web/templates/
-install -d -m 0755 /opt/aw-private-web/launch
-install -m 0644 infra/private-web/launch/launch.js infra/private-web/launch/launch.webp infra/private-web/launch/wordmark.webp /opt/aw-private-web/launch/
+infra/private-web/install-authority /opt/aw-private-web
+install -m 0644 infra/private-web/product.cjs infra/private-web/nginx.conf /opt/aw-private-web/
 install -m 0755 infra/private-web/manage infra/private-web/preflight.sh infra/private-web/render-edge /opt/aw-private-web/
 install -m 0644 infra/private-web/*.service /etc/systemd/system/
 systemctl daemon-reload
@@ -89,3 +84,11 @@ Le retrait supprime le compte. Dès la requête suivante, son cookie en cours ne
 Surveiller le journal des trois unités et les compteurs de statut/durée (`journalctl -t aw_private_edge`), 429/5xx, certificat et disponibilité du catalogue. Le journal d’accès exclut URL, paramètres, compte, IP et cookies. Purger périodiquement les sessions expirées avec manage purge ; borner la rétention des journaux et sauvegardes contenant les identifiants. Les essais réels sur appareil et la recette externe appartiennent au parent.
 
 Pour préparer les demandes et décisions administratives, suivre [la procédure dédiée](PRIVATE_ACCESS.md).
+
+## Bibliothèque privée de membre
+
+Le mode par défaut conserve la sélection dans l’onglet. L’autorité Django seule active la capacité avec AUTOFIND_MEMBER_LIBRARY=1 et AUTOFIND_PRIVATE_CATALOG=1. Le frontal transmet le mode authentifié à chaque document du build privé. Le publisher doit livrer l’autorité complète, y compris les migrations, le frontal et le produit dans la même transaction, migrer la base en place puis vérifier `python3 -m django migrate --check` dans l’environnement de l’autorité avant d’admettre les deux workers. Qualifier cette transaction et la réception HTTPS sur domaine avant activation.
+
+Dans le circuit privé de droits existant, l’opérateur habilité vérifie le propriétaire puis exécute `manage library-export IDENTIFIANT` dans le terminal privé. Rediriger la sortie vers un fichier neuf privé (umask 077) et remettre les seules références et recherches via le canal convenu. Pour un effacement demandé, `manage library-erase IDENTIFIANT` avance la révision et conserve la ligne vide. Une écriture concurrente refusée doit être réexaminée avant une nouvelle action. La révocation du compte supprime sa ligne. Les journaux du frontal conservent uniquement statut et durée.
+
+Pour revenir à la version précédente, couper la capacité, vider les requêtes en cours puis remettre l’ancien produit et l’ancienne autorité sur la base courante. Laisser le trigger de révocation en place tant que la table existe. Ne jamais restaurer une ancienne base d’authentification pour revenir au code précédent. Avant activation, documenter responsable, chiffrement, accès, rétention et purge des sauvegardes effectivement configurées. Après une restauration de sinistre, invalider toutes les sessions et réconcilier comptes et retraits avant toute ouverture. En l’absence de journal fiable, écarter les anciennes collections et annoncer cette perte de récupération. Aucun abonnement ni mécanisme de sauvegarde automatique n’est créé.
