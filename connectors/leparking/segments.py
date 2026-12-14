@@ -73,6 +73,13 @@ def context(tree):
     return ctx
 
 
+def bound(value):
+    """Return a slider bound echoed as an integer or a string in one form."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    return value
+
+
 def check_filter(tree, form):
     actual = context(tree)
     sent = json.loads(form["ajax"])
@@ -81,10 +88,10 @@ def check_filter(tree, form):
     for key in ("critere", "query"):
         if actual.get(key) != sent.get(key):
             raise ValueError("filter_mismatch")
-    for bound in ("cur_min", "cur_max"):
-        if actual["sliders"]["millesime"].get(bound) != sent["sliders"][
-            "millesime"
-        ].get(bound):
+    for edge in ("cur_min", "cur_max"):
+        if bound(actual["sliders"]["millesime"].get(edge)) != bound(
+            sent["sliders"]["millesime"].get(edge)
+        ):
             raise ValueError("year_filter_mismatch")
     return int(actual["nb_results"])
 

@@ -190,6 +190,16 @@ class GovernorTests(unittest.TestCase):
         self.assertEqual(
             sweep_plan.verify(segments.document(result(actual)), form), 3000
         )
+        # An empty result page echoes the lower bound as a JSON number.
+        actual["sliders"]["prix"]["cur_min"] = 1
+        self.assertEqual(
+            sweep_plan.verify(segments.document(result(actual)), form), 3000
+        )
+        for echoed in (2, "1.0", True):
+            actual["sliders"]["prix"]["cur_min"] = echoed
+            with self.assertRaisesRegex(ValueError, "filter_mismatch"):
+                sweep_plan.verify(segments.document(result(actual)), form)
+        actual["sliders"]["prix"]["cur_min"] = "1"
         actual["sliders"]["prix"]["cur_max"] = "100"
         with self.assertRaisesRegex(ValueError, "filter_mismatch"):
             sweep_plan.verify(segments.document(result(actual)), form)

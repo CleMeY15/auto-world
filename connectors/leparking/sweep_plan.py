@@ -43,7 +43,7 @@ def form_for(seed_fields, spec, page):
 
 
 def verify(tree, form):
-    from segments import check_filter
+    from segments import bound, check_filter
 
     count = check_filter(tree, form)
     actual = context(tree)
@@ -51,10 +51,10 @@ def verify(tree, form):
     if actual.get("cur_trie") != "date":
         raise ValueError("sort_mismatch")
     for name in ("prix", "km"):
-        for bound in ("cur_min", "cur_max"):
-            if actual["sliders"].get(name, {}).get(bound) != sent["sliders"].get(
-                name, {}
-            ).get(bound):
+        for edge in ("cur_min", "cur_max"):
+            if bound(actual["sliders"].get(name, {}).get(edge)) != bound(
+                sent["sliders"].get(name, {}).get(edge)
+            ):
                 raise ValueError("filter_mismatch")
     return count
 
