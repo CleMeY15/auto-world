@@ -354,6 +354,8 @@ actual = [f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {name}" for name, p
 assert sorted(actual) == sorted(expected), "publisher.sha256"
 PYTHON
 (cd "$B/before" && sha256sum --strict -c "$B/before.sha256") > /dev/null
+test -f "$B/identite.py"
+test -s "$B/absent"
 test ! -e "$B/B.txt"
 test ! -L "$B/B.txt"
 (set -C; printf '%s\n' "$B" > "$B/B.txt")

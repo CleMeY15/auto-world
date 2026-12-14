@@ -312,6 +312,10 @@ class AccessActivation(unittest.TestCase):
         (directory / "policy.json").write_bytes(b"policy")
         (directory / "publisher.sha256").write_text(
             f"{digest(module.read_bytes())}  {CODE}/admission.py\n{digest(b'policy')}  {POLICY}\n")
+        identity = directory / "identite.py"
+        identity.write_text("# identité de la fenêtre\n")
+        absent = directory / "absent"
+        absent.write_text("/etc/aw-private-web/access.env\n")
         old_path = root / "aw-access-0220-20261213/B.txt"
         old_path.parent.mkdir()
         old_path.write_text("/root/" + directory.name + "\n")
@@ -336,6 +340,19 @@ class AccessActivation(unittest.TestCase):
                 self.assertFalse(pointer.exists())
                 self.assertFalse((directory / "B.txt").exists())
                 file.write_text(original)
+        # The restore block needs both files after stopping the services.
+        for file in (identity, absent):
+            with self.subTest(missing=file.name):
+                kept = file.read_bytes()
+                file.unlink()
+                self.assertNotEqual(subprocess.run([*shell, register], capture_output=True).returncode, 0)
+                self.assertFalse(pointer.exists())
+                self.assertFalse((directory / "B.txt").exists())
+                file.write_bytes(kept)
+        absent.write_text("")
+        self.assertNotEqual(subprocess.run([*shell, register], capture_output=True).returncode, 0)
+        self.assertFalse(pointer.exists())
+        absent.write_text("/etc/aw-private-web/access.env\n")
         result = subprocess.run([*shell, register], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(pointer.samefile(directory / "B.txt"))
