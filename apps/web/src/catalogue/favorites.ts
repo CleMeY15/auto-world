@@ -1,3 +1,4 @@
+import type { Publication } from "./reader.ts";
 import { isListingId } from "./listing-id.ts";
 
 export const maxFavorites = 12;
@@ -26,9 +27,21 @@ export type ComparedFavorite = {
   id: string;
   label: string;
   detailUrl?: string | null;
+  sourceUrl: string | null;
+  observedAt: string;
+  dateKind: Publication["dateKind"];
   priceMinor: number | null;
   priceLabel: string;
   year: number | null;
   km: number | null;
   fuel: string | null;
 };
+
+export function comparedFavorite(item: Publication, priceLabel: string): ComparedFavorite {
+  return {
+    id: item.id, label: item.label, detailUrl: item.parking?.detailUrl,
+    sourceUrl: item.parking ? item.parking.detailUrl : item.sourceUrl ?? null,
+    observedAt: item.observedAt, dateKind: item.dateKind,
+    priceMinor: item.price, priceLabel, year: item.year, km: item.km, fuel: item.features.fuel ?? null,
+  };
+}

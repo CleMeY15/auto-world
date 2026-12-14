@@ -3,10 +3,10 @@
 import { ParkingLink } from "../parking-link";
 import { listingReference } from "../../../catalogue/listing-id";
 import { useEffect, useRef, useState } from "react";
-import { Banner, Skeleton } from "@auto-world/design-system";
+import { Banner, Button, Skeleton } from "@auto-world/design-system";
 import type { ComparedFavorite } from "../../../catalogue/favorites";
 import { MemberLink } from "../member-link";
-import { formatKm } from "../format";
+import { formatDate, formatKm } from "../format";
 import "./comparison.css";
 
 const fields = [
@@ -19,10 +19,16 @@ function publishedValue(item: ComparedFavorite, field: typeof fields[number][1])
   return item[field] ?? "Non renseignée";
 }
 
-function ComparisonTable({ items }: { items: ComparedFavorite[] }) {
-  return <table className="favorite-comparison" aria-label="Caractéristiques publiées">
-    <thead><tr>{items.map(item => <th scope="col" id={`ad-${item.id}`} key={item.id}>
-      {item.label}<small>{listingReference(item.id)}</small><ParkingLink title={item.label} url={item.detailUrl} /></th>)}</tr></thead>
+function ComparisonTable({ items, direct }: { items: ComparedFavorite[]; direct: boolean }) {
+  return <table className="favorite-comparison" data-columns={items.length} aria-label="Caractéristiques publiées">
+    <thead><tr>{items.map((item, index) => <th scope="col" id={`ad-${item.id}`} key={item.id}>
+      {direct && <b aria-hidden="true">{index + 1}</b>}
+      {item.label}<small>{listingReference(item.id)}</small>
+      {direct ? <>
+        <small>{item.dateKind === "file_export" ? "Exportée" : "Observée"} le <time dateTime={item.observedAt}>{formatDate(item.observedAt)}</time></small>
+        {item.sourceUrl ? <ParkingLink title={item.label} url={item.sourceUrl} /> : <small>Lien indisponible</small>}
+      </> : <ParkingLink title={item.label} url={item.detailUrl} />}
+    </th>)}</tr></thead>
     {fields.map(([label, key]) => {
       const values = items.map(item => item[key]);
       const incomplete = values.includes(null);
@@ -31,14 +37,17 @@ function ComparisonTable({ items }: { items: ComparedFavorite[] }) {
         .filter(Boolean).join(" · ") || "Valeurs identiques";
       return <tbody key={key} data-different={different}>
         <tr><th colSpan={items.length} scope="rowgroup" id={key}>{label}<span>{status}</span></th></tr>
-        <tr>{items.map(item => <td headers={`ad-${item.id} ${key}`} key={item.id}>
-          {publishedValue(item, key)}</td>)}</tr>
+        <tr>{items.map((item, index) => <td headers={`ad-${item.id} ${key}`} key={item.id}>
+          {direct && <b aria-hidden="true">{index + 1}</b>}{publishedValue(item, key)}</td>)}</tr>
       </tbody>;
     })}
   </table>;
 }
 
-function AdmittedRows({ ids, scope }: { ids: string[]; scope: string }) {
+export function AdmittedRows({ ids, scope, onInvalid }: {
+  ids: string[]; scope: string; onInvalid?: (reason: "scope" | "revoked") => void;
+}) {
+  const [attempt, setAttempt] = useState(0);
   const [items, setItems] = useState<ComparedFavorite[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -66,22 +75,35 @@ function AdmittedRows({ ids, scope }: { ids: string[]; scope: string }) {
         if (!Array.isArray(receipt) || receipt.length) throw new Error("scope");
         if (!controller.signal.aborted && !document.hidden) setItems(rows);
       } catch (cause) {
-        if (!controller.signal.aborted) setError(cause instanceof Error && cause.message === "scope"
+        if (controller.signal.aborted) return;
+        const reason = cause instanceof Error ? cause.message : "";
+        if (onInvalid) {
+          if (reason === "scope" || reason === "revoked") onInvalid(reason);
+          else setError("Comparaison indisponible. Vérifiez votre connexion, puis réessayez.");
+          return;
+        }
+        setError(reason === "scope"
           ? "Votre session a changé. Rouvrez vos favoris pour continuer."
-          : cause instanceof Error && cause.message === "revoked"
+          : reason === "revoked"
             ? "Une annonce n’est plus disponible. Revenez aux favoris pour choisir d’autres annonces."
             : "La comparaison ne peut pas être chargée. Vérifiez votre connexion, puis rouvrez vos favoris.");
       }
     }
     void load();
     return () => { controller.abort(); document.removeEventListener("visibilitychange", suspend); };
-  }, [ids, scope]);
-  if (error) return <Banner tone="warning"><p role="alert">{error}</p></Banner>;
+  }, [ids, scope, onInvalid, attempt]);
+  if (error) return <Banner tone="warning"><p role="alert">{error}</p>
+    {onInvalid && <Button variant="secondary" onClick={() => {
+      setError("");
+      setAttempt(value => value + 1);
+      document.getElementById("direct-title")?.focus();
+    }}>Réessayer</Button>}
+  </Banner>;
   if (items) return <>
-    <div className="catalogue-favorite-actions">
+    {!onInvalid && <div className="catalogue-favorite-actions">
       <MemberLink path={`/catalogue/favoris?comparer=${ids.join(",")}`} subject="la comparaison" />
-    </div>
-    <ComparisonTable items={items} />
+    </div>}
+    <ComparisonTable items={items} direct={Boolean(onInvalid)} />
   </>;
   return <>
     <div className="favorite-comparison-loading" role="status"><p>Vérification des annonces…</p><Skeleton className="catalogue-loading-tools" /></div>
