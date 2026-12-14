@@ -1,4 +1,4 @@
-import { favoriteIds, validScope, type ComparedFavorite, type FavoriteRow } from "../../../../catalogue/favorites";
+import { comparedFavorite, favoriteIds, validScope, type ComparedFavorite, type FavoriteRow } from "../../../../catalogue/favorites";
 import { privateCatalogEnabled } from "../../../../catalogue/mode";
 import { fetchDetail } from "../../../../catalogue/reader";
 import { formatPrice } from "../../format";
@@ -26,11 +26,8 @@ export async function POST(request: Request) {
   const rows = await Promise.all(data.ids.map(async (id: string): Promise<FavoriteRow | ComparedFavorite> => {
     try {
       const item = await fetchDetail(id);
-      if (item && data.compare === true) return {
-        id: item.id, label: item.label, detailUrl: item.parking?.detailUrl, priceMinor: item.price,
-        priceLabel: item.price === null ? formatPrice(item) : exactPrice(item.price),
-        year: item.year, km: item.km, fuel: item.features.fuel ?? null,
-      };
+      if (item && data.compare === true) return comparedFavorite(item,
+        item.price === null ? formatPrice(item) : exactPrice(item.price));
       return item ? { status: "available", label: item.label, detailUrl: item.parking?.detailUrl, year: item.year, price: formatPrice(item) }
         : { status: "missing" };
     } catch { return { status: "failed" }; }
