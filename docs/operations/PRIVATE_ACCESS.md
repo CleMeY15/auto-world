@@ -20,7 +20,7 @@ Le contact public de suppression est choisi séparément, via `AW_ACCESS_CONTACT
 
 ## 1. Geler le candidat et sauvegarder le publisher
 
-Le pilote et le propriétaire choisissent la fenêtre. Utiliser un checkout propre du **merge accepté sur main**, détenu par root avec tous ses parents, et un shell Bash root. Vérifier le SHA, l’arbre de la PR, les workflows d’admission et la décision du propriétaire. Relever avec `autofind-release status` le SHA et le build actifs. Suspendre les demandes de publication, préparation, renouvellement TLS et rollback pendant la fenêtre en coordination avec leurs opérateurs. Exiger un journal de transaction absent, une instance loopback inactive et un état sain du catalogue.
+Le pilote et le propriétaire choisissent la fenêtre. Utiliser un checkout propre du **SHA accepté sur main**, détenu par root avec tous ses parents, et un shell Bash root. Vérifier le SHA, l’arbre de la PR, les workflows d’admission et la décision du propriétaire. Relever avec `autofind-release status` le SHA et le build actifs. Suspendre les demandes de publication, préparation, renouvellement TLS et rollback pendant la fenêtre en coordination avec leurs opérateurs. Exiger un journal de transaction absent, une instance loopback inactive et un état sain du catalogue.
 
 Ce protocole est mesuré sur le publisher installé le 8 décembre 2026 à 18:15 UTC par la PR 402 et sur le prédécesseur servi `f356b8dc56b262c3418ec4798bb3cc5175b68077`, construit depuis les sources sous le contrat `member-analyser` (build `YVl4400Cpkq2k2FTW9M92`). Un prédécesseur plus récent doit garder la gateway `4877a86d…` et être un ancêtre du candidat. Un autre état du publisher, de sa politique ou du prédécesseur arrête la procédure : remesurer les empreintes de `stage-host.py` et du banc, puis faire relire le nouveau diff. Un prédécesseur issu d’un bundle exige une qualification de restauration de ses anciens settings avant la fenêtre.
 
@@ -35,10 +35,18 @@ Ce protocole est mesuré sur le publisher installé le 8 décembre 2026 à 18:15
 
 Les autres modules du publisher ne changent pas. Le diff classe la gateway de cette PR (blob `bce1f2d71b4a78e941ea43ffd5db4179c773ad77`) sous `member-analyser`. Les sondes `memberAnalyser`, `parkingPreview` et `sessionFavorite` restent donc exigées par `catalog_check.py` et `publisher.py`. Le modèle membre reconnu par `catalog_edge.py` devient `23e949be…`, celui du `nginx.conf` de la PR. Le format précédent `7c834212…`, servi par le prédécesseur, reste accepté. Les gateways antérieures conservent leur contrat.
 
+### Si le SHA à publier descend du merge
+
+Le 14 décembre, le SHA publié était `875b34b0`, descendant du merge `8b3171ae` de la PR 397. Garder le merge comme ancre `ACTIVATION` pour le banc et `stage-host.py`, qui calcule le delta depuis le premier parent. Pour un descendant, vérifier son ascendance et l’absence de différence sur `infra/private-web` et sur l’outillage exécuté depuis `docs/operations/private-access`, modes compris. En cas d’écart, arrêter et requalifier le lot. Garder le SHA réellement choisi pour l’admission, la préparation, la publication et les reçus.
+
 ```bash
 set -euo pipefail
 SHA=$(git rev-parse HEAD)
 test "$SHA" = "$(git rev-parse origin/main)"
+ACTIVATION=8b3171ae96fde1e958ac19ef57d37b600a1a6006
+git merge-base --is-ancestor "$ACTIVATION" "$SHA"
+git diff --exit-code "$ACTIVATION" "$SHA" -- infra/private-web
+git diff --exit-code "$ACTIVATION" "$SHA" -- docs/operations/private-access
 test -z "$(git status --porcelain)"
 test "$(git rev-parse "$SHA:infra/private-web/gateway.py")" = bce1f2d71b4a78e941ea43ffd5db4179c773ad77
 test ! -e /var/lib/aw-private-publish/private/transaction.json
@@ -81,17 +89,24 @@ cp -a "$CODE"/*.py "$CODE"/*.cjs "$B/publisher/"
 cp -a "$P" "$B/policy.json"
 sha256sum "$CODE"/*.py "$CODE"/*.cjs "$P" > "$B/publisher.sha256"
 echo "cf217367fe41c6af0f11739a122f34a782437228baa694bcecd4f32372c7e387  $P" | sha256sum --strict -c -
+# Publier le chemin complet sans écraser celui d’une fenêtre précédente.
+printf '%s\n' "$B" > "$B/B.txt"
+chmod 0600 "$B/B.txt"
+ln -T "$B/B.txt" /root/aw-access-0220-B.txt
+printf '%s\n' "$B"
 ```
 
-Conserver le chemin `$B` jusqu’à la fin de la recette ou du retour arrière. Il contient les originaux et le plan.
+Le fichier `/root/aw-access-0220-B.txt` (root, 0600) pointe vers la sauvegarde de la fenêtre. Un chemin déjà consigné bloque une nouvelle activation. Si le terminal se ferme, vérifier la maintenance et les opérations en cours, puis ouvrir un nouveau Bash root et reprendre à l’étape 5. Ne pas relancer l’étape 1. Après clôture validée de la fenêtre, retirer uniquement le lien `/root/aw-access-0220-B.txt`. Conserver le répertoire privé et son `B.txt`.
 
 ## 2. Répéter à blanc sur des copies
 
-Ces commandes lisent l’hôte et n’écrivent que dans `$B` et dans un répertoire temporaire. Elles doivent toutes réussir **avant tout retrait de trafic**.
+En cas d’abandon à cette étape, confirmer qu’aucune installation n’a commencé. Avant de clore la fenêtre, vérifier le lien avec `test /root/aw-access-0220-B.txt -ef "$B/B.txt"` puis retirer uniquement `/root/aw-access-0220-B.txt` pour libérer la prochaine fenêtre. Conserver la sauvegarde et son `B.txt`. Si le shell a été fermé, relire d’abord le pointeur comme à l’étape 5, sans lancer de rollback.
+
+Ces commandes lisent l’hôte et n’écrivent que dans `$B` et dans un répertoire temporaire. Réserver `AW_ACCESS_FIXTURE` à la répétition hors hôte avec une copie de confiance de l’état antérieur. Le banc refuse d’associer `AW_ACCESS_SHA` aux sélecteurs de fusion simulée `AW_ACCESS_MAIN` et `AW_ACCESS_REVISION`. Elles doivent toutes réussir **avant tout retrait de trafic**.
 
 ```bash
-AW_ACCESS_SHA="$SHA" python3 -I -B tests/private-access-activation.py
-python3 -I -B "$TOOLS/stage-host.py" "$SHA" "$F"
+AW_ACCESS_SHA="$ACTIVATION" env -u AW_ACCESS_FIXTURE python3 -I -B tests/private-access-activation.py
+python3 -I -B "$TOOLS/stage-host.py" "$ACTIVATION" "$F"
 git show "$SHA:infra/private-web/nginx.conf" > "$B/member.conf"
 echo "23e949be2b91365f6727f37c36cd08bb72e0d8e3b1f9a000f4589e8b7e8a930b  $B/member.conf" | sha256sum --strict -c -
 python3 -I -B "$TOOLS/rehearse-edge.py" "$F$CODE" "$B/member.conf"
@@ -111,7 +126,7 @@ done < "$B/files"
 (cd "$F" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$B/after.sha256"
 ```
 
-La répétition de restauration utilise Bash et Bubblewrap (`bwrap`) sur Linux pour isoler les copies et simuler les services. Le [banc](../../tests/private-access-activation.py) copie le publisher, la politique et les fichiers d’autorité installés. Il applique `publisher.patch` à blanc avec `--fuzz=0` et refuse tout décalage. Il exécute ensuite `stage-host.py` sur la copie et vérifie chaque empreinte préparée. Il rejoue aussi l’admission de la politique proposée, le contrat fonctionnel, le rendu nginx temporaire, puis une installation suivie d’une restauration de la copie. [Diff unifié exact du publisher](private-access/publisher.patch) et [générateur du plan](private-access/stage-host.py). Le générateur vérifie l’empreinte de la politique et des cinq modules avant le diff, ainsi que celles des modules après. Il contrôle aussi le modèle nginx et la gateway du SHA, et l’inventaire Django recopié par `stage.py` et `catalog_stack.py`. Il calcule les `installedFileDigests` de settings.py, accounts.py, manage, du paquet Python, des templates supplémentaires, des unités et du fragment auth depuis les octets à installer.
+La répétition de restauration utilise Bash et Bubblewrap (`bwrap`) sur Linux pour isoler les copies et simuler les services. Le [banc](../../tests/private-access-activation.py) copie le publisher, la politique et les fichiers d’autorité installés. Il applique `publisher.patch` à blanc avec `--fuzz=0` et refuse tout décalage. Il exécute ensuite `stage-host.py` sur la copie et vérifie chaque empreinte préparée. Il rejoue aussi l’admission de la politique proposée, le contrat fonctionnel, le rendu nginx temporaire, puis deux restaurations de la copie dans un nouveau shell, après échec de préparation et après publication simulée. [Diff unifié exact du publisher](private-access/publisher.patch) et [générateur du plan](private-access/stage-host.py). Le générateur vérifie l’empreinte de la politique et des cinq modules avant le diff, ainsi que celles des modules après. Il contrôle aussi le modèle nginx et la gateway du SHA, et l’inventaire Django recopié par `stage.py` et `catalog_stack.py`. Il calcule les `installedFileDigests` de settings.py, accounts.py, manage, du paquet Python, des templates supplémentaires, des unités et du fragment auth depuis les octets à installer.
 
 Relire le diff JSON. Il ne doit contenir que `accessRuntimeRevision`, les cinq `publisherDigests` du tableau et les `installedFileDigests` des fichiers ajoutés ou remplacés. Le pin de `/opt/aw-private-web/nginx.conf` reste `a38ad1828ed2997b43ae0040abd1189350699404892d9dfa593ca1e40b50bb3a`. La clé `accessRuntimeRevision` autorise les chemins du delta précis avec le même blob et le même mode que sur le SHA accepté. Les descendants passent encore par la décision GitHub du propriétaire et les workflows. Requalifier tout changement ultérieur de ces fichiers.
 
@@ -143,18 +158,23 @@ print("Contrat member-analyser sous la politique proposée")
 PYTHON
 ```
 
-Exécuter le contrôle négatif dans un nouvel interpréteur, avec le seul répertoire du publisher installé.
+Exécuter le contrôle négatif dans un nouvel interpréteur. Vérifier tous les modules épinglés par la politique installée avant de charger le code, y compris les dépendances importées à la demande. Le préfixe de cache écarte les fichiers `.pyc` locaux.
 
 ```bash
-python3 -I -B - "$CODE" "$P" "$SHA" "$(git rev-parse --absolute-git-dir)" <<'PYTHON'
+python3 -I -B -X pycache_prefix=/nonexistent - "$CODE" "$P" "$SHA" "$(git rev-parse --absolute-git-dir)" <<'PYTHON'
 import hashlib, json, sys
 from pathlib import Path
 code, policy, sha, repository = sys.argv[1:]
+installed = json.loads(Path(policy).read_bytes())
+pins = installed["publisherDigests"]
+assert {"admission.py", "decision_logicielle.py", "catalog_edge.py", "catalog_stack.py",
+        "stage.py", "catalog_functional.py"} <= pins.keys()
+for name, expected in pins.items():
+    path = Path(code, name)
+    assert not path.is_symlink() and hashlib.sha256(path.read_bytes()).hexdigest() == expected, name
 sys.path.insert(0, code)
 import admission
 assert Path(admission.__file__).resolve() == Path(code, "admission.py").resolve()
-installed = json.loads(Path(policy).read_bytes())
-assert hashlib.sha256(Path(admission.__file__).read_bytes()).hexdigest() == installed["publisherDigests"]["admission.py"]
 checker = admission.Admission(installed, Path(repository))
 try:
     checker._ui_release(sha, checker._tree(sha), installed["catalogUiDelegation"], installed["catalogRelease"])
@@ -271,7 +291,17 @@ assert h["revocation"] == 401 and all(h[k] is True for k in ("pass", "anonymousD
                                                              "sessionFavorite", "memberAnalyser", "temporaryAccountRemoved"))
 print(r["id"], r["buildId"])
 PYTHON
+```
+
+### Rôle staff et terminal privé
+
+Après vérification du reçu, le propriétaire exécute la commande suivante dans un terminal root interactif privé. `manage staff` vérifie que son entrée standard est un terminal, y compris avec `--revoke`. Ne pas l’automatiser ni rediriger son entrée. Sans terminal, garder le formulaire fermé et reporter cette étape.
+
+```bash
 /opt/aw-private-web/manage staff Parisclement
+```
+
+```bash
 # Éditer access.env sous root : AW_ACCESS_OPEN=1, contact et mentions validés.
 systemctl restart aw-private-auth
 systemctl start aw-private-edge@online
@@ -286,14 +316,87 @@ Retirer à nouveau le trafic externe. Mettre `AW_ACCESS_OPEN=0`, désactiver les
 
 Pour la restauration binaire, enlever le rôle nouvellement attribué si le compte ne le possédait pas déjà. L’ordre est imposé : produit d’abord, avec le **publisher modifié encore en place**, puis fichiers et politique. L’ancien `catalog_functional.py` ne reconnaît pas la gateway de cette PR.
 
-Ouvrir un nouveau Bash root et définir `B` au chemin exact de sauvegarde consigné à l’étape 1. Lire `$B/predecesseur.json` pour identifier le SHA et le build à retrouver. Fermer le shell précédent pour libérer ses éventuels verrous.
+### Activation antérieure sans pointeur
 
-1. Si le nouveau produit a été publié, exécuter `runuser -u autoworld -- autofind-release rollback`. En présence du journal d’une transaction interrompue, laisser la commande le récupérer, lire le résultat et vérifier le SHA avant toute autre action. Si la préparation seule avait échoué et que OLD est toujours servi, conserver le produit courant. Pour une interruption avant l’installation des fichiers de l’étape 3, il suffit de redémarrer les services arrêtés, puis de rendre le trafic et les verrous après contrôle de santé.
-2. Vérifier le SHA et le build du prédécesseur, puis, sous les deux verrous repris, restaurer les fichiers inventoriés, leurs modes et la politique. Le script contrôle les empreintes antérieures de chaque fichier, l’absence des ajouts et la cohérence des pins du publisher.
+La fenêtre du 14 décembre 2026 précède la création du pointeur. Pour **cette fenêtre uniquement**, si le pointeur manque, suspendre les publications et enregistrer une seule fois la sauvegarde existante depuis un Bash root avant le rollback produit. Vérifier que `autofind-release status` indique la publication de `875b34b0` (build `yBuBmC6TdjFqH_AwCVrAU`). Le reçu de transaction référencé par ce statut doit identifier le même prédécesseur que `predecesseur.json`, soit `f356b8dc` (build `YVl4400Cpkq2k2FTW9M92`). Si le statut a changé, si un fichier existe déjà à l’emplacement du pointeur ou si un contrôle échoue, arrêter et faire vérifier la fenêtre par le pilote. Ne pas remplacer un pointeur.
 
 ```bash
 set -euo pipefail
-: "${B:?Indiquer le répertoire de sauvegarde de la fenêtre}"
+umask 077
+B=/root/aw-publisher-backup-20261214T053248Z
+test "$B" = "$(cat /root/aw-access-0220-20261213/B.txt)"
+test -d "$B"
+test ! -L "$B"
+test "$(stat -c '%u:%a' "$B")" = 0:700
+test ! -e /root/aw-access-0220-B.txt
+test ! -L /root/aw-access-0220-B.txt
+autofind-release status
+python3 -I -B - "$B" <<'PYTHON'
+import hashlib, json, sys
+from pathlib import Path
+backup = Path(sys.argv[1])
+status = json.loads(Path("/var/lib/aw-private-publish/status.json").read_bytes())
+old = ("f356b8dc56b262c3418ec4798bb3cc5175b68077", "YVl4400Cpkq2k2FTW9M92")
+new = ("875b34b0e353a3a6c056d0d4358502674f2582de", "yBuBmC6TdjFqH_AwCVrAU")
+assert status["status"] == "PUBLISHED" and (status["requestedSha"], status["buildId"]) == new
+receipt = json.loads(Path(status["transaction"]["receipt"]).read_bytes())
+previous = json.loads((backup / "predecesseur.json").read_bytes())
+assert receipt["phase"] == "committed"
+assert (receipt["new"]["sha"], receipt["new"]["buildId"]) == new
+assert (receipt["old"]["sha"], receipt["old"]["buildId"]) == old == (previous["sourceSha"], previous["buildId"])
+# Le manifeste du publisher nomme les chemins installés. Vérifier leurs copies privées.
+files = {"/etc/aw-private-publish/policy.json": backup / "policy.json"}
+for path in (backup / "publisher").iterdir():
+    if path.suffix in (".py", ".cjs"):
+        files["/usr/local/libexec/aw-private-publish/" + path.name] = path
+expected = (backup / "publisher.sha256").read_text().splitlines()
+actual = [f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {name}" for name, path in files.items()]
+assert sorted(actual) == sorted(expected), "publisher.sha256"
+PYTHON
+(cd "$B/before" && sha256sum --strict -c "$B/before.sha256") > /dev/null
+test -f "$B/identite.py"
+test -s "$B/absent"
+test ! -e "$B/B.txt"
+test ! -L "$B/B.txt"
+(set -C; printf '%s\n' "$B" > "$B/B.txt")
+chmod 0600 "$B/B.txt"
+ln -T "$B/B.txt" /root/aw-access-0220-B.txt
+```
+
+### Relire le pointeur et restaurer
+
+Fermer le shell précédent pour libérer ses éventuels verrous. Dans un nouveau Bash root, relire la sauvegarde sans dépendre de l’environnement du premier terminal. Comparer le SHA et le build affichés à `autofind-release status`. Si le fichier manque ou désigne une autre fenêtre, interrompre la reprise et vérifier les originaux avec le pilote.
+
+```bash
+set -euo pipefail
+POINTER=/root/aw-access-0220-B.txt
+test -f "$POINTER"
+test ! -L "$POINTER"
+test "$(stat -c '%u:%a' "$POINTER")" = 0:600
+B=$(cat "$POINTER")
+[[ "$B" =~ ^/root/aw-publisher-backup-[0-9]{8}T[0-9]{6}Z(-[a-zA-Z0-9]{8})?$ ]]
+test -d "$B"
+test ! -L "$B"
+test "$(stat -c '%u:%a' "$B")" = 0:700
+test ! -L "$B/B.txt"
+test "$POINTER" -ef "$B/B.txt"
+cat "$B/predecesseur.json"
+```
+
+Si le nouveau produit a été publié, exécuter ce bloc **une seule fois**. En présence du journal d’une transaction interrompue, laisser la commande le récupérer, lire le résultat et vérifier le SHA avant toute autre action.
+
+```bash
+runuser -u autoworld -- autofind-release rollback
+```
+
+Si la préparation seule avait échoué et que le prédécesseur est toujours servi, sauter la commande de rollback produit. Pour une interruption avant l’installation des fichiers de l’étape 3, redémarrer les services arrêtés puis rendre le trafic et les verrous après contrôle de santé, sans restaurer les fichiers.
+
+Après installation, vérifier le SHA et le build du prédécesseur sous les deux verrous repris dans ce même Bash, puis restaurer les fichiers, leurs modes et la politique. Le script contrôle les empreintes antérieures, l’absence des ajouts et la cohérence des pins du publisher.
+
+```bash
+set -euo pipefail
+: "${B:?Relire le pointeur}"
+test "$B" = "$(cat /root/aw-access-0220-B.txt)"
 STATE=/var/lib/aw-private-publish
 exec 8<"$STATE/operator.lock" 9<"$STATE/private/lock"
 flock -n -x 8
