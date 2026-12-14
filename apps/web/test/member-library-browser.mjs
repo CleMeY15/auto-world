@@ -244,7 +244,10 @@ try {
     await first.locator(".member-transfer").screenshot({path: new URL(engine + "-" + size + "-transfer-320-200.png", evidence).pathname});
     await transferFont.evaluate(node => node.remove());
     await first.setViewportSize(transferViewport);
-    await first.getByLabel("Recherche de cet onglet à transférer").selectOption("source=leparking&q=suivante");
+    const alternative = first.getByRole("radio", {name:/Autre recherche/});
+    await first.getByRole("radio", {name:/Nom de l’onglet/}).press("ArrowDown");
+    await expect(alternative).toBeChecked();
+    await expect(alternative).toBeFocused();
     await first.getByRole("button", {name:/Transférer une recherche/}).click();
     await expect(first.getByRole("button", {name:"Rouvrir · Autre recherche"})).toBeVisible();
     assert.deepEqual(JSON.parse(await first.evaluate(key => globalThis.sessionStorage.getItem(key), searchKey)), [{name:"Nom de l’onglet", criteria:"source=leparking&q=ancienne"}]);

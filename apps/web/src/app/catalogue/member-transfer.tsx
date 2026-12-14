@@ -69,14 +69,20 @@ export function Transfer({ scope, kind }: { scope: string; kind: Kind }) {
     } catch { setMessage("Transfert impossible. Vérifiez le stockage de cet onglet."); }
   }
   return <>{choice && <div className="saved-search-form member-transfer">
-    <label>{kind === "favorites" ? "Favori de cet onglet à transférer" : "Recherche de cet onglet à transférer"}
-      <select className="site-select" value={entryKey(choice)} disabled={member?.pending}
-        onChange={event => { setSelected(event.target.value); setMessage(""); }}>
-        {entries.map(entry => <option key={entryKey(entry)} value={entryKey(entry)}>
-          {typeof entry === "string" ? listingReference(entry) : `${entry.name} · ${savedCriteriaLabel(entry.criteria)}`}
-        </option>)}
-      </select>
-    </label>
+    <fieldset disabled={member?.pending}>
+      <legend>{kind === "favorites" ? "Favori de cet onglet à transférer" : "Recherche de cet onglet à transférer"}</legend>
+      {entries.map(entry => {
+        const key = entryKey(entry);
+        const description = typeof entry === "string" ? listingReference(entry)
+          : [entry.name, savedCriteriaLabel(entry.criteria)].filter(Boolean).join(" · ");
+        if (entries.length === 1) return <span key={key}>{description}</span>;
+        return <label className="catalogue-check-filter" key={key}>
+          <input type="radio" name={"transfer-" + kind} checked={key === entryKey(choice)}
+            onChange={() => { setSelected(key); setMessage(""); }} />
+          <span>{description}</span>
+        </label>;
+      })}
+    </fieldset>
     <Button variant="secondary" disabled={!member?.state || member.pending} onClick={() => void transfer()}>
       Transférer {kind === "favorites" ? "un favori" : "une recherche"} de cet onglet ({entries.length})</Button>
     </div>}
