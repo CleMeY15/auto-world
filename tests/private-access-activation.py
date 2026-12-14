@@ -19,6 +19,7 @@ import importlib
 import json
 import os
 from pathlib import Path
+import py_compile
 import re
 import shutil
 import subprocess
@@ -65,10 +66,10 @@ def simulated_merge(main, revision, env):
     return git("commit-tree", tree, "-p", main, "-p", revision, "-m", "bench", env=env)
 
 
-def runbook_block(prefix, *, start=None):
+def runbook_block(prefix, *, start=None, contains=""):
     document = (REPO / "docs/operations/PRIVATE_ACCESS.md").read_text()
     block, = [body for body in re.findall(r"^```bash\n(.*?)^```$", document, re.M | re.S)
-              if body.startswith(prefix)]
+              if body.startswith(prefix) and contains in body]
     return block if start is None else block[block.index(start):]
 
 
@@ -121,6 +122,8 @@ class AccessActivation(unittest.TestCase):
                                      "--root", str(cls.root)], env=cls.env, capture_output=True, text=True)
 
     def test_merge_preserves_divergent_main(self):
+        # In direct SHA mode, branch from its first parent and merge the accepted SHA
+        # only for this divergence probe. Staging still tests the exact supplied commit.
         main = self.main
         env = {**self.env, "GIT_INDEX_FILE": str(self.tmp / "main.index")}
         git("read-tree", main, env=env)
@@ -132,6 +135,22 @@ class AccessActivation(unittest.TestCase):
         self.assertEqual(git("show", "-s", "--format=%P", merge, env=env), f"{advanced} {self.revision}")
         self.assertEqual(git("rev-parse", advanced + "^1", env=env), self.main)
         self.assertEqual(git("rev-parse", f"{merge}:{marker}", env=env), blob)
+
+    def test_descendant_must_preserve_activation_tools(self):
+        env = {**self.env, "GIT_INDEX_FILE": str(self.tmp / "descendant.index")}
+        accepted = git("rev-parse", "875b34b0")
+        git("read-tree", accepted, env=env)
+        blob = git("rev-parse", f"{accepted}:{TOOLS}rehearse-edge.py")
+        git("update-index", "--cacheinfo", f"100644,{blob},{TOOLS}stage-host.py", env=env)
+        changed = git("commit-tree", git("write-tree", env=env), "-p", accepted, "-m", "changed tool", env=env)
+        guards = runbook_block("set -euo pipefail\nSHA=", start="ACTIVATION=").split('test -z "', 1)[0]
+        for sha, expected in ((accepted, 0), (changed, 1)):
+            with self.subTest(sha=sha):
+                result = subprocess.run(["bash", "-ec", guards], cwd=REPO, env={**env, "SHA": sha},
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                if expected:
+                    self.assertIn(TOOLS + "stage-host.py", result.stdout)
 
     def staged(self):
         self.assertEqual(self.result.returncode, 0, self.result.stderr)
@@ -215,11 +234,22 @@ class AccessActivation(unittest.TestCase):
             self.assertEqual(functional.classify(item, self.sha), expected)
 
     def installed_admission(self, code):
-        block = runbook_block('python3 -I -B - "$CODE"')
-        program = block.split("<<'PYTHON'\n")[1].removesuffix("PYTHON\n")
-        return subprocess.run([sys.executable, "-I", "-B", "-", str(code),
-                               str(self.root / POLICY.relative_to("/")), self.sha, str(self.repo)],
-                              input=program, text=True, env=self.env, capture_output=True)
+        block = runbook_block("python3 -I -B ", contains='"$CODE" "$P" "$SHA"')
+        env = {**self.env, "CODE": str(code), "P": str(self.root / POLICY.relative_to("/")), "SHA": self.sha}
+        return subprocess.run(["bash", "-ec", block], cwd=REPO, env=env, text=True, capture_output=True)
+
+    def test_installed_admission_ignores_local_bytecode(self):
+        code = self.tmp / "cached"
+        shutil.copytree(self.root / CODE.relative_to("/"), code)
+        source = code / "admission.py"
+        original = source.read_bytes()
+        source.chmod(0o600)
+        source.write_text("raise RuntimeError('stale bytecode')\n")
+        py_compile.compile(str(source), doraise=True, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+        source.write_bytes(original)
+        result = self.installed_admission(code)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Refus confirmé", result.stdout)
 
     def test_installed_admission_refuses_merge(self):
         result = self.installed_admission(self.root / CODE.relative_to("/"))
@@ -254,6 +284,70 @@ class AccessActivation(unittest.TestCase):
                        "--ro-bind", str(self.tmp), str(self.tmp), *command]
         run = subprocess.run(command, capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_register_pre_pointer_activation(self):
+        root = self.tmp / "legacy-root"
+        state = self.tmp / "legacy-state"
+        state.mkdir()
+        directory = root / "aw-publisher-backup-20261214T053248Z"
+        directory.mkdir(mode=0o700, parents=True)
+        old = {"sha": git("rev-parse", "f356b8dc"), "buildId": "YVl4400Cpkq2k2FTW9M92"}
+        new = {"sha": git("rev-parse", "875b34b0"), "buildId": "yBuBmC6TdjFqH_AwCVrAU"}
+        predecessor = directory / "predecesseur.json"
+        predecessor.write_text(json.dumps({"sourceSha": old["sha"], "buildId": old["buildId"]}))
+        receipt = state / "transaction-committed.json"
+        receipt.write_text(json.dumps({"phase": "committed", "old": old, "new": new}))
+        status = {"status": "PUBLISHED", "requestedSha": new["sha"], "buildId": new["buildId"],
+                  "transaction": {"receipt": "/var/lib/aw-private-publish/" + receipt.name}}
+        published = state / "status.json"
+        published.write_text(json.dumps(status))
+        # The two original manifests use different bases: relative to before/ and absolute host paths.
+        previous = directory / "before" / WEB.relative_to("/") / "manage"
+        previous.parent.mkdir(parents=True)
+        previous.write_bytes(b"previous")
+        (directory / "before.sha256").write_text(f"{digest(previous.read_bytes())}  .{WEB}/manage\n")
+        (directory / "publisher").mkdir()
+        module = directory / "publisher/admission.py"
+        module.write_bytes(b"module")
+        (directory / "policy.json").write_bytes(b"policy")
+        (directory / "publisher.sha256").write_text(
+            f"{digest(module.read_bytes())}  {CODE}/admission.py\n{digest(b'policy')}  {POLICY}\n")
+        old_path = root / "aw-access-0220-20261213/B.txt"
+        old_path.parent.mkdir()
+        old_path.write_text("/root/" + directory.name + "\n")
+        pointer = root / "aw-access-0220-B.txt"
+        shell = [*sandbox(), "--bind", str(root), "/root", "--ro-bind", str(state), "/var/lib/aw-private-publish",
+                 "bash", "-c"]
+        resume = runbook_block("set -euo pipefail\nPOINTER=")
+        self.assertNotEqual(subprocess.run([*shell, resume]).returncode, 0)
+        status_command = 'autofind-release() { test "$1" = status; cat /var/lib/aw-private-publish/status.json; }\n'
+        register = status_command + runbook_block("set -euo pipefail\numask 077\nB=")
+        for file in (previous, module, receipt, predecessor, published, old_path):
+            with self.subTest(damage=file.name):
+                original = file.read_text()
+                if file in (receipt, predecessor, published):
+                    build = new["buildId"] if file == published else old["buildId"]
+                    wrong = original.replace(build, "wrong-build")
+                else:
+                    wrong = "wrong"
+                file.write_text(wrong)
+                failed = subprocess.run([*shell, register], capture_output=True)
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertFalse(pointer.exists())
+                self.assertFalse((directory / "B.txt").exists())
+                file.write_text(original)
+        result = subprocess.run([*shell, register], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(pointer.samefile(directory / "B.txt"))
+        self.assertEqual(pointer.read_text(), old_path.read_text())
+        self.assertNotEqual(subprocess.run([*shell, register], capture_output=True).returncode, 0)
+        subprocess.run([*shell, resume], check=True)
+        directory = directory.rename(str(directory) + "-xCGHzCu4")
+        pointer.write_text("/root/" + directory.name + "\n")
+        subprocess.run([*shell, resume], check=True)
+        pointer.unlink()
+        shutil.copy2(directory / "B.txt", pointer)
+        self.assertNotEqual(subprocess.run([*shell, resume], capture_output=True).returncode, 0)
 
     def test_install_and_rollback_restore_exact_digests(self):
         self.rehearse_rollback(publish=False)
@@ -338,13 +432,17 @@ autofind-release() {{ test "$1" = status; }}
             self.assertEqual(json.loads((state / "previous").read_bytes()), record)
 
         resume = runbook_block("set -euo pipefail\nPOINTER=")
-        restore = resume + "systemctl() { true; }\n" + runbook_block("STATE=/var/lib/aw-private-publish")
+        services = 'systemctl() { echo "$*" >> /root/services; }\n'
+        standalone = services + runbook_block("", contains="verifier_predecesseur()")
+        restore = resume + standalone
         pointer.chmod(0o644)
         self.assertNotEqual(subprocess.run([*shell, resume]).returncode, 0)
         pointer.chmod(0o600)
         if publish:
-            # Refuse to restore the publisher while the newly published build is live.
-            self.assertNotEqual(subprocess.run([*shell, restore], capture_output=True).returncode, 0)
+            # A separately pasted block must stop before systemctl, even without the resume shell's options.
+            blocked = subprocess.run([*shell, f"B={path}\n" + standalone], capture_output=True)
+            self.assertNotEqual(blocked.returncode, 0)
+            self.assertFalse((backup / "services").exists())
             self.assertEqual(snapshot(target), installed)
             product = f"""
 runuser() {{
@@ -362,13 +460,21 @@ runuser() {{
             installed.pop(str(LIVE.relative_to("/")))
             self.assertEqual(previous, installed)
         else:
+            missing = subprocess.run([*shell, standalone], capture_output=True, text=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("Relire le pointeur", missing.stderr)
+            pointer.write_text(path + "-xCGHzCu4\n")
+            stale = subprocess.run([*shell, f"B={path}\n" + standalone], capture_output=True)
+            self.assertNotEqual(stale.returncode, 0)
+            pointer.write_text(path + "\n")
             live.write_text(json.dumps({**record, "buildId": "wrong-build"}))
             self.assertNotEqual(subprocess.run([*shell, restore], capture_output=True).returncode, 0)
             live.write_text(json.dumps(record))
             self.assertEqual(snapshot(target), installed)
             lock = 'exec 7</var/lib/aw-private-publish/operator.lock; flock -x 7; bash -c "$1"'
-            busy = subprocess.run([*shell, lock, "bench", restore], capture_output=True)
+            busy = subprocess.run([*shell, lock, "bench", f"B={path}\n" + standalone], capture_output=True)
             self.assertNotEqual(busy.returncode, 0)
+            self.assertFalse((backup / "services").exists())
             self.assertEqual(snapshot(target), installed)
         subprocess.run([*shell, restore], check=True)
         self.assertEqual(json.loads(live.read_bytes()), record)
