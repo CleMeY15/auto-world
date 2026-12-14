@@ -74,10 +74,12 @@ def context(tree):
 
 
 def bound(value):
-    """Return a slider bound echoed as an integer or a string in one form."""
+    """Compare an integer bound with its text; keep every other type distinct."""
+    if value is None or isinstance(value, str):
+        return value
     if isinstance(value, int) and not isinstance(value, bool):
         return str(value)
-    return value
+    return (type(value).__name__, value)
 
 
 def check_filter(tree, form):
