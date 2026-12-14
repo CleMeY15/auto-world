@@ -32,8 +32,10 @@ function createStore(scope: string | null, parkingOnly: boolean) {
   let suspended = false;
   let visibilityEpoch = 0;
   function publish(collection: Collection, message = "") {
-    const ids = parkingOnly ? collection.ids.filter(isParkingId) : collection.ids;
-    snapshot = { collection: { ...collection, ids, hasHiddenSource: ids.length < collection.ids.length }, message, pending: writing };
+    if (parkingOnly && collection.ids.some(id => !isParkingId(id))) {
+      collection = { ...collection, ids: collection.ids.filter(isParkingId), hasHiddenSource: true };
+    }
+    snapshot = { collection, message, pending: writing };
     for (const listener of listeners) listener();
   }
   function subscribe(listener: () => void) {
@@ -71,7 +73,7 @@ function createStore(scope: string | null, parkingOnly: boolean) {
   }
   async function toggle(id: string) {
     const unavailable = "Favoris indisponibles pour cette session.";
-    if (!scope || suspended || document.hidden) return unavailable;
+    if (!scope || suspended || document.hidden || (parkingOnly && !isParkingId(id))) return unavailable;
     if (writing || !snapshot.collection) return "Une modification est en cours.";
     const epoch = visibilityEpoch;
     writing = true;
