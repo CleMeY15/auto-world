@@ -2,7 +2,7 @@
 
 ## Brief / Definition of Ready
 
-- Statut : **READY pour réalisation et validation isolées**, P1, EPIC-001/J2. Le propriétaire autorise le développement autonome le 30 novembre 2026. Livraison/acceptation non acquises.
+- Statut : **intégré sur main (PR 358) au 14 décembre 2026 ; acceptation du propriétaire non consignée.** Statut initial : READY pour réalisation et validation isolées, P1, EPIC-001/J2. Le propriétaire autorise le développement autonome le 30 novembre 2026. Livraison/acceptation non acquises.
 - Parcours : résultats → fiche → comprendre prix et preuve datée → saisir des estimations facultatives → identifier les postes encore inconnus → ouvrir la source ou le dossier import éligible.
 - Dépendances disponibles : lecteur et fiche de `6dcc3e15`, design system existant, [ADR-0040](../../docs/decisions/ADR-0040-buyer-decision-first-slice.md), [PRODUCT_UX](../../docs/PRODUCT_UX.md), [DESIGN](../../DESIGN.md), [DoD](../../docs/DEFINITION_OF_DONE.md). Diagnostic du DTO effectué : aucun pays/frais/historique exposé. 0204 reste nécessaire aux décisions de couverture, pas à l'affichage honnête de ces inconnus. Aucun regroupement de véhicules dans ce lot.
 - Responsable : coordinateur Codex ; exécutant isolé T3, modèle/effort hérités à relever à l'ouverture. Coordination gpt-6-astra/ultra ; revue distincte en lecture seule après proposition complète. Risque : représentation monétaire et frontière de session, justifiant revue approfondie.

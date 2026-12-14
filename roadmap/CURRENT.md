@@ -1,5 +1,23 @@
 # Passation courante
 
+## État au 14 décembre 2026
+
+Pilote : Claude Opus 5.5. Le propriétaire a demandé d'enchaîner les travaux ci-dessous dans l'ordre, sans nouvelle validation entre deux tâches. Les mises en production restent soumises à son accord nommé. Aucune PR n'est ouverte à cette date. Ce tableau remplace les états antérieurs des sections suivantes.
+
+| Voie | État | Prochaine action |
+| --- | --- | --- |
+| Collecte Le Parking ([TASK-0222](tasks/TASK-0222-leparking-continuous-collection.md)) | En service depuis le 13 décembre (PR 398). Arrêt le 13 décembre à 21:48 UTC sur un faux refus : borne de prix renvoyée en nombre sur une liste vide. Correction par la PR 404, revue en trois tours par GPT-6.2 Astra, puis reprise le 14 décembre à 06:28 UTC sur `78ac6aaa`. À 18:02 UTC, 1 561 491 annonces vues (78 % du cycle 1), 3 erreurs transitoires reprises sans arrêt, catalogue de 1 449 960 annonces. | Surveiller la fin du cycle 1 et le passage au cycle 2 |
+| Demandes d'accès ([TASK-0220](tasks/TASK-0220-access-requests.md)) | En service, formulaire fermé (`AW_ACCESS_OPEN=0`), depuis le 14 décembre à 05:36 UTC. `main@875b34b0` publié, build `yBuBmC6TdjFqH_AwCVrAU`. Sans coupure de trafic, sur choix du propriétaire. | Rôle staff du propriétaire : commande à lancer par lui depuis un terminal interactif. Ouverture : SMTP, contact et mentions légales à fournir. Suivi des 3 remarques mineures de la revue |
+| Analyse d'annonce (M1) | Analyseur accepté (0209), suites (0218, PR 390), ouverture membre ([TASK-0223](tasks/TASK-0223-member-analyser.md), PR 402) | M1 terminé ; M3 suit |
+| Coût réel (M2) | Carte grise France (0210). Import Allemagne → France ([TASK-0219](tasks/TASK-0219-import-de-fr-cost.md)) : étape A acceptée le 7 décembre, moteur (PR 393) et calculateur (PR 395) intégrés | Saisir les barèmes du 1er janvier 2027 avec leur date d'effet |
+| Retrouver son dossier (M3) | [TASK-0208](tasks/TASK-0208-member-library.md) en réalisation par GPT-6.2 Astra depuis le 14 décembre, adaptée à Le Parking (Leboncoin masqué et gelé) | Revue indépendante, puis intégration |
+| Comparaison directe | [TASK-0206](tasks/TASK-0206-direct-comparison.md) prête ; fiche à adapter à Le Parking | Après 0208 |
+| Stock utile ([TASK-0204](tasks/TASK-0204-useful-inventory-baseline.md)) | Référence synthétique, puis référence réelle Le Parking du 7 décembre (PR 403, 799 988 offres) | Nouvelle mesure après le premier cycle complet de collecte continue |
+| Nom du produit (M0) | **AutoFindex** décidé le 2 décembre | Ouvrir la tâche d'unification |
+| Sauvegarde | Quotidienne, restauration vérifiée chaque semaine (0217) | Copie hors du VPS : destination à choisir par le propriétaire |
+
+Quota : la période Antigravity (Gemini 4 Carbon et Neon) est épuisée depuis le 14 décembre. Les revues passent par GPT-6.2 Astra selon TEAM.md tant que l'auteur n'appartient pas à cette famille.
+
 ## Collecte continue — 7 décembre 2026
 
 [TASK-0222](tasks/TASK-0222-leparking-continuous-collection.md) prépare la collecte continue au palier de deux millions d’annonces actives, France puis Europe. Validation hors production et revue avant activation par le pilote.
