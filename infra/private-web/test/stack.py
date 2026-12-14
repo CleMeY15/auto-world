@@ -2,6 +2,7 @@
 import contextlib
 import os
 import pexpect
+import re
 from pathlib import Path
 import secrets
 import shutil
@@ -43,6 +44,13 @@ if sys.argv[1:] == ["access"]:
         subprocess.run([sys.executable, __file__, "access", browser_engine], check=True)
     sys.exit(0)
 
+library_modes = {"--member-library", "--member-library-off"}
+if len(sys.argv) == 2 and sys.argv[1] in library_modes:
+    for engine in ("chromium", "webkit"):
+        for size in ("desktop", "mobile"):
+            subprocess.run([sys.executable, __file__, sys.argv[1], engine, size], check=True)
+    sys.exit(0)
+
 with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.ExitStack() as cleanup:
     tmp = Path(directory)
     tls_port, http_port = port(), port()
@@ -65,9 +73,20 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
         with (tmp / "test_settings.py").open("a") as out:
             out.write("EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'\n"
                       "ACCESS_ADMIN_EMAIL = 'admin@example.test'\n")
+    member = len(sys.argv) == 4 and sys.argv[1] in library_modes
+    if member:
+        env["AUTOFIND_PRIVATE_CATALOG"] = "1"
+        if sys.argv[1] == "--member-library":
+            env["AUTOFIND_MEMBER_LIBRARY"] = "1"
+        else:
+            env.pop("AUTOFIND_MEMBER_LIBRARY", None)
+        installed = tmp / "authority"
+        subprocess.run([HERE / "install-authority", installed], check=True)
+        env.pop("LEBONCOIN_CATALOGUE_ENABLED", None)
+        env["PYTHONPATH"] = os.pathsep.join([directory, str(installed)])
 
     def run(args, **kwargs):
-        return subprocess.run(args, env=env, cwd=HERE, check=True, **kwargs)
+        return subprocess.run(args, env=env, cwd=installed if member else HERE, check=True, **kwargs)
 
     def start(args, cwd):
         child = subprocess.Popen(args, env=env, cwd=cwd)
@@ -77,7 +96,7 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
     run([sys.executable, "-m", "django", "migrate", "--noinput", "--verbosity", "0"])
     # A private pty exercises the same masked admin prompts as the host runbook.
     account = pexpect.spawn(sys.executable, ["accounts.py", "add", "invite"],
-                            env=env, cwd=str(HERE), encoding="utf-8", timeout=10)
+                            env=env, cwd=str(installed if member else HERE), encoding="utf-8", timeout=10)
     for prompt in ["Mot de passe : ", "Confirmer : "]:
         account.expect_exact(prompt)
         account.sendline(env["TEST_PASSWORD"])
@@ -91,6 +110,9 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
             staff.close()
             assert staff.exitstatus == 0
         run([sys.executable, "-m", "django", "migrate", "--check"])
+    if member:
+        run([sys.executable, "-m", "django", "shell", "-c",
+             "import os; from django.contrib.auth.models import User; User.objects.create_user('other', password=os.environ['TEST_PASSWORD'])"])
     run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
          "-subj", "/CN=localhost", "-keyout", str(tmp / "privkey"), "-out", str(tmp / "cert")],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -112,9 +134,11 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
         config = config.replace(public, isolated)
     assert "listen [::]" not in config and "listen 443" not in config and "listen 80" not in config
     (tmp / "nginx.conf").write_text(config)
-    auth = start([sys.executable, "-m", "gunicorn", "--bind", f"unix:{tmp}/auth.sock",
-                  "--no-control-socket", "wsgi_private:application"], HERE)
-    product = start(["node", str(HERE / "product.cjs")], REPO / "apps/web")
+    def start_authority():
+        return start([sys.executable, "-m", "gunicorn", "--bind", f"unix:{tmp}/auth.sock",
+                  "--workers", "2" if member else "1", "--no-control-socket", "wsgi_private:application"], installed if member else HERE)
+    auth = start_authority()
+    product = start(["node", str(REPO / "apps/web/test/member-product.mjs") if member else str(HERE / "product.cjs")], REPO / "apps/web")
     wait_for(tmp / "auth.sock", auth)
     wait_for(tmp / "web.sock", product)
     if env.get("PRIVATE_WEB_REQUIRE_REPORTS") == "1":
@@ -136,11 +160,25 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
                       "-ksS", "-o", "/dev/null", "-w", "%{http_code}", url + "/demo"],
                      capture_output=True, text=True)
         assert status.stdout == "401", (address, status.stdout)
-    for engine in (sys.argv[2:] if access_suite else ["chromium", "webkit"]):
-        # Each engine gets an independent account/session; no credentials on the command line.
-        run(["node", "test/access-browser.cjs" if access_suite else "test/browser.cjs", engine])
+    if member:
+        engine, size = sys.argv[2:]
+        runner = str(REPO / "apps/web/test/member-library-browser.mjs")
+        if sys.argv[1] == "--member-library-off":
+            run(["node", runner, engine, "local", size])
+        else:
+            run(["node", runner, engine, "save", size])
+            stop(auth)
+            auth = start_authority()
+            wait_for(tmp / "auth.sock", auth)
+            run(["node", runner, engine, "verify", size])
+    else:
+        for engine in (sys.argv[2:] if access_suite else ["chromium", "webkit"]):
+            run(["node", "test/access-browser.cjs" if access_suite else "test/browser.cjs", engine])
     stop(auth)
     closed = run(["curl", "-ksS", "-o", "/dev/null", "-w", "%{http_code}", url + "/demo"],
                  capture_output=True, text=True)
     assert closed.stdout == "500", closed.stdout
+    if member:
+        entries = (tmp / "access.log").read_text().splitlines()
+        assert entries and all(re.fullmatch(r"[0-9]{3} [0-9]+[.][0-9]{3}", line) for line in entries)
     print("PASS: authorization service stopped; product remains inaccessible")

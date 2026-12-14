@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@auto-world/design-system";
+import { useMemberLibrary } from "../member-library";
+import { memberSearch } from "../../../catalogue/member-library";
+import { Transfer } from "../member-transfer";
 import { savedCriteriaLabel } from "../criteria";
 import { sessionMatches } from "../../../catalogue/session-receipt";
 import {
@@ -15,7 +18,9 @@ const subscribeHydration = () => () => {};
 const clientReady = () => true;
 const serverReady = () => false;
 
-export function SavedSearches({ scope }: { scope: string | null }) {
+export function SavedSearches({ scope, parkingOnly }: { parkingOnly: boolean; scope: string | null }) {
+  const member = useMemberLibrary();
+  const memberEnabled = Boolean(member);
   const ready = useSyncExternalStore(subscribeHydration, clientReady, serverReady);
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -24,7 +29,9 @@ export function SavedSearches({ scope }: { scope: string | null }) {
   const epoch = useRef(0);
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
-  const [rows, setRows] = useState<SavedSearch[] | null>(null);
+  const [localRows, setRows] = useState<SavedSearch[] | null>(null);
+  const visibleLocal = parkingOnly ? localRows?.filter(row => new URLSearchParams(row.criteria).get("source") === "leparking") : localRows;
+  const rows = member ? member.pending ? null : member.state?.searches ?? null : visibleLocal;
   const [candidate, setCandidate] = useState<SavedSearch | null>(null);
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
@@ -39,12 +46,14 @@ export function SavedSearches({ scope }: { scope: string | null }) {
     function visibility() { if (document.hidden) invalidate(); }
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("pagehide", invalidate);
+    if (memberEnabled) window.addEventListener("blur", invalidate);
     return () => {
       invalidate();
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pagehide", invalidate);
+      window.removeEventListener("blur", invalidate);
     };
-  }, []);
+  }, [memberEnabled]);
 
   useEffect(() => {
     if (pending || !dialog.current?.open || !recoveryFocus.current) return;
@@ -55,6 +64,13 @@ export function SavedSearches({ scope }: { scope: string | null }) {
     target?.focus();
   }, [pending, rows]);
 
+  function currentSearch() {
+    if (location.pathname !== "/catalogue") return null;
+    const params = new URLSearchParams(location.search);
+    if (parkingOnly && !params.has("source")) params.set("source", "leparking");
+    return member ? memberSearch(params) : appliedSearch(params);
+  }
+
   async function act(action: Action) {
     if (!scope || document.hidden || !dialog.current?.open || busy.current) return;
     const initiator = document.activeElement;
@@ -63,6 +79,38 @@ export function SavedSearches({ scope }: { scope: string | null }) {
     busy.current = true;
     setPending(true);
     setMessage("Vérification de la session…");
+    if (member) {
+      try {
+        if (action.kind === "read") {
+          const search = currentSearch();
+          setCandidate(search);
+          if (!action.retry) setName(search?.name ?? "");
+          const error = await member.request();
+          if (request === epoch.current && stillAtAction()) {
+            recoveryFocus.current = error ? "retry" : action.retry ? "editor" : null;
+          }
+        } else if (action.kind === "open") {
+          const matches = await sessionMatches(scope);
+          if (epoch.current !== request || document.hidden || !dialog.current?.open) return;
+          if (!matches) { window.location.reload(); return; }
+          window.location.assign("/catalogue?" + action.row.criteria);
+        } else {
+          if (action.kind === "save" && !validName(action.row.name)) {
+            setMessage("Saisissez un nom de 1 à 40 caractères."); return;
+          }
+          await member.request(action.kind === "save" ? { op: "addSearch", ...action.row }
+            : { op: "removeSearch", criteria: action.row.criteria },
+            action.kind === "save" ? "Recherche enregistrée." : "Recherche retirée.");
+          if (request === epoch.current) heading.current?.focus();
+        }
+        if (request === epoch.current) setMessage("");
+      } catch {
+        if (request === epoch.current) setMessage("Session impossible à vérifier.");
+      } finally {
+        if (request === epoch.current) { busy.current = false; setPending(false); }
+      }
+      return;
+    }
     try {
       const matches = await sessionMatches(scope);
       if (request !== epoch.current || document.hidden || !dialog.current?.open) return;
@@ -98,7 +146,7 @@ export function SavedSearches({ scope }: { scope: string | null }) {
     setRows(current);
     setMessage("");
     if (action.kind === "read") {
-      const search = location.pathname === "/catalogue" ? appliedSearch(new URLSearchParams(location.search)) : null;
+      const search = currentSearch();
       setCandidate(search);
       if (!action.retry || search?.criteria !== candidate?.criteria) setName(search?.name ?? "");
       if (action.retry && stillAtAction()) recoveryFocus.current = "editor";
@@ -152,12 +200,12 @@ export function SavedSearches({ scope }: { scope: string | null }) {
   const saved = rows?.some(row => row.criteria === candidate?.criteria);
   return <>
     <button type="button" className="catalogue-nav-link saved-search-trigger" aria-haspopup="dialog" disabled={!ready} onClick={open}>Mes recherches</button>
-    <dialog className="saved-search-dialog" ref={dialog} onClose={clearClosedDialog} aria-labelledby="saved-search-title">
+    <dialog className="saved-search-dialog" data-member={memberEnabled || undefined} ref={dialog} onClose={clearClosedDialog} aria-labelledby="saved-search-title">
       <header>
         <h2 id="saved-search-title" tabIndex={-1} ref={heading}>Mes recherches</h2>
         <form method="dialog"><Button variant="secondary" type="submit">Fermer</Button></form>
       </header>
-      <p>Vos critères et votre tri restent dans cet onglet pendant la session.</p>
+      <p>{member ? "Vos recherches sont conservées dans votre compte, sans notification." : "Vos critères et votre tri restent dans cet onglet pendant la session."}</p>
       {rows && candidate && !saved && <form className="saved-search-form" onSubmit={event => {
         event.preventDefault();
         void act({ kind: "save", row: { ...candidate, name: name.trim() } });
@@ -187,7 +235,8 @@ export function SavedSearches({ scope }: { scope: string | null }) {
         })}</ul> : <p>Aucune recherche enregistrée.</p>}
         {!candidate && <p>Appliquez un filtre, un mot-clé ou un tri dans les annonces pour enregistrer une recherche.</p>}
       </section>}
-      <p role="status">{message}</p>
+      {member && scope && <Transfer scope={scope} kind="searches" />}
+      <p role="status">{message || member?.message}</p>
       {!rows && scope && !pending && <Button variant="secondary" data-retry onClick={() => void act({ kind: "read", retry: true })}>Réessayer</Button>}
     </dialog>
   </>;

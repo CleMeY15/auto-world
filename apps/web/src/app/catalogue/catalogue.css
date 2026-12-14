@@ -166,7 +166,16 @@ html:has(main#catalogue:target) { scroll-behavior: auto; }
 .catalogue-list > li { display: flex; flex-direction: column; }
 .catalogue-list > li > .catalogue-favorite-control { position: absolute; inset: .6rem .6rem auto auto; max-width: calc(100% - 1.2rem); text-align: end; }
 .catalogue-favorite-control p { background: var(--aw-color-surface); padding: .5rem; margin: .25rem 0; }
-.catalogue-list .catalogue-favorite { background: var(--aw-color-surface); }
+.catalogue-list .catalogue-favorite[aria-disabled="true"] {
+  background: var(--aw-color-surface-subtle);
+  border-color: var(--aw-color-border);
+  color: var(--aw-color-text-muted);
+  cursor: not-allowed;
+}
+@media (forced-colors: active) {
+  .catalogue-favorite[aria-disabled="true"] { border-color: GrayText; color: GrayText; }
+}
+.catalogue-favorite { background: var(--aw-color-surface); }
 .catalogue-favorite { display: inline-flex; gap: .45rem; align-items: center; }
 .catalogue-favorite[aria-pressed="true"] { color: var(--aw-color-action); }
 .catalogue-favorite[aria-pressed="true"] svg { fill: currentColor; }

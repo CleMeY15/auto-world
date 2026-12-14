@@ -4,7 +4,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 
 import { SavedSearches } from "./saved-searches/collection";
 
-export function CatalogueNav({ scope }: { scope: string | null }) {
+export function CatalogueNav({ scope, parkingOnly }: { parkingOnly: boolean; scope: string | null }) {
   const path = usePathname();
   const criteria = new URLSearchParams(useSearchParams()?.toString());
   criteria.delete("depuis");
@@ -15,6 +15,6 @@ export function CatalogueNav({ scope }: { scope: string | null }) {
       aria-current={path === "/catalogue" ? "page" : undefined}>Annonces</a>
     <a className="catalogue-nav-link" href={"/catalogue/favoris" + suffix}
       aria-current={path === "/catalogue/favoris" ? "page" : undefined}>Favoris</a>
-    <SavedSearches scope={scope} />
+    <SavedSearches parkingOnly={parkingOnly} scope={scope} />
   </nav>;
 }
