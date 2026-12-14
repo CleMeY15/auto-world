@@ -48,6 +48,13 @@ async function journey({ browser, engine, base, inspect, observePerformance, fir
   const name = `${engine}-direct-${member ? "member" : "local"}-${size}`;
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 400, locale: "fr-FR", reducedMotion: "reduce" });
   if (engine === "chromium") await context.addInitScript(observePerformance);
+  else await context.addInitScript(() => {
+    // WebKit exposes LCP but currently lacks layout-shift entries.
+    globalThis.directLcp = 0;
+    new globalThis.PerformanceObserver(list => {
+      for (const entry of list.getEntries()) globalThis.directLcp = entry.startTime;
+    }).observe({ type: "largest-contentful-paint", buffered: true });
+  });
   if (size === "large") await context.addInitScript(() => {
     const observer = new globalThis.MutationObserver(() => {
       if (!globalThis.document.documentElement) return;
@@ -144,6 +151,11 @@ async function journey({ browser, engine, base, inspect, observePerformance, fir
     await compare.click();
     await expect(table.getByRole("columnheader")).toHaveCount(2);
     await inspect(page, name + "-two");
+    if (engine === "webkit") {
+      const lcp = await page.evaluate(() => globalThis.directLcp);
+      console.log(name, "LCP (ms)", lcp);
+      assert(lcp > 0 && lcp < 2500);
+    }
     await page.keyboard.press("Escape");
     await expect(compare).toBeFocused();
     assert.deepEqual(await page.evaluate(storage), before);
