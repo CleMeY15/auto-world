@@ -2,7 +2,7 @@
 
 ## Brief / Definition of Ready
 
-- Statut : **IN_PROGRESS**, P1, EPIC-001/J2. Autorisation autonome du propriétaire le 30 novembre 2026 ; livraison/acceptation en attente.
+- Statut : **IN_REVIEW — [validation locale](../../docs/validation/TASK-0206.md) prête pour la revue indépendante**, P1, EPIC-001/J2. Autorisation autonome du propriétaire le 30 novembre 2026 ; livraison/acceptation en attente.
 - Parcours : sélectionner deux ou trois offres sur les résultats → comparer sans passer par les favoris → voir différences, inconnus, sources et dates → retrouver la liste et sa position. Ajouter aux favoris reste une action distincte.
 - Dépendances : recherche/favoris/comparaison, [Le Parking](../../docs/decisions/ADR-0046-private-catalog-leparking.md), [bibliothèque membre](../../docs/decisions/ADR-0041-member-library.md) intégrée avec [0208](../../docs/validation/TASK-0208.md) par la PR 406, [ADR-0038](../../docs/decisions/ADR-0038-private-catalogue-favorites.md), [ADR-0040](../../docs/decisions/ADR-0040-buyer-decision-first-slice.md), [UX](../../docs/PRODUCT_UX.md), [DESIGN](../../DESIGN.md), [DoD](../../docs/DEFINITION_OF_DONE.md). Ne regroupe aucun véhicule ; les corpus de déduplication restent une autre dépendance.
 - Responsable : pilote Claude Opus 5.5, développement GPT-6.3 Astra (Codex direct VPS, high) en worktree T3 isolé. Reviewer distinct en lecture seule. Frontière sensible : admission et rotation de session pendant la comparaison ; revue approfondie nécessaire.
