@@ -35,7 +35,7 @@ def criteria_valid(value):
     if countries != sorted(set(countries)) or not COUNTRIES.issuperset(countries):
         return False
     keys = [key for key, _ in pairs]
-    if fields.get("source") != "leparking" or set(fields).difference(ORDER):
+    if len(fields) < 2 or fields.get("source") != "leparking" or set(fields).difference(ORDER):
         return False
     if keys != sorted(keys, key=ORDER.index) or len(keys) != len(fields) + max(0, len(countries) - 1):
         return False
@@ -75,6 +75,11 @@ def listing_id(value):
     return isinstance(value, str) and bool(re.fullmatch(r"lp-[A-Z0-9]{8}", value))
 
 
+def stored_criteria_valid(value):
+    # Earlier clients could save the implicit source. Keep that row readable and removable.
+    return value == "source=leparking" or criteria_valid(value)
+
+
 def command_valid(data):
     if type(data) is not dict or type(data.get("revision")) is not int or not 0 <= data["revision"] < 2**53-1:
         return False
@@ -86,7 +91,9 @@ def command_valid(data):
         keys.add("name")
         if not name_valid(data.get("name")):
             return False
-    elif op != "removeSearch":
+    elif op == "removeSearch":
+        return set(data) == keys and stored_criteria_valid(data["criteria"])
+    else:
         return False
     return set(data) == keys and criteria_valid(data["criteria"])
 
@@ -103,7 +110,7 @@ def document_valid(document):
     for row in searches:
         if not isinstance(row, dict) or set(row) != {"name", "criteria"} or not name_valid(row["name"]):
             return False
-        if not criteria_valid(row["criteria"]) or row["criteria"] in seen:
+        if not stored_criteria_valid(row["criteria"]) or row["criteria"] in seen:
             return False
         seen.add(row["criteria"])
     return True

@@ -166,21 +166,26 @@ html:has(main#catalogue:target) { scroll-behavior: auto; }
 .catalogue-list > li { display: flex; flex-direction: column; }
 .catalogue-list > li > .catalogue-favorite-control { position: absolute; inset: .6rem .6rem auto auto; max-width: calc(100% - 1.2rem); text-align: end; }
 .catalogue-favorite-control p { background: var(--aw-color-surface); padding: .5rem; margin: .25rem 0; }
-.catalogue-list .catalogue-favorite[aria-disabled="true"] {
+.catalogue-favorite-control .catalogue-favorite[aria-disabled="true"] {
   background: var(--aw-color-surface-subtle);
   border-color: var(--aw-color-border);
   color: var(--aw-color-text-muted);
   cursor: not-allowed;
 }
 @media (forced-colors: active) {
-  .catalogue-favorite[aria-disabled="true"] { border-color: GrayText; color: GrayText; }
+  .catalogue-favorite-control .catalogue-favorite[aria-disabled="true"] { border-color: GrayText; color: GrayText; }
 }
 .catalogue-favorite { background: var(--aw-color-surface); }
 .catalogue-favorite { display: inline-flex; gap: .45rem; align-items: center; }
 .catalogue-favorite[aria-pressed="true"] { color: var(--aw-color-action); }
 .catalogue-favorite[aria-pressed="true"] svg { fill: currentColor; }
 .catalogue-favorite-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: .75rem; }
-.catalogue-favorite-notice:not(:empty) { padding-block: .75rem; }
+.catalogue-favorite-notice:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding-block: .75rem; }
+.member-recovery {
+  position: fixed; inset-block-start: 1rem; inset-inline: 1rem; max-width: 42rem; margin-inline: auto;
+  visibility: visible; display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1rem;
+}
+.member-recovery .aw-button[aria-disabled="true"] { cursor: progress; }
 .catalogue-saved-list { list-style: none; padding: 0; margin: 1rem 0; }
 .catalogue-saved-list li { border-block-start: 1px solid var(--aw-color-border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding-block: .75rem; }
 .catalogue-saved-list p { margin: 0; color: var(--aw-color-text-muted); font-variant-numeric: tabular-nums; }

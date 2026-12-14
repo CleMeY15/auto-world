@@ -68,7 +68,7 @@ export function SavedSearches({ scope, parkingOnly }: { parkingOnly: boolean; sc
     if (location.pathname !== "/catalogue") return null;
     const params = new URLSearchParams(location.search);
     if (parkingOnly && !params.has("source")) params.set("source", "leparking");
-    return member ? memberSearch(params) : appliedSearch(params);
+    return member ? memberSearch(params) : appliedSearch(params, { requireFilter: parkingOnly });
   }
 
   async function act(action: Action) {

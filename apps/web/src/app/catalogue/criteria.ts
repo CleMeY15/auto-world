@@ -37,6 +37,7 @@ const fieldNames: Partial<Record<keyof PageWindow, string>> = {
 };
 
 export function savedCriteriaLabel(criteria: string) {
+  if (criteria === "source=leparking") return "Toutes les annonces Le Parking";
   const window = pageWindow(queryFields(new URLSearchParams(criteria)));
   if (!window) return "";
   const filters = activeCriteria(window).map(({ key, label }) =>

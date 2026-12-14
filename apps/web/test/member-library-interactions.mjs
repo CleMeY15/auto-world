@@ -71,6 +71,7 @@ export async function memberInteractions(session, serverCommand, scopes, screens
       if (issue === "réponse perdue") await serverCommand(page, {op:"addFavorite", id:"lp-ABCD1234"});
       if (issue === "hors ligne") {
         await expect(retry(page)).toBeVisible();
+        assert.ok(await notice.evaluate(el => parseFloat(globalThis.getComputedStyle(el).gap) > 0));
         await page.context().setOffline(false);
         await retry(page).click();
         await expect(remove).toBeEnabled();
@@ -107,12 +108,13 @@ export async function memberInteractions(session, serverCommand, scopes, screens
     await expect(button).toBeFocused();
     const box = await button.boundingBox();
     assert.ok(box.width >= 44 && box.height >= 44, JSON.stringify(box));
-    await expect(page.getByText(available, {exact:true})).toBeVisible();
+    await expect(page.locator(".member-recovery")).toContainText(available);
     await page.screenshot({path:screenshot});
     const axe = await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa","wcag22aa"]).analyze();
     assert.deepEqual(axe.violations.map(item => item.id), []);
     await button.press("Enter");
     await expect(button).toHaveCount(0);
+    await expect(page.locator("main#catalogue")).toBeFocused();
     await expect(page.getByRole("button", {name:/^Favori ·/}).first()).toBeEnabled();
   });
   await check("favori désactivé sur la fiche", async page => {

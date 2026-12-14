@@ -22,7 +22,15 @@ function legacy(kind: Kind, scope: string): (string | SavedSearch)[] {
   throw new Error("invalid");
 }
 
-const subscribe = () => () => {};
+const transferEvent = "aw-member-transfer";
+function subscribe(listener: () => void) {
+  window.addEventListener("storage", listener);
+  window.addEventListener(transferEvent, listener);
+  return () => {
+    window.removeEventListener("storage", listener);
+    window.removeEventListener(transferEvent, listener);
+  };
+}
 const serverValue = () => "";
 export function Transfer({ scope, kind }: { scope: string; kind: Kind }) {
   const member = useMemberLibrary();
@@ -45,6 +53,7 @@ export function Transfer({ scope, kind }: { scope: string; kind: Kind }) {
   const choice = entries.find(entry => entryKey(entry) === selected) ?? entries[0];
   async function transfer() {
     if (!member?.state || member.pending) return;
+    setMessage("");
     const key = (kind === "favorites" ? favoritesPrefix : searchPrefix) + scope;
     try {
       const previous = sessionStorage.getItem(key);
@@ -65,6 +74,7 @@ export function Transfer({ scope, kind }: { scope: string; kind: Kind }) {
         return;
       }
       if (rest.length) sessionStorage.setItem(key, JSON.stringify(rest)); else sessionStorage.removeItem(key);
+      window.dispatchEvent(new Event(transferEvent));
       setMessage("Entrée transférée dans votre compte.");
     } catch { setMessage("Transfert impossible. Vérifiez le stockage de cet onglet."); }
   }

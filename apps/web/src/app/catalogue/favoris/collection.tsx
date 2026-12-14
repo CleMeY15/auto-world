@@ -139,7 +139,7 @@ export function SavedCollection({ query, back }: { query: string; back: string }
   const member = useMemberLibrary();
   const { scope, collection, toggle } = useFavorites();
   const [comparison, setComparison] = useState<string[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   if (comparison && scope && collection && !collection.error) return <Comparison ids={comparison} scope={scope}
     favoritesHref={"/catalogue/favoris" + (query ? "?" + query : "")} />;
@@ -151,10 +151,14 @@ export function SavedCollection({ query, back }: { query: string; back: string }
     {collection?.hasHiddenSource && <p><strong>Annonce indisponible</strong><br />
       Une source de cet onglet est masquée. Sa sélection reste conservée.</p>}
     {member && scope && <Transfer scope={scope} kind="favorites" />}
-    {error && <p role="status">{error}</p>}
+    {!member && localError && <p role="status">{localError}</p>}
     {scope && (!collection ? <Loading /> : !collection.error && (collection.ids.length
       ? <Entries key={collection.ids.join(",")} onCompare={setComparison} ids={collection.ids} scope={scope} query={query}
-        onRemove={async id => { const reason = await toggle(id); setError(reason); if (!reason) heading.current?.focus(); }} />
+        onRemove={async id => {
+          const reason = await toggle(id);
+          if (!member) setLocalError(reason);
+          if (!reason) heading.current?.focus();
+        }} />
       : <section className="catalogue-empty"><h2>{collection.hasHiddenSource ? "Aucun favori visible" : "Aucun favori"}</h2><p>Enregistrez une annonce depuis les résultats ou sa fiche.</p></section>))}
   </div>;
 }

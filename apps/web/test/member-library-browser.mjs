@@ -102,6 +102,14 @@ try {
     await searches(second);
     await expect(second.getByText("Aucune recherche enregistrée.")).toBeVisible();
     await emptySearch(second);
+    // Previous versions accepted a source-only search. Its accessible name must
+    // still distinguish it from another saved search with the same name.
+    await a.getByRole("button", {name:"Fermer"}).click();
+    await a.evaluate(scope => globalThis.sessionStorage.setItem("autofindex.catalogue.recherches.v1." + scope,
+      JSON.stringify(["source=leparking", "source=leparking&brand=Renault"].map(criteria => ({name:"Ma recherche", criteria})))),
+    key.slice("autofindex.catalogue.favoris.v1.".length));
+    await a.getByRole("button", {name:"Mes recherches"}).click();
+    await expect(a.getByRole("button", {name:"Rouvrir · Ma recherche · Toutes les annonces Le Parking"})).toBeVisible();
   } else if (phase === "interactions") {
     await memberInteractions(() => session("A1", true), serverCommand, scopes,
       new URL(engine + "-" + size + "-reprise.png", evidence).pathname);
@@ -339,5 +347,5 @@ try {
       })).status(), 200);
     }
   }
-  console.log(engine, size, phase, "PASS");
+  if (phase !== "interactions") console.log(engine, size, phase, "PASS");
 } finally { await browser.close(); }

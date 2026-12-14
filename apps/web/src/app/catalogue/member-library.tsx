@@ -1,15 +1,16 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Banner, Button } from "@auto-world/design-system";
 import { isState, type Command, type MemberState } from "../../catalogue/member-library";
 
 const unavailable = "Bibliothèque indisponible. Vérifiez votre connexion puis réessayez.";
 const conflict = "La sélection a changé ou sa limite est atteinte. Vérifiez la collection actualisée.";
-type Snapshot = { state: MemberState | null; pending: boolean; message: string };
+type Snapshot = { state: MemberState | null; pending: boolean; message: string; resumeFailed: boolean };
 type Failure = "session" | "network" | "busy" | "conflict";
 const messages: Record<Failure, string> = { session: "Votre session a changé.", network: unavailable,
   busy: "Bibliothèque occupée. Réessayez.", conflict };
-const initial: Snapshot = { state: null, pending: true, message: "" };
+const initial: Snapshot = { state: null, pending: true, message: "", resumeFailed: false };
 
 function createLibrary(scope: string | null) {
   let snapshot = initial;
@@ -20,7 +21,7 @@ function createLibrary(scope: string | null) {
   let controller: AbortController | undefined;
   const listeners = new Set<() => void>();
   function publish(state: MemberState | null, pending: boolean, message = "") {
-    snapshot = { state, pending, message };
+    snapshot = { state, pending, message, resumeFailed };
     listeners.forEach(listener => listener());
   }
   function invalidate() {
@@ -41,8 +42,8 @@ function createLibrary(scope: string | null) {
     controller?.abort();
     controller = new AbortController();
     writing = Boolean(command);
-    // A GET is a fresh admission boundary, including every dialog opening.
-    publish(command ? before : null, true);
+    // A dialog refresh keeps the admitted page mounted. Session boundaries clear it via invalidate().
+    publish(before, true);
     try {
       const headers = new Headers({ "X-Aw-Expected-Scope": scope });
       if (command && before) {
@@ -86,19 +87,20 @@ function createLibrary(scope: string | null) {
     let active = true;
     let windowBlurred = false;
     async function resume() {
-      if ((!suspended && !resumeFailed) || document.hidden || windowBlurred) return;
+      if ((!suspended && (!resumeFailed || snapshot.pending)) || document.hidden || windowBlurred) return;
       suspended = false;
-      const error = await request();
-      if (!active || suspended || document.hidden || windowBlurred) return;
-      if (error === "session") return;
+      const read = request();
+      const epoch = generation;
+      const error = await read;
+      if (!active || suspended || document.hidden || windowBlurred || epoch !== generation || error === "session") return;
+      const retryFocused = document.activeElement?.closest(".member-recovery");
       resumeFailed = Boolean(error);
-      if (resumeFailed) {
-        publish(null, false, "Hors ligne / reprise impossible");
-        return;
-      }
+      publish(snapshot.state, false, error ? unavailable : "");
+      if (error) return;
       // The GET checks the current session scope. Reference readers were
       // unmounted when the collection was cleared and now load admitted facts.
       document.documentElement.style.visibility = "";
+      if (retryFocused) document.getElementById("catalogue")?.focus();
     }
     function visibility() { if (document.hidden) invalidate(); else resume(); }
     function blur() { windowBlurred = true; invalidate(); }
@@ -148,9 +150,12 @@ export function MemberProvider({ scope, children }: { scope: string | null; chil
   useEffect(() => library.mount(), [library]);
   const snapshot = useSyncExternalStore(library.subscribe, library.get, empty);
   return <Context.Provider value={library}>
-    {snapshot.message === "Hors ligne / reprise impossible" && <div role="status" style={{ visibility: "visible" }}>
-      {snapshot.message} <button type="button" onClick={() => window.dispatchEvent(new Event("aw-member-retry"))}>Réessayer</button>
-    </div>}
+    {snapshot.resumeFailed && <Banner className="member-recovery" tone="warning" aria-busy={snapshot.pending}>
+      <span>{unavailable}</span>
+      <Button variant="secondary" aria-disabled={snapshot.pending} onClick={() => {
+        if (!snapshot.pending) window.dispatchEvent(new Event("aw-member-retry"));
+      }}>Réessayer</Button>
+    </Banner>}
     {children}</Context.Provider>;
 }
 export function useMemberLibrary() {
