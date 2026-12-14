@@ -2,7 +2,7 @@
 
 ## Brief / Definition of Ready
 
-- P2 · en réalisation locale · voie complète, frontière sensible entre identité et infrastructure. Branche `t3/access-activation-followups`, base `origin/main@049654c1`.
+- P2 · proposition locale prête pour revue · voie complète, frontière sensible entre identité et infrastructure. Branche `t3/access-activation-followups`, base `origin/main@049654c1`.
 - Dépend de [TASK-0220](TASK-0220-access-requests.md), fusionnée dans [#397](https://github.com/CleMeY15/auto-world/pull/397) à `8b3171ae` et [activée formulaire fermé](../CURRENT.md) à `875b34b0` le 14 décembre 2026. Suite aux trois remarques mineures de la quatrième revue et au retour d’exploitation.
 - Pilotage Claude Opus 5.5, effort non observé. Auteur unique GPT-6.3 Astra, Codex direct VPS, effort élevé. Revue indépendante à attribuer par le pilote selon la [charte](../../TEAM.md). Aucun relais, push, déploiement ou changement de service dans ce lot.
 - Seuls la [procédure](../../docs/operations/PRIVATE_ACCESS.md), le [banc](../../tests/private-access-activation.py) et les deux fiches de suivi changent. Réutiliser les empreintes, le diff et le générateur de TASK-0220. Worktree T3 dédié, dépôt Git temporaire, copies isolées sous Bubblewrap, bases Django jetables. Aucun port de production, accès aux comptes réels ou changement du publisher.
