@@ -73,18 +73,32 @@ def context(tree):
     return ctx
 
 
+def bound(value):
+    """Compare an integer bound with its text; never match any other type.
+
+    Le Parking sends bounds as strings and may echo an integer. A float,
+    boolean, list or object is never accepted, even when sent unchanged.
+    """
+    if value is None or isinstance(value, str):
+        return value
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    return object()
+
+
 def check_filter(tree, form):
     actual = context(tree)
     sent = json.loads(form["ajax"])
-    if str(actual.get("cur_page")) != str(sent["cur_page"]):
+    page = sent.get("cur_page")
+    if page is None or bound(actual.get("cur_page")) != bound(page):
         raise ValueError("pagination_mismatch")
     for key in ("critere", "query"):
         if actual.get(key) != sent.get(key):
             raise ValueError("filter_mismatch")
-    for bound in ("cur_min", "cur_max"):
-        if actual["sliders"]["millesime"].get(bound) != sent["sliders"][
-            "millesime"
-        ].get(bound):
+    for edge in ("cur_min", "cur_max"):
+        if bound(actual["sliders"]["millesime"].get(edge)) != bound(
+            sent["sliders"]["millesime"].get(edge)
+        ):
             raise ValueError("year_filter_mismatch")
     return int(actual["nb_results"])
 
