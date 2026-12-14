@@ -1,4 +1,4 @@
-# Auto World synthetic search API
+# AutoFindex synthetic search API
 
 TASK-0102 is delivered on main through [PR150](https://github.com/CleMeY15/auto-world/pull/150) with accepted final-head/identical-tree/main gates. It implements the deterministic adapter over committed SDK evidence and typed loopback API. [ADR-0014](../../docs/decisions/ADR-0014-demo-search-api.md) defines protocol, cursors, freshness and telemetry; [validation](../../docs/validation/TASK-0102.md) records delivery. This API does not resolve vehicles or authorize a real source.
 

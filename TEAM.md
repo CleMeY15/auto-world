@@ -1,4 +1,4 @@
-# Équipe T3 Code d’Auto World
+# Équipe T3 Code d’AutoFindex
 
 Le 2 décembre 2026, le propriétaire a choisi Claude et Gemini en complément de Codex pour ce projet. Cette décision actualise la préférence de fournisseur du pilote « full Codex ». Le même jour, il a fixé la répartition des rôles ci-dessous. Les contrats du dépôt, les dépendances de la roadmap et la définition de Done continuent à déterminer le travail autorisé.
 

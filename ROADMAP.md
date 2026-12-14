@@ -1,4 +1,4 @@
-# ROADMAP MASTER — Auto World Search
+# ROADMAP MASTER — AutoFindex
 
 ## Collecte mondiale Le Parking — 7 décembre 2026
 
@@ -10,13 +10,13 @@ Le propriétaire confie la suite à l'équipe T3 décrite dans [TEAM.md](TEAM.md
 
 **Voie Leboncoin : hors du périmètre de l'équipe T3.** Le 2 décembre, le propriétaire a décidé de laisser en l'état, sous sa responsabilité, le scraper, le catalogue membre Leboncoin et leurs services. L'équipe n'y touche pas et ne les développe pas. [ADR-0043](docs/decisions/ADR-0043-leboncoin-stop-condition.md) consigne les constats de l'audit et cette décision. Tout le reste de la roadmap est indépendant de cette voie.
 
-**Thèse produit.** Un comparateur d'annonces de plus n'a pas d'avantage durable, surtout sans inventaire. Auto World devient le **copilote de la décision d'achat** : il apporte sa valeur sur toute annonce, y compris celle que l'acheteur a trouvée ailleurs. Il dit ce qui est déclaré, inconnu et incohérent, calcule le coût réel d'acquisition à partir des règles officielles datées et suit la décision jusqu'à l'achat. L'inventaire sous contrat vient enrichir ce copilote au lieu de le conditionner.
+**Thèse produit.** Un comparateur d'annonces de plus n'a pas d'avantage durable, surtout sans inventaire. AutoFindex devient le **copilote de la décision d'achat** : il apporte sa valeur sur toute annonce, y compris celle que l'acheteur a trouvée ailleurs. Il dit ce qui est déclaré, inconnu et incohérent, calcule le coût réel d'acquisition à partir des règles officielles datées et suit la décision jusqu'à l'achat. L'inventaire sous contrat vient enrichir ce copilote au lieu de le conditionner.
 
 ### Jalons révisés
 
 | Jalon | Résultat acheteur | Contenu | État au 2 décembre |
 | --- | --- | --- | --- |
-| M0 — Reprendre la main | Une base de travail claire pour l'équipe | Fusion de cette révision ; nom de produit unique **AutoFindex** (décision du propriétaire du 2 décembre), à appliquer dans le code, les textes et les documents | En cours |
+| M0 — Reprendre la main | Une base de travail claire pour l'équipe | Fusion de cette révision ; nom de produit unique **AutoFindex** (décision du propriétaire du 2 décembre), appliqué à l’interface et à la documentation vivante le 14 décembre ([TASK-0226](roadmap/tasks/TASK-0226-autofindex-name.md)) ; restent les descriptions systemd et l’en-tête du collecteur | En cours |
 | M1 — Analyser n'importe quelle annonce | Coller une annonce, obtenir une fiche déclaré / inconnu / à vérifier / à demander, l'ajouter à la comparaison | [TASK-0209](roadmap/tasks/TASK-0209-listing-copilot.md), analyseur déterministe FR/DE et corpus annoté | READY |
 | M2 — Connaître le vrai coût | Coût d'immatriculation en France calculé, puis coût rendu Allemagne → France poste par poste | [TASK-0210](roadmap/tasks/TASK-0210-registration-cost-engine.md) : moteur de règles versionnées (sources officielles, dates d'effet, cas de référence) qui donne à la readiness de [TASK-0010](roadmap/tasks/TASK-0010-fiscal-rule-versioning-readiness.md) un consommateur réel. Puis corridor Allemagne → France | Étape A (sourçage, ADR-0044, revue) READY ; étape B (moteur et interface) NOT_READY jusqu'à l'acceptation de A |
 | M3 — Revenir et être prévenu | Dossier de décision (annonces analysées, comparaison, budget) retrouvé entre appareils, puis alertes choisies | Bibliothèque du membre indépendante de la source, événements idempotents et un canal de notification. Les PR 361 à 363 sont rattachées au catalogue Leboncoin et mises de côté avec lui ; la logique éprouvée de la PR 362 (autorité Django, isolation, effacement) est réutilisée | Après M1 |

@@ -1,7 +1,7 @@
-# PRODUCT & UX CONTRACT — Auto World
+# PRODUCT & UX CONTRACT — AutoFindex
 
 ## Product experience objective
-Auto World must make a technically complex global automotive search system feel simple, calm and immediately understandable.
+AutoFindex must make a technically complex global automotive search system feel simple, calm and immediately understandable.
 
 The quality bar is inspired by the principles associated with the best Apple product experiences: clarity, restraint, strong hierarchy, fluidity, consistency, excellent defaults and attention to detail. This is a quality reference, not permission to copy Apple proprietary visual assets, layouts, wording, icons or branding.
 

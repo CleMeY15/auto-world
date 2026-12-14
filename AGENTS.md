@@ -1,8 +1,8 @@
-# Auto World — Codex Operating Contract
+# AutoFindex — Codex Operating Contract
 
 This repository is orchestrated from `ROADMAP.md`. Every agent (Claude, Codex, Gemini) must treat this file as the execution contract.
 
-For T3 team assignments, read [the Auto World team charter](TEAM.md).
+For T3 team assignments, read [the AutoFindex team charter](TEAM.md).
 
 ## Development operating mode — T3 team
 
@@ -26,7 +26,7 @@ Build a global, mobile-first automotive search platform aggregating permitted/co
 ## Non-negotiable product experience
 The user interface and user experience are first-class engineering requirements, not post-MVP polish.
 
-Auto World must feel premium, calm, obvious and exceptionally fluid: inspired by the principles associated with top-tier Apple product experiences — clarity, restraint, hierarchy, responsiveness, consistency and delightful detail — without copying Apple proprietary assets, layouts or branding.
+AutoFindex must feel premium, calm, obvious and exceptionally fluid: inspired by the principles associated with top-tier Apple product experiences — clarity, restraint, hierarchy, responsiveness, consistency and delightful detail — without copying Apple proprietary assets, layouts or branding.
 
 Every user-facing feature must:
 - be designed mobile-first and work excellently on iOS, Android and responsive web;
