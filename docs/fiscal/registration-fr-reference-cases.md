@@ -100,3 +100,21 @@ Pour les variantes ci-dessous, reprendre le cas A de la région indiquée et mod
 | Hauts-de-France, essence 5 CV, première immatriculation le 2016-02-29, titre de mutation taxable délivré le 2026-02-28 | Y1 non calculé. Le tarif du jour est de 42 €/CV. Les deux conventions conduiraient à 105 € ou 210 € de Y1. Y4 et Y5 sont calculés. |
 | Normandie, test de contrat avec changement hypothétique de Y5 entre délivrance et expédition | Y5 seul non calculé si les dates conduisent à deux montants et qu’aucune règle validée ne tranche. Y1 et Y4 sont calculés. Aucun total. |
 | Import UE, DROM, utilitaire, collection ou transformation fiscalement pertinente | Hors périmètre. Aucun total. |
+
+## Passage au 1er janvier 2027
+
+[Sources au 14/12/2026](registration-fr-sources.md#tarifs-au-1er-janvier-2027). Chaque colonne est une **alternative** de délivrance et d’expédition le même jour, en date civile de Paris, sans CPI. Mutation ordinaire selon les hypothèses initiales. Dans les deux colonnes, **Y4 = 11 € et Y5 = 2,76 €**. Dès que Y1 manque, ne produire aucun total. Aucun projet de loi n’entre dans les montants.
+
+| Domicile, motorisation, P.6 et première immatriculation | 31/12/2026 | 01/01/2027 |
+| --- | --- | --- |
+| Île-de-France, essence, 5 CV, 01/06/2022 | Base 54,95 + majoration 14. Y1 = 344,75 → **345 €**, total **358,76 €**. | Nouvelle base 59,95. Fin des 14 €. Majoration applicable à confirmer, Y1 non calculé. Le vote du 09/12 ne justifie pas 13 € dès janvier. |
+| Île-de-France, gazole, 5 CV, 01/01/2017 | Neuf ans révolus, Y1 **345 €**, total **358,76 €**. | Dixième anniversaire, demi-tarif sur base et majoration ensemble. Y1 non calculé tant que la majoration manque. |
+| Corse, essence, 5 CV, 31/12/2016 | Dix ans, Y1 = 53 × 5 ÷ 2 = 132,50 → **133 €**, total **146,76 €**. | Fin de l’exercice de 25/162 AC. La prévision budgétaire ne suffit pas à prolonger le tarif. Y1 non calculé. |
+| Hauts-de-France, électrique EL, 5 CV, 01/01/2017 | Base et modulation hors couverture depuis le 03/12. Y1 non calculé. | Ni base ni modulation confirmées. Le dixième anniversaire ne permet pas de substituer le demi-tarif d’âge à une règle énergie inconnue. Y1 non calculé. |
+
+**Rejeu.** Dans la [publication historique](../../packages/fiscal-rules/src/registration-fr-2026-12-02.ts) `fr-occasion-vp-2026-12-02.2`, la base ordinaire de onze régions s’arrête au 02/12/2026 inclus. Les appels à `base` pour COR et IDF passent `yearEnd` comme borne de **couverture**. Les deux bases et la majoration de 14 € couvrent donc encore le 31/12, contrairement aux séries énergie et hybrides. Le jeu actuel reproduit les quatre lignes. Un futur jeu doit préserver ce rejeu sans prolonger les montants de décembre en janvier.
+
+**Variante import, contrôle isolé de Y3.** Reprendre le [cas d’usage du dossier malus](import-de-fr/malus.md), M1 essence WLTP sans droit particulier, première mondiale allemande le 01/01/2026, premier titre français, 110 g/km, 1 509 kg, compteur au titre 25 000 km. Le barème 2026 donne 100 € de CO₂ et 10 × 10 € de masse avant décote dans les deux scénarios. Le plafond ne joue pas.
+
+- 31/12/2026, douze mois après arrondi supérieur, ancienneté 12 %, pas de décote d’usage. Y3 = 88 + 88 = **176 €**.
+- 01/01/2027, douze mois, 25 000 × 365 / 365 = 25 000 km/an, usage 1 % en plus des 12 %. Y3 = 87 + 87 = **174 €**. Si le kilométrage décisif manque, Y3 non calculé. Le changement de date française ne sélectionne pas la grille WLTP 2027.
