@@ -160,7 +160,7 @@ The landing page introduces the private catalogue and its current availability. 
 
 ## TASK-0114 official registration guide
 
-- Independent static `/carte-grise`, reached through root/demo footer links. Not a synthetic vehicle result or an Auto World calculation. Keep existing root/demo navigation and disclosures unchanged.
+- Independent static `/carte-grise`, reached through root/demo footer links. Not a synthetic vehicle result or an AutoFindex calculation. Keep existing root/demo navigation and disclosures unchanged.
 - Clear title, short context for an already French-registered vehicle, one primary official simulator link. Visible and programmatically associated new-tab notice; fixed destination, no data/referrer/opener. No duplicate form or card stack.
 - Short nonexhaustive preparation list using the existing certificate, first circulation date, P.6, P.3 and residence department; official service owns further questions/applicability. No fiscal amounts or eligibility claim.
 - Reuse shared semantic tokens, platform font, native links/details and shared button styling. Responsive one-column reading order; wider two-column preparation layout only when content fits. No external images, new font, dependency or client island.
@@ -171,7 +171,7 @@ The landing page introduces the private catalogue and its current availability. 
 
 - Independent static `/historique-vehicule`, reached from root/demo footer « Historique du véhicule ». Preserve existing navigation, registration entry and synthetic disclosure. No listing-specific association.
 - H1 « Demander un rapport HistoVec ». Explain current certificate-holder generation, buyer request and access through the holder's shared report link. One primary « Ouvrir le site officiel HistoVec » action opens the general site, not a report. Visible/associated new-tab notice; no opener/referrer/prefill.
-- Three short steps and one native help disclosure. Explicitly distinguish administrative history from condition guarantees and separate sale checks. Auto World does not retrieve or verify a report. No input, upload, technical data panel, confidence badge or fake completion state.
+- Three short steps and one native help disclosure. Explicitly distinguish administrative history from condition guarantees and separate sale checks. AutoFindex does not retrieve or verify a report. No input, upload, technical data panel, confidence badge or fake completion state.
 - Reuse shared semantic tokens, platform fonts and shared action styling. Calm one-column mobile reading order; desktop separation only when content fits. Small route-owned styles, no shared provider framework, decorative card stack or imagery.
 - Help explains connection needs and unavailable report links with a secondary official sale-guidance link. Native operation without JS/demo, local loaded content remains useful offline. No automatic external traffic or collected data.
 - Validate both engines320/390/768/1440 light/dark and200% platform/Verdana, keyboard/focus/44px/axe/reduced motion, actual pixels and existing performance budgets before acceptance. [Task](roadmap/tasks/TASK-0115-official-history-guide.md) governs delivery, not merely compilation.
