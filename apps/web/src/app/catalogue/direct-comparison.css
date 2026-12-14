@@ -1,0 +1,61 @@
+.direct-results { container-type: inline-size; }
+#direct-hint, .direct-dialog p {
+  color: var(--aw-color-text-muted);
+  font-size: var(--aw-font-size-small);
+  margin: .5rem 0;
+}
+.direct-actions, .direct-dialog header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.direct-actions {
+  background: var(--aw-color-canvas);
+  padding-block: .6rem;
+  margin-top: .5rem;
+  border-top: 1px solid var(--aw-color-border);
+}
+.direct-actions [role="status"] { margin-inline-end: auto; font-variant-numeric: tabular-nums; }
+.direct-actions button { padding-inline: .75rem; }
+.direct-choice { align-self: flex-start; padding-inline: .4rem; }
+.direct-choice:has(:checked) { color: var(--aw-color-action); font-weight: 600; }
+.direct-choice:has(:disabled) { color: var(--aw-color-text-muted); cursor: default; }
+@container (min-width: 16rem) {
+  .direct-actions[data-active="true"] { position: sticky; inset-block-end: 0; padding-bottom: max(.6rem, env(safe-area-inset-bottom)); z-index: 1; }
+  .direct-results li :is(button, input, a) { scroll-margin-block-end: 5rem; }
+}
+html:has(.direct-dialog[open]) { overflow: hidden; }
+.direct-dialog {
+  width: min(60rem, 100%);
+  max-width: 100%;
+  height: min(96dvh, 46rem);
+  max-height: 96dvh;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  margin: auto;
+  color: var(--aw-color-text);
+  background: var(--aw-color-surface);
+  border: 1px solid var(--aw-color-border);
+  border-radius: var(--aw-radius-card);
+  padding: clamp(.75rem, 3vw, 2rem);
+  container-type: inline-size;
+}
+.direct-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.direct-dialog header { justify-content: space-between; }
+.direct-dialog h2 { margin: 0; font-size: 1.35rem; }
+.direct-dialog h2:focus-visible { outline: 2px solid var(--aw-color-focus); outline-offset: 2px; }
+.direct-dialog thead small { margin-top: .25rem; }
+.direct-dialog table b { display: none; }
+.direct-dialog tbody:first-of-type td { font-weight: 650; }
+@container (max-width: 26rem) {
+  .direct-dialog table[data-columns="3"] :is(th,td) { display: block; padding-block: .4rem; }
+  .direct-dialog table[data-columns="3"] b { display: inline-block; width: 1.5em; color: var(--aw-color-action); }
+}
+@container (max-width: 19rem) {
+  .direct-dialog table :is(th,td) { display: block; padding-block: .4rem; }
+  .direct-dialog table b { display: inline-block; width: 1.5em; color: var(--aw-color-action); }
+  .direct-dialog .aw-button { padding-inline: .4rem; line-height: 1.2; }
+}

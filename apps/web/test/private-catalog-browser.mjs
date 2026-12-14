@@ -20,16 +20,19 @@ import { checkResultNavigation } from "./private-result-navigation.mjs";
 
 import { checkDecisionBudget } from "./catalogue-decision-browser.mjs";
 
+import { checkDirectComparison, directFixture } from "./catalogue-direct-comparison-browser.mjs";
+
+const directOnly = process.argv.includes("--direct-comparison");
 const decisionOnly = process.argv.includes("--decision-budget");
 const comparisonOnly = process.argv.includes("--favorite-comparison");
 const navigationOnly = process.argv.includes("--result-navigation");
 const brandOnly = process.argv.includes("--brand-only");
 const shareOnly = process.argv.includes("--comparison-link");
 const retryOnly = process.argv.includes("--favorite-retry");
-const selected = [comparisonOnly, navigationOnly, shareOnly, retryOnly, brandOnly, decisionOnly].filter(Boolean);
+const selected = [directOnly, comparisonOnly, navigationOnly, shareOnly, retryOnly, brandOnly, decisionOnly].filter(Boolean);
 assert.ok(selected.length <= 1, "Select only one targeted scenario");
 const targeted = selected.length === 1;
-const chromiumOnly = targeted && !brandOnly && !decisionOnly;
+const chromiumOnly = targeted && !directOnly && !brandOnly && !decisionOnly;
 const readerCalls = [];
 const foldSearch = text => text.normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("‐", "-").toLowerCase();
 const vocabulary = JSON.parse(await readFile(new URL("../../../connectors/leboncoin-spike/rust-export/vehicle_labels_v2.json", import.meta.url), "utf8"));
@@ -52,6 +55,7 @@ let holdLookup;
 let holdDetail;
 const reader = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
+  if (directFixture.read(url, res)) return;
   readerCalls.push(url.pathname.replace("/internal/catalog/", ""));
   let body;
   if (state === "unavailable") { res.writeHead(503).end(); return; }
@@ -137,6 +141,7 @@ const web = http.createServer(async (req, res) => {
   const scope = req.headers.cookie === "fixture=recipient" ? "b".repeat(64)
     : req.headers.cookie === "fixture=expired" ? null : sessionScope;
   if (scope) req.headers["x-aw-favorites-scope"] = scope;
+  if (directFixture.gateway(req, res)) return;
   if (holdLookup && req.url === "/catalogue/favoris/lecture") await holdLookup.promise;
   await handle(req, res);
 });
@@ -186,6 +191,11 @@ try {
     if (chromiumOnly && engine !== "chromium") continue;
     const browser = await type.launch();
     try {
+      if (directOnly || !targeted) {
+        await checkDirectComparison({ browser, engine, base, inspect, observePerformance, firstScope,
+          setScope: value => { sessionScope = value; } });
+        if (directOnly) continue;
+      }
       if (!chromiumOnly && !decisionOnly) {
         await checkBrandForm(browser, base, directory, engine);
         checks.push(engine + "-brand-form");

@@ -8,6 +8,7 @@ import { leboncoinCatalogueEnabled, privateCatalogEnabled } from "../../catalogu
 import { parkingPresent, fetchList, maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, type PageWindow } from "../../catalogue/reader";
 import { activeCriteria } from "./criteria";
 import { formatKm, formatPrice } from "./format";
+import { DirectChoice, DirectComparison } from "./direct-comparison";
 import { FavoriteButton, FavoriteNotice } from "./favorites";
 import { countryRedirect, resultSearch } from "../../catalogue/result-page";
 import { RestoreResultFocus } from "./result-link";
@@ -39,6 +40,22 @@ async function Publications({ window, search }: { window: PageWindow; search: st
   const noFilters = windowPath({ source: window.source, html: window.html, q: window.q, limit: window.limit, sort: window.sort });
   const sharePath = memberSearchPath(window);
   const filtered = Boolean(window.q || active.length);
+  const results = <ul id="catalogue-results" data-catalog-dataset={page.dataset} aria-label={window.source ? "Annonces Le Parking" : "Annonces Leboncoin"} className="catalogue-list">{page.items.map(item => <li key={item.id}>
+        <ListingCard id={item.id} search={search} sequence={sequence} photos={item.photos} label={item.label}>
+          <span className="catalogue-card-copy">
+            <strong>{item.label}</strong>
+            <span className="catalogue-meta">{[item.year, item.km !== null ? formatKm(item.km) : null, item.features.fuel, item.features.gearbox].filter(v => v != null).join(" · ")}</span>
+            {item.parking?.location && <span className="catalogue-meta">{item.parking.location}</span>}
+            <span className="catalogue-card-bottom">
+              <span className={item.price === null ? "catalogue-price catalogue-price-unknown" : "catalogue-price"}>{formatPrice(item)}</span>
+              <span aria-hidden="true">↗</span>
+            </span>
+          </span>
+        </ListingCard>
+        <ParkingLink title={item.label} url={item.parking?.detailUrl} />
+        {window.source && page.items.length > 1 && <DirectChoice id={item.id} label={item.label} />}
+        <FavoriteButton id={item.id} label={item.label} />
+      </li>)}</ul>;
   return <>
     <RestoreResultFocus />
     <div className="catalogue-tools">
@@ -74,21 +91,9 @@ async function Publications({ window, search }: { window: PageWindow; search: st
         <span>{page.items.length} {page.items.length === 1 ? "annonce affichée" : "annonces affichées"}</span>
         <SortResults criteria={window} />
       </div>
-      <ul id="catalogue-results" data-catalog-dataset={page.dataset} aria-label={window.source ? "Annonces Le Parking" : "Annonces Leboncoin"} className="catalogue-list">{page.items.map(item => <li key={item.id}>
-        <ListingCard id={item.id} search={search} sequence={sequence} photos={item.photos} label={item.label}>
-          <span className="catalogue-card-copy">
-            <strong>{item.label}</strong>
-            <span className="catalogue-meta">{[item.year, item.km !== null ? formatKm(item.km) : null, item.features.fuel, item.features.gearbox].filter(v => v != null).join(" · ")}</span>
-            {item.parking?.location && <span className="catalogue-meta">{item.parking.location}</span>}
-            <span className="catalogue-card-bottom">
-              <span className={item.price === null ? "catalogue-price catalogue-price-unknown" : "catalogue-price"}>{formatPrice(item)}</span>
-              <span aria-hidden="true">↗</span>
-            </span>
-          </span>
-        </ListingCard>
-        <ParkingLink title={item.label} url={item.parking?.detailUrl} />
-        <FavoriteButton id={item.id} label={item.label} />
-      </li>)}</ul>
+      {window.source && page.items.length > 1
+        ? <DirectComparison key={search + ":" + sequence}>{results}</DirectComparison>
+        : results}
       <Pagination window={window} next={page.next} empty={false} />
     </> : <section className="catalogue-empty" data-catalog-dataset={page.dataset}>
       <h2>{window.after ? "Fin des résultats" : filtered ? "Aucune annonce pour cette recherche" : "Aucune annonce disponible"}</h2>
