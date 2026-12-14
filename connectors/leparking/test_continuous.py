@@ -208,19 +208,49 @@ class GovernorTests(unittest.TestCase):
                         else:
                             with self.assertRaisesRegex(ValueError, error):
                                 sweep_plan.verify(tree, form)
-        # A bound inherited from the seed form keeps its own type.
-        seed = ctx(0)
-        seed["sliders"]["prix"] = {"min": "1", "max": "100", "cur_min": 1.0}
+        # A bound inherited from the seed form must be a string or an
+        # integer. Any other type is refused, even when echoed unchanged.
         spec = {"brand": "1", "country": "2", "years": [2020, 2020], "model": "3"}
+        for inherited, raw_echo in (
+            ("1.0", "1.0"),
+            ("1.0", "1.0000000000000001"),
+            ("1.0", "true"),
+            ("[1.0]", "[true]"),
+            ('{"v": 1}', '{"v": true}'),
+            ("true", "true"),
+        ):
+            with self.subTest(inherited=inherited, echoed=raw_echo):
+                seed = ctx(0)
+                seed["sliders"]["prix"] = {"min": "1", "max": "100", "cur_min": 0}
+                html = result(seed)
+                self.assertEqual(html.count(b'"cur_min": 0'), 1)
+                html = html.replace(
+                    b'"cur_min": 0', b'"cur_min": ' + inherited.encode()
+                )
+                form = sweep_plan.form_for(
+                    segments.reload_fields(segments.document(html), 1), spec, 1
+                )
+                self.assertEqual(
+                    json.loads(form["ajax"])["sliders"]["prix"]["cur_min"],
+                    json.loads(inherited),
+                )
+                echo = json.loads(form["ajax"])
+                echo["sliders"]["prix"]["cur_min"] = 0
+                page_html = result(echo)
+                self.assertEqual(page_html.count(b'"cur_min": 0'), 1)
+                page_html = page_html.replace(
+                    b'"cur_min": 0', b'"cur_min": ' + raw_echo.encode()
+                )
+                with self.assertRaisesRegex(ValueError, "filter_mismatch"):
+                    sweep_plan.verify(segments.document(page_html), form)
+        seed = ctx(0)
+        seed["sliders"]["prix"] = {"min": "1", "max": "100", "cur_min": "1"}
         form = sweep_plan.form_for(
             segments.reload_fields(segments.document(result(seed)), 1), spec, 1
         )
-        actual = json.loads(form["ajax"])
-        self.assertEqual(actual["sliders"]["prix"]["cur_min"], 1.0)
-        self.assertEqual(sweep_plan.verify(segments.document(result(actual)), form), 0)
-        actual["sliders"]["prix"]["cur_min"] = True
-        with self.assertRaisesRegex(ValueError, "filter_mismatch"):
-            sweep_plan.verify(segments.document(result(actual)), form)
+        echo = json.loads(form["ajax"])
+        echo["sliders"]["prix"]["cur_min"] = 1
+        self.assertEqual(sweep_plan.verify(segments.document(result(echo)), form), 0)
 
     def test_price_filter_echo_and_historic_years(self):
         c = ctx(3000)
