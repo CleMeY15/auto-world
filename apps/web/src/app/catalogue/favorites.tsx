@@ -7,7 +7,7 @@ import { isParkingId } from "../../catalogue/listing-id";
 import { sessionMatches } from "../../catalogue/session-receipt";
 import { favoriteIds, favoritesPrefix, maxFavorites, selectionKey } from "../../catalogue/favorites";
 
-type Collection = { ids: string[]; error?: string };
+type Collection = { ids: string[]; error?: string; hasHiddenSource?: boolean };
 const unreadable = "Impossible de lire les favoris de cet onglet.";
 function read(key: string): Collection {
   try {
@@ -32,8 +32,8 @@ function createStore(scope: string | null, parkingOnly: boolean) {
   let suspended = false;
   let visibilityEpoch = 0;
   function publish(collection: Collection, message = "") {
-    snapshot = { collection: parkingOnly ? { ...collection, ids: collection.ids.filter(isParkingId) } : collection,
-      message, pending: writing };
+    const ids = parkingOnly ? collection.ids.filter(isParkingId) : collection.ids;
+    snapshot = { collection: { ...collection, ids, hasHiddenSource: ids.length < collection.ids.length }, message, pending: writing };
     for (const listener of listeners) listener();
   }
   function subscribe(listener: () => void) {
@@ -136,7 +136,7 @@ export function useFavorites() {
   const snapshot = useSyncExternalStore(member ? idleSubscribe : store.subscribe, store.getSnapshot, () => initial);
   if (member) {
     const ids = member.state?.favorites;
-    const collection = ids ? { ids } : member.pending ? null : { ids: [], error: member.message };
+    const collection: Collection | null = ids ? { ids } : member.pending ? null : { ids: [], error: member.message };
     return { collection, pending: member.pending, message: member.message, scope: store.scope,
       toggle(id: string) {
         const saved = ids?.includes(id);

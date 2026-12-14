@@ -148,11 +148,13 @@ export function SavedCollection({ query, back }: { query: string; back: string }
       <p>{member ? "Jusqu’à 12 annonces dans votre compte, sans notification." : "Jusqu’à 12 annonces, conservées dans cet onglet pendant votre session."}</p></header>
     <a className="site-nav catalogue-back" href={back}>Retour aux annonces</a>
     <FavoriteNotice />
+    {collection?.hasHiddenSource && <p><strong>Annonce indisponible</strong><br />
+      Une source de cet onglet est masquée. Sa sélection reste conservée.</p>}
     {member && scope && <Transfer scope={scope} kind="favorites" />}
     {error && <p role="status">{error}</p>}
     {scope && (!collection ? <Loading /> : !collection.error && (collection.ids.length
       ? <Entries key={collection.ids.join(",")} onCompare={setComparison} ids={collection.ids} scope={scope} query={query}
         onRemove={async id => { const reason = await toggle(id); setError(reason); if (!reason) heading.current?.focus(); }} />
-      : <section className="catalogue-empty"><h2>Aucun favori</h2><p>Enregistrez une annonce depuis les résultats ou sa fiche.</p></section>))}
+      : <section className="catalogue-empty"><h2>{collection.hasHiddenSource ? "Aucun favori visible" : "Aucun favori"}</h2><p>Enregistrez une annonce depuis les résultats ou sa fiche.</p></section>))}
   </div>;
 }

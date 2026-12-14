@@ -87,8 +87,10 @@ try {
     const list = a.getByRole("list", {name: "Favoris"});
     await expect(list.getByRole("listitem")).toHaveCount(1);
     await expect(list).toContainText("Renault Zoé");
+    await expect(a.getByText("Annonce indisponible", {exact:true})).toBeVisible();
+    await expect(a.getByRole("button", {name:/Retirer des favoris/})).toHaveCount(1);
     await list.getByRole("button", {name:/Retirer/}).click();
-    await expect(a.getByText("Aucun favori")).toBeVisible();
+    await expect(a.getByText("Aucun favori visible")).toBeVisible();
     assert.equal(await a.evaluate(key => globalThis.sessionStorage.getItem(key), key), '["21"]');
     await a.goto("/catalogue?brand=Renault");
     await searches(a);
