@@ -1,4 +1,4 @@
-# Auto World delivery ledger
+# AutoFindex delivery ledger
 
 **Note du 3 décembre 2026 :** la qualification d'images TASK-0005/0005A que ce document décrit comme différée ou requise est close par [ADR-0047](../docs/decisions/ADR-0047-close-image-admission.md). Ces mentions décrivent l'état à la date de leur rédaction ; elles ne sont pas un PASS.
 

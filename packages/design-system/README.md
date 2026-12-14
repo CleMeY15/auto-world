@@ -1,6 +1,6 @@
 # `@auto-world/design-system`
 
-Semantic tokens and server-compatible React primitives for Auto World. Import the generated stylesheet once in an application root:
+Semantic tokens and server-compatible React primitives for AutoFindex. Import the generated stylesheet once in an application root:
 
 ```ts
 import "@auto-world/design-system/styles.css";

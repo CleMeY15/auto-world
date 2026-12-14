@@ -1,4 +1,4 @@
-# Auto World
+# AutoFindex
 
 Global automotive search platform: one search across permitted/partner vehicle listings, with canonical normalization, deduplication, market pricing, history, import-cost intelligence, saved searches and AI-assisted discovery.
 
