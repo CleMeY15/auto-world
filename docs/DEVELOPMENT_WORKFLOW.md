@@ -1,4 +1,4 @@
-# Développer Auto World avec l'équipe T3
+# Développer AutoFindex avec l'équipe T3
 
 Depuis le 2 décembre 2026, l'équipe est celle de [TEAM.md](../TEAM.md) : pilotage et développement Claude Opus 5.5, revue GPT-6.2 Astra, rédaction Gemini 4 Neon. Elle remplace le mode « Codex exclusivement » du 16 novembre ; les rôles ci-dessous restent valables quel que soit le modèle qui les tient. Un auteur et son relecteur restent deux contextes distincts.
 
@@ -64,4 +64,4 @@ Retour arrière : arrêter l'usage du pilote, conserver observations et preuves,
 
 ## Origine des choix
 
-Petits lots et mesures complémentaires : [DORA](https://dora.dev/capabilities/working-in-small-batches/) et [mesures de livraison](https://dora.dev/guides/dora-metrics/). Contexte utile et organisation simple : [Anthropic, context engineering](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents) et [workflows](https://www.anthropic.com/research/building-effective-agents). Mémoire et contraintes vérifiables : [OpenAI, harness engineering](https://openai.com/index/harness-engineering/). Ces sources ont informé la conception ; elles ne sont ni des fournisseurs d'exécution ni des preuves d'économies pour Auto World.
+Petits lots et mesures complémentaires : [DORA](https://dora.dev/capabilities/working-in-small-batches/) et [mesures de livraison](https://dora.dev/guides/dora-metrics/). Contexte utile et organisation simple : [Anthropic, context engineering](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents) et [workflows](https://www.anthropic.com/research/building-effective-agents). Mémoire et contraintes vérifiables : [OpenAI, harness engineering](https://openai.com/index/harness-engineering/). Ces sources ont informé la conception ; elles ne sont ni des fournisseurs d'exécution ni des preuves d'économies pour AutoFindex.
