@@ -167,6 +167,7 @@ with tempfile.TemporaryDirectory(prefix="aw-private-") as directory, contextlib.
             run(["node", runner, engine, "local", size])
         else:
             run(["node", runner, engine, "save", size])
+            run(["node", runner, engine, "interactions", size])
             stop(auth)
             auth = start_authority()
             wait_for(tmp / "auth.sock", auth)

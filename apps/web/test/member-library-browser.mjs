@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, expect, webkit } from "@playwright/test";
+import { emptySearch, memberInteractions } from "./member-library-interactions.mjs";
 import AxeBuilder from "@axe-core/playwright";
 
 const [engine, phase, size] = process.argv.slice(2);
@@ -100,6 +101,10 @@ try {
     const second = await session("A2");
     await searches(second);
     await expect(second.getByText("Aucune recherche enregistrée.")).toBeVisible();
+    await emptySearch(second);
+  } else if (phase === "interactions") {
+    await memberInteractions(() => session("A1", true), serverCommand, scopes,
+      new URL(engine + "-" + size + "-reprise.png", evidence).pathname);
   } else if (phase === "save") {
     const a = await session("A1");
     const scope = scopes.get(a);

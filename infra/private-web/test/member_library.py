@@ -142,6 +142,20 @@ class Authority(unittest.TestCase):
         self.post(client, {"op": "addFavorite", "id": "lp-00000042", "revision": 0}, 409)
         self.assertEqual(json.loads(rights("export")), {"favorites": [], "searches": []})
 
+    def test_source_only_search_can_only_be_removed(self):
+        from member_library.models import Collection
+        c = self.client("old-search")
+        favorite = "lp-00000042"
+        self.post(c, {"op": "addFavorite", "id": favorite, "revision": 0}, 200)
+        search = {"criteria": "source=leparking", "name": "Ma recherche"}
+        self.post(c, {"op": "addSearch", **search, "revision": 1}, 400)
+        Collection.objects.filter(owner__username="old-search").update(document={
+            "favorites": [favorite], "searches": [search]})
+        self.assertEqual(self.read(c)["searches"], [search])
+        self.post(c, {"op": "removeSearch", "criteria": search["criteria"], "revision": 1}, 200)
+        current = self.read(c)
+        self.assertEqual((current["favorites"], current["searches"]), ([favorite], []))
+
     def test_unknown_or_corrupt_collection_preserved(self):
         from member_library.models import Collection
         c = self.client("future")
