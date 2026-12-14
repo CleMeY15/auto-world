@@ -252,6 +252,30 @@ class GovernorTests(unittest.TestCase):
         echo["sliders"]["prix"]["cur_min"] = 1
         self.assertEqual(sweep_plan.verify(segments.document(result(echo)), form), 0)
 
+    def test_page_number_compares_by_value_and_type(self):
+        for sent, echoed, accepted in (
+            (1, 1, True),
+            (1, "1", True),
+            (2, "2", True),
+            (True, True, False),
+            ("1.0", 1.0, False),
+            (1, True, False),
+            (1, 1.0, False),
+            (1, None, False),
+            (None, None, False),
+        ):
+            with self.subTest(sent=sent, echoed=echoed):
+                form = ctx(0)
+                form["cur_page"] = sent
+                actual = dict(form, cur_page=echoed)
+                tree = segments.document(result(actual))
+                form = {"ajax": json.dumps(form), "tab": "{}"}
+                if accepted:
+                    self.assertEqual(segments.check_filter(tree, form), 0)
+                else:
+                    with self.assertRaisesRegex(ValueError, "pagination_mismatch"):
+                        segments.check_filter(tree, form)
+
     def test_price_filter_echo_and_historic_years(self):
         c = ctx(3000)
         c["sliders"]["prix"] = {"min": "1", "max": "100"}

@@ -89,7 +89,8 @@ def bound(value):
 def check_filter(tree, form):
     actual = context(tree)
     sent = json.loads(form["ajax"])
-    if str(actual.get("cur_page")) != str(sent["cur_page"]):
+    page = sent.get("cur_page")
+    if page is None or bound(actual.get("cur_page")) != bound(page):
         raise ValueError("pagination_mismatch")
     for key in ("critere", "query"):
         if actual.get(key) != sent.get(key):
