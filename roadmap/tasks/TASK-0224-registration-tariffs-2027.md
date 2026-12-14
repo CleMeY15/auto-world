@@ -2,10 +2,10 @@
 
 ## Brief / Definition of Ready
 
-- P1, [M2](../../ROADMAP.md), [voie complète](../../docs/DEVELOPMENT_WORKFLOW.md) pour règle fiscale. Étape A en cours, revue et acceptation propriétaire attendues. **Étape B NOT_READY** jusqu’à acceptation explicite de A.
+- P1, [M2](../../ROADMAP.md), [voie complète](../../docs/DEVELOPMENT_WORKFLOW.md) pour règle fiscale. Étape A livrée dans la PR 409 et approuvée en revue le 14 décembre 2026 ; acceptation du propriétaire attendue. **Étape B NOT_READY** jusqu’à acceptation explicite de A.
 - L’acheteur choisit la date du titre. Il doit pouvoir distinguer chaque montant justifié d’un poste inconnu pour une mutation française ou un import Allemagne → France. Aucun total si un poste requis manque.
 - Dépendances intégrées selon la [passation du 14 décembre](../CURRENT.md) — [0210](TASK-0210-registration-cost-engine.md) et [0219](TASK-0219-import-de-fr-cost.md). Appliquer [ADR-0019](../../docs/decisions/ADR-0019-fiscal-rule-versioning-readiness.md), [ADR-0044](../../docs/decisions/ADR-0044-registration-cost-engine.md) et [ADR-0048](../../docs/decisions/ADR-0048-import-de-fr-cost.md).
-- Pilote responsable Claude Opus 5.5, effort non observé. Développement documentaire GPT-6.3 Astra, Codex direct VPS, effort élevé. Revue fiscale indépendante à confier par le pilote selon [TEAM](../../TEAM.md), en lecture seule sur le SHA figé. Aucune sous-délégation dans ce lot.
+- Pilote responsable Claude Opus 5.5, effort non observé. Développement documentaire GPT-6.3 Astra, Codex direct VPS, effort élevé. Revue fiscale indépendante : Claude Opus 5.5 en dernier recours selon [TEAM](../../TEAM.md), Gemini 4 Carbon et Neon étant bloqués par le quota ; verdict APPROUVÉ sur `dbca9cc0` le 14 décembre 2026, avec 8 sources revérifiées sur pièce. Aucune sous-délégation dans ce lot.
 - Worktree T3 dédié, branche `t3/registration-tariffs-2027-sourcing` sur `origin/main@f02f48592ecb949a732a21eb642bd4841d36d87b`. Un auteur, quatre documents, aucun port. Budget inconnu, changer de piste après deux échecs identiques sans information nouvelle.
 
 ## Acceptation et vérification
