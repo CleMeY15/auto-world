@@ -2,7 +2,7 @@
 
 ## Brief / Definition of Ready
 
-**P1 · M2 · voie complète (règle fiscale). Étape A acceptée par le propriétaire le 07/12/2026, étape B `READY`.** Le particulier doit pouvoir distinguer le prix déjà payé au vendeur, les taxes françaises et les frais encore à engager, même lorsqu’un poste ne peut être chiffré.
+**P1 · M2 · voie complète (règle fiscale). Étape A acceptée par le propriétaire le 07/12/2026. Étape B intégrée sur main : moteur (PR 393) et calculateur (PR 395), au 14/12/2026. Prochaine étape : barèmes du 1er janvier 2027.** Le particulier doit pouvoir distinguer le prix déjà payé au vendeur, les taxes françaises et les frais encore à engager, même lorsqu’un poste ne peut être chiffré.
 
 - Dépendance intégrée sur la base `origin/main@c21a94fe` : [TASK-0210](TASK-0210-registration-cost-engine.md), PR 367 et 368. [ADR-0044](../../docs/decisions/ADR-0044-registration-cost-engine.md) couvre la mutation française. L’import exige une décision de périmètre et des preuves propres avant toute extension de `packages/fiscal-rules`.
 - Corridor : achat par un particulier, VP M1 déjà immatriculée en Allemagne, destination France métropolitaine. La qualification de neuf au sens de la TVA reste à examiner. Hors UE, DROM, usage professionnel, déménagement et mutation française relèvent d’autres parcours.
