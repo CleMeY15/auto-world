@@ -19,11 +19,18 @@ test("the production catalogue database stays on loopback port 32782 with a name
   assert.equal(postgres.restart, "unless-stopped");
 });
 
-test("the production catalogue database keeps the resource and logging limits of the reference postgres service", () => {
+test("the production catalogue database keeps the process and logging limits of the reference postgres service", () => {
   const reference = JSON.parse(readFileSync("infra/compose.json", "utf8")).services.postgres;
-  for (const key of ["cpus", "mem_limit", "pids_limit", "logging", "stop_grace_period", "command", "healthcheck"]) {
+  for (const key of ["pids_limit", "logging", "stop_grace_period", "command", "healthcheck"]) {
     assert.deepEqual(postgres[key], reference[key], key);
   }
+});
+
+test("the production catalogue database is sized for the two million listing Le Parking catalogue", () => {
+  // 15 December 2026: 1 CPU and 768 MB made every country count time out (docs/operations/CATALOG_DATABASE.md).
+  assert.equal(postgres.cpus, 4);
+  assert.equal(postgres.mem_limit, "4g");
+  assert.equal(postgres.memswap_limit, "4g"); // no swap, as applied live with --memory-swap 4g
 });
 
 test("the weekly image audit inventories the production Compose file", async () => {

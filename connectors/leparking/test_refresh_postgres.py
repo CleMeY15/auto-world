@@ -139,12 +139,20 @@ class Refresh(unittest.TestCase):
                 "SELECT pg_stat_reset_single_table_counters(oid) FROM pg_class "
                 "WHERE oid IN ('catalog_current'::regclass, 'catalog_choices'::regclass)"
             )
-            self.assertEqual(run(0)["current_rows"], 1)
+            first_run = run(0)
+            self.assertEqual(first_run["current_rows"], 1)
+            self.assertIn("vacuum", first_run["durations_seconds"])
             cur.execute(
                 "SELECT count(*) FROM pg_stat_all_tables WHERE analyze_count > 0 "
+                "AND vacuum_count > 0 "
                 "AND relid IN ('catalog_current'::regclass, 'catalog_choices'::regclass)"
             )
             self.assertEqual(cur.fetchone()[0], 2)
+            cur.execute(
+                "SELECT relallvisible = relpages FROM pg_class "
+                "WHERE oid = 'catalog_current'::regclass"
+            )
+            self.assertTrue(cur.fetchone()[0])
             self.assertEqual(run(0)["lag_seconds"], 0)
 
             self.assertGreater(
