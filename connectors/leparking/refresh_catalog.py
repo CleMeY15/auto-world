@@ -41,31 +41,41 @@ def main(argv: list[str] | None = None) -> int:
     outcome = "ok"
     fields: dict[str, object] = {}
     durations: dict[str, float] = {}
+    locked = False
     try:
-        with (
-            closing(connect(args.service)) as refresh,
-            refresh,
-            refresh.cursor() as cur,
-        ):
-            stage = "lock"
-            cur.execute("SELECT pg_try_advisory_lock(211, 2)")
-            if not cur.fetchone()[0]:
-                outcome = "skipped_busy"
-            else:
-                for view in ("catalog_current", "catalog_choices"):
-                    stage = view
+        with closing(connect(args.service)) as refresh:
+            with refresh, refresh.cursor() as cur:
+                stage = "lock"
+                cur.execute("SELECT pg_try_advisory_lock(211, 2)")
+                locked = cur.fetchone()[0]
+                if not locked:
+                    outcome = "skipped_busy"
+                else:
+                    for view in ("catalog_current", "catalog_choices"):
+                        stage = view
+                        start = monotonic()
+                        cur.execute(
+                            sql.SQL("REFRESH MATERIALIZED VIEW CONCURRENTLY {}").format(
+                                sql.Identifier("aw_leparking", view)
+                            )
+                        )
+                        durations[view] = round(monotonic() - start, 3)
+                    stage = "commit"
+            if locked:
+                # A concurrent refresh rewrites changed rows and clears their
+                # visibility bits. Without VACUUM, the country count of the
+                # private reader falls back from an index-only scan to a full
+                # scan of the view. VACUUM refuses to run inside a
+                # transaction; the session advisory lock is still held here.
+                stage = "vacuum"
+                refresh.autocommit = True
+                with refresh.cursor() as cur:
                     start = monotonic()
                     cur.execute(
-                        sql.SQL("REFRESH MATERIALIZED VIEW CONCURRENTLY {}").format(
-                            sql.Identifier("aw_leparking", view)
-                        )
+                        "VACUUM (ANALYZE) "
+                        "aw_leparking.catalog_current, aw_leparking.catalog_choices"
                     )
-                    durations[view] = round(monotonic() - start, 3)
-                stage = "analyze"
-                cur.execute(
-                    "ANALYZE aw_leparking.catalog_current, aw_leparking.catalog_choices"
-                )
-                stage = "commit"
+                    durations["vacuum"] = round(monotonic() - start, 3)
     except psycopg2.Error as error:
         outcome = "error"
         fields.update(

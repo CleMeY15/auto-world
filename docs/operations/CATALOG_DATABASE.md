@@ -11,6 +11,12 @@ Depuis le 4 décembre 2026, la base `autoworld` qui porte les annonces réelles 
 | Écoute | `127.0.0.1:32782`, inchangée : les clients (lecteur du catalogue, collecte et rafraîchissement Le Parking, import et admission des lots Rust) gardent leur configuration |
 | Identité | `system_identifier` 7705937668663697446, vérifié par l'admission des lots ; une copie physique le conserve, un dump/restauration le changerait |
 
+## Ressources du conteneur
+
+Depuis le 15 décembre 2026, le conteneur dispose de 4 processeurs et de 4 Go de mémoire, au lieu de 1 processeur et 768 Mo. Avec 2 millions d'annonces Le Parking, la vue `aw_leparking.catalog_current` pèse 1,4 Go et ses index 1,3 Go. Le comptage par pays du catalogue membre prenait alors 2,9 s pour une limite de 1 s, et chaque chargement de liste échouait (« Le catalogue est momentanément indisponible »). Il prend 0,35 s avec ces ressources. Le rafraîchissement horaire passe aussi `VACUUM (ANALYZE)` sur les deux vues pour que ce comptage reste un parcours d'index seul.
+
+Le changement a été appliqué à chaud avec `docker update --cpus 4 --memory 4g --memory-swap 4g autofind-prod-postgres-1`, sans redémarrage. Le `compose.json` installé reprend les mêmes valeurs pour la prochaine recréation. Pour revenir en arrière : `docker update --cpus 1 --memory 768m --memory-swap 1536m autofind-prod-postgres-1` et l'ancien `compose.json`.
+
 ## Exploitation courante
 
 ```sh
