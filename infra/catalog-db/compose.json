@@ -41,6 +41,7 @@
       },
       "cpus": 4,
       "mem_limit": "4g",
+      "memswap_limit": "4g",
       "pids_limit": 512,
       "stop_grace_period": "30s",
       "logging": {

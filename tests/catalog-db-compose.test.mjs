@@ -30,6 +30,7 @@ test("the production catalogue database is sized for the two million listing Le 
   // 15 December 2026: 1 CPU and 768 MB made every country count time out (docs/operations/CATALOG_DATABASE.md).
   assert.equal(postgres.cpus, 4);
   assert.equal(postgres.mem_limit, "4g");
+  assert.equal(postgres.memswap_limit, "4g"); // no swap, as applied live with --memory-swap 4g
 });
 
 test("the weekly image audit inventories the production Compose file", async () => {
