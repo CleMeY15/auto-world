@@ -10,7 +10,8 @@ import countryCodes from "../src/catalogue/countries.json" with { type: "json" }
 import next from "next";
 import { chromium, webkit, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { makeCatalogueRows, modelsByBrand, filterOptions } from "./fixtures/private-catalog.mjs";
+import { checkPriceHistory } from "./leparking-history-browser.mjs";
+import { makeCatalogueRows, modelsByBrand, filterOptions, historyFixture } from "./fixtures/private-catalog.mjs";
 
 const rows = ["00000000","00000001","00000002"].map((id, i) => ({
   source_listing_id: "lp-" + id, original_url: `https://www.leparking.fr/tools/${id}/0/L/P.html`,
@@ -41,6 +42,7 @@ let failed = false;
 
 let leboncoinRequests = 0;
 const reader = http.createServer((req, res) => {
+  if (historyFixture.read(req, res)) return;
   const url = new URL(req.url, "http://localhost");
   if (url.pathname.startsWith("/internal/catalog")) leboncoinRequests++;
   const leboncoin = makeCatalogueRows()[0];
@@ -145,6 +147,8 @@ try {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
+      await checkPriceHistory(browser, base, evidence, svg, rows[0].images);
+      if (process.argv.includes("--price-history")) continue;
       for (const width of [390,1280]) {
         const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 960 }, locale: "fr-FR" });
         if (engine === chromium) await context.addInitScript(() => {

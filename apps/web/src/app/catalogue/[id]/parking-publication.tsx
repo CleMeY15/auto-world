@@ -5,6 +5,7 @@ import { FavoriteButton, FavoriteNotice } from "../favorites";
 import { MemberLink } from "../member-link";
 import { formatDate, formatKm, formatPrice } from "../format";
 import { PhotoGallery } from "./photo-gallery";
+import { PriceHistorySection } from "./price-history";
 
 export function ParkingPublication({ item }: { item: Publication }) {
   const parking = item.parking!;
@@ -24,10 +25,11 @@ export function ParkingPublication({ item }: { item: Publication }) {
         : <div className="catalogue-without-photo">Aucune photo disponible</div>}</div>
       <section className="catalogue-detail-summary" aria-label="Détails de l’annonce">
         <p className="catalogue-detail-price">{formatPrice(item)}</p>
-        {parking.oldPrice !== null && <p>Ancien prix <del>{formatPrice({ ...item, price: parking.oldPrice })}</del></p>}
+        {parking.oldPrice !== null && <p>Ancien prix déclaré par le vendeur <del>{formatPrice({ ...item, price: parking.oldPrice })}</del></p>}
         <div className="catalogue-detail-actions">
           {parking.detailUrl ? <ParkingLink primary url={parking.detailUrl} /> : <p>Lien vers l'annonce d'origine indisponible</p>}
         </div>
+        {parking.priceHistoryEnabled && <PriceHistorySection key={item.id} id={item.id} />}
         <dl className="catalogue-facts">
           {item.year !== null && <div><dt>Année</dt><dd>{item.year}</dd></div>}
           {item.km !== null && <div><dt>Kilométrage</dt><dd>{formatKm(item.km)}</dd></div>}
