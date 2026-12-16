@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { performance } from "node:perf_hooks";
 import { buyerIntents, buyerRejection } from "./useful-inventory-baseline.mjs";
+import { completeCounters } from "./useful-inventory-compare.mjs";
 
 const { Client } = createRequire(new URL("../services/ingestion/package.json", import.meta.url))("pg");
 const source = "src_leparking_fr";
@@ -103,8 +104,10 @@ function projection(permissions, latestSweep, history) {
     c.kept, c.seller_site, c.first_age, c.last_age, c.published_age,
     ${permissions.catalogue ? "o.aligned IS TRUE AS aligned, o.currency, o.raw_photos, o.anomalies" :
       "false AS aligned, NULL::text currency, NULL::int raw_photos, NULL::int anomalies"},
-    ${latestSweep ? "CASE WHEN c.cycle <= $5::bigint THEN c.cycle=$5 END" : "NULL::boolean"} AS reviewed,
-    ${history ? "previous.price_eur" : "NULL::int"} AS previous_price
+    ${latestSweep ? `CASE WHEN c.cycle IS NULL THEN 'neverSeenInSweep'
+      WHEN c.cycle > $5::bigint THEN 'overwrittenByLaterSweep'
+      WHEN c.cycle = $5 THEN 'seenInLatestSweep' ELSE 'retainedNotSeenInLatestSweep' END` : "'unknown'"} AS sighting,
+    ${history ? "previous.price_eur AS previous_price, previous.single, previous.reread" : "NULL::int AS previous_price"}
     FROM (${catalogFields}) c
     ${permissions.catalogue ? `LEFT JOIN LATERAL (
       SELECT true aligned, currency, cardinality(photos) raw_photos, anomalies
@@ -113,14 +116,22 @@ function projection(permissions, latestSweep, history) {
         AND price_eur IS NOT DISTINCT FROM c.price_eur OFFSET 0
     ) o ON true` : ""}
     ${history ? `LEFT JOIN LATERAL (
-      SELECT CASE WHEN trim(h.currency)='EUR' THEN h.price_eur END AS price_eur
+      SELECT (SELECT CASE WHEN trim(h.currency)='EUR' THEN h.price_eur END
+        FROM aw_leparking.observation h WHERE h.page_id=prior.page_id AND h.source_id='src_leparking_fr'
+          AND h.source_listing_id=c.source_listing_id COLLATE "default") AS price_eur,
+        prior.page_id IS NULL AS single, c.last_seen > current_capture.observed_at AS reread
       FROM aw_leparking.page current_capture
-      JOIN aw_leparking.observation h ON h.source_id='src_leparking_fr'
-        AND h.source_listing_id=c.source_listing_id COLLATE "default" AND h.page_id<>current_capture.id
-      JOIN aw_leparking.page p ON p.id=h.page_id
+      -- Migration 001 constrains observation to this source. Locate the previous
+      -- instant via the covering index from 009 before reading its price.
+      LEFT JOIN LATERAL (
+        SELECT v.page_id FROM aw_leparking.observation v
+        JOIN aw_leparking.page p ON p.id=v.page_id
+        WHERE v.source_listing_id=c.source_listing_id COLLATE "default" AND v.page_id<>current_capture.id
+          AND p.observed_at >= $2 AND p.observed_at < current_capture.observed_at
+        ORDER BY p.observed_at DESC, p.id DESC LIMIT 1
+      ) prior ON true
       WHERE current_capture.id=c.current_page AND current_capture.observed_at<=c.last_seen
-        AND p.observed_at >= $2 AND (p.observed_at,p.id)<(current_capture.observed_at,current_capture.id)
-      ORDER BY p.observed_at DESC,p.id DESC LIMIT 1
+      OFFSET 0
     ) previous ON o.aligned IS TRUE` : ""}`;
 }
 
@@ -179,9 +190,12 @@ async function countWithdrawals(db, at) {
   return { total: sum(rows.map(r => r.n)), byAge: mergeSmallBuckets(Object.fromEntries(rows.map(r => [r.age, r.n]))) };
 }
 
-// Compare adjacent stored observations. A gap or a different currency breaks the pair.
-function countPriceChange(counts, current, previous) {
-  if (!current || !previous) return counts.unknown++;
+// An identical reread advances last_seen without creating a new version.
+function countPriceChange(counts, current, row) {
+  if (!current || row.single == null) return counts.unknown++;
+  if (row.single) return increment(counts, row.reread ? "unchanged" : "singleObservation");
+  const previous = row.previous_price;
+  if (!previous) return counts.unknown++;
   if (current === previous) return counts.unchanged++;
   increment(counts, current < previous ? "decrease" : "increase");
   const magnitude = Math.abs(current - previous) * 100;
@@ -244,8 +258,8 @@ export async function measure(db, registry) {
   const params = [at, grant.valid_from, Math.min(2592000, grant.seconds), grant.valid_until];
   const permissions = await readPermissions(db);
   const sightingsAllowed = permissions.sweep && permissions["listing.sightings"];
-  const latestSweep = sightingsAllowed ? (await db.query(`SELECT id FROM aw_leparking.sweep
-    WHERE status='complete' AND finished_at <= $1 ORDER BY finished_at DESC,id DESC LIMIT 1`, [at])).rows[0]?.id : null;
+  const latestSweep = sightingsAllowed ? (await db.query(`SELECT id, extract(epoch FROM $1::timestamptz-finished_at)::float8 AS age FROM aw_leparking.sweep
+    WHERE status='complete' AND finished_at <= $1 ORDER BY finished_at DESC,id DESC LIMIT 1`, [at])).rows[0] : null;
   const history = permissions.catalogue && permissions["listing.history"] && permissions.page && permissions.observation;
   const withdrawalsAllowed = permissions["listing.withdrawals"];
   const withdrawals = withdrawalsAllowed ? await countWithdrawals(db, at) : unavailable;
@@ -259,14 +273,15 @@ export async function measure(db, registry) {
   const plan = await collectionPlan(db, permissions, at);
   const active = population(false);
   await db.query(`DECLARE offers NO SCROLL CURSOR FOR ${active} ${projection(permissions, latestSweep, history)}`,
-    latestSweep ? [...params, latestSweep] : params);
+    latestSweep ? [...params, latestSweep.id] : params);
   const all = group(), sellers = new Map(), segments = new Map(), brands = new Map(), sites = new Map();
   const scenarios = intents.map(intent => ({ id: intent.id, candidateOffers: 0, rejected: {}, distinctVehicles: "unmeasured" }));
   const freshness = { firstSeen: {}, lastSeen: {}, publishedOn: {} };
   const photos = { rawReferences: 0, admittedReferencesOnAlignedOffers: 0, admittedReferences: 0, alignedOffers: 0, unavailableOffers: 0 };
   const anomalies = { measuredOffers: 0, missingOffers: 0, unavailableOffers: 0, total: 0 };
-  const sightings = sightingsAllowed ? { seenInLatestSweep: 0, retainedNotSeenInLatestSweep: 0, unknown: 0 } : unavailable;
-  const priceChanges = history ? { decrease: 0, increase: 0, unchanged: 0, unknown: 0, relative: {} } : unavailable;
+  const sightings = sightingsAllowed ? { seenInLatestSweep: 0, retainedNotSeenInLatestSweep: 0,
+    neverSeenInSweep: 0, overwrittenByLaterSweep: 0, unknown: 0, sweepAgeSeconds: latestSweep?.age ?? null } : unavailable;
+  const priceChanges = history ? { decrease: 0, increase: 0, unchanged: 0, singleObservation: 0, unknown: 0, relative: {} } : unavailable;
   while (true) {
     const { rows } = await db.query("FETCH FORWARD 512 FROM offers");
     if (!rows.length) break;
@@ -303,8 +318,8 @@ export async function measure(db, registry) {
       if (!row.aligned) anomalies.unavailableOffers++;
       else if (row.anomalies == null) anomalies.missingOffers++;
       else { anomalies.measuredOffers++; anomalies.total += row.anomalies; }
-      if (sightingsAllowed) increment(sightings, row.reviewed === null ? "unknown" : row.reviewed ? "seenInLatestSweep" : "retainedNotSeenInLatestSweep");
-      if (history) countPriceChange(priceChanges, states.price === "valid" ? price / 100 : null, row.previous_price);
+      if (sightingsAllowed) increment(sightings, row.sighting);
+      if (history) countPriceChange(priceChanges, states.price === "valid" ? price / 100 : null, row);
       const mapped = { sale_country: saleCountry, price_amount_minor: states.price === "valid" ? price : null,
         price_currency: currency, year: row.year, mileage_km: row.mileage_km, brand: row.brand_key, model: row.model_key, fuel: row.fuel_key };
       for (const [i, intent] of intents.entries()) {
@@ -317,11 +332,11 @@ export async function measure(db, registry) {
   const excludedRecords = sum(Object.values(excluded));
   for (const scenario of scenarios) scenario.denominator = all.offers;
   if (history) priceChanges.relative = mergeSmallBuckets(priceChanges.relative);
-  return { schemaVersion: 1, source, asOf: at, registryRevision: registry.revisions.at(-1).revision, durationMs: Math.round(performance.now()-started),
+  return completeCounters({ schemaVersion: 1, source, asOf: at, registryRevision: registry.revisions.at(-1).revision, durationMs: Math.round(performance.now()-started),
     counts: { inputRecords: all.offers + excludedRecords, excludedRecords, excluded, admittedSourceOffers: all.offers, qualifiedSourceOffers: all.offers,
       exactRepeatRows: 0, additionalRowsForOffer: 0, conflictingOffers: 0, uniqueVehicles: "unmeasured" },
     permissions, fields: all.fields, freshness, refresh, sightings, withdrawals, priceChanges, photos, anomalies, plan,
-    segments: publishGroups(segments), sellerSites: publishGroups(sellers), intents: scenarios, eightOfTenDistinctVehicleTarget: "not_evaluated" };
+    segments: publishGroups(segments), sellerSites: publishGroups(sellers), intents: scenarios, eightOfTenDistinctVehicleTarget: "not_evaluated" });
 }
 
 export async function run(db) {

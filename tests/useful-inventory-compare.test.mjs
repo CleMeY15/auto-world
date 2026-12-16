@@ -10,7 +10,7 @@ const fields = (denominator, valid) => ({ price: { denominator, valid, populated
 const group = (offers, valid) => ({ offers, fields: fields(offers, valid) });
 function report(n = 20) {
   return {
-    source: "src_leparking_fr", schemaVersion: 1, registryRevision: 3,
+    source: "src_leparking_fr", schemaVersion: 1, asOf: "2026-12-07T10:00:00.123456Z", registryRevision: 3,
     counts: { inputRecords: n+5, excludedRecords: 5, excluded: { ineligible_link: 5 }, qualifiedSourceOffers: n },
     fields: fields(n,10), freshness: { lastSeen: { within1Day: 10, within7Days: n-10 } },
     intents: [
@@ -40,6 +40,31 @@ test("écarts signés et points sur les dénominateurs respectifs, intentions pa
   assert.deepEqual(r.withdrawals.byAge.within1Day, { value:0, points:-25 });
   assert.deepEqual(r.priceChanges.relative.under5, { value:0, points:-25 });
   assert.equal(compareReports(b, report()).fields.price.missing.value, -20);
+});
+
+test("deux rapports v1 creux comparent les zéros publiés et conservent leurs références", () => {
+  const a = report(), b = report();
+  b.asOf = "2026-12-16T11:00:00Z";
+  b.registryRevision = 4;
+  b.counts.excluded = { withdrawn:5 };
+  b.freshness.lastSeen = { within7Days:20 };
+  b.intents[0].rejected = { price_unverifiable:15 };
+  b.withdrawals.byAge = { within7Days:20 };
+  b.priceChanges.relative = { from5To10:20 };
+  b.plan.segments.byStatus = [{ status:"complete", segments:20, capped:10 }];
+  a.sightings.sweepAgeSeconds = 120;
+  b.sightings.sweepAgeSeconds = 80;
+  const r = compareReports(a,b);
+  assert.deepEqual(r.before, { asOf:a.asOf, registryRevision:3 });
+  assert.deepEqual(r.after, { asOf:b.asOf, registryRevision:4 });
+  assert.deepEqual(r.counts.excluded.withdrawn, { value:5, points:20 });
+  assert.deepEqual(r.freshness.lastSeen.within1Day, { value:-10, points:-50 });
+  assert.deepEqual(r.intents.electric.rejected.over_budget, { value:-15, points:-75 });
+  assert.deepEqual(r.withdrawals.byAge.within7Days, { value:20, points:100 });
+  assert.deepEqual(r.priceChanges.relative.under5, { value:-10, points:-50 });
+  assert.deepEqual(r.plan.segments.byStatus.complete.capped, { value:10, points:50 });
+  assert.deepEqual(r.sightings.sweepAgeSeconds, { value:-40, points:"not_comparable" });
+  assert.equal(a.counts.excluded.withdrawn, undefined);
 });
 
 test("rapport historique non versionné, champs ajoutés et données indisponibles", () => {
@@ -86,7 +111,7 @@ test("alias locaux permutés, couverture pondérée par pays et petits groupes s
 });
 
 test("refuse sources, versions et structures incompatibles ou ambiguës", () => {
-  for (const patch of [{source:"other"},{schema:"other"},{schemaVersion:2},{schemaVersion:null},{counts:{}},{segments:[]},
+  for (const patch of [{asOf:"private"},{registryRevision:{private:1}},{source:"other"},{schema:"other"},{schemaVersion:2},{schemaVersion:null},{counts:{}},{segments:[]},
     {intents:[report().intents[0],report().intents[0]]},{segments:{"FR/brand1":group(4,1)}}]) {
     assert.throws(() => compareReports(report(), {...report(),...patch}), /incompatible_/u);
   }

@@ -36,11 +36,17 @@ SELECT a.datname,a.usename,r.rolsuper,a.client_addr,a.state,t.ssl
  ORDER BY a.datname,a.usename;
 SELECT rule_number,file_name,line_number,type,database,user_name,address,netmask,auth_method,error
  FROM pg_hba_file_rules ORDER BY rule_number NULLS FIRST;
-SELECT reltuples AS offres_estimees, n_live_tup, last_analyze, last_autoanalyze, n_mod_since_analyze,
- greatest(reltuples::bigint,n_live_tup) AS offres_retenues,
- pg_total_relation_size('aw_leparking.observation') AS observation_octets
- FROM pg_class JOIN pg_stat_all_tables ON relid=oid
- WHERE oid='aw_leparking.catalog_current'::regclass;
+SET LOCAL statement_timeout = '15s';
+SET LOCAL lock_timeout = '1s';
+SELECT count(*) AS offres FROM aw_leparking.catalog_current \gset
+SELECT count(*) AS observations, pg_total_relation_size('aw_leparking.observation') AS octets
+ FROM aw_leparking.observation \gset
+\echo offres=:offres observations=:observations octets=:octets
+SELECT :offres <= 2100000 AND :observations <= 6300000 AND :octets <= 4300000000 AS volume_ok \gset
+\if :volume_ok
+\else
+ DO $$ BEGIN RAISE EXCEPTION 'Pré-contrôle refusé : volume hors qualification'; END $$;
+\endif
 DO $$ BEGIN
  IF current_setting('server_version_num')::int / 10000 <> 17 OR NOT (current_setting('log_statement') = 'none'
      AND current_setting('log_min_duration_statement') = '-1'
@@ -54,10 +60,6 @@ DO $$ BEGIN
  -- pg_hba_file_rules lit le fichier sur disque : il doit être celui que le serveur a chargé.
  OR EXISTS (SELECT FROM (SELECT DISTINCT file_name FROM pg_hba_file_rules) f
    WHERE (pg_stat_file(f.file_name)).modification > pg_conf_load_time())
- OR NOT EXISTS (SELECT FROM pg_class JOIN pg_stat_all_tables ON relid=oid
-   WHERE oid='aw_leparking.catalog_current'::regclass AND reltuples >= 0
-   AND greatest(reltuples::bigint,n_live_tup) <= 2000000)
- OR pg_total_relation_size('aw_leparking.observation') > 4000000000
  THEN RAISE EXCEPTION 'Pré-contrôle refusé : suspendre la mesure'; END IF;
 END $$;
 -- Le pont Docker peut présenter une adresse différente de 127.0.0.1.
@@ -91,7 +93,7 @@ Continuer uniquement si **toutes** les conditions suivantes sont remplies.
 - Journaux et chiffrement conformes aux tests SQL ci-dessus, aucune extension d’audit, trace cliente ou journal externe susceptible d’enregistrer le vérificateur. En cas de doute, arrêter et demander au propriétaire.
 - ACL de production d’`autoworld` conformes à `infra/postgres-init.sh`. Sur les autres bases ouvertes, aucun CONNECT de PUBLIC, hormis les deux bases visées par D1 avant son application.
 - Le point d’entrée hôte est connu, mais l’adresse source après passage par le pont Docker peut varier. Le bloc exige SCRAM pour toutes les règles TCP potentiellement applicables au profil sans TLS, quelle que soit leur adresse, même si une règle précédente les masque. Il exige aussi une règle SCRAM explicite couvrant toute adresse pour cette base et ce login. Confirmer que les fichiers correspondent à la configuration chargée depuis `pg_conf_load_time()`. Le contrôle fonctionne quand le lecteur est déconnecté.
-- Vérifier que les statistiques représentent le dernier rafraîchissement. Retenir la plus grande estimation entre `reltuples` et `n_live_tup`. Suspendre au-delà de 2 000 000 d’offres estimées ou de 4 000 000 000 octets pour `observation`, index et TOAST compris, ou si les statistiques sont incertaines. Réserver cinq minutes hors rafraîchissement horaire et hors pointe du catalogue.
+- Le bloc compte exactement les lignes dans un même instantané, avec 15 s par instruction. Suspendre au-delà de 2 100 000 offres projetées, de 6 300 000 observations ou de 4 300 000 000 octets pour `observation`, index et TOAST compris. Réserver cinq minutes hors rafraîchissement horaire et hors pointe du catalogue. Refaire le contrôle si le catalogue a été rafraîchi entre-temps.
 
 ### D1. Décision distincte du propriétaire avant installation
 

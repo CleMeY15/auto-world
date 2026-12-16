@@ -8,10 +8,43 @@ const states = "denominator populated valid invalid missing unavailable";
 const ages = "within1Day within7Days within30Days over30Days future missing";
 const exclusions = "invalid_identity ineligible_link withdrawn before_grant future_observation retention_expired";
 const rejections = "sale_country_unknown sale_country_mismatch price_missing_or_invalid price_unverifiable currency_mismatch_no_conversion over_budget year_not_satisfied mileage_not_satisfied brand_mismatch model_mismatch fuel_not_satisfied";
+const relative = "under5 from5To10 from10To20 atLeast20 small";
+const statuses = "pending active empty_page repeated_page partial_pagination capped complete split done other".split(" ");
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const mapKeys = (keys, fn) => Object.fromEntries(keys.map(key => [key, fn(key)]));
 const present = (names, a, b) => names.split(" ").filter(key => Object.hasOwn(a ?? {}, key) || Object.hasOwn(b ?? {}, key));
+
+// Complete only the closed dictionaries of measured sections. Legacy omissions,
+// unavailable sections, null values and open-ended groups carry no implied zero.
+export function completeCounters(report) {
+  if (report.schemaVersion !== 1) return report;
+  const fill = (names, values) => isRecord(values)
+    ? { ...mapKeys(names.split(" "), () => 0), ...values } : values;
+  const segments = report.plan?.segments;
+  const rows = segments?.byStatus;
+  return {
+    ...report,
+    counts: { ...report.counts, excluded: fill(exclusions, report.counts.excluded) },
+    freshness: mapKeys(["firstSeen", "lastSeen", "publishedOn"], key => fill(ages, report.freshness[key])),
+    intents: report.intents.map(intent => ({ ...intent, rejected: fill(rejections, intent.rejected) })),
+    withdrawals: isRecord(report.withdrawals) ? { ...report.withdrawals,
+      byAge: fill(ages + " small", report.withdrawals.byAge) } : report.withdrawals,
+    priceChanges: isRecord(report.priceChanges) ? { ...report.priceChanges,
+      relative: fill(relative, report.priceChanges.relative) } : report.priceChanges,
+    plan: Array.isArray(rows) ? { ...report.plan, segments: { ...segments,
+      byStatus: statuses.map(status => rows.find(row => row.status === status) ?? { status, segments: 0, capped: 0 }),
+    } } : report.plan,
+  };
+}
+
+function provenance(report) {
+  const { asOf, registryRevision } = report;
+  if ((asOf !== undefined && (typeof asOf !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/u.test(asOf) || !Number.isFinite(Date.parse(asOf)))) ||
+      (registryRevision !== undefined && !count(registryRevision))) throw Error("incompatible_schema");
+  return { asOf: asOf ?? null, registryRevision: registryRevision ?? null };
+}
 
 function validate(report) {
   if (report?.source !== source) throw Error("incompatible_source");
@@ -98,7 +131,6 @@ function intentions(a, b) {
 
 function plan(a, b) {
   const x = a?.segments, y = b?.segments;
-  const statuses = "pending active empty_page repeated_page partial_pagination capped complete split done other".split(" ");
   const byStatus = mapKeys(statuses.filter(status => [x,y].some(s => s?.byStatus?.some(r => r.status === status))), status => {
     const left = x?.byStatus?.find(r => r.status === status), right = y?.byStatus?.find(r => r.status === status);
     return counters("segments capped", left, right, x?.total, y?.total);
@@ -115,13 +147,15 @@ function plan(a, b) {
 export function compareReports(a, b) {
   validate(a);
   validate(b);
+  a = completeCounters(a);
+  b = completeCounters(b);
   const x = a.counts, y = b.counts;
   const left = x.qualifiedSourceOffers, right = y.qualifiedSourceOffers;
   const wa = a.withdrawals, wb = b.withdrawals, pa = a.priceChanges, pb = b.priceChanges;
   const sweep = r => count(r.sightings?.seenInLatestSweep);
   const changes = p => count(p.decrease) && count(p.increase) ? p.decrease + p.increase : null;
   return {
-    source,
+    source, before: provenance(a), after: provenance(b),
     counts: { ...counters("inputRecords excludedRecords admittedSourceOffers qualifiedSourceOffers exactRepeatRows additionalRowsForOffer conflictingOffers",
       x, y, x.inputRecords, y.inputRecords),
       excluded: counters(exclusions, x.excluded, y.excluded, x.inputRecords, y.inputRecords) },
@@ -131,13 +165,16 @@ export function compareReports(a, b) {
     intents: intentions(a.intents, b.intents),
     segments: groups(a.segments, b.segments, left, right),
     sellerSites: groups(a.sellerSites, b.sellerSites, left, right, true),
-    sightings: sweep(a) && sweep(b) ? counters("seenInLatestSweep retainedNotSeenInLatestSweep unknown",
-      a.sightings, b.sightings, left, right) : missing,
+    sightings: sweep(a) && sweep(b) ? {
+      ...counters("seenInLatestSweep retainedNotSeenInLatestSweep neverSeenInSweep overwrittenByLaterSweep unknown",
+        a.sightings, b.sightings, left, right),
+      sweepAgeSeconds: delta(a.sightings.sweepAgeSeconds, b.sightings.sweepAgeSeconds),
+    } : missing,
     withdrawals: isRecord(wa) && isRecord(wb) ? { total: delta(wa.total, wb.total),
       byAge: counters(ages + " small", wa.byAge, wb.byAge, wa.total, wb.total) } : missing,
     priceChanges: isRecord(pa) && isRecord(pb) ? {
-      ...counters("decrease increase unchanged unknown", pa, pb, left, right),
-      relative: counters("under5 from5To10 from10To20 atLeast20 small", pa.relative, pb.relative,
+      ...counters("decrease increase unchanged singleObservation unknown", pa, pb, left, right),
+      relative: counters(relative, pa.relative, pb.relative,
         changes(pa), changes(pb)) } : missing,
     photos: { ...counters("alignedOffers unavailableOffers", a.photos, b.photos, left, right),
       ...counters("rawReferences admittedReferencesOnAlignedOffers admittedReferences", a.photos, b.photos) },
