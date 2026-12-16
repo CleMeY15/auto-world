@@ -116,6 +116,23 @@ psql_test -c "REFRESH MATERIALIZED VIEW CONCURRENTLY aw_leparking.catalog_curren
 if psql_test < migrations/007.down.sql >"$tmp/rollback.log" 2>&1; then exit 1; fi
 grep -F 'apply 009.down.sql before 007.down.sql' "$tmp/rollback.log"
 rm "$tmp/rollback.log"
+observations=$(psql_test -Atc 'SELECT count(*) FROM aw_leparking.observation')
+psql_test < migrations/010.up.sql
+psql_test <<'SQL'
+SET search_path = aw_leparking;
+SET ROLE af_rust_export_reader;
+SELECT 1 / (array_agg(attname::text ORDER BY attnum) =
+    ARRAY['source_listing_id','observed_at','price_eur'])::int
+ FROM pg_attribute WHERE attrelid='price_history'::regclass AND attnum>0 AND NOT attisdropped;
+SELECT 1 / (count(*)=1)::int FROM price_history WHERE source_listing_id='00000901';
+SELECT 1 / (NOT has_table_privilege('price_history','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN'))::int;
+SELECT 1 / (NOT has_table_privilege(t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+            AND NOT has_any_column_privilege(t,'SELECT,INSERT,UPDATE,REFERENCES'))::int
+ FROM unnest(ARRAY['observation','page','listing']) t;
+SQL
+psql_test < migrations/010.down.sql
+psql_test -c "SELECT 1 / (to_regclass('aw_leparking.price_history') IS NULL)::int"
+[[ $(psql_test -Atc 'SELECT count(*) FROM aw_leparking.observation') == "$observations" ]]
 AW0222_TEST_SOCKET="$tmp/socket" python -m unittest -v test_continuous.WorldSweep
 AW0222_TEST_CONTAINER="$container" python -m unittest -v test_postgres.MigrationLock.test_down
 psql_test < migrations/009.down.sql
