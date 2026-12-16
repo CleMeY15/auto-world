@@ -101,7 +101,7 @@ export async function checkPriceHistory(browser, base, evidence, svg, images) {
       await expect(section.getByText(/changements plus anciens/)).toBeVisible();
 
       await open(404, 404);
-      await expect(status).toHaveText("Cette annonce n’est plus disponible.");
+      await expect(status).toHaveText("Aucun relevé de prix AutoFindex pour cette annonce.");
       await inspect("retrait");
       for (const reply of [503, { ...parkingHistory(), points: [] }, "timeout"]) {
         await open(reply, 503);
