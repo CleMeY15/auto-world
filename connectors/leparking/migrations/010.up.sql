@@ -4,7 +4,7 @@ SET LOCAL search_path = aw_leparking, pg_catalog;
 SET LOCAL lock_timeout = '10s';
 
 -- As for the current listing (ADR-0045), the greatest page UUID wins a capture tie.
-CREATE VIEW price_history AS
+CREATE VIEW price_history WITH (security_barrier) AS
  SELECT DISTINCT ON (o.source_listing_id, p.observed_at)
         o.source_listing_id, p.observed_at, o.price_eur
  FROM observation o

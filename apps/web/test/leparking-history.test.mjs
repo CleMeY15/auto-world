@@ -15,7 +15,7 @@ test("history only accepts the bounded series of distinct price changes, includi
   const fifty = Array.from({ length: 50 }, (_, index) => index + 1);
   assert.ok(isPriceHistory(parkingHistory(fifty, true)));
   assert.ok(isPriceHistory(parkingHistory(fifty, false)));
-  for (const invalid of [null, [], {}, { ...valid, points: [] }, parkingHistory([...fifty, 51]),
+  for (const invalid of [null, [], {}, parkingHistory([], true), parkingHistory([...fifty, 51]),
     { ...valid, truncated: 1 }, { ...valid, truncated: true }, { ...valid, seller: "private" },
     { ...valid, points: [null] }, { ...valid, points: [{ ...valid.points[0], old_price_eur: 1 }] },
     parkingHistory([1, 1]), parkingHistory([null, null]), parkingHistory([1, 2, 2])]) {
@@ -24,6 +24,15 @@ test("history only accepts the bounded series of distinct price changes, includi
   for (const price of [0, -1, 1.1, "100", undefined, false, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
     assert.equal(isPriceHistory(parkingHistory([price])), false);
   }
+});
+
+test("an empty history retains the listing window and has no price summary or truncation", () => {
+  const empty = parkingHistory([]);
+  assert.ok(isPriceHistory(empty));
+  assert.equal(historySummary(empty, assert.fail), "Aucun changement de prix relevé par AutoFindex.");
+  assert.equal(isPriceHistory({ ...empty, first_seen: null }), false);
+  assert.equal(isPriceHistory({ ...empty, last_seen: null }), false);
+  assert.equal(isPriceHistory({ ...empty, first_seen: empty.last_seen, last_seen: empty.first_seen }), false);
 });
 
 test("history requires calendar-valid UTC instants, strictly increasing to the microsecond within the listing window", () => {
@@ -105,6 +114,8 @@ test("authenticated history relay preserves the reader path and 404, fails close
   const { reader, get } = relay(t);
   assert.deepEqual(await (await get(200)).json(), reader.body);
   assert.deepEqual(reader.paths, ["/internal/leparking/lp-ABCD1234/historique"]);
+  reader.body = parkingHistory([]);
+  assert.deepEqual(await (await get(200)).json(), reader.body);
   reader.body = { ...reader.body, old_price_eur: 999 };
   assert.equal(await (await get(503)).text(), "");
   reader.status = 404;

@@ -100,10 +100,19 @@ export async function checkPriceHistory(browser, base, evidence, svg, images) {
       await page.screenshot({ path: path("tronque") });
       await expect(section.getByText(/changements plus anciens/)).toBeVisible();
 
+      await open(parkingHistory([]));
+      await expect(status).toHaveText("Aucun changement de prix relevé par AutoFindex.");
+      await expect(section.locator("details, ol, a")).toHaveCount(0);
+      await inspect("vide");
+
       await open(404, 404);
-      await expect(status).toHaveText("Aucun relevé de prix AutoFindex pour cette annonce.");
+      await expect(status).toHaveText("Cette annonce n’est plus disponible.");
+      await expect(summary).toHaveCount(0);
+      const back = section.getByRole("link", { name: "Retour aux annonces" });
+      await expect(back).toBeVisible();
+      await expect(back).toHaveAttribute("href", "/catalogue");
       await inspect("retrait");
-      for (const reply of [503, { ...parkingHistory(), points: [] }, "timeout"]) {
+      for (const reply of [503, parkingHistory([], true), "timeout"]) {
         await open(reply, 503);
         await expect(status).toHaveText("Historique momentanément indisponible.");
         await expect(summary).toHaveCount(0);
@@ -128,7 +137,7 @@ export async function checkPriceHistory(browser, base, evidence, svg, images) {
       await expect(native.locator(".price-history")).toBeHidden();
       assert.equal(historyFixture.requests.length, reads);
       await native.close();
-      console.log(engine, width, "historique OK, déplacement des caractéristiques 0 px, 6 audits axe");
+      console.log(engine, width, "historique OK, déplacement des caractéristiques 0 px, 7 audits axe");
     }
   } finally {
     if (original === undefined) delete process.env.AUTOFIND_PRICE_HISTORY;

@@ -228,7 +228,8 @@ class HistoryTests(fixtures.NativeMigrationTests):
             status, body, headers = call(f"{catalog.PARKING}/lp-{number:08}/historique", **{"wsgi.errors": log})
             self.assertEqual(status, expected)
             self.assertEqual(headers["Cache-Control"], "private, no-store")
-            self.assertRegex(log.getvalue(), rf"^parking_history status={status[:3]} duration_ms=\d+\.\d{{2}}\n\Z")
+            reason = " reason=postgres_unavailable" if status.startswith("503") else ""
+            self.assertRegex(log.getvalue(), rf"^parking_history status={status[:3]} duration_ms=\d+\.\d{{2}}{reason}\n\Z")
             return body
 
         def point(hour, price):
@@ -242,7 +243,14 @@ class HistoryTests(fixtures.NativeMigrationTests):
         self.assertTrue(recent["truncated"])
         self.assertEqual(recent["points"], [point(i, i + 1) for i in range(10, 60)])
         self.assertEqual(history(5)["points"], [point(0, 10), point(1, 20)])
-        for number in (6, 7, 8, 9, 10, 999):
+        status, unchanged, _ = call(catalog.PARKING + "/lp-00000010")
+        self.assertEqual(status, "200 OK")
+        self.assertEqual(history(10), {"points": [], "first_seen": unchanged["first_seen"],
+                                       "last_seen": unchanged["observed_at"], "truncated": False})
+        # A stale detail must not turn a withdrawal into a successful empty history.
+        self.assertEqual(call(catalog.PARKING + "/lp-00000008")[0], "200 OK")
+        self.assertEqual(history(8, "404 Not Found"), {"error": "not_found"})
+        for number in (6, 7, 9, 999):
             with self.subTest(number=number):
                 self.assertEqual(history(number, "404 Not Found"), {"error": "not_found"})
         boundary = history(11)
@@ -261,6 +269,18 @@ class HistoryTests(fixtures.NativeMigrationTests):
 
 
 class HistoryRoutingTests(TestCase):
+    @patch.dict(os.environ, AUTOFIND_PRIVATE_CATALOG="1")
+    def test_unavailable_log_uses_only_fixed_reason_codes(self):
+        path = catalog.PARKING + "/lp-ABCD1234/historique"
+        for error, reason in (("unexpected_database_identity", "unexpected_database_identity"),
+                              ("leparking_publication_unavailable", "leparking_publication_unavailable"),
+                              ("lp-ABCD1234 price=18900", "catalog_unavailable")):
+            log = StringIO()
+            with self.subTest(error=error), patch.object(catalog, "read", side_effect=catalog.CatalogUnavailable(error)):
+                self.assertEqual(call(path, **{"wsgi.errors": log})[:2],
+                                 ("503 Service Unavailable", {"error": "catalog_unavailable"}))
+                self.assertRegex(log.getvalue(), rf"^parking_history status=503 duration_ms=\d+\.\d{{2}} reason={reason}\n\Z")
+
     @patch.dict(os.environ, AUTOFIND_PRIVATE_CATALOG="1")
     def test_request_boundary_and_timeout(self):
         path = catalog.PARKING + "/lp-ABCD1234/historique"

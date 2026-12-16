@@ -24,11 +24,11 @@ function record(value: unknown, size: number): value is Record<string, unknown> 
 }
 
 export function isPriceHistory(value: unknown): value is PriceHistory {
-  if (!record(value, 4) || !Array.isArray(value.points) || value.points.length < 1 || value.points.length > 50
+  if (!record(value, 4) || !Array.isArray(value.points) || value.points.length > 50
     || typeof value.truncated !== "boolean" || (value.truncated && value.points.length !== 50)) return false;
   const first = instant(value.first_seen);
   const last = instant(value.last_seen);
-  if (!first || !last) return false;
+  if (!first || !last || first > last) return false;
   let previousTime = "";
   let previousPrice: number | null | undefined;
   for (const point of value.points) {
@@ -48,7 +48,8 @@ export function observedPrice(euros: number | null) {
 }
 
 export function historySummary({ points }: PriceHistory, formatDate: (timestamp: string) => string) {
-  const first = points[0]!;
+  const first = points[0];
+  if (!first) return "Aucun changement de prix relevé par AutoFindex.";
   const date = formatDate(first.observed_at);
   if (points.length === 1) return (first.price_eur === null ? "Prix non renseigné" : "Prix inchangé") + " depuis le " + date;
   const last = points.at(-1)!;

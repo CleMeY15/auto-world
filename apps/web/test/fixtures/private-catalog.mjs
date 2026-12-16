@@ -31,7 +31,7 @@ export function parkingHistory(prices = [20300, 19500, 18900], truncated = false
     observed_at: new Date(Date.UTC(2026, 11, 2, 8, index * (prices.length > 3 ? 15 : 480))).toISOString().replace("Z", "000+00:00"),
     price_eur,
   }));
-  return { first_seen: "2026-12-02T00:00:00Z", last_seen: points.at(-1).observed_at, points, truncated };
+  return { first_seen: "2026-12-02T00:00:00Z", last_seen: points.at(-1)?.observed_at ?? "2026-12-03T00:00:00Z", points, truncated };
 }
 
 export const historyFixture = {

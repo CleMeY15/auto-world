@@ -53,7 +53,9 @@ class HistoryBenchmark(fixtures.NativeMigrationTests):
         grant = dict(valid_from=now - timedelta(days=30), valid_until=now + timedelta(days=1), seconds=8 * 86400)
         sql, args = catalog.parking_history_statement("lp-00000000", grant)
         cur.execute("EXPLAIN (COSTS OFF) " + sql, args)
-        print(" | ".join(line.strip() for line, in cur.fetchall() if "Scan" in line), flush=True)
+        scans = " | ".join(line.strip() for line, in cur.fetchall() if "Scan" in line)
+        print(scans, flush=True)
+        self.assertIn("observation_listing_history", scans)
         samples = []
         for i in Random(227).sample(range(LISTINGS), SAMPLES):
             args["listing_id"] = f"{i:08}"

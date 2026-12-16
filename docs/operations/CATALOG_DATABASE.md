@@ -64,9 +64,12 @@ Depuis la racine du dépôt, utiliser le service libpq du propriétaire du sché
 psql -X -v ON_ERROR_STOP=1 "service=SERVICE_PROPRIETAIRE" -f connectors/leparking/migrations/010.up.sql
 ```
 
-La transaction crée la vue ordinaire et accorde sa lecture. Elle ne modifie ni données ni index. Après un échec de verrouillage (10 s), rechercher la transaction bloquante avant de réessayer. Vérifier sous le compte propriétaire que les deux premiers résultats valent vrai et que les trois tables renvoient faux dans les deux colonnes de droits.
+La transaction crée la vue avec `security_barrier` et accorde sa lecture. Elle ne modifie ni données ni index. Après un échec de verrouillage (10 s), rechercher la transaction bloquante avant de réessayer. Vérifier sous le compte propriétaire que la barrière, le droit de lecture et les colonnes attendues donnent vrai et que les trois tables renvoient faux dans les deux colonnes de droits.
 
 ```sql
+SELECT 'security_barrier=true' = ANY(reloptions)
+FROM pg_class WHERE oid='aw_leparking.price_history'::regclass;
+
 SELECT has_table_privilege('af_rust_export_reader','aw_leparking.price_history','SELECT'),
        array_agg(attname::text ORDER BY attnum) = ARRAY['source_listing_id','observed_at','price_eur']
 FROM pg_attribute
@@ -78,7 +81,7 @@ SELECT t, has_table_privilege('af_rust_export_reader', t,
 FROM unnest(ARRAY['aw_leparking.observation','aw_leparking.page','aw_leparking.listing']) t;
 ```
 
-Une fois le lecteur mis à jour, vérifier sur son socket qu'une fiche éligible avec observations autorisées renvoie un historique 200, puis surveiller le statut et la durée de `parking_history`. Ne consigner ni identifiant ni prix. Le lecteur s'arrête au dernier instant publié dans la fiche. Un retrait coupe l'historique sans attendre le rafraîchissement. Un délai SQL supérieur à 300 ms produit un 503 limité à cette route.
+Une fois le lecteur mis à jour, vérifier sur son socket qu'une fiche éligible renvoie un historique 200, même si la liste des changements autorisés est vide. Surveiller le statut et la durée de `parking_history` ainsi que le code fixe `reason` en cas d'indisponibilité du lecteur. Ne consigner ni identifiant ni prix. Le lecteur s'arrête au dernier instant publié dans la fiche. Un retrait coupe l'historique sans attendre le rafraîchissement. Un délai SQL supérieur à 300 ms produit un 503 limité à cette route.
 
 Pour revenir en arrière, désactiver d'abord l'indicateur web. Retirer 010 avant tout retour arrière de 009. La suppression de la vue retire son droit et conserve les observations. La vérification doit renvoyer vrai.
 

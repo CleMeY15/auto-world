@@ -39,18 +39,19 @@ export function PriceHistorySection({ id }: { id: string }) {
     <h2 id="price-history-title" ref={title} tabIndex={-1}>Historique du prix</h2>
     <p role="status" aria-atomic="true">
       {result === "loading" ? "Chargement de l’historique…"
-        : result === "missing" ? "Aucun relevé de prix AutoFindex pour cette annonce."
+        : result === "missing" ? "Cette annonce n’est plus disponible."
         : result === "unavailable" ? "Historique momentanément indisponible."
         : historySummary(result, formatDate)}
     </p>
     <div className="price-history-action">
       {result === "loading" ? <Skeleton className="price-history-placeholder" />
-        : result === "missing" ? null
+        : result === "missing" ? <a className="site-nav" href="/catalogue">Retour aux annonces</a>
         : result === "unavailable" ? <Button variant="secondary" onClick={() => {
           title.current?.focus({ preventScroll: true });
           setResult("loading");
           setAttempt(count => count + 1);
         }}>Réessayer</Button>
+        : result.points.length === 0 ? null
         : <details>
           <summary>{result.truncated ? "50 derniers relevés" : "Relevés"} AutoFindex</summary>
           {result.truncated && <p>Les changements plus anciens ne sont pas affichés.</p>}
