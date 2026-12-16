@@ -135,7 +135,7 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
   const docker = (args, input, timeout = 90000) => execFileSync("docker", args, { input, env: { ...process.env, POSTGRES_PASSWORD: password }, encoding: "utf8", timeout });
   const bench = process.env.INVENTORY_BENCH === "1";
   const limits = bench ? ["--memory","4g","--memory-swap","4g","--cpus","4","--pids-limit","512"]
-    : ["--memory","768m","--cpus","1"];
+    : ["--memory","768m","--memory-swap","768m","--cpus","1"];
   const container = docker(["run","-d","--network","none",...limits,
     "-e","POSTGRES_PASSWORD","-e","POSTGRES_INITDB_ARGS=--auth-local=scram-sha-256 --auth-host=scram-sha-256",
     "-e","POSTGRES_DB=autoworld","-v",socket+":/var/run/postgresql",image.repository+"@"+image.manifestDigest,
@@ -304,6 +304,26 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
   });
   const dedicatedDb = await connect(dedicated);
   const fullSnapshot = () => snapshot(at, registry, dedicatedDb);
+  await t.test("plafonds dans l’instantané, égalité admise et dépassement refusé avant le curseur", async () => {
+    // Scale down only the SQL thresholds, leaving the MVCC reads and role checks intact.
+    for (const [client, offers, versions, bytes] of [
+      [db, 6, 8, 4300000000], [dedicatedDb, 7, 7, 4300000000], [dedicatedDb, 7, 8, 0],
+      [dedicatedDb, 7, 8, 4300000000],
+    ]) {
+      const limited = {
+        getTransactionStatus: () => client.getTransactionStatus(),
+        query(sql, params) {
+          if (sql.includes("AS exceeded")) assert.equal(client.getTransactionStatus(), "T");
+          return client.query(sql.replace("OFFSET 2100000", "OFFSET " + offers)
+            .replace("OFFSET 6300000", "OFFSET " + versions).replace("> 4300000000", "> " + bytes), params);
+        },
+      };
+      const result = snapshot(at, registry, limited);
+      if (offers===7 && versions===8 && bytes) reconcile(await result);
+      else await assert.rejects(result, /inventory_volume_exceeded/u);
+      assert.equal(client.getTransactionStatus(), "I");
+    }
+  });
   await t.test("projection, rétention, couverture, intentions et plan mensuel", async () => {
     const r = await fullSnapshot();
     reconcile(r);
@@ -441,6 +461,11 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     const r = await fullSnapshot();
     reconcile(r);
     assert.equal(r.counts.qualifiedSourceOffers,28);
+    // LP exclusions sort between the two initial offers and the PC group.
+    // Numbering only eligible rows in any one cursor shifts the association.
+    assert.equal(r.photos.alignedOffers,28);
+    assert.equal(r.anomalies.missingOffers,26);
+    assert.equal(r.fields.currency.valid,27);
     assert.deepEqual(r.priceChanges,{decrease:14,increase:5,unchanged:4,singleObservation:0,unknown:5,
       relative:{...relative,from5To10:5,from10To20:5,atLeast20:5,small:4}});
     psql(`SET search_path=aw_leparking,pg_catalog;
@@ -498,15 +523,26 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     assert.equal(refused.stderr.trim(), "unexpected_database_identity");
   });
   if (bench) {
-    await t.test("2,2 M d’offres dispersées et 6,6 M d’observations sous les bornes du lecteur", async t => {
+    await t.test("trois mesures à 2,1 M d’offres dispersées et 6,3 M d’observations, dont une sous charge", async t => {
       const limits = docker(["exec",container,"cat","/sys/fs/cgroup/cpu.max","/sys/fs/cgroup/memory.max","/sys/fs/cgroup/memory.swap.max"]);
       assert.deepEqual(limits.trim().split("\n"),["400000 100000","4294967296","0"]);
       const admin = new Client({ password, host:socket, port:5432, database:"autoworld", user:"postgres" });
       await admin.connect();
       try {
         await prepareScale(admin);
+        assert.equal((await admin.query("SHOW shared_buffers")).rows[0].shared_buffers,"128MB");
+        const durations = [];
+        for (let pass=1; pass<=3; pass++) {
+          durations.push(await measureScale(t, socket, password, pass, admin));
+        }
+        const [, medianMs, maximumMs] = durations.sort((a,b) => a-b);
+        t.diagnostic(JSON.stringify({ medianMs, maximumMs }));
+        assert.ok(maximumMs <= 210000, "marge de 30 % sur la transaction");
+        // The simulated collector has committed new versions since snapshot 3.
+        const after = await connect(dedicated);
+        try { await assert.rejects(snapshot(at,registry,after), /inventory_volume_exceeded/u); }
+        finally { await after.end(); }
         assert.throws(() => runBlock("Pré-contrôle refusé"), /volume hors qualification/u);
-        await measureScale(t, socket, password);
       } finally {
         // Restore a small projection for the independent reader check after revocation.
         try { await admin.query("TRUNCATE listing, observation; REFRESH MATERIALIZED VIEW catalog_current; REFRESH MATERIALIZED VIEW catalog_choices"); }
@@ -530,13 +566,13 @@ async function prepareScale(admin) {
   const started = performance.now();
   const progress = label => console.log(`${label} +${Math.round((performance.now()-started)/1000)} s`);
   await admin.query("SET search_path=aw_leparking,pg_catalog; TRUNCATE listing, observation");
-  // 20 offers per page, 6 capture passes, then 44,000 pages of identical rereads.
+  // 20 offers per page, 6 capture passes, then 42,000 pages of identical rereads.
   // Three fifths of offers have one version, two fifths have six (mean 3).
   // Each stride is coprime to both population sizes. Change order between passes.
-  // 595369 inverts the first stride modulo 2200000 to recover first_seen.
+  // 995369 inverts the first stride modulo 2100000 to recover first_seen.
   const strides = [104729, 130363, 154859, 179429, 203807, 228017];
   for (let pass=0; pass<strides.length; pass++) {
-    const n = pass ? 880000 : 2200000;
+    const n = pass ? 840000 : 2100000;
     const instant = `'${at}'::timestamptz - interval '7 days' + ${pass} * interval '1 day'`;
     const page = `md5('bench-${pass}-'||(pos/20))::uuid`;
     await admin.query(`INSERT INTO page SELECT ${page},'00000000-0000-0000-0000-000000000001',
@@ -563,7 +599,7 @@ async function prepareScale(admin) {
         await admin.query(`${batch}
           INSERT INTO listing(source_id,source_listing_id,page_id,first_seen,last_seen,last_capture_id,sweep_cycle)
           SELECT 'src_leparking_fr',lpad(i::text,8,'0'),${page},
-            '${at}'::timestamptz-interval '7 days' + (i::bigint*595369 % 2200000 / 20)*interval '0.5 second',
+            '${at}'::timestamptz-interval '7 days' + (i::bigint*995369 % 2100000 / 20)*interval '0.5 second',
             CASE WHEN i%5>=3 THEN '${at}'::timestamptz-interval '12 hours'+(i/50)*interval '0.5 second'
               ELSE ${instant}+(pos/20)*interval '0.5 second' END,
             CASE WHEN i%5>=3 THEN md5('reread-'||(i/50))::uuid ELSE ${page} END,2
@@ -574,7 +610,7 @@ async function prepareScale(admin) {
   }
   await admin.query(`INSERT INTO page SELECT md5('reread-'||i)::uuid,'00000000-0000-0000-0000-000000000001',
     repeat('0',64),'x','x','GET',200,'${at}'::timestamptz-interval '12 hours'+i*interval '0.5 second',0
-    FROM generate_series(0,43999) i`);
+    FROM generate_series(0,41999) i`);
   await admin.query("VACUUM (ANALYZE) observation");
   await admin.query("ANALYZE listing; ANALYZE page");
   progress("Tables analysées");
@@ -588,48 +624,116 @@ async function prepareScale(admin) {
       AND tablename='observation' AND attname='source_listing_id') AS correlation
     FROM observation`);
   progress(JSON.stringify(size));
-  assert.equal(size.observations,6600000);
-  assert.ok(size.bytes>4300000000);
+  assert.equal(size.observations,6300000);
+  assert.ok(size.bytes<=4300000000 && size.bytes>4000000000);
   assert.ok(Number.isFinite(size.correlation) && Math.abs(size.correlation)<0.05);
 }
 
-async function measureScale(t, socket, password) {
+// Two committed pages per second (20 changed offers each), alongside a real
+// concurrent rebuild of the projection. Both start after the reader snapshot.
+async function collect(writer, signal) {
+  let pages = 0;
+  while (!signal.aborted) {
+    const { rowCount } = await writer.query(`WITH capture AS (
+      INSERT INTO aw_leparking.page SELECT md5('load-'||$1::text)::uuid,
+        '00000000-0000-0000-0000-000000000001',repeat('0',64),'x','x','GET',200,
+        '${at}'::timestamptz + ($1::int+1)*interval '0.5 second',0 RETURNING id,observed_at
+    ), versions AS (
+      INSERT INTO aw_leparking.observation(page_id,source_id,source_listing_id,url,title,price_eur,currency,original_url)
+        SELECT capture.id,'src_leparking_fr',offer,'x','x',19000,'EUR',
+          'https://www.leparking.fr/tools/'||offer||'/0/L/P.html'
+        FROM capture CROSS JOIN generate_series(0,19) i
+        CROSS JOIN LATERAL (SELECT lpad(($1::int*20+i)::text,8,'0') offer) ids
+        RETURNING source_id,source_listing_id,page_id
+    ) UPDATE aw_leparking.listing l SET page_id=v.page_id,last_capture_id=v.page_id,
+        last_seen=c.observed_at,sweep_cycle=4
+      FROM versions v JOIN capture c ON c.id=v.page_id
+      WHERE l.source_id=v.source_id AND l.source_listing_id=v.source_listing_id`, [pages]);
+    assert.equal(rowCount, 20);
+    pages++;
+    await delay(500);
+  }
+  return pages;
+}
+
+async function measureScale(t, socket, password, pass, admin) {
   const client = new Client({ password, host: socket, port: 5432, database: "autoworld", user: dedicated });
   await client.connect();
-  client.on("error", error => t.diagnostic(error.code));
-  let longest = 0, fetched = 0, operation;
+  client.on("error", error => t.diagnostic(String(error.code ?? error.message)));
+  const writer = pass===3 ? new Client({ password, host:socket, port:5432, database:"autoworld", user:"postgres" }) : null;
+  const controller = new globalThis.AbortController();
+  let longest = 0, fetched = 0, operation, load, loadStarted;
+  await writer?.connect();
   const start = performance.now();
+  const timed = async (sql, params) => {
+    const before = performance.now();
+    const result = await client.query(sql, params);
+    const duration = performance.now()-before;
+    const label = sql.startsWith("FETCH") ? sql : sql.split(" ")[0];
+    if (duration>longest) { longest = duration; operation = label; }
+    if (duration>1000) console.log(`${label} · ${fetched} offres · appel ${Math.round(duration)} ms`);
+    return result;
+  };
   try {
     const report = await run({
       getTransactionStatus: () => client.getTransactionStatus(),
       async query(sql, params) {
         if (sql.includes("transaction_timestamp()")) {
-          const { rows } = await client.query(`SELECT current_setting('statement_timeout') statement,
+          const { rows } = await timed(`SELECT current_setting('statement_timeout') statement,
             current_setting('transaction_timeout') tx, current_setting('transaction_read_only') ro`);
           assert.deepEqual(rows[0], { statement: "15s", tx: "5min", ro: "on" });
           sql = sql.replace("transaction_timestamp()", "$1::timestamptz");
           params = [at];
         }
-        const before = performance.now();
-        const result = await client.query(sql, params);
-        const duration = performance.now()-before;
-        if (duration>longest) { longest = duration; operation = sql.split(" ")[0]; }
-        if (sql.startsWith("FETCH")) {
+        if (sql.startsWith("DECLARE") && pass===1) {
+          const plan = await timed("EXPLAIN (COSTS OFF) " + sql, params);
+          console.log(plan.rows.map(r => r["QUERY PLAN"]).join("\n"));
+        }
+        const result = await timed(sql, params);
+        if (writer && sql.includes("current_database()")) {
+          loadStarted = performance.now();
+          load = Promise.allSettled([
+            collect(writer, controller.signal),
+            admin.query("REFRESH MATERIALIZED VIEW CONCURRENTLY catalog_current")
+              .then(() => Math.round(performance.now()-loadStarted)),
+          ]);
+        }
+        if (sql.endsWith("FROM offers")) {
           fetched += result.rowCount;
           if (fetched && fetched % 256000 === 0) console.log(`${fetched} offres en ${Math.round(performance.now()-start)} ms`);
         }
         return result;
       },
     });
-    const elapsed = Math.round(performance.now()-start);
-    t.diagnostic(JSON.stringify({ elapsed, durationMs: report.durationMs, longestMs: Math.round(longest), operation }));
+    const elapsed = Math.ceil(performance.now()-start);
+    controller.abort();
+    t.diagnostic(JSON.stringify({ pass, elapsed, durationMs: report.durationMs, maxRssKiB: process.resourceUsage().maxRSS, longestMs: Math.round(longest), operation }));
+    if (writer) {
+      const [writes, refresh] = await load;
+      for (const result of [writes, refresh]) if (result.status==="rejected") throw result.reason;
+      const overlap = Math.min(refresh.value, elapsed-(loadStarted-start));
+      assert.ok(overlap>=elapsed/2, "rafraîchissement concurrent sur au moins la moitié de la mesure");
+      assert.ok(writes.value>=elapsed/1000, "au moins une page validée par seconde en moyenne");
+      t.diagnostic(JSON.stringify({ loadStartMs:Math.round(loadStarted-start), pages:writes.value,
+        observations:writes.value*20, refreshMs:refresh.value }));
+    }
     assert.equal(client.getTransactionStatus(), "I");
     assert.ok(elapsed < 300000);
     assert.ok(longest < 15000);
     reconcile(report);
-    assert.equal(report.counts.qualifiedSourceOffers, 2200000);
-    assert.equal(report.sightings.seenInLatestSweep, 2200000);
-    assert.deepEqual(report.priceChanges, { decrease:440000, increase:440000, unchanged:880000,
-      singleObservation:440000, unknown:0, relative:{...relative,under5:440000,from5To10:440000} });
-  } finally { await client.end(); }
+    assert.equal(report.counts.inputRecords, 2100000);
+    assert.equal(report.counts.qualifiedSourceOffers, 2100000);
+    assert.equal(report.sightings.seenInLatestSweep, 2100000);
+    assert.equal(report.photos.alignedOffers, 2100000);
+    assert.equal(report.photos.rawReferences, 2100000);
+    assert.equal(report.anomalies.measuredOffers, 2100000);
+    assert.deepEqual(report.priceChanges, { decrease:420000, increase:420000, unchanged:840000,
+      singleObservation:420000, unknown:0, relative:{...relative,under5:420000,from5To10:420000} });
+    return elapsed;
+  } finally {
+    controller.abort();
+    await load;
+    await writer?.end();
+    await client.end();
+  }
 }
