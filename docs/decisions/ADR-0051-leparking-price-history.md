@@ -20,6 +20,8 @@ Depuis [ADR-0050](ADR-0050-leparking-collecte-continue.md), la collecte continue
 - Base des alertes de baisse de prix de M3, sans les déclencher : aucun abonnement, événement ni notification n'est créé ici.
 - Les données d'avant ADR-0050 (balayages mensuels) peuvent contenir des observations répétées au même prix ; la fusion du point 1 les neutralise.
 - Le volume de `observation` croît avec le taux de changement ; la capacité suit [l'étude de capacité](../operations/LEPARKING_CAPACITE.md).
+- Le premier point affiché est le premier relevé autorisé, pas nécessairement un changement : un prix modifié juste avant le début de la permission apparaît comme « Prix inchangé depuis le … » à la date de ce relevé. La liste vide et le point unique décrivent tous deux un prix stable dans la fenêtre ; le premier libellé ne donne pas de date faute de relevé autorisé.
+- `security_barrier` empêche l'évaluation des fonctions du lecteur avant le filtre de retrait, mais pas l'observation des plans : sous le rôle lecteur, `EXPLAIN ANALYZE` peut révéler le nombre d'observations d'une annonce retirée, sans identifiant nouveau ni prix. Limite connue de PostgreSQL, acceptée pour ce rôle interne (revue 2 du 16 décembre 2026).
 - Retour arrière : désactiver l'indicateur web, puis appliquer `010.down.sql`, qui supprime la vue et le droit sans toucher aux observations.
 
 ## Hors périmètre
