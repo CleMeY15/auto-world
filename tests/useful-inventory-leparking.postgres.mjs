@@ -6,7 +6,9 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, w
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
+import { compareReports } from "../scripts/useful-inventory-compare.mjs";
 import { measure, run } from "../scripts/useful-inventory-leparking.mjs";
 import { fixtureInventory, measureInventory } from "../scripts/useful-inventory-baseline.mjs";
 
@@ -43,7 +45,11 @@ INSERT INTO observation (source_id,source_listing_id,page_id,title,url,original_
  CASE WHEN id='LP000002' THEN 'other.site' ELSE '${restrictedText}.example' END,'80 kW' FROM examples;
 INSERT INTO listing SELECT source_id,source_listing_id,page_id,seen-interval '1 day',seen
  FROM observation JOIN examples ON id=source_listing_id;
--- Both offers occur in the newer active run, only LP000002 in the complete one.
+-- The complete run would give the opposite answer to the latest complete sweep.
+INSERT INTO sweep(started_at,finished_at,status) VALUES
+ ('2026-12-03','2026-12-05','complete'),('2027-01-10','2027-01-12','complete'),
+ ('2027-01-13','2027-01-14','partial'),('2027-01-15',NULL,'running');
+UPDATE listing SET sweep_cycle=CASE WHEN source_listing_id='LP000001' THEN 2 ELSE 1 END;
 INSERT INTO observation(page_id,source_id,source_listing_id,url,title)
  VALUES ('00000000-0000-0000-0000-000000000002','src_leparking_fr','LP000002','x','x');
 INSERT INTO brand_plan VALUES ('2027-01-01','A','a',6,'{"f":["France",6],"d":["Germany",2]}',2020,2026);
@@ -81,6 +87,14 @@ function reconcile(report) {
   for (const groups of [report.sellerSites, report.segments]) {
     assert.equal(Object.values(groups).reduce((n,g) => n + g.offers, 0), c.qualifiedSourceOffers);
   }
+  const total = buckets => Object.values(buckets).reduce((a,b) => a+b, 0);
+  if (report.sightings !== "unavailable") assert.equal(total(report.sightings), c.qualifiedSourceOffers);
+  if (report.withdrawals !== "unavailable") assert.equal(total(report.withdrawals.byAge), report.withdrawals.total);
+  if (report.priceChanges !== "unavailable") {
+    const { relative, ...directions } = report.priceChanges;
+    assert.equal(total(directions), c.qualifiedSourceOffers);
+    assert.equal(total(relative), directions.decrease + directions.increase);
+  }
   assertPrivate(report);
 }
 
@@ -112,7 +126,7 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
   mkdirSync(socket);
   chmodSync(socket, 0o777); // Container UID can create the socket inside the private parent.
   const password = randomBytes(32).toString("hex");
-  const docker = (args, input) => execFileSync("docker", args, { input, env: { ...process.env, POSTGRES_PASSWORD: password }, encoding: "utf8", timeout: 90000 });
+  const docker = (args, input, timeout = 90000) => execFileSync("docker", args, { input, env: { ...process.env, POSTGRES_PASSWORD: password }, encoding: "utf8", timeout });
   const container = docker(["run","-d","--network","none","--memory","768m","--cpus","1",
     "-e","POSTGRES_PASSWORD","-e","POSTGRES_INITDB_ARGS=--auth-local=scram-sha-256 --auth-host=scram-sha-256",
     "-e","POSTGRES_DB=autoworld","-v",socket+":/var/run/postgresql",image.repository+"@"+image.manifestDigest,
@@ -122,8 +136,8 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     docker(["rm","-v",container]);
     rmSync(privateDir, { recursive: true, force: true });
   });
-  const psql = (sql, expiry = new Date(Date.now() + 23 * 3600000).toISOString()) => docker(["exec","-i",container,"sh","-c",
-    'PGPASSWORD="$POSTGRES_PASSWORD" exec psql "$@"',"sh","-Xq","-v","ON_ERROR_STOP=1","-v","valid_until="+expiry,"-U","postgres","-d","autoworld"],sql);
+  const psql = (sql, expiry = new Date(Date.now() + 23 * 3600000).toISOString(), timeout) => docker(["exec","-i",container,"sh","-c",
+    'PGPASSWORD="$POSTGRES_PASSWORD" exec psql "$@"',"sh","-Xq","-v","ON_ERROR_STOP=1","-v","valid_until="+expiry,"-U","postgres","-d","autoworld"],sql,timeout);
   for (let i=0; ; i++) {
     const logs = spawnSync("docker", ["logs", container], { encoding: "utf8" });
     if (logs.stdout.includes("PostgreSQL init process complete") &&
@@ -216,7 +230,9 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     const report = await snapshot();
     reconcile(report);
     assert.equal(report.fields.currency.unavailable,2);
-    assert.equal(report.sightings.unknown,2);
+    assert.equal(report.sightings,"unavailable");
+    assert.equal(report.withdrawals,"unavailable");
+    assert.equal(report.priceChanges,"unavailable");
     assert.equal(report.refresh,"unavailable");
     assert.equal(report.plan.segments,"unavailable");
     assert.equal(report.intents[1].rejected.price_unverifiable,2);
@@ -267,6 +283,9 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
       await raw.query("SET default_transaction_read_only=off");
       for (const sql of [
         "SELECT title FROM aw_leparking.catalog_current", "SELECT title FROM aw_leparking.observation",
+        "SELECT id FROM aw_leparking.run", "SELECT run_id FROM aw_leparking.page",
+        "SELECT last_seen FROM aw_leparking.listing", "SELECT started_at FROM aw_leparking.sweep",
+        "SELECT old_price_eur FROM aw_leparking.observation",
         "SELECT url FROM aw_leparking.page", "SELECT title FROM aw_leparking.catalogue",
         "INSERT INTO aw_leparking.page DEFAULT VALUES", "UPDATE aw_leparking.run SET status=status",
         "CREATE TEMP TABLE tentative(i integer)", "REFRESH MATERIALIZED VIEW aw_leparking.catalog_current",
@@ -291,12 +310,14 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     assert.equal(r.fields.region.missing,2);
     assert.equal(r.fields.enginePower.valid,2);
     assert.equal(r.fields.firstRegistrationDate.missing,2);
+    assert.deepEqual(r.withdrawals,{total:0,byAge:{}});
+    assert.deepEqual(r.priceChanges,{decrease:0,increase:0,unchanged:0,unknown:2,relative:{}});
     assert.equal(r.anomalies.total,4);
     assert.equal(r.refresh.lagSeconds,0);
     assert.deepEqual(r.freshness.firstSeen,{within1Day:1,over30Days:1});
     assert.deepEqual(r.freshness.lastSeen,{within1Day:1,within30Days:1});
     assert.equal(r.freshness.publishedOn.future,1);
-    assert.deepEqual(r.sightings,{seenInLatestRun:1,retainedNotSeenInLatestRun:1,unknown:0});
+    assert.deepEqual(r.sightings,{seenInLatestSweep:1,retainedNotSeenInLatestSweep:1,unknown:0});
     assert.deepEqual(r.sellerSites, { small: { offers: 2, fields: r.fields } });
     assert.deepEqual(r.segments, { small: { offers: 2, fields: r.fields } });
     assert.equal(r.plan.brand_plan.entries,1);
@@ -305,6 +326,96 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     assert.equal(r.plan.segments.cappedShare,1);
     assert.equal(r.plan.segments.byStatus[0].status,"capped");
     assert.deepEqual(r.intents.map(i=>i.candidateOffers),[1,1,1,1,1,0,0,0,1,0]);
+  });
+  await t.test("un droit auxiliaire manquant affecte seulement la mesure concernée", async () => {
+    for (const [table, column, metric] of [
+      ["sweep","finished_at","sightings"], ["listing","sweep_cycle","sightings"],
+      ["listing","withdrawn_at","withdrawals"], ["listing","page_id","priceChanges"],
+      ["observation","price_eur","priceChanges"], ["observation","currency","priceChanges"],
+      ["page","observed_at","priceChanges"],
+    ]) {
+      psql(`REVOKE SELECT (${column}) ON aw_leparking.${table} FROM aw_inventory_measure`);
+      try {
+        const r = await fullSnapshot();
+        reconcile(r);
+        for (const key of ["sightings","withdrawals","priceChanges"]) {
+          assert.equal(r[key] === "unavailable", key === metric, column);
+        }
+      } finally { psql(`GRANT SELECT (${column}) ON aw_leparking.${table} TO aw_inventory_measure`); }
+    }
+  });
+  await t.test("cycle absent, non terminé ou postérieur, marqueur écrasé ou inconnu", async () => {
+    psql(`SET search_path=aw_leparking,pg_catalog;
+      UPDATE sweep SET status='partial' WHERE id=1;
+      UPDATE sweep SET finished_at='${at}'::timestamptz+interval '1 microsecond' WHERE id=2;`);
+    assert.equal((await fullSnapshot()).sightings.unknown,2);
+    psql(`SET search_path=aw_leparking,pg_catalog;
+      UPDATE sweep SET finished_at='${at}' WHERE id=2;
+      UPDATE listing SET sweep_cycle=CASE WHEN source_listing_id='LP000001' THEN 4 END;`);
+    assert.deepEqual((await fullSnapshot()).sightings,{seenInLatestSweep:0,retainedNotSeenInLatestSweep:0,unknown:2});
+    psql(`UPDATE aw_leparking.listing SET sweep_cycle=CASE WHEN source_listing_id='LP000001' THEN 2 ELSE 1 END`);
+  });
+  await t.test("retraits avant et après rafraîchissement, âges inclusifs et cellules fusionnées", async () => {
+    psql(`SET search_path=aw_leparking,pg_catalog;
+      INSERT INTO observation(page_id,source_id,source_listing_id,url,title,original_url)
+        SELECT '00000000-0000-0000-0000-000000000001','src_leparking_fr',id,'x','x',
+        'https://www.leparking.fr/tools/'||id||'/0/T/P.html'
+        FROM generate_series(1,21) n CROSS JOIN LATERAL (SELECT 'WD'||lpad(n::text,6,'0') id) ids;
+      INSERT INTO listing SELECT source_id,source_listing_id,page_id,'${at}','${at}'
+        FROM observation WHERE source_listing_id LIKE 'WD%';
+      REFRESH MATERIALIZED VIEW catalog_current;
+      UPDATE listing SET withdrawn_at='${at}'::timestamptz - CASE
+        WHEN right(source_listing_id,2)::int<=5 THEN interval '1 day'
+        WHEN right(source_listing_id,2)::int<=10 THEN interval '7 days'
+        WHEN right(source_listing_id,2)::int<=15 THEN interval '30 days'
+        WHEN right(source_listing_id,2)::int<=20 THEN interval '30 days 1 microsecond'
+        ELSE interval '-1 microsecond' END WHERE source_listing_id LIKE 'WD%';`);
+    const stale = await fullSnapshot();
+    reconcile(stale);
+    assert.equal(stale.counts.excluded.withdrawn,21);
+    assert.equal(stale.counts.qualifiedSourceOffers,2);
+    assert.deepEqual(stale.withdrawals,{total:21,byAge:{within1Day:5,within7Days:5,within30Days:5,over30Days:5,small:1}});
+    psql("REFRESH MATERIALIZED VIEW aw_leparking.catalog_current");
+    const fresh = await fullSnapshot();
+    assert.deepEqual(fresh.withdrawals,stale.withdrawals);
+    assert.equal(fresh.counts.inputRecords,7);
+    assert.equal(fresh.counts.qualifiedSourceOffers,2);
+    const diff = compareReports(stale, fresh);
+    assertPrivate(diff);
+    assert.equal(diff.counts.inputRecords.value,-21);
+    assert.equal(diff.counts.excluded.withdrawn,"not_comparable");
+    assert.equal(diff.withdrawals.total.value,0);
+    psql("DELETE FROM aw_leparking.listing WHERE source_listing_id LIKE 'WD%'");
+  });
+  await t.test("prix adjacents par capture, égalités, devises, lacunes, droit et tranches", async () => {
+    psql(`SET search_path=aw_leparking,pg_catalog;
+      INSERT INTO page SELECT ('10000000-0000-0000-0000-'||lpad(k::text,12,'0'))::uuid,
+        '00000000-0000-0000-0000-000000000001',repeat('0',64),'x','x','GET',200,
+        CASE WHEN k=1 THEN '2026-12-01'::timestamptz WHEN k=4 THEN '${at}'::timestamptz
+          ELSE '${at}'::timestamptz-interval '1 day' END,0 FROM generate_series(1,4) k;
+      INSERT INTO observation(page_id,source_id,source_listing_id,url,title,original_url,price_eur,currency,old_price_eur)
+        SELECT ('10000000-0000-0000-0000-'||lpad(k::text,12,'0'))::uuid,'src_leparking_fr',id,'x','x',
+          'https://www.leparking.fr/tools/'||id||'/0/T/P.html',
+          CASE WHEN k=2 AND i=22 OR k=3 AND i=23 THEN NULL WHEN k=4 THEN 5000
+            WHEN k<>3 THEN 10000 WHEN i<=5 THEN 9500 WHEN i<=10 THEN 11000
+            WHEN i<=15 THEN 8000 WHEN i<=19 THEN 9999 ELSE 10000 END,
+          CASE WHEN (i=24 AND k=2) OR (i=25 AND k=3) THEN 'USD' ELSE 'EUR' END,30000
+        FROM generate_series(1,26) i CROSS JOIN generate_series(1,4) k
+        CROSS JOIN LATERAL (SELECT 'PC'||lpad(i::text,6,'0') id) ids
+        WHERE NOT (i=26 AND k=2);
+      INSERT INTO listing SELECT source_id,source_listing_id,page_id,'2026-12-01','${at}'
+        FROM observation WHERE source_listing_id LIKE 'PC%' AND page_id='10000000-0000-0000-0000-000000000003';
+      REFRESH MATERIALIZED VIEW catalog_current;`);
+    const r = await fullSnapshot();
+    reconcile(r);
+    assert.equal(r.counts.qualifiedSourceOffers,28);
+    assert.deepEqual(r.priceChanges,{decrease:14,increase:5,unchanged:2,unknown:7,
+      relative:{from5To10:5,from10To20:5,atLeast20:5,small:4}});
+    psql(`SET search_path=aw_leparking,pg_catalog;
+      UPDATE listing SET last_seen=last_seen+interval '1 second' WHERE source_listing_id='PC000001';`);
+    assert.equal((await fullSnapshot()).priceChanges.unknown,8);
+    psql(`DELETE FROM aw_leparking.listing WHERE source_listing_id LIKE 'PC%';
+      REFRESH MATERIALIZED VIEW aw_leparking.catalog_current`);
   });
   await t.test("retard de matérialisation et enrichissement devenu incomparable", async () => {
     psql("UPDATE aw_leparking.listing SET last_seen=last_seen+interval '10 seconds' WHERE source_listing_id='LP000001'");
@@ -354,6 +465,14 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     assert.equal(refused.stdout, "");
     assert.equal(refused.stderr.trim(), "unexpected_database_identity");
   });
+  if (process.env.INVENTORY_BENCH === "1") {
+    await t.test("2 M d’offres, 6 M d’observations sous les bornes du lecteur", async t => {
+      // Only fixture construction gets a longer docker exec timeout.
+      const load = sql => psql("SET search_path=aw_leparking,pg_catalog; " + sql, undefined, 900000);
+      prepareScale(load);
+      await measureScale(t, load, socket, password);
+    });
+  }
   await t.test("retrait atomique et connexion refusée", async () => {
     psql("ALTER SEQUENCE aw_leparking.fixture_sequence OWNER TO aw_inventory_measure");
     assert.throws(() => psql(revokeSql), /Dépendance ou session résiduelle/u);
@@ -365,3 +484,70 @@ test("PostgreSQL 17 — stock, droits et instantané Le Parking", async t => {
     reconcile(await snapshot());
   });
 });
+
+function prepareScale(load) {
+  load(`TRUNCATE listing, observation;
+    INSERT INTO page SELECT md5('bench'||i)::uuid,'00000000-0000-0000-0000-000000000001',
+      repeat('0',64),'x','x','GET',200,'${at}'::timestamptz-(i/100000)*interval '1 day',0
+      FROM generate_series(0,299999) i;`);
+  for (let lo=1; lo<=2000000; lo+=100000) {
+    load(`INSERT INTO observation(page_id,source_id,source_listing_id,url,title,price_eur,currency,year,
+        mileage_km,brand,model,fuel,country_code,country,region,postal_code,published_on,anomalies,
+        photos,seller_site,engine,original_url,detail_url)
+      SELECT md5('bench'||((i-1)/20+k*100000))::uuid,'src_leparking_fr',id,'https://example.invalid',
+        repeat('x',100),20000+(i%3-1)*k*1000,'EUR',2000+i%25,i%300000,'Marque '||(i%40),
+        'Modèle '||(i%301),'Diesel','FR','France','Centre','45000','2027-01-01',0,
+        ARRAY[rpad('https://img.leparking.fr/'||id||'/',90,'0')],'exemple.site','80 kW',
+        'https://www.leparking.fr/tools/'||id||'/0/L/P.html','https://example.invalid/'||id
+      FROM generate_series(${lo},${lo+99999}) i CROSS JOIN generate_series(0,2) k
+      CROSS JOIN LATERAL (SELECT lpad(i::text,8,'0') id) ids;
+      INSERT INTO listing(source_id,source_listing_id,page_id,first_seen,last_seen,sweep_cycle)
+      SELECT 'src_leparking_fr',lpad(i::text,8,'0'),md5('bench'||((i-1)/20))::uuid,
+        '${at}'::timestamptz-interval '2 days','${at}',2 FROM generate_series(${lo},${lo+99999}) i;`);
+  }
+  load("ANALYZE; REFRESH MATERIALIZED VIEW catalog_current;");
+  load("REFRESH MATERIALIZED VIEW catalog_choices; ANALYZE;");
+}
+
+async function measureScale(t, load, socket, password) {
+  const size = load(`SELECT version(), count(*) AS observations, pg_total_relation_size('observation') AS bytes
+    FROM observation;`);
+  t.diagnostic(size);
+  assert.match(size, /\b6000000\b/u);
+  const client = new Client({ password, host: socket, port: 5432, database: "autoworld", user: dedicated });
+  await client.connect();
+  let longest = 0, fetched = 0;
+  const start = performance.now();
+  try {
+    const report = await run({
+      getTransactionStatus: () => client.getTransactionStatus(),
+      async query(sql, params) {
+        if (sql.includes("transaction_timestamp()")) {
+          const { rows } = await client.query(`SELECT current_setting('statement_timeout') statement,
+            current_setting('transaction_timeout') tx, current_setting('transaction_read_only') ro`);
+          assert.deepEqual(rows[0], { statement: "15s", tx: "5min", ro: "on" });
+          sql = sql.replace("transaction_timestamp()", "$1::timestamptz");
+          params = [at];
+        }
+        const before = performance.now();
+        const result = await client.query(sql, params);
+        longest = Math.max(longest, performance.now()-before);
+        if (sql.startsWith("FETCH")) {
+          fetched += result.rowCount;
+          if (fetched && fetched % 256000 === 0) t.diagnostic(`${fetched} offres en ${Math.round(performance.now()-start)} ms`);
+        }
+        return result;
+      },
+    });
+    const elapsed = Math.round(performance.now()-start);
+    t.diagnostic(JSON.stringify({ elapsed, durationMs: report.durationMs, longestMs: Math.round(longest) }));
+    assert.equal(client.getTransactionStatus(), "I");
+    assert.ok(elapsed < 300000);
+    assert.ok(longest < 15000);
+    reconcile(report);
+    assert.equal(report.counts.qualifiedSourceOffers, 2000000);
+    assert.equal(report.sightings.seenInLatestSweep, 2000000);
+    assert.deepEqual(report.priceChanges, { decrease:666667, increase:666666, unchanged:666667,
+      unknown:0, relative:{under5:666667,from5To10:666666} });
+  } finally { await client.end(); }
+}

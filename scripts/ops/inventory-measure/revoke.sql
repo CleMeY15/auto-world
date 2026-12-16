@@ -19,9 +19,10 @@ SELECT EXISTS (SELECT FROM pg_roles WHERE rolname='aw_inventory_measure') AS ins
 REVOKE SELECT (source_listing_id, eligible, last_seen, price_eur, brand_key, model_key, fuel_key, country_code, year, mileage_km, region, postal_code, engine, country, images, seller_site, first_seen, published_on) ON aw_leparking.catalog_current FROM aw_inventory_measure;
 REVOKE SELECT (source_id, source_listing_id, last_seen, price_eur, currency, photos, anomalies) ON aw_leparking.catalogue FROM aw_inventory_measure;
 REVOKE SELECT (collected, displayed, current_rows, choices_rows) ON aw_leparking.catalog_refresh_metrics FROM aw_inventory_measure;
-REVOKE SELECT (id, started_at, status) ON aw_leparking.run FROM aw_inventory_measure;
-REVOKE SELECT (id, run_id, observed_at) ON aw_leparking.page FROM aw_inventory_measure;
-REVOKE SELECT (source_listing_id, page_id, source_id) ON aw_leparking.observation FROM aw_inventory_measure;
+REVOKE SELECT (source_id, source_listing_id, page_id, sweep_cycle, withdrawn_at) ON aw_leparking.listing FROM aw_inventory_measure;
+REVOKE SELECT (id, status, finished_at) ON aw_leparking.sweep FROM aw_inventory_measure;
+REVOKE SELECT (id, observed_at) ON aw_leparking.page FROM aw_inventory_measure;
+REVOKE SELECT (source_listing_id, page_id, source_id, price_eur, currency) ON aw_leparking.observation FROM aw_inventory_measure;
 REVOKE SELECT (month, expected, brand_id, countries) ON aw_leparking.brand_plan FROM aw_inventory_measure;
 REVOKE SELECT (month, expected, brand_id, country_id) ON aw_leparking.country_plan FROM aw_inventory_measure;
 REVOKE SELECT (status, capped, month) ON aw_leparking.segment FROM aw_inventory_measure;

@@ -29,9 +29,10 @@ INSERT INTO pg_temp.inventory_columns VALUES
   ('aw_leparking.catalog_current', '{source_listing_id,eligible,last_seen,price_eur,brand_key,model_key,fuel_key,country_code,year,mileage_km,region,postal_code,engine,country,images,seller_site,first_seen,published_on}'),
   ('aw_leparking.catalogue', '{source_id,source_listing_id,last_seen,price_eur,currency,photos,anomalies}'),
   ('aw_leparking.catalog_refresh_metrics', '{collected,displayed,current_rows,choices_rows}'),
-  ('aw_leparking.run', '{id,started_at,status}'),
-  ('aw_leparking.page', '{id,run_id,observed_at}'),
-  ('aw_leparking.observation', '{source_listing_id,page_id,source_id}'),
+  ('aw_leparking.listing', '{source_id,source_listing_id,page_id,sweep_cycle,withdrawn_at}'),
+  ('aw_leparking.sweep', '{id,status,finished_at}'),
+  ('aw_leparking.page', '{id,observed_at}'),
+  ('aw_leparking.observation', '{source_listing_id,page_id,source_id,price_eur,currency}'),
   ('aw_leparking.brand_plan', '{month,expected,brand_id,countries}'),
   ('aw_leparking.country_plan', '{month,expected,brand_id,country_id}'),
   ('aw_leparking.segment', '{status,capped,month}');

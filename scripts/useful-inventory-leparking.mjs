@@ -24,17 +24,22 @@ const state = (value, valid = true) => value == null ? "missing" : valid ? "vali
 const auxiliaryColumns = {
   catalogue: "source_id source_listing_id last_seen price_eur currency photos anomalies",
   catalog_refresh_metrics: "collected displayed current_rows choices_rows",
-  run: "id started_at status",
-  page: "id run_id observed_at",
-  observation: "source_listing_id page_id source_id",
+  sweep: "id status finished_at",
+  "listing.sightings": "source_id source_listing_id sweep_cycle",
+  "listing.withdrawals": "source_id source_listing_id withdrawn_at",
+  "listing.history": "source_id source_listing_id page_id",
+  page: "id observed_at",
+  observation: "source_listing_id page_id source_id price_eur currency",
   brand_plan: "month expected brand_id countries",
   country_plan: "month expected brand_id country_id",
   segment: "status capped month",
 };
 async function readPermissions(db) {
   const { rows } = await db.query(`SELECT key AS name, bool_and(coalesce(has_column_privilege(current_user,
-    to_regclass('aw_leparking.' || key), col, 'SELECT'), false)) AS permitted
-    FROM jsonb_each_text($1::jsonb) CROSS JOIN LATERAL unnest(string_to_array(value, ' ')) col GROUP BY key`,
+    a.attrelid, a.attnum, 'SELECT'), false)) AS permitted
+    FROM jsonb_each_text($1::jsonb) CROSS JOIN LATERAL unnest(string_to_array(value, ' ')) col
+    LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('aw_leparking.' || split_part(key,'.',1))
+      AND a.attname=col AND NOT a.attisdropped GROUP BY key`,
     [JSON.stringify(auxiliaryColumns)]);
   return Object.fromEntries(rows.map(row => [row.name, row.permitted === true]));
 }
@@ -46,29 +51,51 @@ function ageBucket(column) {
     WHEN ${column} >= at - interval '7 days' THEN 'within7Days'
     WHEN ${column} >= at - interval '30 days' THEN 'within30Days' ELSE 'over30Days' END`;
 }
-const population = `WITH clock AS (SELECT $1::timestamptz at),
-  classified AS (SELECT source_listing_id, eligible, last_seen, price_eur, brand_key, model_key, fuel_key,
-    country_code, year, mileage_km, region, postal_code, engine, country, images, seller_site, first_seen, published_on, at, CASE
-    WHEN source_listing_id !~ '^[A-Z0-9]{8}$' THEN 'invalid_identity'
+function population(withdrawals) {
+  return `WITH clock AS (SELECT $1::timestamptz at),
+  classified AS (SELECT c.source_listing_id, eligible, c.last_seen, price_eur, brand_key, model_key, fuel_key,
+    country_code, year, mileage_km, region, postal_code, engine, country, images, seller_site, c.first_seen, published_on, at, CASE
+    WHEN c.source_listing_id !~ '^[A-Z0-9]{8}$' THEN 'invalid_identity'
     WHEN NOT eligible THEN 'ineligible_link'
-    WHEN last_seen < $2::timestamptz THEN 'before_grant'
-    WHEN last_seen > at THEN 'future_observation'
-    WHEN last_seen < at - $3::int * interval '1 second' THEN 'retention_expired'
+    ${withdrawals ? "WHEN l.withdrawn_at IS NOT NULL THEN 'withdrawn'" : ""}
+    WHEN c.last_seen < $2::timestamptz THEN 'before_grant'
+    WHEN c.last_seen > at THEN 'future_observation'
+    WHEN c.last_seen < at - $3::int * interval '1 second' THEN 'retention_expired'
     END reason FROM aw_leparking.catalog_current c CROSS JOIN clock
+    ${withdrawals ? `LEFT JOIN aw_leparking.listing l ON l.withdrawn_at IS NOT NULL AND l.source_id='src_leparking_fr'
+      AND l.source_listing_id=c.source_listing_id COLLATE "default"` : ""}
     WHERE at < $4::timestamptz)`;
+}
 
 // Only select features used by the counters. Never select titles, identities or URLs.
-function projection(permissions, hasRun) {
-  const catalogFields = `SELECT c.source_listing_id, c.last_seen, c.price_eur, c.brand_key, c.model_key, c.fuel_key, c.country_code, c.year, c.mileage_km,
+function projection(permissions, latestSweep, history) {
+  // Group neighbouring history lookups together. The projection's heap order
+  // after a refresh is unrelated to the listing and observation indexes.
+  const ordered = `SELECT source_listing_id, last_seen, price_eur, brand_key,
+    model_key, fuel_key, country_code, year, mileage_km, region, postal_code, engine, country,
+    cardinality(images) kept, seller_site, first_seen, published_on, at
+    FROM classified WHERE reason IS NULL
+    ${permissions.catalogue ? "ORDER BY source_listing_id" : ""} OFFSET 0`;
+  const withdrawals = permissions["listing.withdrawals"];
+  const catalogFields = `SELECT c.source_listing_id,
+    ${latestSweep ? "l.sweep_cycle" : "NULL::bigint"} AS cycle,
+    ${history ? "l.page_id" : "NULL::uuid"} AS current_page, c.last_seen, c.price_eur, c.brand_key, c.model_key, c.fuel_key, c.country_code, c.year, c.mileage_km,
     c.price_eur::bigint * 100 AS price_minor,
     nullif(trim(c.region),'-') <> '' AS has_region, nullif(trim(c.postal_code),'-') <> '' AS has_postal_code,
     c.engine ~* '\\m[1-9][0-9]{0,3}([.,][0-9]+)?[[:space:]]*(kw|ch|ps|hp|bhp)\\M' AS power,
     c.engine IS NOT NULL AND trim(c.engine) NOT IN ('','-') AS has_engine,
     c.country IS NOT NULL AND trim(c.country) NOT IN ('','-') AS has_country_text,
-    cardinality(c.images) kept, c.seller_site,
+    c.kept, c.seller_site,
     ${ageBucket("c.first_seen")} first_age, ${ageBucket("c.last_seen")} last_age,
     ${ageBucket("c.published_on")} published_age
-    FROM classified c WHERE c.reason IS NULL OFFSET 0`;
+    FROM (${ordered}) c
+    ${latestSweep || history || withdrawals ? `LEFT JOIN LATERAL (
+      SELECT ${latestSweep ? "sweep_cycle" : "NULL::bigint AS sweep_cycle"},
+        ${history ? "page_id" : "NULL::uuid AS page_id"},
+        ${withdrawals ? "withdrawn_at" : "NULL::timestamptz AS withdrawn_at"}
+      FROM aw_leparking.listing WHERE source_id='src_leparking_fr'
+        AND source_listing_id=c.source_listing_id COLLATE "default" OFFSET 0
+    ) l ON true WHERE l.withdrawn_at IS NULL` : ""} OFFSET 0`;
   // Reduce photo arrays before joining the two narrow projections. The unique
   // listing key guarantees at most one matching observation per offer.
   return `SELECT c.brand_key, c.model_key, c.fuel_key, c.country_code, c.year, c.mileage_km,
@@ -76,16 +103,25 @@ function projection(permissions, hasRun) {
     c.kept, c.seller_site, c.first_age, c.last_age, c.published_age,
     ${permissions.catalogue ? "o.aligned IS TRUE AS aligned, o.currency, o.raw_photos, o.anomalies" :
       "false AS aligned, NULL::text currency, NULL::int raw_photos, NULL::int anomalies"},
-    ${hasRun ? "latest.source_listing_id IS NOT NULL" : "NULL::boolean"} AS reviewed
+    ${latestSweep ? "CASE WHEN c.cycle <= $5::bigint THEN c.cycle=$5 END" : "NULL::boolean"} AS reviewed,
+    ${history ? "previous.price_eur" : "NULL::int"} AS previous_price
     FROM (${catalogFields}) c
-    ${permissions.catalogue ? `LEFT JOIN (
-      SELECT true aligned, source_listing_id, last_seen, price_eur, currency, cardinality(photos) raw_photos, anomalies
-      FROM aw_leparking.catalogue WHERE source_id='src_leparking_fr' OFFSET 0
-    ) o ON o.source_listing_id=c.source_listing_id AND o.last_seen=c.last_seen
-      AND o.price_eur IS NOT DISTINCT FROM c.price_eur` : ""}
-    ${hasRun ? `LEFT JOIN (SELECT DISTINCT o.source_listing_id FROM aw_leparking.observation o
-      JOIN aw_leparking.page p ON p.id=o.page_id
-      WHERE p.run_id=$5 AND p.observed_at <= $1 AND o.source_id='src_leparking_fr') latest ON latest.source_listing_id=c.source_listing_id` : ""}`;
+    ${permissions.catalogue ? `LEFT JOIN LATERAL (
+      SELECT true aligned, currency, cardinality(photos) raw_photos, anomalies
+      FROM aw_leparking.catalogue WHERE source_id='src_leparking_fr'
+        AND source_listing_id=c.source_listing_id COLLATE "default" AND last_seen=c.last_seen
+        AND price_eur IS NOT DISTINCT FROM c.price_eur OFFSET 0
+    ) o ON true` : ""}
+    ${history ? `LEFT JOIN LATERAL (
+      SELECT CASE WHEN trim(h.currency)='EUR' THEN h.price_eur END AS price_eur
+      FROM aw_leparking.page current_capture
+      JOIN aw_leparking.observation h ON h.source_id='src_leparking_fr'
+        AND h.source_listing_id=c.source_listing_id COLLATE "default" AND h.page_id<>current_capture.id
+      JOIN aw_leparking.page p ON p.id=h.page_id
+      WHERE current_capture.id=c.current_page AND current_capture.observed_at<=c.last_seen
+        AND p.observed_at >= $2 AND (p.observed_at,p.id)<(current_capture.observed_at,current_capture.id)
+      ORDER BY p.observed_at DESC,p.id DESC LIMIT 1
+    ) previous ON o.aligned IS TRUE` : ""}`;
 }
 
 function increment(counts, key, amount = 1) {
@@ -130,6 +166,29 @@ function publishGroups(groups) {
   }
   return result;
 }
+function mergeSmallBuckets(buckets) {
+  const result = {};
+  for (const [name, n] of Object.entries(buckets)) increment(result, n < minimumGroupSize ? "small" : name, n);
+  return result;
+}
+
+async function countWithdrawals(db, at) {
+  const { rows } = await db.query(`SELECT ${ageBucket("withdrawn_at")} age, count(*)::int n
+    FROM aw_leparking.listing CROSS JOIN (SELECT $1::timestamptz at) clock
+    WHERE source_id='src_leparking_fr' AND withdrawn_at IS NOT NULL GROUP BY 1`, [at]);
+  return { total: sum(rows.map(r => r.n)), byAge: mergeSmallBuckets(Object.fromEntries(rows.map(r => [r.age, r.n]))) };
+}
+
+// Compare adjacent stored observations. A gap or a different currency breaks the pair.
+function countPriceChange(counts, current, previous) {
+  if (!current || !previous) return counts.unknown++;
+  if (current === previous) return counts.unchanged++;
+  increment(counts, current < previous ? "decrease" : "increase");
+  const magnitude = Math.abs(current - previous) * 100;
+  increment(counts.relative, magnitude < 5 * previous ? "under5" : magnitude < 10 * previous ? "from5To10" :
+    magnitude < 20 * previous ? "from10To20" : "atLeast20");
+}
+
 // Never echo arbitrary site/brand strings, even if they look like hostnames.
 function alias(map, value, prefix) {
   if (!value) return "unknown";
@@ -184,24 +243,30 @@ export async function measure(db, registry) {
   const maxYear = Number(at.slice(0, 4)) + 1;
   const params = [at, grant.valid_from, Math.min(2592000, grant.seconds), grant.valid_until];
   const permissions = await readPermissions(db);
-  const excludedRows = (await db.query(`${population} SELECT reason, count(*)::int n FROM classified
-    WHERE reason IS NOT NULL GROUP BY reason`, params)).rows;
+  const sightingsAllowed = permissions.sweep && permissions["listing.sightings"];
+  const latestSweep = sightingsAllowed ? (await db.query(`SELECT id FROM aw_leparking.sweep
+    WHERE status='complete' AND finished_at <= $1 ORDER BY finished_at DESC,id DESC LIMIT 1`, [at])).rows[0]?.id : null;
+  const history = permissions.catalogue && permissions["listing.history"] && permissions.page && permissions.observation;
+  const withdrawalsAllowed = permissions["listing.withdrawals"];
+  const withdrawals = withdrawalsAllowed ? await countWithdrawals(db, at) : unavailable;
+  const excludedRows = (await db.query(`${population(withdrawalsAllowed)}
+    SELECT reason, count(*)::int n FROM classified WHERE reason IS NOT NULL GROUP BY reason`, params)).rows;
   const excluded = Object.fromEntries(excludedRows.map(r => [r.reason, r.n]));
-  const latestRun = permissions.run && permissions.page && permissions.observation ?
-    (await db.query("SELECT id FROM aw_leparking.run WHERE status='complete' AND started_at <= $1 ORDER BY started_at DESC, id DESC LIMIT 1", [at])).rows[0]?.id : null;
   const refresh = permissions.catalog_refresh_metrics ? (await db.query(`SELECT
     extract(epoch FROM collected-displayed)::float8 AS "lagSeconds",
     extract(epoch FROM $1::timestamptz-collected)::float8 AS "collectionAgeSeconds",
     current_rows::int AS "currentRows", choices_rows::int AS "choicesRows" FROM aw_leparking.catalog_refresh_metrics`, [at])).rows[0] : unavailable;
   const plan = await collectionPlan(db, permissions, at);
-  await db.query(`DECLARE offers NO SCROLL CURSOR FOR ${population} ${projection(permissions, !!latestRun)}`,
-    latestRun ? [...params, latestRun] : params);
+  const active = population(false);
+  await db.query(`DECLARE offers NO SCROLL CURSOR FOR ${active} ${projection(permissions, latestSweep, history)}`,
+    latestSweep ? [...params, latestSweep] : params);
   const all = group(), sellers = new Map(), segments = new Map(), brands = new Map(), sites = new Map();
   const scenarios = intents.map(intent => ({ id: intent.id, candidateOffers: 0, rejected: {}, distinctVehicles: "unmeasured" }));
   const freshness = { firstSeen: {}, lastSeen: {}, publishedOn: {} };
   const photos = { rawReferences: 0, admittedReferencesOnAlignedOffers: 0, admittedReferences: 0, alignedOffers: 0, unavailableOffers: 0 };
   const anomalies = { measuredOffers: 0, missingOffers: 0, unavailableOffers: 0, total: 0 };
-  const sightings = { seenInLatestRun: 0, retainedNotSeenInLatestRun: 0, unknown: 0 };
+  const sightings = sightingsAllowed ? { seenInLatestSweep: 0, retainedNotSeenInLatestSweep: 0, unknown: 0 } : unavailable;
+  const priceChanges = history ? { decrease: 0, increase: 0, unchanged: 0, unknown: 0, relative: {} } : unavailable;
   while (true) {
     const { rows } = await db.query("FETCH FORWARD 512 FROM offers");
     if (!rows.length) break;
@@ -238,7 +303,8 @@ export async function measure(db, registry) {
       if (!row.aligned) anomalies.unavailableOffers++;
       else if (row.anomalies == null) anomalies.missingOffers++;
       else { anomalies.measuredOffers++; anomalies.total += row.anomalies; }
-      increment(sightings, row.reviewed === null ? "unknown" : row.reviewed ? "seenInLatestRun" : "retainedNotSeenInLatestRun");
+      if (sightingsAllowed) increment(sightings, row.reviewed === null ? "unknown" : row.reviewed ? "seenInLatestSweep" : "retainedNotSeenInLatestSweep");
+      if (history) countPriceChange(priceChanges, states.price === "valid" ? price / 100 : null, row.previous_price);
       const mapped = { sale_country: saleCountry, price_amount_minor: states.price === "valid" ? price : null,
         price_currency: currency, year: row.year, mileage_km: row.mileage_km, brand: row.brand_key, model: row.model_key, fuel: row.fuel_key };
       for (const [i, intent] of intents.entries()) {
@@ -250,10 +316,11 @@ export async function measure(db, registry) {
   }
   const excludedRecords = sum(Object.values(excluded));
   for (const scenario of scenarios) scenario.denominator = all.offers;
-  return { source, asOf: at, registryRevision: registry.revisions.at(-1).revision, durationMs: Math.round(performance.now()-started),
+  if (history) priceChanges.relative = mergeSmallBuckets(priceChanges.relative);
+  return { schemaVersion: 1, source, asOf: at, registryRevision: registry.revisions.at(-1).revision, durationMs: Math.round(performance.now()-started),
     counts: { inputRecords: all.offers + excludedRecords, excludedRecords, excluded, admittedSourceOffers: all.offers, qualifiedSourceOffers: all.offers,
       exactRepeatRows: 0, additionalRowsForOffer: 0, conflictingOffers: 0, uniqueVehicles: "unmeasured" },
-    permissions, fields: all.fields, freshness, refresh, sightings, photos, anomalies, plan,
+    permissions, fields: all.fields, freshness, refresh, sightings, withdrawals, priceChanges, photos, anomalies, plan,
     segments: publishGroups(segments), sellerSites: publishGroups(sellers), intents: scenarios, eightOfTenDistinctVehicleTarget: "not_evaluated" };
 }
 

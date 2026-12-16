@@ -1,11 +1,11 @@
 # Mesure ponctuelle du stock utile Le Parking
 
-Le pilote est autorisé à mesurer une fois les agrégats de `src_leparking_fr`, après revue de TASK-0204. Le rapport indique les permissions effectives dans `permissions`. Le profil libpq impose la base `autoworld` et vérifie que le login de session correspond au rôle du profil.
+La mesure du 7 décembre est close. Le lot A du 16 décembre qualifie l’outil sur des données synthétiques. Le lot B exige l’intégration, la revue indépendante et l’accord nommé du propriétaire pour installer le rôle modifié, mesurer les agrégats de `src_leparking_fr` puis retirer le rôle. Le rapport indique les permissions effectives dans `permissions`. Le profil libpq impose la base `autoworld` et vérifie que le login de session correspond au rôle du profil.
 
 | Droits de lecture | Ce que le pilote pourra interpréter |
 | --- | --- |
-| Minimal, prévu par [PRIVATE_CATALOG_RELEASE](PRIVATE_CATALOG_RELEASE.md) (`USAGE` sur `aw_leparking`, `SELECT` sur `catalog_current` et `catalog_choices`) | Population, exclusions, couverture des champs projetés dont le montant structuré `priceEur`, photos admises et fraîcheur des offres. Pour **100 % des offres**, `price` vérifié et `currency` valent `unavailable` et les sightings valent `unknown`. Les intentions qui atteignent le critère de prix donnent `price_unverifiable` (un rejet pays peut le précéder). Les photos brutes et anomalies restent inconnues, le retard de rafraîchissement, le plan et sa part de segments plafonnés sont `unavailable`. |
-| Complet, avec le rôle dédié `aw_inventory_measure` | Vérification du prix et de la devise, photos brutes et anomalies sur les observations alignées, présence dans le dernier run complet, retard de matérialisation, couverture mensuelle du plan et segments plafonnés. Le rapport distingue les données absentes, désalignées ou indisponibles. |
+| Minimal, prévu par [PRIVATE_CATALOG_RELEASE](PRIVATE_CATALOG_RELEASE.md) (`USAGE` sur `aw_leparking`, `SELECT` sur `catalog_current` et `catalog_choices`) | Population, exclusions, couverture des champs projetés dont le montant structuré `priceEur`, photos admises et fraîcheur des offres. Pour **100 % des offres**, `price` vérifié et `currency` valent `unavailable` et les trois rubriques `sightings`, `withdrawals` et `priceChanges` valent `unavailable`. Les intentions qui atteignent le critère de prix donnent `price_unverifiable` (un rejet pays peut le précéder). Les photos brutes et anomalies restent inconnues, le retard de rafraîchissement, le plan et sa part de segments plafonnés sont `unavailable`. |
+| Complet, avec le rôle dédié `aw_inventory_measure` | Vérification du prix et de la devise, photos brutes et anomalies sur les observations alignées, présence dans le dernier cycle complet, retraits par âge, variations de prix, retard de matérialisation, couverture mensuelle du plan et segments plafonnés. Le rapport distingue les données absentes, désalignées ou indisponibles. |
 
 ## Rôle dédié
 
@@ -56,8 +56,8 @@ DO $$ BEGIN
    WHERE (pg_stat_file(f.file_name)).modification > pg_conf_load_time())
  OR NOT EXISTS (SELECT FROM pg_class JOIN pg_stat_all_tables ON relid=oid
    WHERE oid='aw_leparking.catalog_current'::regclass AND reltuples >= 0
-   AND greatest(reltuples::bigint,n_live_tup) <= 850075)
- OR pg_total_relation_size('aw_leparking.observation') > 3355443200
+   AND greatest(reltuples::bigint,n_live_tup) <= 2000000)
+ OR pg_total_relation_size('aw_leparking.observation') > 4000000000
  THEN RAISE EXCEPTION 'Pré-contrôle refusé : suspendre la mesure'; END IF;
 END $$;
 -- Le pont Docker peut présenter une adresse différente de 127.0.0.1.
@@ -91,7 +91,7 @@ Continuer uniquement si **toutes** les conditions suivantes sont remplies.
 - Journaux et chiffrement conformes aux tests SQL ci-dessus, aucune extension d’audit, trace cliente ou journal externe susceptible d’enregistrer le vérificateur. En cas de doute, arrêter et demander au propriétaire.
 - ACL de production d’`autoworld` conformes à `infra/postgres-init.sh`. Sur les autres bases ouvertes, aucun CONNECT de PUBLIC, hormis les deux bases visées par D1 avant son application.
 - Le point d’entrée hôte est connu, mais l’adresse source après passage par le pont Docker peut varier. Le bloc exige SCRAM pour toutes les règles TCP potentiellement applicables au profil sans TLS, quelle que soit leur adresse, même si une règle précédente les masque. Il exige aussi une règle SCRAM explicite couvrant toute adresse pour cette base et ce login. Confirmer que les fichiers correspondent à la configuration chargée depuis `pg_conf_load_time()`. Le contrôle fonctionne quand le lecteur est déconnecté.
-- Vérifier que les statistiques représentent le dernier rafraîchissement. Retenir la plus grande estimation entre `reltuples` et `n_live_tup`. Suspendre au-delà de 850 075 offres estimées ou de 3 355 443 200 octets (3,125 Gio) pour `observation`, index et TOAST compris, ou si les statistiques sont incertaines. Réserver cinq minutes hors rafraîchissement horaire et hors pointe du catalogue.
+- Vérifier que les statistiques représentent le dernier rafraîchissement. Retenir la plus grande estimation entre `reltuples` et `n_live_tup`. Suspendre au-delà de 2 000 000 d’offres estimées ou de 4 000 000 000 octets pour `observation`, index et TOAST compris, ou si les statistiques sont incertaines. Réserver cinq minutes hors rafraîchissement horaire et hors pointe du catalogue.
 
 ### D1. Décision distincte du propriétaire avant installation
 
@@ -119,7 +119,7 @@ SQL
 
 ### 1. Installer le rôle
 
-Les droits portent sur les seules colonnes lues de neuf relations. Le serveur fixe l’échéance du mot de passe à 24 heures. Le script refuse une échéance infinie ou hors fenêtre et annule l’installation en cas de droit supplémentaire.
+Les droits portent sur les seules colonnes lues de dix relations. Par rapport au 7 décembre, le rôle perd tout accès à `run` et à `page.run_id`. Il gagne `sweep(id,status,finished_at)`, `listing(source_id,source_listing_id,page_id,sweep_cycle,withdrawn_at)` ainsi que `observation(price_eur,currency)`. La devise contrôle la comparabilité des deux montants. Ces droits permettent au login de rapprocher des lignes individuelles en SQL. Seuls les agrégats de l’outil sont destinés au rapport. L’audit des privilèges effectifs reste bloquant, y compris pour un rôle résiduel aux anciens droits. Utiliser la procédure de retrait de la révision installée avant de changer de version. Le serveur fixe l’échéance du mot de passe à 24 heures. Le script refuse une échéance infinie ou hors fenêtre et annule l’installation en cas de droit supplémentaire.
 
 ```bash
 (
@@ -217,8 +217,8 @@ sudo systemd-run "${P[@]}" --unit=aw-useful-inventory-measure \
   /bin/sh -c 'PGSERVICEFILE="$CREDENTIALS_DIRECTORY/pg_service.conf" exec /opt/aw-private-node/bin/node scripts/useful-inventory-leparking.mjs' >"$report" || { rm -f -- "$report"; exit 1; }
 node -e '
   const r = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
-  const expected = ["catalogue","catalog_refresh_metrics","run","page","observation","brand_plan","country_plan","segment"];
-  if (r.source !== "src_leparking_fr" || !expected.every(key => r.permissions[key] === true)) process.exit(1);
+  const expected = ["catalogue","catalog_refresh_metrics","sweep","listing.sightings","listing.withdrawals","listing.history","page","observation","brand_plan","country_plan","segment"];
+  if (r.schemaVersion !== 1 || r.source !== "src_leparking_fr" || !expected.every(key => r.permissions[key] === true)) process.exit(1);
 ' "$report" || { rm -f -- "$report"; exit 1; }
 printf '%s\n' "$report"
 )
@@ -302,32 +302,65 @@ SQL
 
 ## Coût et portée
 
-Le banc à une photo par observation a traité 850 000 offres avec le rôle dédié et 655 Mio d’observations. Les deux passages ont pris 25,69 et 28,18 s, dont 4,99 et 4,91 s pour le premier FETCH. Chacun a écrit 351 587 961 octets temporaires. Le plafond de 850 075 correspond à la plus grande estimation observée sur ces 850 000 offres. Le banc à seize photos ci-dessous justifie le plafond distinct en octets. Le cumul des deux plafonds reste non mesuré. [Qualification du pré-contrôle](../validation/TASK-0204.md#pré-contrôle-du-7-décembre-2026).
+### Bancs historiques du 7 décembre
+
+Le banc à une photo par observation a traité 850 000 offres avec le rôle dédié et 655 Mio d’observations. Les deux passages ont pris 25,69 et 28,18 s, dont 4,99 et 4,91 s pour le premier FETCH. Chacun a écrit 351 587 961 octets temporaires. L’ancien plafond de 850 075 correspond à la plus grande estimation observée sur ces 850 000 offres. La qualification de ces anciens seuils ne s’étend pas au nouveau plan de lecture. [Qualification du pré-contrôle](../validation/TASK-0204.md#pré-contrôle-du-7-décembre-2026).
 
 Sur le banc antérieur avec **1 CPU et 768 Mio** pour PostgreSQL 17.12, sur 500 000 offres et 1,5 million d’observations, la mesure complète optimisée a pris **21,56 à 32,11 s** selon la lecture concurrente, dont au plus **6,17 s** pour le plus long FETCH. Deux fichiers temporaires ont totalisé **48,13 Mo**. Sur le même jeu, l’ancien SQL a dépassé le délai de 15 s. En relevant ce seul délai sur le témoin jetable, le passage a pris 184,52 s, avec un FETCH de 47,37 s et 71,82 Mo temporaires. Tous les agrégats sont identiques. [Banc, sondes et limites](../validation/TASK-0204.md#revue-2-et-corrections).
 
 La mesure partage le CPU, la mémoire et les E/S du catalogue. Le p95 d’une page indexée de 40 offres est passé de 0,86 à 6,05 ms pendant le passage optimisé. Sur une sonde qui compte les offres par prix, le p95 est passé de 190,78 à 205,89 ms. Sur le banc indépendant de revue avec l’ancien plan, le passage complet durait 130 à 224 s, le plus long FETCH 3 à 7,6 s et les fichiers temporaires totalisaient 133 Mo. Le p95 de sa sonde catalogue passait de 207 à 300 ms. L’extrapolation vers 650 000 offres risquait alors de dépasser la transaction de cinq minutes. Les distributions et les caches peuvent modifier le plan et les délais. Respecter les seuils de l’étape 0 et différer la mesure en cas de charge, même sous ces seuils.
 
-Au niveau minimal, deux parcours de `catalog_current` comptent les exclusions et les offres qualifiées. Au niveau complet, la vue de métriques ajoute les maxima de dernière observation de `listing` et de la projection et le compte de `catalog_choices`. L’outil réduit les photos à leur cardinalité avant le rapprochement. Le plan du banc complet, avec `work_mem=32MB` local à la transaction (budget **par opération**), balaie `listing` et `observation` une fois pour l’enrichissement, puis rapproche les offres par hachage. Avec `hash_mem_multiplier=2`, chaque hachage dispose d’un budget nominal de 64 Mio. Sur le banc à une photo, le plus gros nœud Hash a utilisé 62 190 Kio et le HashAggregate a culminé à 79 921 Kio (78 Mio). Plusieurs opérations peuvent coexister. Les présences dans le dernier run demandent en plus la lecture des clés d’observation de ses pages. Le plan mensuel reste lu séparément.
+### Collecte continue, migration 009
+
+Sur le [banc synthétique du 16 décembre](../validation/TASK-0204.md#banc-jetable-à-deux-millions), 2 000 000 d’offres et 6 000 000 d’observations ont pris 122,130 s de transaction, dont 5,786 s pour le plus long appel SQL. Le pré-contrôle proposé pour le lot B arrondit vers le bas la taille de la table d’observations du banc à 4 milliards d’octets, index et TOAST compris, et conserve le palier de deux millions d’offres. Soumettre ces deux seuils au propriétaire avec le changement de rôle. Les estimations, le nombre de photos, la répartition des observations par offre et les accès concurrents peuvent modifier le coût.
+
+Au niveau minimal, deux parcours de `catalog_current` comptent les exclusions et les offres qualifiées. Au niveau complet, le rapprochement avec `listing` écarte aussi les retraits intervenus depuis le rafraîchissement. Le décompte des retraits parcourt cette table séparément. La vue de métriques ajoute les maxima de dernière observation de `listing` et de la projection et le compte de `catalog_choices`. Le curseur trie les colonnes utiles de la projection par identifiant avant les recherches latérales pour lire des clés voisines dans les index. L’ordre physique des données du banc favorise ces lectures. La mesure hors charge ne garantit donc pas la même durée sur un historique fragmenté. L’index `observation_listing_history` de 009 permet de limiter le tri à son historique. Le plan mensuel reste lu séparément. `work_mem=32MB` est un budget par opération et plusieurs opérations peuvent coexister.
 
 Lots de 512, sans worker parallèle pour les requêtes de mesure. Connexion limitée à 3 s, attente de verrou à 1 s, instruction et inactivité transactionnelle à 15 s, transaction entière à 5 minutes. Exécuter uniquement hors rafraîchissement horaire. En cas d’échec, conserver le code et laisser le pilote statuer avant toute nouvelle mesure.
 
 ## Interprétation
 
-- `catalog_current` a un index unique par identifiant. Les deux égalités du protocole s’appliquent, sans répétitions de publication dans cette projection. Les motifs d’exclusion sont exclusifs, dans l’ordre identité, lien non éligible, observation avant autorisation, future, puis hors rétention. Les bornes de dernière observation sont inclusives. La borne de fin du droit est exclusive.
+- `catalog_current` a un index unique par identifiant. Les deux égalités du protocole s’appliquent, sans répétitions de publication dans cette projection. Les motifs d’exclusion sont exclusifs, dans l’ordre identité, lien non éligible, retrait connu, observation avant autorisation, future, puis hors rétention. Les bornes de dernière observation sont inclusives. La borne de fin du droit est exclusive.
 - `priceEur` compte les montants structurés de la projection. `price` exige aussi une devise EUR vérifiée sur l’observation courante (centimes pour les intentions). Un montant étiqueté EUR ne devient jamais un montant USD. Pays brut et pays de vente au format ISO2 ont des compteurs distincts. La puissance exige une valeur accompagnée d’une unité dans `engine`. Les champs CO₂, masse, première immatriculation, origine douanière et montants de coût sont structurellement absents. Les dix scénarios gardent leurs contraintes et leurs premiers motifs de rejet.
 - `missing` signifie champ absent, `invalid` champ présent mais inutilisable, `unavailable` mesure inaccessible. Les quatre états (avec `valid`) couvrent le dénominateur de chaque champ. La devise, les références photo avant filtrage et les anomalies proviennent de `catalogue`, pour le même identifiant, la même dernière observation et le même prix que la projection. Une actualisation plus récente les rend indisponibles. L’identité de page n’est pas matérialisée. La comparaison photo porte sur les références brutes et les références retenues par 004 (y compris sa limite de 200) sur le sous-ensemble aligné. `admittedReferences` compte aussi les références affichables du reste des offres qualifiées.
-- Les groupes de marque et de site vendeur utilisent des alias locaux au rapport. Ils permettent de comparer les couvertures sans publier de texte tiers. Leur numérotation dépend de l’ordre du parcours. La cellule `small` peut contenir une seule offre et son effectif se déduit par différence avec le total. Cette divulgation d’effectif sans identité est acceptée. Chaque groupe site ou segment pays/marque de moins de cinq offres rejoint `small` dans sa dimension. Les effectifs et tous les compteurs de champs y sont additionnés. Une annonce du dernier run est une offre observée sur une page de ce run à l’instant de mesure. Seuls les runs de statut `complete` sont retenus, par début décroissant. En l’absence de run complet lisible, la présence reste inconnue. Une offre non revue mais encore sous rétention n’est pas un retrait constaté.
+- Les groupes de marque et de site vendeur utilisent des alias locaux au rapport. Ils permettent de comparer les couvertures sans publier de texte tiers. Leur numérotation dépend de l’ordre du parcours. La cellule `small` peut contenir une seule offre et son effectif se déduit par différence avec le total. Cette divulgation d’effectif sans identité est acceptée. Chaque groupe site ou segment pays/marque de moins de cinq offres rejoint `small` dans sa dimension. Les effectifs et tous les compteurs de champs y sont additionnés.
+- `sightings` porte sur les offres qualifiées. Le dernier `sweep` de statut `complete` terminé au plus tard à l’instant du rapport est choisi par fin décroissante puis identifiant décroissant. Un `listing.sweep_cycle` égal indique une offre revue, un cycle antérieur une offre conservée sans nouvelle présence dans ce cycle. Un marqueur absent, écrasé par un cycle plus récent ou l’absence de cycle complet donne `unknown`. Ce compteur mesure les marqueurs de couverture, sans déduire une absence des seules pages de contenu modifié. Une absence ne prouve aucun retrait.
+- `withdrawals.total` compte toutes les lignes Le Parking dont `withdrawn_at` est renseigné dans l’instantané, même hors projection. Une réactivation efface ce marqueur. `byAge` sépare les âges jusqu’à 1 jour inclus, puis jusqu’à 7 et 30 jours inclus, puis au-delà. Une date future est une anomalie classée `future`. Les tranches non vides de moins de cinq lignes rejoignent `small`. Ne pas ajouter ces retraits au stock ni les soustraire une seconde fois. Seuls ceux encore présents dans la projection peuvent apparaître dans les exclusions. Sans le droit de lecture des retraits, le périmètre reste celui de la projection au dernier rafraîchissement.
+- `priceChanges` répartit les offres qualifiées en `decrease`, `increase`, `unchanged` et `unknown`. La comparaison part de la page pointée par `listing.page_id` car une relecture sans changement peut avancer `last_seen` seule. Elle utilise l’observation immédiatement antérieure dans l’ordre `(page.observed_at, page.id)` du collecteur, à partir du début de l’autorisation. Un prix manquant, une devise non vérifiée EUR, une projection désalignée ou une paire absente donne `unknown`. Aucun saut par-dessus une lacune, aucun recours à l’ancien prix déclaré. Parmi les seuls changements, `relative` répartit la valeur absolue de l’écart divisée par le prix précédent selon les intervalles [0, 5[, [5, 10[, [10, 20[ et ≥ 20 %, avec fusion sous cinq offres dans `small`. Les quatre compteurs globaux gardent leur sens même sur un petit stock.
+- Les trois rubriques sont indépendantes. Le contrôle par colonne publie les permissions `listing.sightings`, `listing.withdrawals` et `listing.history` en plus des relations. La présence exige aussi `sweep`, le prix exige aussi `catalogue`, `page` et `observation`. Une permission requise manquante donne `unavailable` pour la rubrique.
 - Le plan couvre le mois UTC de mesure. Les attendus de marque et pays sont des comptes de facettes ; ne pas les additionner entre niveaux. La couverture des pays compte les couples marque/pays ciblés et ceux dont le plan pays existe. La part plafonnée prend toutes les lignes de segment du mois, parents compris. Le retard de matérialisation est l’écart entre les maxima de collecte et de projection dans la vue de suivi, distinct de l’âge de première découverte, dernière observation et publication. L’heure de première immatriculation et le nombre de véhicules résolus restent inconnus.
 - Le rôle du catalogue a besoin de lire `catalog_current`. La migration 005 donne le SELECT sur les métriques à `aw_leparking_reader`, un rôle distinct. Les permissions auxiliaires effectives du lecteur courant figurent dans `permissions`. En l’absence de SELECT sur une relation auxiliaire, sa mesure reste indisponible. La mesure utilise le même login durant toute la transaction. Les agrégats ne constituent pas une référence de couverture réelle avant l’exécution du pilote.
 
-## Répéter la qualification sur données synthétiques
+## Comparer deux rapports privés hors ligne
 
-Après la préparation des dépendances ci-dessus, avec Docker disponible :
+Depuis le checkout, fournir dans l’ordre les chemins des deux rapports JSON. Le résultat sur stdout reste privé. Aucun accès à PostgreSQL, au réseau ou au profil du lecteur.
 
 ```sh
-node --test tests/useful-inventory-baseline.test.mjs
-node --test tests/useful-inventory-leparking.postgres.mjs
+umask 077
+node scripts/useful-inventory-compare.mjs "$ancien" "$nouveau"
 ```
 
-Le second test utilise l’image PostgreSQL 17 épinglée, un socket dans un répertoire privé, un réseau désactivé et les migrations 001 à 007. Seul le PostgreSQL jetable reçoit les écritures de préparation.
+Le comparateur accepte le format Le Parking du 7 décembre sans version et son extension `schemaVersion: 1`. Une autre source ou un schéma incompatible fait échouer la commande. Chaque `value` est le second compteur moins le premier. Les `points` sont la différence des pourcentages calculés séparément sur chaque rapport, arrondie à huit décimales. Une valeur absente, indisponible ou masquée reste `not_comparable`, même pour un motif absent d’un dictionnaire creux. Les points sans base positive sont aussi `not_comparable`. L’ancien indicateur par run et le nouveau par cycle restent incomparables.
+
+| Compteurs | Base des pourcentages |
+| --- | --- |
+| Effectifs et exclusions | Entrées de la projection |
+| États des champs | Dénominateur du champ dans le groupe considéré |
+| Fraîcheur, présence, direction du prix, effectifs des groupes et offres avec photos ou anomalies mesurées | Offres qualifiées |
+| Candidats et rejets | Dénominateur de l’intention, rapprochée par identifiant |
+| Âge du retrait et amplitude du prix | Retraits et offres ayant changé de prix respectivement |
+| Couverture pays et segments du plan | Cibles pays et total des segments respectivement |
+
+Les alias `brandN` et `siteN` peuvent changer de sens entre deux exécutions. Le comparateur additionne les segments de marque publiés par marché sous `FR/published`, etc., et les sites publiés sous `published`. Il conserve séparément les groupes inconnus et `small`. Les couvertures sont recalculées sur les effectifs cumulés. Une variation peut refléter un passage du seuil de publication. Les totaux de références, durées et autres quantités sans dénominateur se lisent uniquement en valeur.
+
+## Répéter la qualification sur données synthétiques
+
+Après la préparation des dépendances ci-dessus, avec Docker disponible pour PostgreSQL, exécuter en série. La dernière commande inclut la suite ordinaire et le banc facultatif de grande taille.
+
+```sh
+node --test tests/useful-inventory-compare.test.mjs
+node --test tests/useful-inventory-leparking.postgres.mjs
+INVENTORY_BENCH=1 node --test tests/useful-inventory-leparking.postgres.mjs
+```
+
+La suite PostgreSQL utilise l’image 17 épinglée, un socket dans un répertoire privé, un réseau désactivé et les migrations 001 à 009. Seul le PostgreSQL jetable reçoit les écritures de préparation. Le banc construit deux millions d’annonces et six millions d’observations avec les index et les vues du catalogue. Prévoir plusieurs Gio de stockage libre et plusieurs minutes de préparation avant la mesure.
