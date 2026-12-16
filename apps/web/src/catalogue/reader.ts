@@ -1,4 +1,5 @@
 import { isListingId, isParkingId } from "./listing-id.ts";
+import { isPriceHistory } from "./price-history.ts";
 export { isListingId } from "./listing-id.ts";
 import { countryCountLimit, countryName, isCountry, type CountryCount } from "./countries.ts";
 import http from "node:http";
@@ -9,6 +10,7 @@ export { maxQueryLength, nextWindow, pageWindow, previousWindow, windowPath, typ
 
 export interface Publication {
   parking?: {
+    priceHistoryEnabled?: boolean;
     facts: [string, string][];
     dates: [string, string][];
     location: string;
@@ -248,7 +250,20 @@ export async function fetchDetail(id: string) {
   if (payload === undefined) return null;
   const item = isParkingId(id) ? parkingPublication(payload) : readPublication(payload);
   if (item.id !== id) throw new Error("catalog_id_mismatch");
+  if (item.parking && priceHistoryEnabled()) item.parking.priceHistoryEnabled = true;
   return item;
+}
+
+export function priceHistoryEnabled() {
+  return process.env.AUTOFIND_PRICE_HISTORY === "1";
+}
+
+export async function fetchPriceHistory(id: string, signal: AbortSignal) {
+  if (!priceHistoryEnabled() || !isParkingId(id)) throw new Error("invalid_history_request");
+  const payload = await fetchReader(`/internal/leparking/${id}/historique`, 1500, signal);
+  if (payload === undefined) return null;
+  if (!isPriceHistory(payload)) throw new Error("invalid_price_history");
+  return payload;
 }
 
 export async function parkingPreview(window: PageWindow, models: boolean, signal?: AbortSignal) {
