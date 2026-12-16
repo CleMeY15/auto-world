@@ -28,10 +28,11 @@ Route du lecteur privé, ajoutée à `services/private-catalog/catalog_reader.py
 }
 ```
 
-- `points` : de 1 à 50 éléments, ordre chronologique croissant, deux points consécutifs n'ont jamais le même `price_eur` (`null` compris). `price_eur` est un entier positif ou `null`.
+- `points` : de 0 à 50 éléments, ordre chronologique croissant, deux points consécutifs n'ont jamais le même `price_eur` (`null` compris). `price_eur` est un entier positif ou `null`.
 - `first_seen` et `last_seen` : ceux de l'annonce, en UTC ISO 8601, comme la fiche.
 - `truncated` : `true` si des changements plus anciens existent au-delà des 50 retenus.
-- 404 `{"error":"not_found"}` : identifiant inconnu, annonce non éligible, retirée ou hors fenêtre de publication. 400 : chaîne de requête présente. 503 `{"error":"catalog_unavailable"}` : base indisponible ou délai de 300 ms dépassé.
+- Liste vide : annonce affichable sans changement de prix observé depuis le début de la permission (prix inchangé depuis au moins cette date).
+- 404 `{"error":"not_found"}` : seulement si la fiche elle-même ne serait pas affichable (identifiant inconnu, annonce non éligible, retirée ou hors fenêtre de publication). 400 : chaîne de requête présente. 503 `{"error":"catalog_unavailable"}` : base indisponible ou délai de 300 ms dépassé.
 
 Interface web : section « Historique du prix » de la fiche Le Parking, rendue si `AUTOFIND_PRICE_HISTORY=1`. L'absence ou l'échec de l'historique n'empêche jamais l'affichage de la fiche.
 
@@ -40,11 +41,11 @@ Interface web : section « Historique du prix » de la fiche Le Parking, rendue 
 | Critère observable | Contrôle / cas limite | Preuve attendue |
 | --- | --- | --- |
 | Changements seuls | Données de test : 18 900, 18 900, 17 500 → deux points ; observations antérieures à ADR-0050 répétées au même prix fusionnées ; passage prix → `null` → prix | Tests PostgreSQL du lecteur |
-| Droit et retrait | Annonce retirée, non éligible, hors fenêtre de permission, observation antérieure au début de la permission | 404 ou exclusion testés ; aucun droit du lecteur sur `observation`, `page`, `listing` |
+| Droit et retrait | Annonce retirée, non éligible, hors fenêtre de permission, observation antérieure au début de la permission ; fonction temporaire du lecteur (`pg_temp`, coût minimal, `RAISE NOTICE`) appliquée à la vue | 404 ou exclusion testés ; vue `security_barrier` sans fuite d'annonce retirée ; aucun droit du lecteur sur `observation`, `page`, `listing` |
 | Bornes | 60 changements → 50 points récents et `truncated: true` ; délai dépassé → 503 sans casser la fiche | Tests lecteur et web |
 | Performance | p95 < 300 ms côté SQL sur 2 millions d'annonces et 3 observations en moyenne, sur PostgreSQL jetable | Mesure consignée (`benchmark_leparking_history.py`) |
-| Lecture acheteur | Un seul point : « Prix inchangé depuis le … » ; plusieurs : variation totale (« Baisse de 1 400 € depuis le … »), liste datée des changements ; ancien prix vendeur affiché à part avec son libellé | Tests UI et captures |
-| États | Chargement sans décalage de mise en page, historique indisponible, annonce retirée entre-temps, indicateur absent (aucune section, aucune requête) | Tests UI Chromium et WebKit |
+| Lecture acheteur | Liste vide : « Aucun changement de prix relevé par AutoFindex. » ; un seul point : « Prix inchangé depuis le … » ; plusieurs : variation totale (« Baisse de 1 400 € depuis le … »), liste datée des changements ; ancien prix vendeur affiché à part avec son libellé | Tests UI et captures |
+| États | Chargement sans décalage de mise en page, historique indisponible, annonce retirée entre-temps (404 : « Cette annonce n'est plus disponible. »), liste vide distincte du retrait, indicateur absent (aucune section, aucune requête) | Tests UI Chromium et WebKit |
 | Accessibilité | Liste ou tableau lisible sans graphique, ordre de lecture, texte agrandi à 200 %, clavier, lecteur d'écran (pas d'information portée par la seule couleur) | Captures 390 px et 1 440 px, contrôle axe |
 | Non-régression | Fiche, favoris, comparaison directe, bibliothèque membre | Suites existantes vertes |
 
