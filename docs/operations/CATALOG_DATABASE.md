@@ -54,6 +54,42 @@ Vérifier ensuite que l'unité est `active`, qu'une session `aw_leparking_writer
 
 **Attention :** arrêter `auto-world-prototype.service` arrête tout son projet de test `aw-test-435e897c-…`. Depuis la séparation, cela n'affecte plus la production ; c'est ce comportement qui a provoqué la coupure non prévue du 4 décembre (voir la [trace](../validation/TASK-0217-cutover.md)).
 
+## Migration Le Parking 010 — historique des prix
+
+[ADR-0051](../decisions/ADR-0051-leparking-price-history.md) réserve l'historique au lecteur privé. Sur la base réelle, obtenir l'accord nommé du propriétaire pour la migration. L'activation web exige un accord qui nomme aussi `AUTOFIND_PRICE_HISTORY=1`. Garder cet indicateur absent pendant la migration.
+
+Depuis la racine du dépôt, utiliser le service libpq du propriétaire du schéma, après vérification de la cible, de la sauvegarde et de la présence de 009. Le rôle `af_rust_export_reader` doit déjà pouvoir utiliser le schéma et lire `catalog_current`. Remplacer `SERVICE_PROPRIETAIRE` par le nom du service autorisé.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 "service=SERVICE_PROPRIETAIRE" -f connectors/leparking/migrations/010.up.sql
+```
+
+La transaction crée la vue avec `security_barrier` et accorde sa lecture. Elle ne modifie ni données ni index. Après un échec de verrouillage (10 s), rechercher la transaction bloquante avant de réessayer. Vérifier sous le compte propriétaire que la barrière, le droit de lecture et les colonnes attendues donnent vrai et que les trois tables renvoient faux dans les deux colonnes de droits.
+
+```sql
+SELECT 'security_barrier=true' = ANY(reloptions)
+FROM pg_class WHERE oid='aw_leparking.price_history'::regclass;
+
+SELECT has_table_privilege('af_rust_export_reader','aw_leparking.price_history','SELECT'),
+       array_agg(attname::text ORDER BY attnum) = ARRAY['source_listing_id','observed_at','price_eur']
+FROM pg_attribute
+WHERE attrelid='aw_leparking.price_history'::regclass AND attnum>0 AND NOT attisdropped;
+
+SELECT t, has_table_privilege('af_rust_export_reader', t,
+           'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN'),
+       has_any_column_privilege('af_rust_export_reader', t, 'SELECT,INSERT,UPDATE,REFERENCES')
+FROM unnest(ARRAY['aw_leparking.observation','aw_leparking.page','aw_leparking.listing']) t;
+```
+
+Une fois le lecteur mis à jour, vérifier sur son socket qu'une fiche éligible renvoie un historique 200, même si la liste des changements autorisés est vide. Surveiller le statut et la durée de `parking_history` ainsi que le code fixe `reason` en cas d'indisponibilité du lecteur. Ne consigner ni identifiant ni prix. Le lecteur s'arrête au dernier instant publié dans la fiche. Un retrait coupe l'historique sans attendre le rafraîchissement. Un délai SQL supérieur à 300 ms produit un 503 limité à cette route.
+
+Pour revenir en arrière, désactiver d'abord l'indicateur web. Retirer 010 avant tout retour arrière de 009. La suppression de la vue retire son droit et conserve les observations. La vérification doit renvoyer vrai.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 "service=SERVICE_PROPRIETAIRE" -f connectors/leparking/migrations/010.down.sql
+psql -X -v ON_ERROR_STOP=1 "service=SERVICE_PROPRIETAIRE" -c "SELECT to_regclass('aw_leparking.price_history') IS NULL"
+```
+
 ## Mise à jour de l'image
 
 Une mise à jour mineure (17.x) garde le format des données. Après fusion d'une PR qui change le digest PostgreSQL d'`infra/images.json` et de `infra/catalog-db/compose.json` :

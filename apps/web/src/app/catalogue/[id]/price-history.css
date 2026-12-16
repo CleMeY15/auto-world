@@ -1,0 +1,52 @@
+.price-history {
+  container-type: inline-size;
+  margin-top: 1.4rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--aw-color-border);
+  font-variant-numeric: tabular-nums;
+}
+.price-history [role="status"] { margin-bottom: .25rem; min-height: 2lh; font-weight: 600; text-wrap: balance; }
+.price-history-action {
+  min-height: var(--aw-size-touch);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  align-items: center;
+}
+.price-history details { width: 100%; }
+.price-history summary {
+  cursor: pointer;
+  min-height: var(--aw-size-touch);
+  padding-block: .625rem;
+  font-size: var(--aw-font-size-small);
+  font-weight: 600;
+}
+.price-history summary::marker { color: var(--aw-color-action); }
+.price-history .price-history-placeholder {
+  display: block;
+  width: 60%;
+  height: 1rem;
+}
+.price-history ol { margin: 0; padding: 0; list-style: none; }
+.price-history li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .25rem .75rem;
+  padding-block: .75rem;
+  border-top: 1px solid var(--aw-color-border);
+}
+.price-history time, .price-history details p { font-size: var(--aw-font-size-small); color: var(--aw-color-text-muted); }
+.price-history strong { font-weight: 600; }
+@container (max-width: 16rem) {
+  .price-history [role="status"] { min-height: 3lh; }
+  .price-history-action { min-height: 4rem; }
+}
+@container (max-width: 11rem) {
+  .price-history [role="status"] { min-height: 5lh; }
+  .price-history-action { min-height: 5.25rem; }
+}
+@media (scripting: none) {
+  .price-history { display: none; }
+}

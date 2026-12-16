@@ -2,6 +2,7 @@
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from io import StringIO
 import json
 import multiprocessing
 import os
@@ -153,6 +154,145 @@ class ParkingTests(fixtures.NativeMigrationTests):
                 cur.execute("REVOKE SELECT ON aw_leparking.catalog_current FROM af_rust_export_reader")
                 with self.assertRaises(catalog.CatalogUnavailable):
                     page("")
+
+
+def history_schema(cur):
+    schema(cur)
+    cur.execute("""CREATE ROLE aw_leparking_reader;
+        CREATE ROLE aw_leparking_writer;
+        CREATE ROLE aw_leparking_refresher;
+        CREATE ROLE af_rust_export_reader LOGIN;
+        GRANT USAGE ON SCHEMA aw_leparking TO af_rust_export_reader;
+        GRANT SELECT ON aw_leparking.catalog_current TO af_rust_export_reader""")
+    for version in range(5, 11):
+        apply_migration(cur, catalog.ROOT / f"connectors/leparking/migrations/{version:03}.up.sql")
+
+
+class HistoryTests(fixtures.NativeMigrationTests):
+    def check_contract(self, cur):
+        history_schema(cur)
+        cur.execute("ALTER ROLE af_rust_export_reader SET timezone = 'Europe/Paris'")
+        now = datetime.now(timezone.utc).replace(microsecond=120000)
+        start = now - timedelta(days=14)
+        last = now - timedelta(hours=1)
+        grant = dict(valid_from=start.isoformat(), valid_until=(now + timedelta(days=1)).isoformat(),
+                     seconds=8 * 86400)
+
+        def capture(key, prices, *, first=start, seen=last, eligible=True):
+            for i, price in enumerate(prices):
+                cur.execute("""INSERT INTO page
+                    SELECT gen_random_uuid(),id,repeat('0',64),'x','x','GET',200,%s,0 FROM run RETURNING id""",
+                            (first + timedelta(hours=i),))
+                page_id = cur.fetchone()[0]
+                cur.execute("""INSERT INTO observation
+                    (page_id,source_id,source_listing_id,url,title,price_eur,old_price_eur,original_url)
+                    VALUES (%s,'src_leparking_fr',%s,'x','test',%s,99999,%s)""",
+                            (page_id, key, price, f"https://www.leparking.fr/tools/{key}/0/T/P.html" if eligible else None))
+            cur.execute("""INSERT INTO listing(source_id,source_listing_id,page_id,first_seen,last_seen)
+                VALUES ('src_leparking_fr',%s,%s,%s,%s)""", (key, page_id, first, seen))
+
+        capture("00000001", [18900, 18900, 17500])
+        capture("00000002", [None, None, 100, None, None, 100])
+        capture("00000003", [5000] * 70)
+        capture("00000004", list(range(1, 61)))
+        capture("00000005", [10, 10, 20], first=start - timedelta(hours=1))
+        capture("00000006", [10], eligible=False)
+        capture("00000007", [10], seen=now - timedelta(hours=193))
+        capture("00000008", [10])
+        capture("00000009", [10], seen=now + timedelta(hours=1))
+        capture("00000010", [10], first=start - timedelta(hours=1))
+        capture("00000011", list(range(1, 51)) + [50] * 5)
+        capture("00000012", [100])
+        refresh(cur)
+        # Withdraw before the next refresh. The stale detail must not keep history visible.
+        cur.execute("UPDATE listing SET withdrawn_at=now() WHERE source_listing_id='00000008'")
+        # A lower UUID at the same instant loses to the published page (ADR-0045).
+        # The next capture is newer than the snapshot and must wait for refresh.
+        cur.execute("""INSERT INTO page
+            SELECT v.id::uuid, run.id, repeat('0',64),'x','x','GET',200,v.at,0 FROM run
+            CROSS JOIN (VALUES (repeat('0',32), %s), (repeat('1',32), %s)) v(id,at);
+            INSERT INTO observation(page_id,source_id,source_listing_id,url,title,price_eur)
+            SELECT id,'src_leparking_fr','00000012','x','test',200 FROM page
+            WHERE id IN (repeat('0',32)::uuid, repeat('1',32)::uuid)""", (start, now))
+        with tempfile.TemporaryDirectory() as temp:
+            config = Path(temp) / "pg_service.conf"
+            config.write_text("[af_rust_export_reader]\nuser=af_rust_export_reader\ndbname=autoworld\nhost="
+                              + cur.connection.info.host + "\n")
+            with patch.dict(os.environ, PGSERVICEFILE=str(config), AUTOFIND_PRIVATE_CATALOG="1"), \
+                    patch.object(catalog, "parking_grant", return_value=grant):
+                self.check_history(cur, start, last)
+
+    def check_history(self, cur, start, last):
+        def history(number, expected="200 OK"):
+            log = StringIO()
+            status, body, headers = call(f"{catalog.PARKING}/lp-{number:08}/historique", **{"wsgi.errors": log})
+            self.assertEqual(status, expected)
+            self.assertEqual(headers["Cache-Control"], "private, no-store")
+            reason = " reason=postgres_unavailable" if status.startswith("503") else ""
+            self.assertRegex(log.getvalue(), rf"^parking_history status={status[:3]} duration_ms=\d+\.\d{{2}}{reason}\n\Z")
+            return body
+
+        def point(hour, price):
+            return {"observed_at": (start + timedelta(hours=hour)).isoformat(), "price_eur": price}
+
+        self.assertEqual(history(1), {"points": [point(0, 18900), point(2, 17500)],
+                                     "first_seen": start.isoformat(), "last_seen": last.isoformat(), "truncated": False})
+        self.assertEqual(history(2)["points"], [point(0, None), point(2, 100), point(3, None), point(5, 100)])
+        self.assertEqual(history(3)["points"], [point(0, 5000)])
+        recent = history(4)
+        self.assertTrue(recent["truncated"])
+        self.assertEqual(recent["points"], [point(i, i + 1) for i in range(10, 60)])
+        self.assertEqual(history(5)["points"], [point(0, 10), point(1, 20)])
+        status, unchanged, _ = call(catalog.PARKING + "/lp-00000010")
+        self.assertEqual(status, "200 OK")
+        self.assertEqual(history(10), {"points": [], "first_seen": unchanged["first_seen"],
+                                       "last_seen": unchanged["observed_at"], "truncated": False})
+        # A stale detail must not turn a withdrawal into a successful empty history.
+        self.assertEqual(call(catalog.PARKING + "/lp-00000008")[0], "200 OK")
+        self.assertEqual(history(8, "404 Not Found"), {"error": "not_found"})
+        for number in (6, 7, 9, 999):
+            with self.subTest(number=number):
+                self.assertEqual(history(number, "404 Not Found"), {"error": "not_found"})
+        boundary = history(11)
+        self.assertFalse(boundary["truncated"])
+        self.assertEqual(len(boundary["points"]), 50)
+        self.assertEqual(history(12)["points"], [point(0, 100)])
+        detail = catalog.PARKING + "/lp-00000001"
+        with closing(psycopg2.connect(host=cur.connection.info.host, dbname="autoworld", user="postgres")) as db:
+            with db.cursor() as lock:
+                lock.execute("LOCK TABLE aw_leparking.observation IN ACCESS EXCLUSIVE MODE")
+                self.assertEqual(history(1, "503 Service Unavailable"), {"error": "catalog_unavailable"})
+                self.assertEqual(call(detail)[0], "200 OK")
+        cur.execute("REVOKE SELECT ON price_history FROM af_rust_export_reader")
+        self.assertEqual(history(1, "503 Service Unavailable"), {"error": "catalog_unavailable"})
+        self.assertEqual(call(detail)[0], "200 OK")
+
+
+class HistoryRoutingTests(TestCase):
+    @patch.dict(os.environ, AUTOFIND_PRIVATE_CATALOG="1")
+    def test_unavailable_log_uses_only_fixed_reason_codes(self):
+        path = catalog.PARKING + "/lp-ABCD1234/historique"
+        for error, reason in (("unexpected_database_identity", "unexpected_database_identity"),
+                              ("leparking_publication_unavailable", "leparking_publication_unavailable"),
+                              ("lp-ABCD1234 price=18900", "catalog_unavailable")):
+            log = StringIO()
+            with self.subTest(error=error), patch.object(catalog, "read", side_effect=catalog.CatalogUnavailable(error)):
+                self.assertEqual(call(path, **{"wsgi.errors": log})[:2],
+                                 ("503 Service Unavailable", {"error": "catalog_unavailable"}))
+                self.assertRegex(log.getvalue(), rf"^parking_history status=503 duration_ms=\d+\.\d{{2}} reason={reason}\n\Z")
+
+    @patch.dict(os.environ, AUTOFIND_PRIVATE_CATALOG="1")
+    def test_request_boundary_and_timeout(self):
+        path = catalog.PARKING + "/lp-ABCD1234/historique"
+        with patch.object(catalog, "parking_grant", return_value={}) as grant, patch.object(
+                catalog, "query_rows", side_effect=catalog.CatalogUnavailable("private")) as query:
+            self.assertEqual(call(path, "limit=1")[:2], ("400 Bad Request", {"error": "invalid_query"}))
+            self.assertEqual(call(path.replace("ABCD", "abcd"))[0], "404 Not Found")
+            self.assertEqual(call(path, REQUEST_METHOD="POST")[0], "405 Method Not Allowed")
+            self.assertEqual(call(path, HTTP_HOST="example.org")[0], "403 Forbidden")
+            grant.assert_not_called()
+            self.assertEqual(call(path)[:2], ("503 Service Unavailable", {"error": "catalog_unavailable"}))
+            self.assertEqual(query.call_args.kwargs["timeout_ms"], 300)
 
 
 class GrantTests(TestCase):

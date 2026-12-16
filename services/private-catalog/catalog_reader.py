@@ -5,6 +5,7 @@ from threading import BoundedSemaphore
 import logging
 import os
 import re
+import sys
 from time import monotonic
 import subprocess
 import unicodedata
@@ -63,6 +64,7 @@ LIST = "/internal/catalog"
 LISTING_ID = re.compile(r"[1-9][0-9]{0,19}")
 PARKING = "/internal/leparking"
 PARKING_ID = re.compile(r"lp-[A-Z0-9]{8}")
+PARKING_HISTORY = re.compile(rf"{PARKING}/({PARKING_ID.pattern})/historique")
 PARKING_QUERY = Path(__file__).with_name("leparking.sql").read_text(encoding="utf-8")
 COUNTRIES = frozenset(json.loads((ROOT / "apps/web/src/catalogue/countries.json").read_text()))
 LOG = logging.getLogger("autofind.private_catalog")
@@ -422,6 +424,41 @@ def parking_statement(listing_id, count, search, filters, grant, presence=False,
             .replace("{order}", page_order).replace("{projection}", projection)), args
 
 
+def parking_history_statement(listing_id, grant):
+    # Apply the detail's eligibility rules and stop at its last published capture.
+    detail, args = parking_statement(listing_id, 1, "", filter_params({}, PARKING_ID), grant)
+    return f"""
+        WITH detail AS ({detail}), visible AS (
+            SELECT observed_at, price_eur FROM aw_leparking.price_history
+            WHERE source_listing_id = %(listing_id)s
+        ), observations AS (
+            SELECT first_seen, last_seen, observed_at, h.price_eur,
+                   row_number() OVER timeline AS position,
+                   lag(h.price_eur) OVER timeline AS previous
+            FROM detail LEFT JOIN visible h ON observed_at BETWEEN %(valid_from)s::timestamptz AND last_seen
+            -- A withdrawal hides all captures even before catalog_current is refreshed.
+            WHERE EXISTS (SELECT FROM visible)
+            WINDOW timeline AS (ORDER BY observed_at)
+        )
+        SELECT first_seen, last_seen, observed_at, price_eur
+        FROM observations
+        WHERE position = 1 OR price_eur IS DISTINCT FROM previous
+        ORDER BY observed_at DESC LIMIT 51""", args
+
+
+def parking_history(listing_id):
+    rows = query_rows(*parking_history_statement(listing_id, parking_grant()), timeout_ms=300)
+    if not rows:
+        return "404 Not Found", {"error": "not_found"}
+    return "200 OK", {
+        "points": [{"observed_at": row["observed_at"].astimezone(timezone.utc).isoformat(),
+                    "price_eur": row["price_eur"]} for row in reversed(rows[:50]) if row["observed_at"] is not None],
+        "first_seen": rows[0]["first_seen"].astimezone(timezone.utc).isoformat(),
+        "last_seen": rows[0]["last_seen"].astimezone(timezone.utc).isoformat(),
+        "truncated": len(rows) > 50,
+    }
+
+
 def parking_rows(listing_id, count, search, filters):
     rows = query_rows(*parking_statement(listing_id, count, search, filters, parking_grant()), timeout_ms=1000)
     for row in rows:
@@ -485,6 +522,10 @@ def read_catalog(path, query):
         return "404 Not Found", {"error": "not_found"}
     endpoint = PARKING if parking else LIST
     pattern = PARKING_ID if parking else LISTING_ID
+    if history := PARKING_HISTORY.fullmatch(path):
+        if query:
+            return "400 Bad Request", {"error": "invalid_query"}
+        return parking_history(history[1])
     if path == PARKING + "/presence" and not query:
         rows = query_rows(*parking_statement("", 1, "", filter_params({}), parking_grant(), presence=True), timeout_ms=100)
         return "200 OK", {"present": bool(rows)}
@@ -554,6 +595,9 @@ def read_catalog(path, query):
 
 
 def application(environ, start_response):
+    path = environ.get("PATH_INFO", "")
+    history_start = monotonic() if PARKING_HISTORY.fullmatch(path) else None
+    history_reason = ""
     if os.environ.get("AUTOFIND_PRIVATE_CATALOG") != "1":
         status, payload = "503 Service Unavailable", {"error": "catalog_unavailable"}
     elif (environ.get("HTTP_HOST") != "localhost"
@@ -563,10 +607,20 @@ def application(environ, start_response):
         status, payload = "405 Method Not Allowed", {"error": "method"}
     else:
         try:
-            status, payload = read(environ.get("PATH_INFO", ""), environ.get("QUERY_STRING", ""))
+            status, payload = read(path, environ.get("QUERY_STRING", ""))
         except CatalogUnavailable as exc:
-            LOG.warning("%s", exc.args[0])
+            if history_start is None:
+                LOG.warning("%s", exc.args[0])
+            else:
+                reason = str(exc)
+                if reason not in ("postgres_unavailable", "unexpected_database_identity", "leparking_publication_unavailable"):
+                    reason = "catalog_unavailable"
+                history_reason = f" reason={reason}"
             status, payload = "503 Service Unavailable", {"error": "catalog_unavailable"}
+    if history_start is not None:
+        duration_ms = (monotonic() - history_start) * 1000
+        print(f"parking_history status={status[:3]} duration_ms={duration_ms:.2f}{history_reason}",
+              file=environ.get("wsgi.errors", sys.stderr))
     body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
     start_response(status, [("Content-Type", "application/json; charset=utf-8"),
                             ("Cache-Control", "private, no-store"), ("Content-Length", str(len(body))),
