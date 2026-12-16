@@ -62,3 +62,20 @@ Après revue 2, la qualification porte sur les colonnes utiles de neuf relations
 le retrait indépendant du credential, le pré-contrôle HBA et le coût sous quotas.
 Le troisième et dernier tour reste au pilote, puis D1 au propriétaire avant
 installation. [Revue 2 et corrections](../../docs/validation/TASK-0204.md#revue-2-et-corrections).
+
+## Mesure après le premier cycle continu — 16 décembre 2026
+
+Le premier cycle complet de collecte continue ([TASK-0222](TASK-0222-leparking-continuous-collection.md), [ADR-0050](../../docs/decisions/ADR-0050-leparking-collecte-continue.md)) s'est terminé le 14 décembre au soir : 1 995 311 annonces vues, catalogue de 1 999 362 annonces. Le propriétaire a demandé le 16 décembre d'enchaîner cette mesure. Pilote : Claude Opus 5.5. Base `main@8055e60c`, cadrage sur `t3/task-0227-0204-briefs`.
+
+**Lot A — adapter l'outil à la collecte continue (READY).** Auteur GPT-6.3 Astra, Codex direct VPS, effort élevé, worktree T3 dédié, PostgreSQL 17 jetable par socket. Aucun accès à la base réelle.
+
+1. **Comparaison de deux rapports.** Nouveau script pur `scripts/useful-inventory-compare.mjs` : lit deux rapports JSON produits par `useful-inventory-leparking.mjs` (chemins en arguments) et rend l'écart par compteur (effectifs, exclusions, champs, fraîcheur, intentions, segments publiés), en valeur et en points de pourcentage. Sans réseau ni SQL. Refuse deux rapports de sources ou de schémas différents. Champs absents de l'ancien rapport : `not_comparable`, jamais zéro.
+2. **Cycle continu.** L'indicateur `sightings` s'appuie aujourd'hui sur le dernier `run` complet, qui ne décrit plus la collecte continue. Le remplacer, quand les droits le permettent, par le dernier `sweep` complet (`listing.sweep_cycle`) : offres revues dans ce cycle, conservées sans être revues, inconnues.
+3. **Retraits.** Compter les annonces retirées (`listing.withdrawn_at`) par âge du retrait (1, 7, 30 jours, plus), sans les remettre dans le dénominateur des offres actives.
+4. **Changements de prix.** Pour les offres qualifiées, compter celles dont le prix courant diffère du précédent prix observé (`observation.price_eur` via `page.observed_at`) : baisses, hausses, inchangées, inconnues, et distribution agrégée de la variation relative par tranches. Groupes de moins de cinq offres fusionnés comme aujourd'hui.
+5. **Droits.** Les points 2 à 4 suivent le schéma existant de `readPermissions` : un droit absent donne `unavailable`. Les colonnes nécessaires sont ajoutées à l'allowlist de `scripts/ops/inventory-measure/role.sql` (et retirées par `revoke.sql`) ; ce changement de rôle est soumis au propriétaire avant toute installation.
+6. **Bornes.** Conserver la transaction en lecture seule, `statement_timeout` de 15 s et `transaction_timeout` de 5 min ; prouver la tenue sur un jeu jetable de 2 millions d'annonces et 3 observations en moyenne, ou proposer des bornes motivées.
+
+Fichiers attribués : `scripts/useful-inventory-leparking.mjs`, nouveau `scripts/useful-inventory-compare.mjs`, `tests/useful-inventory-leparking.postgres.mjs`, nouveau `tests/useful-inventory-compare.test.mjs`, `scripts/ops/inventory-measure/role.sql`, `revoke.sql`, `docs/operations/USEFUL_INVENTORY_MEASURE.md`, section « Mesure du 16 décembre — lot A » de la [validation](../../docs/validation/TASK-0204.md). Gates : `node --test tests/useful-inventory-compare.test.mjs`, suite PostgreSQL de l'outil, ESLint sur les fichiers modifiés (`--max-warnings=0`), `pnpm secrets:check`, `git diff --check`, en série.
+
+**Lot B — mesure réelle (en attente d'accord).** Exploitation par le pilote après intégration du lot A, revue indépendante et accord nommé du propriétaire pour installer le rôle, lancer la mesure agrégée et retirer le rôle. Livrable : rapport daté, comparaison avec la référence du 7 décembre (799 988 offres) et trois priorités justifiées. Aucune annonce exportée.
